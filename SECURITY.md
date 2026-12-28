@@ -8,6 +8,7 @@
 - **You confirm** deleting, moving many things, sending, installing, running commands, and pressing buttons that buy, send or delete. Hands and nods never count as a yes.
 - **Off limits:** key stores, browser profiles, `.ssh`, password managers, banks. The eyes do not read such windows, and the hands do not type into password fields.
 - **Programs it wrote** run without internet inside bubblewrap on Linux. Windows has no such lock, so it asks before every run.
+- **Your Claude account** is signed in by Claude Code on Claude's own page. Jinn starts that program without tools, files and settings, for one question per press, and reads only whether you are signed in.
 - **Keys** lie in one file that only you can read. They are never logged, shown or sent anywhere but to their own service.
 - **CAPTCHAs** are left to you.
 

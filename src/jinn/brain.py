@@ -817,7 +817,7 @@ class Brain:
             found["notes"] = [n["text"] for n in near]
             if ways:  # what the models taught each other about wishes like this one
                 found["ways"] = ways
-        found["lessons"] = self.learning.relevant(text)
+        found["lessons"] = self.learning.relevant(text) or ((bangla := words.banglish(text)) and self.learning.relevant(bangla)) or []
         if session.files.held and session.files.held.exists():
             found["held"] = session.files.handle(session.files.held)
         if review.asked(text):

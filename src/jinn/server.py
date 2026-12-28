@@ -667,13 +667,20 @@ async def _tunnel(request: web.Request) -> web.Response:
 
 
 async def _claude(request: web.Request) -> web.Response:
-    """Is the Claude app on this computer connected? He switches it with a button."""
-    from jinn import tunnel
+    """His Claude account for "Ask Claude" (claude_link.py), and the Claude app on this computer (tunnel.py). Both only when he presses a button."""
+    from jinn import claude_link, tunnel
 
     if request.method == "GET":
-        return web.json_response(await asyncio.to_thread(tunnel.state), headers=_NO_STORE)
+        return web.json_response(await asyncio.to_thread(tunnel.state) | {"account": await claude_link.state()}, headers=_NO_STORE)
+    asked = await _read_object(request)
     try:
-        return web.json_response(await asyncio.to_thread(tunnel.connect, (await _read_object(request)).get("on") is not False))
+        if asked.get("login") is True:
+            await claude_link.login()
+            return web.json_response({"account": await claude_link.state()}, headers=_NO_STORE)
+        if asked.get("logout") is True:
+            await claude_link.logout()
+            return web.json_response({"account": await claude_link.state(True)}, headers=_NO_STORE)
+        return web.json_response(await asyncio.to_thread(tunnel.connect, asked.get("on") is not False))
     except (ValueError, OSError) as exc:
         return _error(409, str(exc))
 
@@ -686,6 +693,8 @@ async def _judge(request: web.Request) -> web.Response:
         return web.json_response(await asyncio.to_thread(judge.shown), headers=_NO_STORE)
     asked, learning = await _read_object(request), request.app[_STATE].brain.learning
     try:
+        if asked.get("claude") and asked.get("send") is True:
+            return web.json_response({"idea": await judge.claude_answers(str(asked.get("id", "")))}, headers=_NO_STORE)
         if asked.get("claude"):
             return web.json_response({"text": judge.ask_claude(str(asked.get("id", "")))}, headers=_NO_STORE)
         if asked.get("more"):
@@ -791,6 +800,10 @@ async def _pace(request: web.Request) -> web.Response:
 async def _feedback(request: web.Request) -> web.Response:
     body = await _read_object(request)
     correction = body.get("correction") or ""
+    if isinstance(correction, str) and 0 < len(correction) <= MAX_TEXT:
+        from jinn import judge
+
+        correction, _ = await judge.in_script(correction)
     if not isinstance(body.get("good"), bool) or not isinstance(correction, str) or len(correction) > MAX_TEXT:
         return _error(400, "'good' must be true or false")
     try:

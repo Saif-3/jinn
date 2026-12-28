@@ -1492,7 +1492,7 @@
       if (health?.models) (models = health.models), refresh();
       setTimeout(() => sheetKind === "key" && closeSheet(), 2600);
     });
-    input.onkeydown = (event) => event.key === "Enter" && go_.click();
+    input.onkeydown = (event) => void (event.key === "Enter" && go_.click());
     const step = (n, ...what) => h("li", null, h("b", null, n), h("div", null, ...what));
     openSheet("key", h(".head", null, h("span", { role: "heading", "aria-level": "2" }, { missing: "A key for the online brain", refused: "The online brain needs a new key" }[state] || "Another key for the online brain"), round("close", "Close", closeSheet)),
       tip(!["missing", "refused"].includes(state) ? "Your key works now. Here you can put in another one; it is tried before it is kept." : state === "missing" ? "With it Jinn thinks with NVIDIA’s large model. It is free. Until then the brain on this laptop answers, more slowly." : "NVIDIA no longer accepts the key. A new one is free and takes a minute. Until then the brain on this laptop answers, more slowly."),
@@ -2592,7 +2592,7 @@
       const { words: mine } = await (await fetch("/api/words")).json();
       const said = h("input.find", { placeholder: "When I say…", "aria-label": "What you say", dir: "auto" }), means = h("input.find", { placeholder: "I mean…", "aria-label": "What you mean", dir: "auto" });
       const keep = async () => { const response = await post("/api/words", { said: said.value, means: means.value }).catch(() => null); if (!response?.ok) return note((await response?.json().catch(() => null))?.error || "That could not be saved.", true), sheetKind === "settings" || go("words"); go("words"); };
-      means.onkeydown = (event) => event.key === "Enter" && keep();
+      means.onkeydown = (event) => void (event.key === "Enter" && keep());
       return [
         tip("Bangla, English and Bangla in English letters (“gaan ta bondho koro”) are understood by themselves. Here you add names and words of your own, or what Jinn’s ears keep writing wrongly."),
         h(".pair", null, said, means, pill("pri.sm", "Add", keep)),
@@ -2630,11 +2630,36 @@
     openSheet("settings", h(".head", null, name !== "main" && round("back", "Back", () => go("main")), h("span", { role: "heading", "aria-level": "2" }, TITLES[name]), minus(""), round("close", "Close", closeSheet)), ...nodes);
   }
 
+  /** His own Claude account. The sign-in is Claude's own page; Jinn only opens it and waits. then: what he wanted to do. */
+  function showClaude(account, card, then) {
+    const state = h("p.tip", { role: "status" }), step = (n, ...what) => h("li", null, `${n}. `, ...what);
+    const start = pill("pri", "Connect my Claude account", async () => {
+      start.disabled = true, state.textContent = "Claude’s page opens in your browser. Sign in there and allow it. I wait here.";
+      const response = await post("/api/claude", { login: true }).catch(() => null);
+      if (!response?.ok) return (start.disabled = false), (state.textContent = (await response?.json().catch(() => null))?.error || "That did not start.");
+      for (let i = 0; i < 200 && state.isConnected; i++) {
+        await new Promise((done) => setTimeout(done, 3000));
+        const now = (await fetch("/api/claude").then((r) => r.json()).catch(() => ({}))).account;
+        if (now?.signed) return closeSheet(), sound("yes"), note("Your Claude account is connected."), then?.();
+        if (now && !now.signing && i > 2) break;
+      }
+      start.disabled = false, state.textContent = "It is not connected yet. Press once more to open the page again.";
+    });
+    const copy = card && pill("sec", "Copy the question instead", async () => {
+      const said = await post("/api/judge", { id: card.id, claude: true }).then((r) => r.json()).catch(() => null);
+      if (said?.text) await navigator.clipboard.writeText(said.text).catch(() => {}), closeSheet(), tools.outside("https://claude.ai/new"), note("The question is copied. Paste it into Claude.");
+    });
+    openSheet("key", h(".head", null, h("span", { role: "heading", "aria-level": "2" }, "Connect your Claude account"), round("close", "Close", closeSheet)),
+      account.here ? h("ol.steps", null, step(1, "Press the button. Claude’s own page opens in your browser."), step(2, "Sign in with your account and allow it."), step(3, "Come back. “Ask Claude” works from then on.")) : h("p.tip", null, "For this, Claude Code has to be on this computer. It is Anthropic’s own small program and comes with your Claude plan. Install it once, then press Ask Claude again."),
+      h("p.tip", null, "Jinn never sees your password. Every “Ask Claude” is one question that counts towards the limit of your Claude plan. Nothing is sent without your press, and Claude sees only the card."),
+      state, h(".two", null, copy, account.here ? start : pill("pri", "How to install it", () => tools.outside(account.setup || "https://code.claude.com/docs/en/setup"))));
+  }
   /** The tunnel to Claude: ideas for cards on which Jinn is stuck. */
   async function claudeRow() {
-    const now = await fetch("/api/claude").then((r) => r.json()).catch(() => ({}));
+    const now = await fetch("/api/claude").then((r) => r.json()).catch(() => ({})), account = now.account || {};
+    const mine = h(".ln", null, h(".", null, "Your Claude account", h("small", null, account.signed ? `Connected${account.plan ? ` (${account.plan})` : ""}. “Ask Claude” in the Mind answers on the card` : account.here ? "For “Ask Claude” in the Mind. You sign in on Claude’s own page" : "Needs Claude Code on this computer")), h("span.r", null, account.signed ? h("button.btn.sec.sm", { "data-tip": "Sign out|This signs Claude Code out on this whole computer", onclick: () => post("/api/claude", { logout: true }).then(() => go("ai")) }, "Sign out") : h("button.btn.pri.sm", { onclick: () => showClaude(account) }, "Connect")));
     const flip = async (on) => { const response = await post("/api/claude", { on }).catch(() => null), said = await response?.json().catch(() => ({})); if (!response?.ok) return note(said?.error || "That did not work.", true); note(on ? "Connected. Close the Claude app completely, start it again, then say there: help Jinn with its questions." : "Disconnected."), go("ai"); };
-    return h(".ln", null, h(".", null, "Claude as a friend", h("small", null, now.connected ? "Connected. In the Claude app say “help Jinn with its questions”. It lays ideas on your cards, you decide" : now.app ? "The Claude app on this computer may read what Jinn is stuck on and lay ideas on your cards. It sees nothing else" : "The Claude app was not found here. “Ask Claude” on a card copies the question instead")), h("span.r", null, now.connected ? h("button.btn.sec.sm", { onclick: () => flip(false) }, "Disconnect") : now.app && h("button.btn.pri.sm", { onclick: () => flip(true) }, "Connect")));
+    return h(".", null, mine, h(".ln", null, h(".", null, "Claude as a friend", h("small", null, now.connected ? "Connected. In the Claude app say “help Jinn with its questions”. It lays ideas on your cards, you decide" : now.app ? "The Claude app on this computer may read what Jinn is stuck on and lay ideas on your cards. It sees nothing else" : "The Claude app was not found here. “Ask Claude” on a card copies the question instead")), h("span.r", null, now.connected ? h("button.btn.sec.sm", { onclick: () => flip(false) }, "Disconnect") : now.app && h("button.btn.pri.sm", { onclick: () => flip(true) }, "Connect"))));
   }
   /** Google's Gemini, a second free brain online. */
   async function geminiRow() {
@@ -2655,7 +2680,7 @@
       if (health?.models) (models = health.models), refresh();
       setTimeout(() => sheetKind === "key" && go("ai"), 1800);
     });
-    input.onkeydown = (event) => event.key === "Enter" && go_.click();
+    input.onkeydown = (event) => void (event.key === "Enter" && go_.click());
     const step = (n, ...what) => h("li", null, h("b", null, n), h("div", null, ...what));
     openSheet("key", h(".head", null, h("span", { role: "heading", "aria-level": "2" }, "A free key for Gemini"), round("close", "Close", closeSheet)),
       tip("With a free key Google may use what is sent to improve its products, and people there may read it. Banks, passwords, codes, chats and mail never go online, with any brain."),
@@ -2678,7 +2703,7 @@
       return node;
     };
     const other = h("input.find", { placeholder: "Name of a model, for example llama3.2:3b", "aria-label": "Name of a model of Ollama", spellcheck: "false" });
-    other.onkeydown = (event) => event.key === "Enter" && other.value.trim() && send(other.value.trim(), "fetch");
+    other.onkeydown = (event) => void (event.key === "Enter" && other.value.trim() && send(other.value.trim(), "fetch"));
     clearTimeout(modelsPage.soon);
     const again = (then) => { if (sheetKind === "settings" && sheet.querySelector(".store")) { const at = sheet.scrollTop; sheet.querySelector(".store").replaceWith(h(".store", null, ...modelsPage(then)[0].childNodes)), (sheet.scrollTop = at); } };
     if (Object.values(now.doing).some((d) => !d.error && d.say !== "Ready")) modelsPage.soon = setTimeout(() => document.activeElement === other || fetch("/api/store").then((r) => r.json()).then(again).catch(() => {}), 1200);
@@ -2796,27 +2821,30 @@
     if (!response?.ok) return note(said?.error || "That could not be saved.", true), box.querySelectorAll("button, textarea").forEach((b) => (b.disabled = false)), null;
     return said;
   }
+  const drafts = {};
   async function nextCard() {
     const told = await fetch("/api/judge").then((r) => r.json()).catch(() => null), box = $("yours").querySelector(".verdicts");
     if (!told) return box.replaceChildren(h("p", null, "The questions could not be loaded."));
     const one = told.cards[0], head = h("header", null, h("h3", null, "You are the judge"), h("small", null, told.waiting ? `${told.waiting} waiting, ${told.judged} done` : `${told.judged} done`));
     /** In his own words: what he writes counts more than any choice. */
     const own = (hint) => {
-      const text = h("textarea", { rows: "3", dir: "auto", maxlength: "1200", placeholder: hint, "aria-label": "Your own answer" }), keep = h("button.btn.pri.sm", { onclick: async () => {
+      const text = h("textarea", { rows: "3", dir: "auto", maxlength: "1200", placeholder: hint, "aria-label": "Your own answer" });
+      text.value = drafts[one.id] || "", (text.oninput = () => void (drafts[one.id] = text.value)); // what he has begun stays, also when Claude's idea comes in between
+      const keep = h("button.btn.pri.sm", { onclick: async () => {
         if (!text.value.trim()) return text.focus();
         const said = await keepVerdict({ id: one.id, own: text.value }, box);
-        if (said) sound("yes"), note(said.meant ? `Learned. I take it as: ${said.meant.toLowerCase()}.` : "Learned, in your words."), nextCard();
+        if (said) delete drafts[one.id], sound("yes"), note([said.meant ? `Learned. I take it as: ${said.meant.toLowerCase()}.` : "Learned, in your words.", said.bangla && `বুঝেছি: “${said.bangla}”`].filter(Boolean).join(" ")), nextCard();
       } }, "Teach it this");
-      text.onkeydown = (event) => event.key === "Enter" && (event.ctrlKey || event.metaKey) && keep.click();
-      const claude = !one.idea && h("button.btn.sec.sm", { "data-tip": "Ask Claude|Claude gives an idea, you decide. With the Claude app connected it finds this card by itself; else the question is copied, and you paste it", onclick: async () => {
-        const said = await keepVerdict({ id: one.id, claude: true }, box);
-        if (!said) return;
-        const now = await fetch("/api/claude").then((r) => r.json()).catch(() => ({}));
-        if (now.connected) note("It waits for Claude. In the Claude app say: help Jinn with its questions.");
-        else await navigator.clipboard.writeText(said.text).catch(() => {}), tools.outside("https://claude.ai/new"), note("The question is copied. Paste it into Claude, read the idea, and teach Jinn in your own words.");
-        nextCard();
-      } }, one.asked ? "Asked Claude" : "Ask Claude");
-      return h(".own", null, one.idea && h("p.idea", { dir: "auto" }, h("b", null, "Claude’s idea"), one.idea), h("small", null, one.idea ? "Now say it in your own words. Only yours is learned" : "Or tell it yourself, in Bangla or English"), text, h(".two", null, keep, claude || ""));
+      text.onkeydown = (event) => void (event.key === "Enter" && (event.ctrlKey || event.metaKey) && keep.click());
+      const claude = !one.idea && h("button.btn.sec.sm", { "data-tip": "Ask Claude|One press is one question over your own Claude account, and counts towards the limit of your plan. Claude sees only this card", onclick: async () => {
+        const account = (await fetch("/api/claude").then((r) => r.json()).catch(() => ({}))).account || {};
+        if (!account.signed) return showClaude(account, one, () => claude.click());
+        claude.textContent = "Claude is thinking…";
+        const said = await keepVerdict({ id: one.id, claude: true, send: true }, box);
+        if (said) sound("yes"), nextCard();
+        else claude.textContent = "Ask Claude";
+      } }, "Ask Claude");
+      return h(".own", null, one.idea && h("p.idea", { dir: "auto" }, h("b", null, "Claude’s idea"), one.idea), h("small", null, one.idea ? "Now say it in your own words. Only yours is learned" : "Or tell it yourself: Bangla, English or Banglish"), text, h(".two", null, keep, claude || ""));
     };
     const about = one && (one.why || one.book) && h("p.why", { dir: "auto" }, [one.why, one.book && `The page says: ${one.book}`].filter(Boolean).join(". "));
     if (!one) {
@@ -3743,7 +3771,29 @@
     if (at.tagName === "INPUT") text = text.trim().replace(/\s+/g, " ");
     if (!document.execCommand("insertText", false, text)) at.setRangeText(text, at.selectionStart, at.selectionEnd, "end"), at.dispatchEvent(new Event("input", { bubbles: true }));
   };
+  // Copying: with Ctrl+C on any keyboard, with the right mouse button, and Ctrl+A takes only the part he is in.
+  const READ = "#talk, #yours, #talks, #sheet, #paper, #alert, #lens, #shelf, #coach, #day, #facing, #sculpt, #signs, #guest, #output, #bench, #caption, .glass";
+  let lastDown = null;
+  addEventListener("pointerdown", (event) => (lastDown = event.target), { passive: true, capture: true });
+  const take = (node) => { const all = document.createRange(); all.selectNodeContents(node); const now = getSelection(); now.removeAllRanges(), now.addRange(all); };
+  const chosen_ = () => String(getSelection()).trim();
+  addEventListener("keydown", (event) => {
+    if (!event.ctrlKey || event.altKey || event.shiftKey || event.target.matches?.(FIELD) || event.code !== "KeyA") return;
+    const part = lastDown?.isConnected && (lastDown.closest(".message, article, .answer") || lastDown.closest(READ));
+    if (part) event.preventDefault(), take(part);
+  });
   if (inWindow) {
+    addEventListener("keydown", (event) => { // a Bangla keyboard has no C: the key itself counts
+      const wish = event.ctrlKey && !event.altKey && !event.shiftKey && { KeyC: "copy", KeyX: "cut" }[event.code], field_ = event.target.matches?.(FIELD);
+      if (wish && (field_ ? event.target.selectionStart !== event.target.selectionEnd : wish === "copy" && chosen_())) event.preventDefault(), event.stopPropagation(), tellWindow(wish);
+      else if (field_ && event.ctrlKey && !event.altKey && event.code === "KeyA") event.preventDefault(), event.target.select();
+    }, { capture: true });
+    addEventListener("contextmenu", (event) => {
+      if (event.target.closest(FIELD) || !event.target.closest(READ) || event.target.closest("button, canvas")) return;
+      event.preventDefault();
+      if (!chosen_() || !getSelection().containsNode(event.target, true)) take(event.target.closest(".said, p, li, td, pre, h1, h2, h3, #caption, #output > *") || event.target); // nothing marked: the paragraph under the mouse
+      if (chosen_()) tellWindow("words");
+    });
     // Every Ctrl+V goes through the window: it knows pictures too, and it works with any keyboard and wherever he is.
     addEventListener("keydown", (event) => { if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyV") event.preventDefault(), event.stopPropagation(), tellWindow("paste"); }, { capture: true });
     addEventListener("contextmenu", (event) => { const at = event.target.closest?.(FIELD); if (at) event.preventDefault(), at.focus(), tellWindow("edit"); });

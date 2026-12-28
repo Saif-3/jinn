@@ -2,6 +2,10 @@
 
 ## 28 December 2026, night
 
+- Typing works again in the boxes for teaching, for the keys, for the names of models and for his own words: a wrong handler threw every letter away.
+- Text can be copied everywhere: mark it and press Ctrl+C on any keyboard, or use the right mouse button.
+- He can teach in Banglish. Ask Claude answers on the card, over his own Claude account.
+
 - Give Jinn a picture: paste it, drop it or choose it, and ask what is wrong. "Click here" finds a cut-out piece on the screen and clicks it.
 - Eyes that see, not only read: "click the green picture", "where is the gear". An online model looks when nothing sensitive is on the screen (sight.py, guard.py).
 - By hand: throw to the side for the next picture or file, two hands make it larger and smaller, down puts it away, up brings it back.

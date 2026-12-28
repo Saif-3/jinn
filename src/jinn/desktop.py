@@ -68,6 +68,9 @@ _IN_FRONT = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn') && !
 _AS_MARK = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn mark')) { w.keepAbove = true; w.skipTaskbar = true; w.skipSwitcher = true; w.frameGeometry = workspace.clientArea(KWin.ScreenArea, w); }"
 
 
+_MENU = "QMenu{background:#0a1c38;color:#f4f7ff;border:1px solid #2a4a72;padding:5px} QMenu::item{padding:7px 26px} QMenu::item:selected{background:#17396a}"
+
+
 class Page(QWebEnginePage):
     def __init__(self, profile: QWebEngineProfile, view: "Window"):
         super().__init__(profile, view)
@@ -136,13 +139,20 @@ class Window(QWebEngineView):
             self.setMask(QRegion(left, top, width, height))  # clicks beside the bar go to what lies under it
         elif what == "paste":
             self.paste()
+        elif what in ("copy", "cut"):
+            self.page().triggerAction(QWebEnginePage.WebAction.Copy if what == "copy" else QWebEnginePage.WebAction.Cut)
+        elif what == "words":  # the right mouse button on text that he can only read
+            menu = QMenu(self)
+            menu.addAction("Copy", lambda: self.page().triggerAction(QWebEnginePage.WebAction.Copy))
+            menu.setStyleSheet(_MENU)
+            menu.popup(QCursor.pos())
         elif what == "edit":  # the right mouse button on a field
             menu = QMenu(self)
             for name, action in (("Cut", QWebEnginePage.WebAction.Cut), ("Copy", QWebEnginePage.WebAction.Copy)):
                 menu.addAction(name, lambda a=action: self.page().triggerAction(a))
             menu.addAction("Paste", self.paste)
             menu.addAction("Select all", lambda: self.page().triggerAction(QWebEnginePage.WebAction.SelectAll))
-            menu.setStyleSheet("QMenu{background:#0a1c38;color:#f4f7ff;border:1px solid #2a4a72;padding:5px} QMenu::item{padding:7px 26px} QMenu::item:selected{background:#17396a}")
+            menu.setStyleSheet(_MENU)
             menu.popup(QCursor.pos())
         elif what == "web" and self.shape == "full":
             self.room().obey(wish)
