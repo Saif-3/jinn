@@ -451,6 +451,7 @@ async def _senses(request: web.Request) -> web.Response:
         return {
             "microphone": senses.why("microphone"), "camera": senses.why("webcam"), "windows": place.WINDOWS,
             "ears": [p.name for p in missing if p.group == "ears"], "hands": [p.name for p in missing if p.group == "hands"],
+            "voice": [p.name for p in missing if p.group == "voice"],
         }
 
     return web.json_response(await asyncio.to_thread(look), headers=_NO_STORE)

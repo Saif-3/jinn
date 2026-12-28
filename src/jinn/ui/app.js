@@ -1552,14 +1552,14 @@
   }
   /** Why a sense does not work, when it is known: a switch of Windows, or a part that was not fetched yet. Says it with the button that helps. */
   async function explain(sense) {
-    const now = await fetch("/api/senses").then((r) => r.json()).catch(() => null), camera = sense === "camera", off = now?.[sense], missing = (camera ? now?.hands : now?.ears) || [];
+    const now = await fetch("/api/senses").then((r) => r.json()).catch(() => null), camera = sense === "camera", mouth_ = sense === "mouth", off = now?.[sense], missing = (camera ? now?.hands : mouth_ ? now?.voice : now?.ears) || [];
     if (!off && !missing.length) return false;
     const name = camera ? "camera" : "microphone";
-    openSheet("sense", h(".head", null, h("span", { role: "heading", "aria-level": "2" }, off ? `Windows keeps the ${name} shut` : camera ? "My eyes for hands are not here yet" : "My ears are not here yet"), round("close", "Close", closeSheet)),
-      off ? h("p.tip", null, off) : h("p.tip", null, `Still to be fetched: ${missing.join(", ")}. Until then ${camera ? "I cannot see your hands" : "I cannot understand your voice"}.`),
+    openSheet("sense", h(".head", null, h("span", { role: "heading", "aria-level": "2" }, off ? `Windows keeps the ${name} shut` : camera ? "My eyes for hands are not here yet" : mouth_ ? "My voice is not here yet" : "My ears are not here yet"), round("close", "Close", closeSheet)),
+      off ? h("p.tip", null, off) : h("p.tip", null, `Still to be fetched: ${missing.join(", ")}. Until then ${camera ? "I cannot see your hands" : mouth_ ? "I can only write my answers" : "I cannot understand your voice"}.`),
       off && h("p.tip", null, "Then come back and try again. Windows does not ask by itself."),
       h(".two", null, off ? pill("pri", "Open that page of Windows", () => post("/api/senses", { open: camera ? "webcam" : "microphone" })) : pill("pri", "Models and set-up", () => go("models")),
-        pill("sec", "Try again", () => (closeSheet(), camera ? useHands(true) : talk || startTalk()))));
+        !mouth_ && pill("sec", "Try again", () => (closeSheet(), camera ? useHands(true) : talk || startTalk()))));
     return true;
   }
   let palm = null;
@@ -1911,7 +1911,7 @@
     }
     if (current.speaker) {
       await current.speaker.finish();
-      if (current.speaker.error) note(`The voice failed: ${current.speaker.error.message}`, true);
+      if (current.speaker.error && !(/not installed/.test(current.speaker.error.message) && await explain("mouth"))) note(`The voice failed: ${current.speaker.error.message}`, true);
     }
     if (run === current) {
       run = null;
