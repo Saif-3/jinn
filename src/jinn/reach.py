@@ -18,6 +18,7 @@ import socket
 import subprocess
 import tempfile
 import time
+import unicodedata
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
@@ -567,7 +568,26 @@ def _plain(text: str) -> str:
 _NOUNS = {"profile", "account", "button", "tab", "icon", "link", "menu", "option", "the", "user", "person", "প্রোফাইল", "বাটন", "আইকন", "ট্যাব", "মেনু"}
 
 
+def _part(what: str) -> tuple[str, str, str]:
+    """“Save at the top right”: the words, and in which half of the screen they stand."""
+    found = re.search(r"(?i)^(.{2,}?),? (?:at|on|in|from)(?: the| my)? (?:very |far )?(top|upper|bottom|lower)?[ -]?(left|right)?(?: (?:side|corner|part|half))?(?: of (?:the |my )?(?:screen|window|page))?$", what.strip())
+    if found and (found[2] or found[3]):
+        return found[1], {"upper": "top", "lower": "bottom"}.get((found[2] or "").lower(), (found[2] or "").lower()), (found[3] or "").lower()
+    found = re.search(unicodedata.normalize("NFC", r"^(উপরে|উপরের|নিচে|নিচের)? ?(?:(ডান|বাম|বাঁ)(?: ?(?:পাশে|দিকে|কোণায়|কোনায়|পাশের|দিকের|কোণার|কোনার))?)? (.{2,})$"), unicodedata.normalize("NFC", what.strip()))
+    if found and (found[1] or found[2]):
+        return found[3], ("top" if found[1].startswith("উ") else "bottom") if found[1] else "", ("right" if found[2] == "ডান" else "left") if found[2] else ""
+    return what, "", ""
+
+
 def find_on_screen(words: list[tuple[str, float, float]], what: str) -> tuple[str, float, float]:
+    named, high, side = _part(what)
+    if high or side:  # the same word often stands twice; he says which one
+        wide, tall = _screen or (max((w[1] for w in words), default=0), max((w[2] for w in words), default=0))
+        there = [w for w in words if (not high or (w[2] < tall / 2) == (high == "top")) and (not side or (w[1] < wide / 2) == (side == "left"))]
+        try:
+            return find_on_screen(there, named)
+        except ToolError:
+            raise ToolError(f"“{what}” is not written anywhere on the screen now") from None
     wanted = _plain(what)
     names = [(_plain(text), text, x, y) for text, x, y in words]
     bare = " ".join(w for w in wanted.split() if w not in _NOUNS)  # "profile 118": on the screen stands only "118"
@@ -622,6 +642,33 @@ async def _click_screen_question(files: Files, what: str, button: str = "left") 
     return ("Click this?", f"“{what}” on the screen") if risky(what) else None
 
 
+async def _changed(before: Any) -> bool | None:
+    """Whether the screen looks different from the picture that was taken before the click. None: it cannot be told."""
+    if before is None:
+        return None
+    from PIL import Image, ImageChops
+
+    folder = Path(tempfile.mkdtemp(prefix="jinn-", dir=place.run_folder()))
+    try:
+        shot = folder / "screen.png"
+        async with _reading:
+            await _picture(shot, False)
+
+        def look() -> bool | None:
+            with Image.open(shot) as opened:
+                if opened.size != before.size:
+                    return None
+                small = (640, round(640 * opened.height / opened.width))
+                one, two = (picture.convert("L").resize(small) for picture in (before, opened))
+            return sum(ImageChops.difference(one, two).histogram()[14:]) > 40  # more than a clock that moves on
+
+        return await asyncio.to_thread(look)
+    except (ToolError, OSError, asyncio.TimeoutError):
+        return None
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 async def click_on_screen(files: Files, what: str, button: str = "left") -> Result:
     try:
         await work_window()  # Jinn's own window may lie over it
@@ -640,12 +687,16 @@ async def click_on_screen(files: Files, what: str, button: str = "left") -> Resu
             hands().post(OSEvent(kind, x, y, button="right" if right else "left", click_state=n // 2 + 1))
             hands().post(OSEvent("sleep", ms=45))
 
+    before = sight.SHOT.get("image") if sight.SHOT and not sight.SHOT.get("front") else None
     if (x, y) in _BOXES and await show_act("click_on_screen", _BOXES[x, y], seconds=1.5):
         await asyncio.sleep(0.6)  # he sees where before it happens
     back = await _his_hands_are_still()
     await asyncio.to_thread(click)
     if back:  # the pointer returns to where he had it, so both can work
         await asyncio.to_thread(lambda: hands().post(OSEvent("mouse_move", *back)))
+    await asyncio.sleep(1.1 if before is not None else 0)  # until the mark is gone and the program has answered
+    if await _changed(before) is False:
+        return Result(f"Clicked “{name}”, but nothing on the screen changed after it, so it probably did nothing. Look at the screen and try it another way, or tell him so honestly.", title=f"Clicked {what}, but nothing changed", doubt=True)
     return Result(f"Clicked “{what}”.", title=f"Clicked {what}")
 
 

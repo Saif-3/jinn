@@ -507,7 +507,9 @@ class Brain:
             used.append(call.name)
             work.append(("", [call], [(call, result)]))
             if result.ok or result.title == "Not allowed":
-                if call.name == "what_is_on_screen":
+                if result.doubt:
+                    reply = "ক্লিক করেছি, কিন্তু স্ক্রিনে কিছু বদলাতে দেখলাম না। ঠিক জায়গাটা আরেকটু বলে দেবেন?" if language == "bn" else "I clicked it, but nothing on the screen changed. Can you tell me more exactly where it is?"
+                elif call.name == "what_is_on_screen":
                     reply = onscreen.say(await onscreen.now(), language == "bn")
                 else:
                     reply = onscreen.after(call.name, result, language == "bn") or (quick.done[language != "bn"] if result.ok and quick.done[0] else commands.after(quick, result, language == "bn"))
@@ -758,7 +760,7 @@ class Brain:
                 reply = f"হয়ে গেছে: {shown}" if language == "bn" else f"Done: {shown}"
                 await emit({"type": "delta", "text": reply})
                 break
-            if online and len(calls) == 1 and results[0][1].ok and not said.strip() and not _SEVERAL.search(text) and not re.search(_nfc(r"(?i)\band\b|আর |এবং|তারপর|\?"), text) and (ready := _said_ready(calls[0], language == "bn")):
+            if online and len(calls) == 1 and results[0][1].ok and not results[0][1].doubt and not said.strip() and not _SEVERAL.search(text) and not re.search(_nfc(r"(?i)\band\b|আর |এবং|তারপর|\?"), text) and (ready := _said_ready(calls[0], language == "bn")):
                 # One thing was wanted, it is done and he sees it. Asking the brain for a sentence about it cost two to eight seconds more.
                 reply += ready
                 await emit({"type": "delta", "text": ready})

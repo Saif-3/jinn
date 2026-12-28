@@ -107,18 +107,31 @@ async def find(what: str) -> tuple[str, float, float]:
     from .brain import BrainError
 
     image, corner = await picture()
-    said = ""
-    try:
-        async with asyncio.timeout(14):
-            async for piece in ask("", _WHERE.format(what=what[:200]), image, 160):
+
+    async def seek(part: Any, longest: float) -> tuple[str, float, float] | None:
+        said = ""
+        async with asyncio.timeout(longest):
+            async for piece in ask("", _WHERE.format(what=what[:200]), part, 160):
                 said += piece
+        try:
+            found = json.loads(re.search(r"\{.*\}", said, re.S)[0])
+            x, y = float(found["x"]), float(found["y"])
+        except (TypeError, ValueError, KeyError):
+            return None
+        return (str(found.get("label") or what)[:80], x / 1000 * part.width, y / 1000 * part.height) if found.get("found") is True and 0 <= x <= 1000 and 0 <= y <= 1000 else None
+
+    try:
+        found = await seek(image, 14)
     except (BrainError, TimeoutError):
         raise ToolError(f"“{what}” is not written on the screen, and the online eyes do not answer now") from None
-    try:
-        found = json.loads(re.search(r"\{.*\}", said, re.S)[0])
-        x, y = float(found["x"]), float(found["y"])
-    except (TypeError, ValueError, KeyError):
-        found = {}
-    if found.get("found") is not True or not (0 <= x <= 1000 and 0 <= y <= 1000):
+    if found is None:
         raise ToolError(f"“{what}” cannot be seen on the screen now")
-    return str(found.get("label") or what)[:80], corner[0] + x / 1000 * image.width, corner[1] + y / 1000 * image.height
+    label, x, y = found
+    if image.width > 1700:  # it was made smaller to be sent, and a small button needs a closer look: only the part around it, as it is
+        left, top = max(0, min(image.width - 760, round(x - 380))), max(0, min(max(0, image.height - 520), round(y - 260)))
+        try:
+            if near := await seek(image.crop((left, top, min(image.width, left + 760), min(image.height, top + 520))), 7):
+                x, y = left + near[1], top + near[2]
+        except (BrainError, TimeoutError):
+            pass  # the first look was good enough
+    return label, corner[0] + x, corner[1] + y

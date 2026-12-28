@@ -74,6 +74,7 @@ class Result:
     ok: bool = True
     cards: list[dict] = field(default_factory=list)  # files that lie in front of him as cards
     show: dict = field(default_factory=dict)  # something the page opens by itself, such as a thing on the workbench
+    doubt: bool = False  # it was done, but what should have come of it cannot be seen
 
     @property
     def private(self) -> bool:
