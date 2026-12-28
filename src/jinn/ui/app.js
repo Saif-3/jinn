@@ -2083,20 +2083,20 @@
   const COMPLETE = word(
     "করো|করবা|করবে|করেন|করুন|করি|বলো|বলেন|বলুন|বলবা|দাও|দেন|দিও|দেখাও|খোলো|খুলো|বানাও|বানাবা|লেখো|লিখো|লিখবা|রাখো|রাখবা|চালাও|যাও|আছে|আছো|আছেন|নেই|নাই|নাও|চাই|হবে|হয়েছে|কী|কি|কেন|কত|কোথায়|কবে|কয়টা বাজে|পারো|পারবা|পারবে|দিবা|দিবে|দিবেন|দেবে|দেবেন|দিয়ো|দিয়েন|নিবা|নিও|নিয়ো|আনো|আনবা|যাবা|আসো|আসবা|শোনো|শোনাও|দেখো|দেখবা|পড়ো|পড়বা|খুলবা|পাঠাও|পাঠাবা|সাজাও|সরাও|কমাও|বাড়াও|থামো|জানাও|বুঝাও|খুঁজো|ঠিক আছে|ধন্যবাদ|please|thanks|thank you|now|okay|me",
   );
-  let patience = Math.min(2, Math.max(1, Number(recall("jinn.patience", "1.15")) || 1.15));
+  let patience = Math.min(2, Math.max(1, Number(recall("jinn.patience2", "1")) || 1));
   function learnPatience(cutOff) {
     patience = cutOff ? Math.min(2, patience * 1.25) : Math.max(1, patience * 0.985);
-    remember("jinn.patience", patience.toFixed(3));
+    remember("jinn.patience2", patience.toFixed(3));
   }
   function setWait(turn) {
     if (question) return (turn.wait = frames(0.6));
     const { said, melody } = turn;
     if (said && !turn.parts.length && orders.has(said)) return (turn.wait = frames(0.6));
-    let seconds = melody === null ? 1.8 : melody > 0.8 ? 1.3 : melody > 0.45 ? 1.7 : 2.4;
+    let seconds = melody === null ? 1.5 : melody > 0.8 ? 0.9 : melody > 0.45 ? 1.35 : 2.1; // shorter since 28 Dec 2026: "our conversation is slow"
     if (said && DANGLING.test(said)) seconds = 3;
     else if (said && (COMPLETE.test(said) || /[?？]$/.test(said))) {
       // In a long request a finished clause is often followed by another one.
-      seconds = turn.parts.length ? 1.5 : (melody ?? 0) > 0.4 ? 0.85 : 1.4;
+      seconds = turn.parts.length ? 1.2 : (melody ?? 0) > 0.4 ? 0.65 : 1.1;
     }
     turn.wait = frames(seconds * (seconds < 1 ? 1 : patience));
   }
@@ -2268,7 +2268,7 @@
       lab("When you pause"),
       h(".ln", null, words("Jinn waits", "Before it takes your sentence as finished"), h("span.r", null, segments("Jinn waits", [["1", "Short"], ["1.3", "Normal"], ["1.8", "Long"]], patience < 1.15 ? "1" : patience < 1.55 ? "1.3" : "1.8", (value) => {
         patience = Number(value);
-        remember("jinn.patience", value);
+        remember("jinn.patience2", value);
       }))),
       tip("Your voice becomes text on this laptop. The recording is never sent anywhere."),
     ],
