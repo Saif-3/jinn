@@ -215,6 +215,28 @@ _ABOUT_FILES = re.compile(_nfc(r"(?i)\b(files?|folders?|documents|downloads|desk
 _PRIVATE = {"notifications", "read_file", "look_at_screen", "click_on_screen"}  # what they find is answered on the laptop
 _waking: set[asyncio.Task] = set()
 _SAYS_ITSELF = {"sort_folder", "undo_sorting", "write_file", "create_folder", "move_file", "rename_file", "trash_file", "open_folder", "open_app", "open_file"}
+FILLERS = ("Let me think.", "One moment.", "Let me see.", "I am still working on it.", "Still on it, this takes a little.")  # said by the page (app.js) while he waits
+_READY = {
+    "open_folder": ("সামনে খুলে দিয়েছি।", "Here it is."), "open_app": ("খুলেছি।", "It is open."), "open_file": ("খুলেছি।", "It is open."), "open_website": ("খুলেছি।", "It is open."),
+    "search_in_browser": ("ফলাফল আপনার সামনে।", "The results are in front of you."), "click_on_screen": ("ক্লিক করেছি।", "Clicked."), "browser_go": ("হয়ে গেছে।", "Done."), "scroll_page": ("হয়ে গেছে।", "Done."),
+    "window_control": ("হয়ে গেছে।", "Done."), "set_volume": ("ঠিক আছে।", "Done."), "media_control": ("ঠিক আছে।", "Done."), "show_pictures": ("এই যে আপনার ছবি।", "Here are your pictures."),
+    "download_picture": ("ছবিটা নামিয়ে রেখেছি।", "The picture is downloaded."), "save_picture_on_page": ("ছবিটা Downloads-এ রেখেছি।", "The picture is in your Downloads folder."), "download_file": ("নামিয়ে রেখেছি।", "It is downloaded."),
+    "eyes_control": ("ঠিক আছে।", "All right."), "create_folder": ("ফোল্ডারটা বানিয়েছি।", "The folder is made."), "use_keyboard": ("লিখে দিয়েছি।", "Done."), "take_apart": ("ওয়ার্কবেঞ্চে রেখেছি।", "It is on the workbench."),
+}
+
+
+def _said_ready(call: Call, bengali: bool) -> str:
+    """The sentence for a deed that speaks for itself."""
+    if call.name == "visit" and isinstance(call.arguments, dict):
+        from .rooms import ROOMS
+
+        place_ = str(call.arguments.get("place", "")).strip().lower()
+        if place_.startswith(("close", "leave", "hide")):
+            return "ঠিক আছে।" if bengali else "Closed."
+        return ROOMS[place_][1 if bengali else 2] if place_ in ROOMS else ""
+    return _READY[call.name][0 if bengali else 1] if call.name in _READY else ""
+
+
 _SEVERAL = re.compile(_nfc(r"(?i)তারপর|এরপর|দুই(?:টা|টি|টো)|তিন(?:টা|টি)|চার(?:টা|টি)|\b(?:then|two|three|four|both|each)\b"))
 _LEAK = re.compile(r"\s*\((?:Reply|Answer|Write) in (?:natural )?(?:Bengali|English)[^)]*\)")
 _PAST = re.compile(_nfc(r"(?i)\b(did|done|have you|has|earlier|before|previous(?:ly)?|last|repeat|again|what (?:were|was)|remember)\b|করেছ|করলা|করলে|কী কর|কি কর|আগে|আবার বল|বলছ|বলেছ"))
@@ -696,6 +718,11 @@ class Brain:
                 reply = f"হয়ে গেছে: {shown}" if language == "bn" else f"Done: {shown}"
                 await emit({"type": "delta", "text": reply})
                 break
+            if online and len(calls) == 1 and results[0][1].ok and not said.strip() and not _SEVERAL.search(text) and not re.search(_nfc(r"(?i)\band\b|আর |এবং|তারপর|\?"), text) and (ready := _said_ready(calls[0], language == "bn")):
+                # One thing was wanted, it is done and he sees it. Asking the brain for a sentence about it cost two to eight seconds more.
+                reply += ready
+                await emit({"type": "delta", "text": ready})
+                break
             if repeats >= 2:  # it is going in circles: say what was really done
                 done = "; ".join(x.title + (f": {', '.join(x.items[:2])}" if x.items else "") for x in finished.values()) or "-"
                 reply = f"{'এই পর্যন্ত করতে পেরেছি' if language == 'bn' else 'This is what I did'}: {done}"
@@ -1010,7 +1037,7 @@ async def _ollama(messages: list[dict[str, Any]], offered: list[str], model: str
 # turned away at once, sometimes for a minute. Each of those had gone to the laptop's own model,
 # where an answer takes half a minute. Now a smaller Nemotron, which runs on other machines and
 # answers in a second, takes over until the large one has room again.
-HEDGE = 1.6  # seconds; an online brain that has not begun by then gets a rival
+HEDGE = 0.9  # seconds; an online brain that has not begun by then gets a rival
 _BUSY = {"until": 0.0, "answered": ONLINE_MODEL}
 _FULL = (429, 500, 502, 503, 504)
 

@@ -339,6 +339,7 @@
       if (e) g.line([[41, 1], [49, 9], [64, -8]], SNOW, 3.4);
       g.glow(52, 0, 60, ICE, 0.25 + e * 0.4);
     },
+    save_picture_on_page(g, t, e) { this.download_picture(g, t, e); },
     download_picture(g, t, e) { // a picture comes together out of the net, line by line from the top
       const c = e ? 1 : (t * 0.5) % 1.15;
       g.box(-62, -46, 124, 92, 8, { stroke: ICE, wide: 2.6, inside: 0.06, fill: ICE });

@@ -15,6 +15,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import quote_plus
 
+from .self import INSIDE
 from .system import machine, place
 from . import media, tools
 from .learning import DEFAULT_FOLDER
@@ -302,6 +303,11 @@ async def show_browser() -> None:
 
 async def search_in_browser(files: Files, query: str, site: str = "web") -> Result:
     where = next((name for name in _SEARCH if name in site.lower()), "web")
+    if INSIDE["small"] and "inside" not in site.lower():
+        from .reach import in_his_browser
+
+        await in_his_browser(_SEARCH[where].format(quote_plus(query)))
+        return Result(f"Searched {where} for “{query}” in a new tab of his own browser, in front of him. You cannot read that page; look_at_screen can.", title="Searched in your browser", items=[query])
     page = await BROWSER.open(_SEARCH[where].format(quote_plus(query)))
     await show_browser()
     return _page_result(page, f"Searched {where} for “{query}”. He sees the results now.")
@@ -405,7 +411,7 @@ async def browser_go(files: Files, action: str) -> Result:
         window = await work_window()
     except ToolError:
         window = None
-    mine = BROWSER.is_open and (window is None or not window.title or BROWSER.page.title[:30] in window.title or wanted.endswith("_short"))
+    mine = BROWSER.is_open and not INSIDE["small"] and (window is None or not window.title or BROWSER.page.title[:30] in window.title or wanted.endswith("_short"))
     if mine:
         page = await BROWSER.go(wanted)
         return Result(f"Done: {wanted.replace('_', ' ')}. Now at “{page.title}”.", title=wanted.replace("_", " ").capitalize(), items=[page.title or page.site])

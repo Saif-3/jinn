@@ -142,10 +142,18 @@
   }
 
   // ── Every picture of the camera ───────────────────────────────────────
-  const image = new Image();
+  // Two pictures take turns: a picture that is still being unpacked shows nothing, and that was the blinking of 28 Dec 2026.
+  let image = new Image(), coming = null;
+  function newShot(data) {
+    if (coming) return; // the one before is not ready yet; the next one comes in a moment
+    const next = (coming = new Image());
+    next.onload = () => ((image = next), (coming = null));
+    next.onerror = () => (coming = null);
+    next.src = `data:image/jpeg;base64,${data}`;
+  }
   function see(now) {
     if (!box || at > STEPS.length) return;
-    if (now.shot) image.src = `data:image/jpeg;base64,${now.shot}`;
+    if (now.shot) newShot(now.shot);
     const step = STEPS[at], hands = now.hands || [], m = hands[0] && measure(hands[0], now.tall), wants = (step?.want || "").split(" ");
     let bad = [], text = place(m, now.dark), fits = false;
     if (step && !text) {

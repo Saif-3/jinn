@@ -17,12 +17,14 @@ import shutil
 import socket
 import subprocess
 import tempfile
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
 import aiohttp
 
+from .self import INSIDE
 from .system import door, machine, place
 from .system.events import OSEvent
 from .system.keys import parse_combo
@@ -223,12 +225,29 @@ def _page_result(page: Page, done: str) -> Result:
     return Result(text, title=f"{done} {page.site}", items=[page.title or page.url])
 
 
+async def in_his_browser(url: str) -> None:
+    """A new tab in the browser that is in front of him, or in the one he uses for everything."""
+    program = ""
+    if not place.WINDOWS:
+        try:
+            app = f"{(window := await work_window()).app} {window.program}".lower()
+            names = next((names for word, names in _BROWSERS.items() if word in app), ())
+            program = next((found for name in names if (found := shutil.which(name))), "")
+        except ToolError:
+            pass
+    machine.launch(program, url) if program else machine.open_with_default(url)
+
+
+_BROWSERS = {"brave": ("brave", "brave-browser"), "chrom": ("google-chrome-stable", "google-chrome", "chromium"), "firefox": ("firefox",), "vivaldi": ("vivaldi",), "edge": ("microsoft-edge-stable", "microsoft-edge")}
+
+
 async def open_website(files: Files, url: str, where: str = "yours") -> Result:
     from . import play
     from .desk import search_in_browser, show_browser
 
-    if where.strip().lower() in ("his", "saif", "his browser", "own"):
-        machine.open_with_default(_check_url(url))
+    if where.strip().lower() in ("his", "saif", "his browser", "own") or INSIDE["small"] and "inside" not in where.lower():
+        # Beside the small bar he works on his desktop, so the page comes into the browser that he uses there.
+        await in_his_browser(_check_url(url))
         return Result("Opened in a new tab of his own browser. You cannot read that page.", title="Opened in your browser", items=[urlsplit(_check_url(url)).hostname or ""])
     parts = urlsplit(_check_url(url))
     if re.fullmatch(r"(?:www\.)?google\.[a-z.]+", parts.hostname or "") and (asked := parse_qs(parts.query).get("q")) and parts.path == "/search":
@@ -535,13 +554,26 @@ def _plain(text: str) -> str:
     return re.sub(r"[^\w\u0980-\u09ff]+", " ", text.casefold()).strip()
 
 
+_NOUNS = {"profile", "account", "button", "tab", "icon", "link", "menu", "option", "the", "user", "person", "প্রোফাইল", "বাটন", "আইকন", "ট্যাব", "মেনু"}
+
+
 def find_on_screen(words: list[tuple[str, float, float]], what: str) -> tuple[str, float, float]:
     wanted = _plain(what)
     names = [(_plain(text), text, x, y) for text, x, y in words]
+    bare = " ".join(w for w in wanted.split() if w not in _NOUNS)  # "profile 118": on the screen stands only "118"
+    if bare and bare != wanted and not any(wanted in n[0] for n in names):
+        wanted = bare
     for fits in (lambda n: n == wanted, lambda n: n.startswith(wanted), lambda n: wanted in n and len(n) < len(wanted) * 4):
         if wanted and (hits := [n for n in names if fits(n[0])]):
             hit = min(hits, key=lambda n: (len(n[0]), n[3]))
             return hit[1:]
+    tokens = wanted.split()
+    if len(wanted) < 4:  # a number or a letter has to stand there as a word of its own
+        near = [n for n in names if wanted in n[0].split()]
+    else:  # heard or read a little wrong
+        near = [n for n in names if SequenceMatcher(None, n[0], wanted).ratio() > 0.78 or len(tokens) > 1 and all(t in n[0] for t in tokens)]
+    if near:
+        return max(near, key=lambda n: SequenceMatcher(None, n[0], wanted).ratio())[1:]
     raise ToolError(f"“{what}” is not written anywhere on the screen now")
 
 
@@ -564,7 +596,7 @@ async def _click_screen_question(files: Files, what: str) -> tuple[str, str] | N
     return ("Click this?", f"“{what}” on the screen") if risky(what) else None
 
 
-async def click_on_screen(files: Files, what: str) -> Result:
+async def click_on_screen(files: Files, what: str, button: str = "left") -> Result:
     try:
         await work_window()  # Jinn's own window may lie over it
     except ToolError:
@@ -573,9 +605,13 @@ async def click_on_screen(files: Files, what: str) -> Result:
     if risky(name) and not risky(what):  # what is really there matters, not what the model called it
         raise ToolError(f"The text there is “{name}”. Ask for it by that name")
 
+    right, twice = "right" in button.lower() or "ডান" in button, "double" in button.lower()
+
     def click() -> None:
-        for kind in ("mouse_move", "mouse_down", "mouse_up"):
-            hands().post(OSEvent(kind, x, y))
+        hands().post(OSEvent("mouse_move", x, y))
+        hands().post(OSEvent("sleep", ms=45))
+        for n, kind in enumerate(("mouse_down", "mouse_up") * (2 if twice else 1)):
+            hands().post(OSEvent(kind, x, y, button="right" if right else "left", click_state=n // 2 + 1))
             hands().post(OSEvent("sleep", ms=45))
 
     if (x, y) in _BOXES and await show_act("click_on_screen", _BOXES[x, y], seconds=1.5):
@@ -737,7 +773,7 @@ for tool in (
     Tool("scroll_page", "Scroll the page he looks at, or go back to the page before", {"direction": "down, up or back (optional)"}, scroll_page, "Scrolling"),
     Tool("send_message", "Send a WhatsApp message or an email. It opens WhatsApp or Gmail in Jinn's browser by itself, so nothing has to be opened before", {"app": "whatsapp or gmail", "to": "name of the chat as saved, or the email address", "text": "the message", "subject": "email subject (optional)"}, send_message, "Sending", _message_question),
     Tool("look_at_screen", "Look at the window he is working in, on this laptop: to help him with it, to check what he does, or to find something. Not for Jinn's browser window: use look_at_page there", {"question": "what he wants to know (optional)"}, look_at_screen, "Reading the screen"),
-    Tool("click_on_screen", "Click something in another program by the words written on it. It finds them itself, no need to look first", {"what": "the words on it, for example Save"}, click_on_screen, "Clicking", _click_screen_question),
+    Tool("click_on_screen", "Click something in another program by the words written on it. It finds them itself, no need to look first", {"what": "the words on it, for example Save", "button": "left, right or double (optional: left)"}, click_on_screen, "Clicking", _click_screen_question),
     Tool("point_at", "Show him where something is on his screen with a ring around it, when he asks where to click or how to do something himself", {"what": "the words on it, for example Export", "say": "two or three words beside it (optional)"}, point_at, "Showing you where"),
     Tool("use_keyboard", "Type text or press keys in another program. It says whether the text can really be seen there. Not for Jinn's browser window", {"text": "what to type (optional)", "keys": "for example ctrl+t or enter (optional)", "window": "the program it is for, for example Konsole (optional: the one he worked in)"}, use_keyboard, "Writing your words", _keys_question),
     Tool("run_workflow", "Start one of Saif's own n8n workflows, only when he names one", {"name": "its name", "text": "what to give it (optional)"}, run_workflow, "Running the workflow", _workflow_question),

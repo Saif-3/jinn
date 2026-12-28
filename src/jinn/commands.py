@@ -107,9 +107,14 @@ _SKIP = re.compile(_nfc(rf"skip (?:the |this )?(?:ads?|adds?|advert(?:isement)?s
 _CLICK = re.compile(_nfc(r"(?:click|press|tap)(?: on)?(?: the)? (.{2,40}?)(?: (?:button|link|icon|menu|tab|option))?|(.{2,40}?)(?: (?:বাটন|বোতাম|লিংক|মেনু))?(?:টা|টায়|এ|ে|তে)? (?:ক্লিক করো|ক্লিক করেন|ক্লিক দাও|চাপ দাও|চাপো|click করো)"))
 _VAGUE = re.compile(_nfc(r"\b(?:it|this|that|there|here|first|second|third|last|enter|escape|space|key|number|video|result|and|then|thumb)\b|এটা|এইটা|ওটা|ওখান|এখান|প্রথম|দ্বিতীয়|তারপর"))
 _HANDS = {
-    "on": [r"(?:turn|switch) on (?:the )?(?:hands?(?: control| gestures?)?|gestures?(?: control)?)", r"(?:start|enable|use|open) (?:the )?(?:hands? (?:control|gestures?|mode)|gestures?(?: control)?)", r"(?:hands?|gestures?)(?: control| gestures?)? on", r"(?:হাতের ইশারা|হ্যান্ড জেসচার|হ্যান্ড কন্ট্রোল|জেসচার|hand gestures?|hand control)(?:টা)? (?:চালু|অন|on) ?(?:করো|কর|দাও|করেন)?"],
+    "on": [r"(?:turn|switch) on (?:the )?(?:hands?(?: control| gestures?)?|gestures?(?: control)?)", r"(?:start|enable|use|open) (?:the )?(?:hands? (?:control|gestures?|mode)|gestures?(?: control)?)", r"(?:hands?|gestures?)(?: control| gestures?)? on", r"(?:হাত|হ্যান্ড|হ্যান্ডস|hands?)(?: ?কন্ট্রোল)?(?:টা)? (?:চালু|অন|on) ?(?:করো|কর|দাও|করেন|হও)?", r"(?:হাতের ইশারা|হ্যান্ড জেসচার|হ্যান্ড কন্ট্রোল|জেসচার|hand gestures?|hand control)(?:টা)? (?:চালু|অন|on) ?(?:করো|কর|দাও|করেন)?"],
     "off": [r"(?:turn|switch) (?:off|of) (?:the )?(?:hands?(?: control| gestures?)?|gestures?(?: control)?|camera)", r"(?:stop|disable|close) (?:the )?(?:hands? (?:control|gestures?|mode)|gestures?(?: control)?|camera)", r"(?:hands?|gestures?|hand ?setter)(?: control| gestures?)? (?:off|of)", r"(?:হাতের ইশারা|হ্যান্ড জেসচার|হ্যান্ড কন্ট্রোল|জেসচার|ক্যামেরা|hand gestures?|hand control|camera)(?:টা)? (?:বন্ধ|অফ|off) ?(?:করো|কর|দাও|করেন)?"],
 }
+_PICK = re.compile(r"(?:choose|select|pick|click|press|tap|open|go to|double click|right click)(?: on)?(?: the)? ((?:profile|account|user|tab|person) .{1,30}|.{1,30} (?:profile|account|tab))|(?:choose|select|pick|right click|double click)(?: on)?(?: the)? (.{1,40}?)(?: (?:button|link|icon|menu|tab|option))?")
+_PROGRAMS = r"brave|chrome|chromium|firefox|edge|telegram|spotify|vs ?code|visual studio code|obs(?: studio)?|discord|zoom|vlc|gimp|blender|kdenlive|obsidian|steam|dolphin|konsole|notepad|excel|word|powerpoint|excel"
+_OPEN = re.compile(_nfc(rf"(?:open|start|launch|run|show|bring up)(?: up)?(?: my| the)? ({_PROGRAMS})(?: browser| app)?(?: (?:from|on|in) (?:my |the )?(?:screen|desktop|laptop|computer|pc))?|(?:আমার )?({_PROGRAMS}|ব্রেভ|ক্রোম|ফায়ারফক্স|টেলিগ্রাম)(?: ?(?:ব্রাউজার|অ্যাপ))?(?:টা)? (?:খোলো|খুলো|খুলে দাও|ওপেন করো|ওপেন কর|open করো|চালু করো)"))
+_NAME_BN = {"ব্রেভ": "brave", "ক্রোম": "chrome", "ফায়ারফক্স": "firefox", "টেলিগ্রাম": "telegram"}
+_NEW_TAB = re.compile(_nfc(r"(?:(?:make|open|create|take|get)(?: me)? (?:a |one )?new tab|new tab(?: open)?|(?:একটা )?(?:নতুন|new) (?:একটা )?(?:ট্যাব|tab)(?:টা)?(?: ?(?:খোলো|খুলো|খুলে|ওপেন করো|নাও))?)(?: and| then| আর| here| in brave| এখানে)*(?: (?:search(?: for)?|look up|google|find)(?: for)? (.{2,60}?)|(?: এখানে)? (.{2,60}?)(?: লিখে)? (?:সার্চ|খোঁজ|search)(?: ?(?:করো|কর|দাও))?)?(?: (?:here|there|in it|on it))?"))
 _APP = {"calculator": [r"open (?:the )?calculator", "ক্যালকুলেটর (?:খোলো|খুলুন|ওপেন করো)"], "terminal": [r"open (?:the |my )?terminal", "টার্মিনাল (?:খোলো|খুলুন|ওপেন করো)"]}
 
 _SAID = {
@@ -154,6 +159,8 @@ _TOP = {"download": "Downloads", "document": "Documents", "picture": "Pictures",
 _SORT = re.compile(r"(?i)(?:sort|short|organi[sz]e|tidy|arrange|clean)(?: up| out)?(?: (?:all|the|my|files|things|everything|in|inside|of))* ?(downloads?|documents?|pictures?|videos?|music|desktop)?(?: folders?)?(?: (?:up|for me|by kind|by type|properly|now))*")
 _SORT_BN = re.compile(_nfc(r"(?:আমার )?(?:ডাউনলোডস?|downloads?|ডকুমেন্টস?|documents?|পিকচারস?|pictures?|ছবির|ভিডিওস?|videos?|ডেস্কটপ|desktop)(?:[ -]?(?:ফোল্ডার|folder))?(?:টা|এর|-টা|ের)?(?: (?:ফাইল|file)(?:গুলো|গুলা|s)?)? ?(?:একটু )?(?:সর্ট|sort|সাজায়?ে?|সাজিয়ে|গুছিয়ে|গোছায়?ে?|গোছাও|সাজাও|অর্গানাইজ|organi[sz]e)(?: (?:করো|কর|করে|দাও|দেও|রাখো|দে|দিও))*"))
 _PICTURE = re.compile(r"(?i)download (?:me )?(?:any|an?|some|one|the)? ?(?:nice |random |free )?(?:images?|pictures?|photos?|pics?)(?: of (.{2,40}?))?(?: (?:on|in|into|to|for) (?:my |the )?(?:pictures?(?: folder)?|me|laptop|computer))?")
+_PICTURE_OF = re.compile(r"(?i)(?:yes )?(?:download|save|get)(?: me)?(?: an?| the| some| one)? (.{2,40}?) (?:images?|pictures?|photos?|pics?|wallpapers?)(?: (?:to|in|into|on|for) (?:my |the )?(downloads?|pictures?|desktop)(?: folder)?)?")
+_PAGE_PICTURE = re.compile(r"(?i)(?:download|save|get)(?: me)?(?: the| that| this)? ?(first|second|third|fourth|fifth|last|next|1st|2nd|3rd|[1-9])?(?: one)? ?(?:image|picture|photo|pic)(?: (?:you (?:can )?see|(?:from|on|in) (?:the |this |that )?(?:page|screen|web|browser|results?)|here|there))+|(?:download|save) (?:the |that )(first|second|third|last)(?: one| image| picture| photo)")
 _UNSORT = re.compile(_nfc(r"(?i)undo (?:the |that |last )?sort(?:ing)?|(?:put|bring) (?:the |my )?files back(?: where they were)?|সাজানোটা (?:ফেরত|আগের মতো).*|আগের মতো করে দাও"))
 _MAIL = re.compile(_nfc(r"(?i)(?:read|open|check|show)(?: me)?(?: my| the)? ?(?:e ?-?mails?|gmail|inbox|mail)(?: for me| please)?|(?:আমার )?(?:ইমেইল|ই-মেইল|মেইল|জিমেইল|email|gmail|mail)(?:টা|গুলো)? ?(?:পড়ো|পড়ে শোনাও|খোলো|দেখাও|চেক করো|ওপেন করো)"))
 
@@ -179,6 +186,20 @@ def match(text: str, on_shorts: bool = False) -> Quick | None:
     for pattern, tool, values, done in _TABLE:
         if pattern.fullmatch(said):
             return Quick(tool, dict(values), done)
+    from .self import INSIDE
+
+    if found := _NEW_TAB.fullmatch(said):
+        if what := (found[1] or found[2] or "").strip():
+            return Quick("search_in_browser", {"query": what}, ("সার্চ করেছি, ফল সামনে।", "Here are the results."))
+        return Quick("browser_go", {"action": "new_tab"}, _SAID["new_tab"])
+    if found := _OPEN.fullmatch(said):
+        name = found[1] or found[2]
+        return Quick("open_app", {"name": _NAME_BN.get(name, name)}, ("খুলেছি।", "It is open."))
+    if INSIDE["small"] and (found := _PICK.fullmatch(said)):  # beside the small bar he means what is written on his desktop
+        what = (found[1] or found[2]).strip()
+        if not _VAGUE.search(what):
+            how = "right" if said.startswith("right") else "double" if said.startswith("double") else ""
+            return Quick("click_on_screen", {"what": what} | ({"button": how} if how else {}), ("ক্লিক করেছি।", "Clicked."))
     if len(said) < 110 and _ONLINE_DEAD.search(said):
         return Quick("check_online_brain", {}, ("", ""))
     if _ONLINE.fullmatch(said) and _ONLINE_SURE.search(said) and re.search(_nfc(r"check|test|running|work|expire|ok|valid|alive|connected|gone|fine|চেক|ঠিক|কাজ|চল|এক্সপ"), said):
@@ -197,6 +218,11 @@ def match(text: str, on_shorts: bool = False) -> Quick | None:
         return Quick("take_apart", {"thing": thing}, ("ওয়ার্কবেঞ্চে রেখেছি। হাত, মাউস বা কথা দিয়ে খুলে দেখুন।", "It is on the workbench. Take it apart with your hand, the mouse or your voice."))
     if found := _BENCH_BN.search(said):
         return Quick("take_apart", {"thing": next(name for name, rule in _THING_BN.items() if re.fullmatch(_nfc(rule), found[1]))}, ("ওয়ার্কবেঞ্চে রেখেছি। হাত, মাউস বা কথা দিয়ে খুলে দেখুন।", "It is on the workbench."))
+    if found := _PAGE_PICTURE.fullmatch(said):
+        return Quick("save_picture_on_page", {"which": found[1] or found[2] or "first"}, ("ছবিটা Downloads ফোল্ডারে রেখেছি।", "The picture is in your Downloads folder."))
+    if (found := _PICTURE_OF.fullmatch(said)) and not re.search(r"\b(?:that|this|page|screen|see)\b", found[1]):
+        folder = {"d": "Downloads", "p": "Pictures"}.get((found[2] or "")[:1], "Downloads")
+        return Quick("download_picture", {"about": found[1].strip(), "folder": "Desktop" if (found[2] or "").startswith("desk") else folder}, ("ছবিটা নামিয়ে রেখেছি।", "The picture is downloaded."))
     if found := _PICTURE.fullmatch(said):
         return Quick("download_picture", {"about": (found[1] or "").strip(), "folder": "Pictures"}, ("ছবিটা Pictures ফোল্ডারে রেখেছি।", "The picture is in your Pictures folder."))
     if found := _SORT.fullmatch(said):

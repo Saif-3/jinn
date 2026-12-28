@@ -22,7 +22,7 @@ ROOMS: dict[str, tuple[str, str, str, str]] = {
     "home": (r"home(?: ?screen| ?page)?|main (?:screen|page|room|view)|(?:the )?orb|start(?: screen| page)?|room|front page|হোম(?: ?স্ক্রি?ন| ?পেজ)?|হোমে|হোম ?পেজে|শুরুতে|আগের জায়গায়|মেইন (?:স্ক্রি?নে?|পেজে?)", "এই যে, হোমে ফিরলাম।", "Home again.", "the Orb alone, nothing else open"),
     "space": (r"space|(?:my |your )?(?:folders?|files) (?:map|view|room)|city|স্পেস(?:টা|ে|-এ)?|আমার স্পেস(?:টা|ে|-এ)?", "এটা আপনার স্পেস। ফোল্ডার আর খোলা উইন্ডো।", "Your space: folders and open windows.", "his folders as houses on water, and his open windows"),
     "mind": (r"(?:your )?(?:mind|brain|knowledge|notes|head|judge(?: page| room)?)|মাইন্ড(?:টা|ে|-এ)?|ব্রেই?ন(?:টা|ে|-এ)?|(?:তোমার )?(?:মাথা(?:টা|য়)?|মন(?:টা|ে)?)|জাজ(?:ের পেজে?)?", "এটা আমার মাইন্ড। বাঁয়ে আপনার বিচারের অপেক্ষায় থাকা প্রশ্নগুলো।", "My mind. On the left are the questions that wait for you.", "what Jinn knows, the questions he judges, what the models teach each other"),
-    "bench": (r"(?:work ?)?bench|work ?shop|(?:3d|three d) (?:view|room|table|place)|(?:ওয়ার্ক ?)?বেঞ্চ(?:টা|ে|-এ)?|ওয়ার্কশপ(?:ে|টা)?", "এই যে ওয়ার্কবেঞ্চ।", "The workbench.", "3D things that can be taken apart by hand"),
+    "bench": (r"(?:work ?)?bench|(?:the |a )?(?:bent|benz|bends?|banch|bunch|bain|vench|bains|bands?|bank|beanch|benches)|work ?shop|(?:3d|three d) (?:view|room|table|place)|(?:ওয়ার্ক ?)?বেঞ্চ(?:টা|ে|-এ)?|ওয়ার্কশপ(?:ে|টা)?", "এই যে ওয়ার্কবেঞ্চ।", "The workbench.", "3D things that can be taken apart by hand"),
     "talk": (r"(?:the |our )?(?:chat|conversation|talk|history|messages)(?: page| panel| window)?|চ্যাট(?:টা|ে)?|কথোপকথন(?:টা)?|আলাপ(?:টা)?", "কথাবার্তা বাঁয়ে খুলেছি।", "The conversation is on the left.", "everything that was said"),
     "terminal": (r"(?:your |the )?(?:inner |own )?terminal(?: panel)?|command line|টার্মিনাল(?:টা|ে)?", "টার্মিনাল খুলেছি।", "The terminal.", "commands that he types himself"),
     "report": (r"(?:the |your )?(?:learning |progress )?report|রিপোর্ট(?:টা|ে)?", "এই যে রিপোর্ট।", "Here is the report.", "what Jinn learned, day by day"),
@@ -66,6 +66,9 @@ def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     for name, (names, on, off) in _SENSES.items():
         for words, words_bn, state, done in ((_ON, _ON_BN, "on", on), (_OFF, _OFF_BN, "off", off)):
             if re.fullmatch(_nfc(rf"(?:{words}) (?:{names})|(?:turn|switch) (?:{names}) {'off?' if state == 'off' else 'on'}|(?:{names}) (?:{state}|{words_bn})"), said):
+                return "eyes_control", {"state": state}, done
+            # "Screen on", "see on", "স্ক্রিন অন": his short words for the same eyes (28 Dec 2026).
+            if re.fullmatch(_nfc(rf"(?:(?:turn|switch) )?(?:the |my |your )?(?:screen|see|sea|sight|look|স্ক্রি?ন|স্ক্রীন|সি|দেখা)(?:টা)? (?:{state}{'|of' if state == 'off' else ''}|{'অন|চালু' if state == 'on' else 'অফ|বন্ধ'})(?: ?(?:করো|কর|দাও))?|(?:turn|switch) {state} (?:the |my )?(?:screen|sight)|(?:চোখ|আই) {'অন|চোখ চালু' if state == 'on' else 'অফ'}"), said):
                 return "eyes_control", {"state": state}, done
     if _TEACH.fullmatch(said):
         return "visit", {"place": "hands"}, ROOMS["hands"][1:3]

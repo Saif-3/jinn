@@ -18,6 +18,7 @@ import os
 
 os.environ.setdefault("OMP_NUM_THREADS", "4")  # voices and ears leave some of the processor to the picture
 import re
+import threading
 import time
 import uuid
 import wave
@@ -916,6 +917,16 @@ def _voice_parts(audio: np.ndarray) -> list[dict]:
     return get_speech_timestamps(audio, options)
 
 
+def near(audio: np.ndarray) -> np.ndarray:
+    """A quiet voice as if he sat close by: the hum below every voice goes, and the rest becomes as loud as the ears like it."""
+    spectrum = np.fft.rfft(audio)
+    low = np.fft.rfftfreq(audio.size, 1 / 16000)
+    spectrum *= np.clip((low - 60) / 40, 0, 1)
+    audio = np.fft.irfft(spectrum, audio.size).astype(np.float32)
+    loud = float(np.percentile(np.abs(audio), 99.5))
+    return np.clip(audio * min(14.0, max(1.0, 0.5 / max(loud, 1e-4))), -1, 1)
+
+
 def _transcribe(recording: bytes, language: str) -> str:
     from faster_whisper.audio import decode_audio
 
@@ -923,8 +934,9 @@ def _transcribe(recording: bytes, language: str) -> str:
     if audio.size > MAX_AUDIO_SECONDS * 16000:
         raise ValueError(f"the recording is longer than {MAX_AUDIO_SECONDS} seconds")
     # Whisper invents words for silence and noise, so do not ask it about a recording without a voice.
-    if audio.size < 16000 * 0.3 or float(np.abs(audio).max()) < 0.01 :
+    if audio.size < 16000 * 0.3 or float(np.abs(audio).max()) < 0.004:
         return ""
+    audio = near(audio)
     audio, left = only_talk(audio)
     # In doubt the English ear decides: on coughs it hears nothing at all, on his voice always something.
     if left == "nothing" or left == "doubt" and ears.installed() and not re.sub(r"(?i)\b(?:uh+|um+|m+-?hm+|mm+|hm+|ah+|oh)\b|\W", "", ears.only_words(audio)):
@@ -1233,6 +1245,12 @@ async def _warm_up(app: web.Application) -> None:
                 step()
             except Exception as exc:  # reported again, on the page, when it is really used
                 print(f"Jinn warm-up: {type(exc).__name__}: {exc}", flush=True)
+
+        if english_voice.installed():
+            from jinn import rooms
+
+            always = [*brain.FILLERS, *(en for _, en in brain._READY.values()), *(en for *_, (_, en) in commands._TABLE), *(room[2] for room in rooms.ROOMS.values()), "Closed.", "Pressed.", "I make myself small.", "All of them are gone.", "Here are the results."]
+            threading.Thread(target=english_voice.prepare, daemon=True, args=([said for said in dict.fromkeys(clean_for_speech(x) for x in always if x) if said], "grace", lambda: time.monotonic() - study.LAST_USED[0] < 25 or (machine.heat() or 0) > 86)).start()
 
     app[_WARM] = asyncio.create_task(asyncio.to_thread(load))
 

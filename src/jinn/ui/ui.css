@@ -691,6 +691,8 @@ body[data-shape="full"][data-view="space"] #caption.on { background: #06132ae0; 
 #tucked { position: fixed; z-index: 19; left: 24px; bottom: calc(var(--base) + 4px); display: flex; gap: 8px; }
 #tucked[hidden] { display: none; }
 .talking #tucked { left: 424px; }
+#tucked .chip { display: flex; }
+#tucked .chip > button:first-child { border-radius: 10px 0 0 10px; } #tucked .chip > .x { padding: 0 9px; border-radius: 0 10px 10px 0; color: #a9c4ea; } #tucked .chip > .x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 #tucked button { max-width: 190px; min-height: 40px; padding: 6px 17px; overflow: hidden; border-radius: 10px; background: #0f2a50f2; box-shadow: inset 0 0 0 1px #7cd8ff59, 0 10px 26px #00030a90; font-weight: 580; text-overflow: ellipsis; white-space: nowrap; animation: rise 0.3s var(--ease); }
 #tucked button:hover { background: #1b437c; }
 [data-shape="small"] #tucked { display: none; }
@@ -708,3 +710,8 @@ body[data-shape="full"][data-view="space"]:not(:has(#shelf:not([hidden]), #galle
 #machine button:hover { background: #17396acc; } #machine button > span { display: block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #machine button > i { position: absolute; left: 13px; right: 13px; bottom: 6px; height: 2px; border-radius: 2px; background: #7cd8ff2b; } #machine button > i > i { display: block; height: 100%; border-radius: 2px; background: var(--ice); }
 .fits { margin-left: 9px; padding: 2px 8px; border-radius: 6px; font: 600 12px var(--ui); background: #7cd8ff26; color: #bfeaff; } .fits.large { background: #ffffff12; color: #a9b8cf; }
+
+/* He sees that Jinn works, and for how long. */
+#words.busy { color: #bfeaff; animation: busy 1.5s ease-in-out infinite; font-variant-numeric: tabular-nums; }
+@keyframes busy { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { #words.busy { animation: none; } }

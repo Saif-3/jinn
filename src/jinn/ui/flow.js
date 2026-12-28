@@ -17,7 +17,7 @@
   const N = 13, CYAN = "#7cd8ff", GREEN = "#4fe6a0", RED = "#ff5b4d", LIGHT = "#fbf1dc";
   const clamp = (x) => Math.max(0, Math.min(1, x)), mix = (a, b, x) => a + (b - a) * x, soft = (x) => ((x = clamp(x)), x * x * (3 - 2 * x)), out = (x) => 1 - (1 - clamp(x)) ** 3;
   const rnd = (n) => ((n = Math.sin(n * 127.1 + 11.7) * 43758.5453), n - Math.floor(n));
-  const OF = { download_file: "come", download_picture: "come", write_file: "write", make_page: "write", make_project: "write", create_folder: "write", edit_file: "change", move_file: "move", rename_file: "", trash_file: "burst", send_message: "send", read_file: "read", open_file: "open" };
+  const OF = { download_file: "come", download_picture: "come", save_picture_on_page: "come", write_file: "write", make_page: "write", make_project: "write", create_folder: "write", edit_file: "change", move_file: "move", rename_file: "", trash_file: "burst", send_message: "send", read_file: "read", open_file: "open" };
   const bodies = new Map(); // kind → { texture, full: which of the pieces are not empty }
   function body(kind) {
     kind = forms.of(kind);

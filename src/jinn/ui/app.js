@@ -936,7 +936,7 @@
       speak(now), nth++;
       if (later) say(later, last);
     };
-    const speak = (text) => {
+    const speak = (text, soft = false) => {
       // One after the other: side by side they took each other's processor, and the second sentence came before the first.
       let began = 0;
       const sound = making.catch(() => {}).then(() => ((began = performance.now()), post("/api/speak", { text, voice: voiceBn, english: voiceEn }, abort.signal))).then(async (response) => {
@@ -952,6 +952,7 @@
       queue = queue.then(async () => {
         try {
           if (abort.signal.aborted || speaker.error) return;
+          speaker.soft = soft;
           await play(sound, speaker, text);
         } catch (error) {
           if (!abort.signal.aborted) speaker.error = error;
@@ -974,6 +975,7 @@
         pending = pending.slice(part[0].length);
       }
     };
+    speaker.filler = (text) => !waiting && !pending && speak(text, true); // only into silence
     speaker.finish = () => {
       say(pending.trim(), true);
       pending = "";
@@ -1096,19 +1098,21 @@
         ["settings", "key"].includes(sheetKind) && { kind: "", name: "Settings", words: "settings?|sheet|সেটিংস|সেটিং", close: closeSheet, back: () => go("main") },
         !paper.hidden && { kind: "report", name: paper.getAttribute("aria-label") || "Report", words: "report|manual|paper|রিপোর্ট|ম্যানুয়াল", close: () => (paper.hidden = true), back: () => (paper.hidden = false) },
         !$("terminal").hidden && { kind: "terminal", name: "Terminal", words: "terminal|টার্মিনাল", close: showTerminal, back: showTerminal },
+        page.classList.contains("talking") && { kind: "talk", name: "Conversation", words: "conversation|chat|talk|messages?|কথাবার্তা|চ্যাট|আলাপ", close: () => converse(false), back: () => converse(true) },
         names[view] && { kind: view, name: names[view], words: `${view}|map|brain|model|view|${{ space: "স্পেস|ম্যাপ", mind: "মাইন্ড|ব্রেইন", bench: "বেঞ্চ|মডেল" }[view]}`, close: () => look(view), back: () => stage.now === view || look(view) },
       ].filter(Boolean);
     };
     function show() {
-      bar.replaceChildren(...kept.map((one) => h("button", { "data-tip": `${one.name}|Press to open it again, or say “bring it back”`, onclick: () => up(one) }, h("span", { dir: "auto" }, one.name))));
+      bar.replaceChildren(...kept.map((one) => h(".chip", null, h("button", { "data-tip": `${one.name}|Press to open it again, or say “bring it back”`, onclick: () => up(one) }, h("span", { dir: "auto" }, one.name)), h("button.x", { "aria-label": `Close ${one.name}`, "data-tip": "Close it", onclick: () => (drop(one), show()) }, icon("close")))));
       bar.hidden = !kept.length;
     }
     const drop = (one) => { const i = kept.findIndex((k) => k.name === one.name); if (i >= 0) kept.splice(i, 1); };
-    function down(one) { const { name, back } = one; drop(one), one.close(), kept.push({ name, back }), kept.length > 4 && kept.shift(), show(); }
+    const CORNER = /(?:from|at|on|in)(?: the| my)? (?:(?:bottom|left|lower|down|corner|side|screen)[ -]?)+$|^নিচ(?:ের|ে)? ?(?:বাম|বাঁ)?(?: পাশের| দিকের)? /;
+    function down(one) { const { name, back, words } = one; drop(one), one.close(), kept.push({ name, back, words }), kept.length > 4 && kept.shift(), show(); }
     function up(one) { drop(one), show(), one.back(); }
     const POLITE = /^(?:(?:ok(?:ay)?|jinn|jin|hey|please|now|just|stop|can you|could you|i said|i(?:'| a)?m asking you(?: to)?|i want you to|ওকে|আচ্ছা|জিন|এখন|প্লিজ)[, ]+)+/;
-    const DOWN = /^(?:minimi[sz]e|hide|put (?:away|down)|tuck away)(?: down)?\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:মিনিমাইজ|minimi[sz]e|নামিয়ে|লুকিয়ে|লুকাও|হাইড|namiye|lukao)(?: ?(?:করো|কর|করে|দাও|রাখো|দেন|করেন|koro|kore|dao|rakho))*$/;
-    const SHUT = /^(?:close|shut|exit|quit)\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:বন্ধ|ক্লোজ|bondho|close)(?: ?(?:করো|কর|করে|দাও|koro|kore|dao))*$/;
+    const DOWN = /^(?:minimi[sz]e|minimum|minimis|minim|mini my[sz]e|many my[sz]e|hide|put (?:away|down)|tuck away)(?: down)?\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:মিনিমাইজ|minimi[sz]e|নামিয়ে|লুকিয়ে|লুকাও|হাইড|namiye|lukao)(?: ?(?:করো|কর|করে|দাও|রাখো|দেন|করেন|koro|kore|dao|rakho))*$/;
+    const SHUT = /^(?:close|shut|exit|quit|remove|clear|dismiss|get rid of)\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:বন্ধ|ক্লোজ|সরাও|সরিয়ে|bondho|close)(?: ?(?:করো|কর|করে|দাও|koro|kore|dao))*$/;
     const UP = /^(?:bring|get|take|put|open|show)(?: me)? (?:it|that|this|them|the (\w+)(?: folder)?) (?:back|up|again)$|^(?:restore|maximi[sz]e|un ?minimi[sz]e)\b ?(.*)$|^(.*?)(?:টা|টাকে)? ?(?:আবার আনো|ফিরিয়ে আনো|আবার দেখাও|আবার খোলো|abar ano|abar kholo)$/;
     const PLAIN = /^(?:it|this|that|the|a|an|my|your|window|windows|one|thing|on|in|inside|screen|which|is|are|open|here|of|jinn'?s?|folder|to|for me|please|now|এটা|ওটা|এইটা|উইন্ডো|জানালা|স্ক্রিনের|জিনের|ভেতরের|eta|ota|window|\s)*$/;
     /** Gives what to say, or nothing when it was meant for somebody else. */
@@ -1122,7 +1126,15 @@
       }
       const put = DOWN.exec(said), shut = !put && SHUT.exec(said), found = put || shut;
       if (!found) return "";
-      const what = (found[1] ?? found[2] ?? "").trim(), list = open();
+      const what = (found[1] ?? found[2] ?? "").trim().replace(CORNER, "").trim(), list = open();
+      // What lies put down at the bottom left can be closed there too, one or all of it.
+      if (shut && kept.length) {
+        if (/^(?:them|these|those|all|everything|all of (?:them|it)|(?:all |the |these |three |two )*(?:tabs?|names?|buttons?|chips?)|সব(?:গুলো|টা)?|এগুলো|ওগুলো)$/.test(what)) return kept.splice(0), show(), bn ? "সব সরিয়েছি।" : "All of them are gone.";
+        const gone = kept.filter((k) => what.split(/[ ,]+/).some((w) => w.length > 2 && (k.name.toLowerCase().startsWith(w.replace(/s$/, "")) || new RegExp(`^(?:${k.words})s?$`.normalize("NFC")).test(w))));
+        const lies = list.some((o) => new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা|\\s|$)`.normalize("NFC")).test(what));
+        if (gone.length && !lies) return gone.forEach(drop), show(), bn ? "বন্ধ করেছি।" : "Closed.";
+        if (!list.length && PLAIN.test(what)) return drop(kept.at(-1)), show(), bn ? "বন্ধ করেছি।" : "Closed.";
+      }
       if (/^(?:jinn|yourself|জিন|নিজেকে)$/.test(what)) return ""; // his own window: the desktop does that
       if (put && !list.length && PLAIN.test(what)) return setTimeout(() => setShape("small"), 500), bn ? "আমি ছোট হয়ে যাচ্ছি।" : "I make myself small."; // nothing lies open: he means Jinn
       const one = list.find((o) => new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা|\\s|$)`.normalize("NFC")).test(what) || what && o.name.toLowerCase() === what) || (PLAIN.test(what) && list[0]);
@@ -1709,10 +1721,16 @@
   const ABOUT_IT = new RegExp("\\b(?:this|that|it|part|piece|thing|holding|hold|pointed|pointing|selected|chosen|clicked)\\b|এটা|এইটা|ওটা|পার্ট|অংশ|জিনিস|পয়েন্ট|ধর|সিলেক্ট".normalize("NFC"), "i");
   /** live: Gemini Live handed this wish on. What was answered online it says itself; the rest Jinn says. Gives the turn. */
   /** How long he waited, in numbers only and on this computer only: from his last word to Jinn's first sound. */
-  let pace = null;
+  let pace = null, fillers = 0;
+  const FILLERS = {
+    soon: [["Let me think.", "One moment.", "Let me see."], ["একটু ভাবছি।", "এক মুহূর্ত।", "দেখছি।"]],
+    long: [["I am still working on it.", "Still on it, this takes a little."], ["এখনো কাজ করছি।", "একটু সময় লাগছে, থামিনি।"]],
+  };
   async function send(text, spoken = false, live = false) {
     const mine_ = spoken && !live ? pace : null;
     pace = null;
+    // It must never look as if it had stopped: a word when the answer takes longer than a breath, one more when it takes long.
+    const bangla = /[\u0980-\u09ff]/.test(text), told = ++fillers, waiting = [];
     const current = { abort: new AbortController(), speaker: null, text, answered: false };
     // First of all: does he mean what lies open here? Only then may anything make room for the answer. Until 28 Dec 2026
     // the folder was cleared away first, and then nobody knew any more which folder he meant.
@@ -1731,6 +1749,7 @@
     const steps = makeSteps(reply);
     setState(chosen().id === "deep" ? "hard" : "normal", "Thinking");
     if (voiceOn && !live) current.speaker = makeSpeaker(() => {
+      if (current.speaker?.soft) return; // that was only "let me think"
       current.answered = true;
       if (mine_ && !mine_.told) {
         mine_.told = true;
@@ -1743,6 +1762,13 @@
     let answer = "";
     let finished = false;
     let problem = null;
+    current.since = performance.now();
+    waiting.push(setInterval(() => run === current && !answer ? refresh() : 0, 500));
+    if (spoken && current.speaker) {
+      const say = (words) => run === current && !answer && !question && current.speaker?.filler(words[Number(bangla)][told % words[0].length]);
+      waiting.push(setTimeout(say, 1400, FILLERS.soon), setTimeout(say, 9000, FILLERS.long), setTimeout(say, 24000, FILLERS.long));
+    }
+    current.abort.signal.addEventListener("abort", () => waiting.forEach(clearTimeout));
     let maybeMusic = false; // it opened something that may be playing now
     if (person.who !== "guest" && !live && ownWords(text, reply, current)) return;
     // What goes through the gate on the map is this question itself, on its way to the large model.
@@ -1759,6 +1785,7 @@
             current.speaker.stop(); // he is listening to the song, so the answer is only written
             current.speaker = null;
           }
+          if (!answer) waiting.splice(0).forEach(clearTimeout), setTimeout(refresh);
           answer += event.text;
           reply.write(answer, false);
           if (Math.random() < 0.25) scene.pulse("chat", false);
@@ -2133,7 +2160,9 @@
     else mine.recent.push(loudness);
     if (mine.recent.length > frames(4)) mine.recent.shift();
     const floor = [...mine.recent].sort((a, b) => a - b)[mine.recent.length >> 3] ?? 0.003;
-    const base = Math.max(0.009, Math.min(0.06, floor * 3.2)), over = Math.max(base, mine.learned > frames(1.5) ? Math.min(0.2, mine.echoes * played * 1.2) : Math.min(0.09, mine.echo * 1.7));
+    // Three times the noise meant shouting beside a fan. Now a little above it is enough: whether it is a voice at all
+    // is heard by the server a moment later (isVoice), so a noise that gets through here says nothing.
+    const base = Math.max(0.0045, Math.min(0.045, floor * 1.75 + 0.0015)), over = Math.max(base, mine.learned > frames(1.5) ? Math.min(0.2, mine.echoes * played * 1.2) : Math.min(0.09, mine.echo * 1.7));
     if (mine.live && !question) return mine.live.ready ? liveFrame(mine, chunk, loudness, speaking || mine.live.playing.length ? over : base, speaking) : undefined;
     let turn = mine.turn;
     const limit = turn ? base * 0.7 : speaking ? over : base;
@@ -2333,7 +2362,13 @@
       note(error.message, true);
     }
     if (talk !== mine) return; // turned off meanwhile
-    const heard = wordsOf(text);
+    let heard = wordsOf(text);
+    if (over && heard.length > 4) { // the end of Jinn's own sentence got into the beginning of his: "My mind on the left of okay, open terminal"
+      const own = new Set(wordsOf(chat.lastElementChild?.textContent || ""));
+      let n = 0;
+      while (n < heard.length && own.has(heard[n])) n++;
+      if (n > 2 && heard.length - n > 1) (text = text.split(/\s+/).slice(n).join(" ")), (heard = wordsOf(text));
+    }
     if (question) return heard.length && question.ready ? decide(heard) : undefined;
     // Music from the loudspeakers is in the microphone too, so then he starts with "Jinn".
     if (music.loud && !/^(?:(?:hey|hi|ok|okay|হেই|ওকে|এই|শোনো|আচ্ছা) )?(?:jinn|jin|gene|jean|gin|জিন|জ্বিন|জীন)(?: |$)/u.test(heard.join(" ")) && !stops(heard)) {
@@ -3282,7 +3317,9 @@
     field.placeholder = run ? label + (/[?.]$/.test(label) ? "" : "…") : !connected ? "Jinn is starting…" : "Ask Jinn…";
     $("wave").hidden = !talk;
     $("words").hidden = !talk || !(talk.words || run || !ready);
-    $("words").textContent = !ready ? "Allow the microphone…" : talk?.words || label;
+    const since = run && !run.answered && run.since ? (performance.now() - run.since) / 1000 : 0; // he sees that it works, and for how long
+    $("words").textContent = !ready ? "Allow the microphone…" : since > 0.9 ? `${label}… ${Math.floor(since)} s` : talk?.words || label;
+    $("words").classList.toggle("busy", since > 0.9);
     $("mark").hidden = !run || page.dataset.orb === "speak";
     $("gear").hidden = Boolean(talk) || Boolean(run) || typed;
     $("fold").hidden = !small() || !showing || Boolean(sheetKind) || Boolean(run) || Boolean(talk);

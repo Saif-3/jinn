@@ -373,3 +373,73 @@ def test_short_of_memory_his_own_trained_brain_steps_in(monkeypatch):
     # A little more right, but twice as slow: he waits for every answer.
     monkeypatch.setattr(brain, "_compared", lambda: {brain.MODEL: {"tools": {"right": 31, "of": 36, "seconds": 7.1}}, brain.OWN: {"tools": {"right": 34, "of": 36, "seconds": 13.3}}})
     assert brain.best("tools") == brain.MODEL
+
+
+@pytest.mark.parametrize(
+    ("said", "tool", "values"),
+    [
+        ("screen on", "eyes_control", {"state": "on"}),
+        ("স্ক্রিন অন", "eyes_control", {"state": "on"}),
+        ("সি অন করো", "eyes_control", {"state": "on"}),
+        ("হ্যান্ড কন্ট্রোল অন", "hand_control", {"state": "on"}),
+        ("Take me to Bent", "visit", {"place": "bench"}),
+        ("Take me to Benz", "visit", {"place": "bench"}),
+        ("Open brave from my screen.", "open_app", {"name": "brave"}),
+        ("আমার ব্রেভ ওপেন করো", "open_app", {"name": "brave"}),
+        ("Choose profile 118", "click_on_screen", {"what": "profile 118"}),
+        ("right click on Save", "click_on_screen", {"what": "save", "button": "right"}),
+        ("Make a new tab and search for Wikipedia.", "search_in_browser", {"query": "wikipedia"}),
+        ("Yes, download Spider-Man picture in Downloads folder.", "download_picture", {"about": "spider man", "folder": "Downloads"}),
+        ("Download the first image you can see.", "save_picture_on_page", {"which": "first"}),
+    ],
+)
+def test_what_he_said_on_the_evening_of_28_december(said, tool, values):
+    from jinn import commands
+    from jinn import self as own
+
+    own.told_where({"small": True, "open": []})
+    try:
+        quick = commands.match(said)
+        assert quick and (quick.tool, quick.values) == (tool, values)
+    finally:
+        own.told_where(None)
+
+
+def test_a_profile_is_found_by_the_part_that_really_stands_there():
+    from jinn.reach import find_on_screen
+    from jinn.tools import ToolError
+
+    words = [("Who's using Brave?", 500.0, 90.0), ("117", 300.0, 400.0), ("118", 500.0, 400.0), ("1180 results", 90.0, 700.0), ("Mahamudur", 700.0, 400.0)]
+    assert find_on_screen(words, "profile 118")[1:] == (500.0, 400.0)
+    assert find_on_screen(words, "Mahmudur profile")[1:] == (700.0, 400.0)
+    with pytest.raises(ToolError):
+        find_on_screen(words, "profile 119")
+
+
+def test_pictures_come_from_somewhere_else_when_one_place_is_busy(monkeypatch):
+    import asyncio
+
+    from jinn import pictures
+
+    async def busy(about):
+        raise TimeoutError
+
+    async def there(about):
+        return [{"url": "https://a/b.jpg", "title": about}] * 3
+
+    monkeypatch.setattr(pictures, "_found", {})
+    monkeypatch.setattr(pictures, "_web", busy)
+    monkeypatch.setattr(pictures, "_commons", there)
+    monkeypatch.setattr(pictures, "_openverse", busy)
+    assert asyncio.run(pictures._choose("a spider-man picture"))[0]["title"] == "spider-man"
+
+
+def test_a_quiet_voice_is_made_loud():
+    import numpy as np
+
+    from jinn.server import near
+
+    t = np.arange(16000) / 16000
+    quiet = (0.01 * np.sin(2 * np.pi * 300 * t) + 0.02 * np.sin(2 * np.pi * 30 * t)).astype(np.float32)
+    said = near(quiet)
+    assert 0.1 < np.abs(said).max() <= 1 and np.abs(np.fft.rfft(said)[30]) < 0.05 * np.abs(np.fft.rfft(said)[300])
