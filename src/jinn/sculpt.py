@@ -83,7 +83,7 @@ class Space:
 
     async def ask(self, what: str, *values: Any) -> list:
         if not self.known:
-            async with self.http.get(f"{self.base.removesuffix('/gradio_api')}/config", headers=self.head) as reply:
+            async with self.http.get(f"{self.base}/config", headers=self.head) as reply:
                 if reply.status != 200:
                     raise ToolError(f"The free computer is asleep or closed (error {reply.status})")
                 self.known = {one["api_name"]: one["id"] for one in (await reply.json(content_type=None))["dependencies"] if one.get("api_name")}
@@ -125,8 +125,8 @@ def _why(said: Any) -> str:
 # Tried on 28 Dec 2026: a biplane from a drawing took 27 seconds. Colours and ready-made pieces would need
 # more of the shared computer than it gives to guests, so the bench cuts the body into pieces itself.
 _WAYS = (
-    ("https://tencent-hunyuan3d-2-1.hf.space/gradio_api", "Hunyuan3D 2.1", lambda file: ("shape_generation", [file, None, None, None, None, 24, 5, 7, 256, True, 8000, False])),
-    ("https://tencent-hunyuan3d-2.hf.space/gradio_api", "Hunyuan3D 2", lambda file: ("shape_generation", [None, file, None, None, None, None, 24, 5, 7, 256, True, 8000, False])),
+    ("https://tencent-hunyuan3d-2-1.hf.space", "Hunyuan3D 2.1", lambda file: ("shape_generation", [file, None, None, None, None, 24, 5, 7, 256, True, 8000, False])),
+    ("https://tencent-hunyuan3d-2.hf.space", "Hunyuan3D 2", lambda file: ("shape_generation", [None, file, None, None, None, None, 24, 5, 7, 256, True, 8000, False])),
 )
 
 
