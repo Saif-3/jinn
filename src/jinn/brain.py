@@ -1039,7 +1039,7 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
         if model == ONLINE_MODEL:
             _BUSY["until"] = time.monotonic() + 15
         if model == "gemini":
-            gemini.STATE["until"] = time.monotonic() + 60
+            gemini.crowded()
     return resp
 
 

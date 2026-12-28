@@ -21,6 +21,7 @@ URL = os.environ.get("JINN_GEMINI", "https://generativelanguage.googleapis.com/v
 FILE = place.CONFIG / "gemini.env"
 PAGE = "https://aistudio.google.com/apikey"
 _USUAL = "gemini-flash-latest"
+_LITE = "gemini-flash-lite-latest"  # smaller, and it has room when the other one is crowded (28 Dec 2026: no answer in 20 seconds)
 STATE: dict = {"model": "", "state": "", "at": 0.0, "until": 0.0}  # until: today's or this minute's limit is reached, not asked before
 SAYS = {
     "works": "Gemini answers. Jinn takes it when NVIDIA is full, or always, as you choose.", "full": "The key is fine, but its free limit is reached for now. It comes back by itself.",
@@ -61,10 +62,28 @@ async def check(try_: str = "") -> str:
                     return _note("refused")
                 if reply.status == 200:
                     STATE["model"] = newest([str(one.get("id")) for one in (await reply.json()).get("data", [])])
-            async with http.post(f"{URL}/chat/completions", json={"model": model(), "messages": [{"role": "user", "content": "Say yes."}], "max_tokens": 20}) as reply:
-                return _note("works" if reply.status == 200 else "refused" if reply.status in (400, 401, 403) else "full" if reply.status in (429, 500, 503) else "offline")
+            for name in dict.fromkeys((model(), _LITE)):
+                try:
+                    async with http.post(f"{URL}/chat/completions", json={"model": name, "messages": [{"role": "user", "content": "Say yes."}], "max_tokens": 20}, timeout=aiohttp.ClientTimeout(total=9)) as reply:
+                        status = reply.status
+                except asyncio.TimeoutError:
+                    status = 503
+                if status == 200:
+                    STATE["model"] = name
+                    return _note("works")
+                if status in (401, 403):
+                    return _note("refused")
+            return _note("full" if status in (429, 500, 503) else "offline")
     except (aiohttp.ClientError, asyncio.TimeoutError):
         return _note("offline")
+
+
+def crowded() -> None:
+    """The model that he has is full now: the lighter one for the next question, and only then a minute's rest."""
+    if model() != _LITE:
+        STATE["model"] = _LITE
+    else:
+        STATE["until"] = time.monotonic() + 60
 
 
 def _note(state: str) -> str:
