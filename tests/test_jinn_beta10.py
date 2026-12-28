@@ -173,3 +173,11 @@ def test_the_best_brain_is_taken_for_each_work(tmp_path, monkeypatch):
     (tmp_path / "knowledge/compare.json").write_text(json.dumps({m: {w: dict(zip(("right", "of", "seconds"), v)) for w, v in t.items()} for m, t in marks.items()}))
     assert brain.best("tools") == brain.MODEL  # nearly as good and much quicker
     assert brain.best("reading") == big
+
+
+def test_the_first_thing_from_a_picture_is_kept(tmp_path, monkeypatch):
+    from jinn import sculpt
+
+    monkeypatch.setattr(sculpt, "FOLDER", tmp_path / "things/made")  # the folder is not there yet
+    thing = sculpt.keep(b"glTF", "Biplane", "somebody", cut=True, tint=["#ffffff"])
+    assert sculpt.made(thing["id"]).read_bytes() == b"glTF" and sculpt.lately()[0]["tint"] == ["#ffffff"]

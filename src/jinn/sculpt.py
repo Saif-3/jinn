@@ -202,6 +202,7 @@ async def work(way: str, picture: bytes, name: str, online: bool = False) -> Asy
 
 def keep(body: bytes, name: str, credit: str, **more: Any) -> dict:
     number = uuid.uuid4().hex
+    FOLDER.mkdir(parents=True, exist_ok=True)
     (FOLDER / f"{number}.glb").write_bytes(body)
     told = {"id": number, "name": name[:60] or "From your picture", "credit": credit, "time": time.time(), **more}
     (FOLDER / f"{number}.json").write_text(json.dumps(told, ensure_ascii=False), "utf-8")
