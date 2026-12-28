@@ -258,7 +258,17 @@ async def _chat(request: web.Request) -> web.StreamResponse:
             return out
         other = await _second_opinion(state, text) if spoken else ""
         async with state.brain_lock:
-            await state.brain.answer(session, text, emit, ask, spoken=spoken, other=other, bench=workbench.checked(body.get("bench")), **brain.choose(str(body.get("model", "auto")), text))
+            work = asyncio.create_task(state.brain.answer(session, text, emit, ask, spoken=spoken, other=other, bench=workbench.checked(body.get("bench")), **brain.choose(str(body.get("model", "auto")), text)))
+            try:
+                # "Stop" closes the line. A long task would only notice when it has something to say, so it is watched.
+                while not (await asyncio.wait({work}, timeout=0.3))[0]:
+                    if request.transport is None or request.transport.is_closing():
+                        raise _ClientGone
+                work.result()
+            finally:
+                if not work.done():
+                    work.cancel()
+                    await asyncio.wait({work}, timeout=3)
         study.LAST_USED[0] = time.monotonic()
     except brain.BrainError as exc:
         try:

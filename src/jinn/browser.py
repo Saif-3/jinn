@@ -287,7 +287,7 @@ class Browser:
         return await self.look()
 
     async def look(self) -> Page:
-        if not self._tab:
+        if not self._tab and not await self._enter():  # he may have opened the web himself, by hand
             raise ToolError("Jinn's browser is not open yet. Open a website first")
         await self._newest_tab()
         await asyncio.sleep(0.35)

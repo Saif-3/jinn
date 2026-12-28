@@ -38,6 +38,7 @@ COMMANDS = """open terminal|close terminal|open brave|close brave|close the wind
 swipe up|swipe down|next short|previous short|scroll down|scroll up|open youtube|open youtube shorts|refresh the page|go back|new tab|skip the ad
 go to downloads|open downloads|open my downloads folder|open documents|open pictures|open videos|open music|open desktop|open screenshots|sort my downloads|sort the downloads folder|sort my documents|undo the sorting
 hand control on|hand control off|where are we|show my space|show your mind|open the workbench|take a car apart|take a laptop apart|put it together|take it apart|show the report|open the manual
+go home|go to the bench|open the bench|go to space|go to mind|open settings|open the web|open your eyes|close your eyes|turn on hands|turn off hands|show me my screenshots one by one|draw a 3d model of a car|draw a 3d model of a house|make a 3d model from a picture|another model|teach me the hand signs
 what is on my screen|what can you see on my screen|what time is it|read my email|restart my laptop|lock the screen|turn off the laptop|find files called jinn""".replace("\n", "|").split("|")
 
 _SOUNDS = [("tion", "xn"), ("ture", "xr"), ("ck", "k"), ("ph", "f"), ("sh", "x"), ("ch", "x"), ("th", "t"), ("wr", "r"), ("kn", "n"), ("gh", ""), ("qu", "kw"), ("ce", "se"), ("ci", "si"), ("ge", "je"), ("gi", "ji")]

@@ -111,3 +111,37 @@ def test_every_room_has_a_door_in_the_page():
     body = page[page.index("function visit(name") : page.index("// ── Views of the room")] + page[page.index("const PAPERS") : page.index("function goHome")]
     for name in rooms.ROOMS:
         assert name in body, name
+
+
+def test_stop_ends_a_long_task_at_once(tmp_path):
+    """Row 35 of his list, 28 Dec 2026: he said stop, and the task went on."""
+    import time
+
+    from aiohttp import ClientSession, ClientTimeout
+    from aiohttp.test_utils import TestServer
+
+    from jinn import server
+
+    ended = []
+
+    async def slow(session, text, emit, ask, **_):
+        await emit({"type": "delta", "text": "I begin"})
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            ended.append(time.monotonic())
+            raise
+
+    async def go():
+        app = server.create_app(learning=Learning(tmp_path / "learned.db"))
+        app[server._STATE].brain.answer = slow
+        async with TestServer(app) as house, ClientSession(timeout=ClientTimeout(20)) as http:
+            answer = await http.post(house.make_url("/api/chat"), json={"text": "a long task", "session": "s1"})
+            await answer.content.readline()
+            began = time.monotonic()
+            answer.close()
+            while not ended and time.monotonic() - began < 5:
+                await asyncio.sleep(0.05)
+            assert ended and ended[0] - began < 1.5
+
+    asyncio.run(go())

@@ -1733,6 +1733,7 @@
     }
     if (!text || talk) return;
     if (run) {
+      if (stops(wordsOf(text))) return stop(), (field.value = ""), fit(), caption.write(/[\u0980-\u09ff]/.test(text) ? "থামলাম।" : "Stopped."); // at once, whatever it is doing
       if (!run.answered && waits !== text) {
         waits = text;
         return note("Jinn is still working. This goes out when it is done. Enter again sends it now.");
