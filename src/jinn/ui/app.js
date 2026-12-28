@@ -1353,7 +1353,7 @@
       h("ol.steps", null,
         step("1", h("span", null, "Open NVIDIA’s page and sign in"), pill("sec.sm", "Open the page", () => open("https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b"))),
         step("2", h("span", null, "Press “Get API Key” or “Generate API Key”, and copy the key. If it asks how long the key may live, choose the longest")),
-        step("3", h("span", null, "Paste it here"), input)),
+        step("3", h("span", null, "Paste it here"), h(".pair", null, input, pasteInto(input)))),
       h(".two", null, pill("sec", "Later", closeSheet), go_), said);
     setTimeout(() => input.focus(), 60);
   }
@@ -2399,10 +2399,11 @@
     const step = (n, ...what) => h("li", null, h("b", null, n), h("div", null, ...what));
     openSheet("key", h(".head", null, h("span", { role: "heading", "aria-level": "2" }, "A free key for Gemini"), round("close", "Close", closeSheet)),
       tip("With a free key Google may use what is sent to improve its products, and people there may read it. Files, the screen and messages never go online, with any brain."),
-      h("ol.steps", null, step("1", h("span", null, "Open Google AI Studio and sign in"), pill("sec.sm", "Open the page", () => tools.outside("https://aistudio.google.com/apikey"))), step("2", h("span", null, "Press “Create API key” and copy it")), step("3", h("span", null, "Paste it here"), input)),
+      h("ol.steps", null, step("1", h("span", null, "Open Google AI Studio and sign in"), pill("sec.sm", "Open the page", () => tools.outside("https://aistudio.google.com/apikey"))), step("2", h("span", null, "Press “Create API key” and copy it")), step("3", h("span", null, "Paste it here"), h(".pair", null, input, pasteInto(input)))),
       h(".two", null, pill("sec", "Later", closeSheet), go_), said);
     setTimeout(() => input.focus(), 60);
   }
+  const pasteInto = (input) => pill("sec", "Paste", async () => { input.value = "", input.focus(); if (inWindow) tellWindow("paste"); else window.jinn.paste(await navigator.clipboard.readText().catch(() => "")); });
   /** What Jinn is made of on this computer: every part with its size, where it comes from, and one button. */
   const large = (bytes) => (bytes > 9e8 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
   function modelsPage(now) {
@@ -3461,6 +3462,21 @@
   window.jinn.shape = (next) => setShape(next, false); // called by the window
   window.jinn.focus = () => field.focus();
   window.jinn.visit = visit;
+  // Cutting and pasting: with the right mouse button, with the Paste button, and with Ctrl+V on any keyboard.
+  let lastField = null;
+  const FIELD = "input:not([type=range], [type=checkbox], [type=file]), textarea";
+  addEventListener("focusin", (event) => event.target.matches?.(FIELD) && (lastField = event.target));
+  window.jinn.paste = (text) => {
+    const at = document.activeElement?.matches?.(FIELD) ? document.activeElement : lastField;
+    if (!at?.isConnected) return;
+    at.focus();
+    if (at.tagName === "INPUT") text = text.trim().replace(/\s+/g, " ");
+    if (!document.execCommand("insertText", false, text)) at.setRangeText(text, at.selectionStart, at.selectionEnd, "end"), at.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  if (inWindow) {
+    addEventListener("contextmenu", (event) => { const at = event.target.closest?.(FIELD); if (at) event.preventDefault(), at.focus(), tellWindow("edit"); });
+    addEventListener("keydown", (event) => { if (event.ctrlKey && !event.altKey && event.code === "KeyV" && event.key.toLowerCase() !== "v" && event.target.matches?.(FIELD)) event.preventDefault(), tellWindow("paste"); }, { capture: true });
+  }
   const tools = {
     h, round, pill, icon, note, post, events, session, small, inWindow, tellWindow, setShape, sound, openSheet, closeSheet, useHands, visit, sign: signPicture,
     act: (card, what) => post("/api/file", { session, n: card.n, do: what }).then((r) => r.ok || note("That did not work.", true)).catch(() => {}),

@@ -20,11 +20,11 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QKeySequence, QRegion, QShortcut
+from PySide6.QtGui import QColor, QCursor, QDesktopServices, QIcon, QKeySequence, QRegion, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMenu
 
 HOME = QUrl(sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8786/")
 ICON = Path(__file__).with_name("jinn.svg")
@@ -111,6 +111,13 @@ class Window(QWebEngineView):
         self.setStyleSheet("background: transparent; border: none;")
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
 
+    def paste(self) -> None:
+        """What lies in the clipboard goes into the field he is in. Done by the window itself, so that it also
+        works with a Bangla keyboard, where Ctrl+V is no V, and by mouse alone (28 Dec 2026: he could not paste his key)."""
+        if text := QApplication.clipboard().text():
+            self.setFocus()
+            self.page().runJavaScript(f"window.jinn.paste({json.dumps(text[:200_000])})")
+
     def obey(self, wish: dict) -> None:
         what = wish.get("what")
         if what == "shape":
@@ -118,6 +125,16 @@ class Window(QWebEngineView):
         elif what == "region" and self.shape == "small":
             left, top, width, height = wish["region"]
             self.setMask(QRegion(left, top, width, height))  # clicks beside the bar go to what lies under it
+        elif what == "paste":
+            self.paste()
+        elif what == "edit":  # the right mouse button on a field
+            menu = QMenu(self)
+            for name, action in (("Cut", QWebEnginePage.WebAction.Cut), ("Copy", QWebEnginePage.WebAction.Copy)):
+                menu.addAction(name, lambda a=action: self.page().triggerAction(a))
+            menu.addAction("Paste", self.paste)
+            menu.addAction("Select all", lambda: self.page().triggerAction(QWebEnginePage.WebAction.SelectAll))
+            menu.setStyleSheet("QMenu{background:#0a1c38;color:#f4f7ff;border:1px solid #2a4a72;padding:5px} QMenu::item{padding:7px 26px} QMenu::item:selected{background:#17396a}")
+            menu.popup(QCursor.pos())
         elif what == "web" and self.shape == "full":
             self.room().obey(wish)
         elif what == "drag" and self.shape == "small" and self.windowHandle():
