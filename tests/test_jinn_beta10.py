@@ -347,3 +347,29 @@ def test_the_space_knows_the_disks_of_this_computer():
     found = machine.disks()
     assert found and all(set(d) == {"path", "name", "free", "size", "home"} and 0 <= d["free"] <= d["size"] for d in found)
     assert sum(d["home"] for d in found) <= 1
+
+
+def test_short_of_memory_his_own_trained_brain_steps_in(monkeypatch):
+    import asyncio
+
+    from jinn import brain
+    from jinn.system import hardware
+
+    here = {brain.MODEL, brain.LIGHT, brain.OWN}
+
+    async def none():
+        return set()
+
+    async def all_():
+        return here
+
+    monkeypatch.setattr(brain, "_loaded", none)
+    monkeypatch.setattr(brain, "installed", all_)
+    monkeypatch.setattr(brain, "free_memory", lambda: 3.4)
+    monkeypatch.setattr(hardware, "graphics", lambda: ("", 0.0))
+    assert asyncio.run(brain.fitting(brain.MODEL)) == brain.OWN
+    here.discard(brain.OWN)
+    assert asyncio.run(brain.fitting(brain.MODEL)) == brain.LIGHT
+    # A little more right, but twice as slow: he waits for every answer.
+    monkeypatch.setattr(brain, "_compared", lambda: {brain.MODEL: {"tools": {"right": 31, "of": 36, "seconds": 7.1}}, brain.OWN: {"tools": {"right": 34, "of": 36, "seconds": 13.3}}})
+    assert brain.best("tools") == brain.MODEL
