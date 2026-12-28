@@ -222,7 +222,7 @@ async def boxed(command: list[str], folder: Path, given: str = "", seconds: floa
     try:
         _copy(folder, work)
         process = await asyncio.create_subprocess_exec(
-            box, "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64", "--symlink", "usr/bin", "/bin", "--symlink", "usr/bin", "/sbin",
+            box, "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64" if os.path.realpath("/lib64") == "/usr/lib64" else "usr/lib", "/lib64", "--symlink", "usr/bin", "/bin", "--symlink", "usr/bin", "/sbin",
             "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--bind", str(work), "/work", "--chdir", "/work", "--unshare-all", "--die-with-parent", "--new-session",
             "--clearenv", "--setenv", "PATH", "/usr/bin", "--setenv", "HOME", "/work", "--setenv", "LANG", "C.UTF-8", "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
             "prlimit", "--as=3000000000", "--cpu=30", "--nproc=200", "nice", "-n", "10", *command,
