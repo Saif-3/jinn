@@ -135,6 +135,8 @@ def install() -> int:
         f'Exec="{SOURCE.parent / "scripts/jinn.sh"}"\nIcon=jinn\nCategories=Utility;\nStartupWMClass=jinn\n',
         "utf-8",
     )
+    if refresh := place.program("kbuildsycoca6", "update-desktop-database"):  # else KDE goes on starting what the entry said before (28 Dec 2026)
+        subprocess.run([refresh] if refresh.endswith("6") else [refresh, str(apps)], capture_output=True)
     print("Jinn is in the application menu.")
     return 0
 
