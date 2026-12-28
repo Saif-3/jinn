@@ -16,7 +16,7 @@ UI = Path(judge.__file__).parent / "ui"
 
 
 @pytest.mark.parametrize("text, yes", [
-    ("ami bolte chai je eta downloads folder khulbe", True), ("eta thik na", True), ("kemon acho", True), ("Open the downloads folder and show the newest file", False),
+    ("ami bolte chai je eta downloads folder khulbe", True), ("eta thik na", True), ("kemon acho", True), ("sob mash e 28 din ache, tai uttor ta holo 12 ta mash", True), ("prothom ta shothik, ditiyo ta bhul", True), ("Open the downloads folder and show the newest file", False),
     ("The answer is 12, because May has 31 days", False), ("আমি বাংলায় লিখছি", False), ("", False),
 ])
 def test_banglish_is_recognised(text, yes):
