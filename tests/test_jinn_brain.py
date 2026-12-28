@@ -124,7 +124,7 @@ def test_programs_are_not_opened_as_files(home, monkeypatch):
 
 
 def test_every_change_asks_first():
-    changing = {"click_on_page", "type_on_page", "click_on_screen", "use_keyboard", "download_file", "send_message", "run_workflow", "move_file", "rename_file", "create_folder", "write_file", "trash_file", "run_command", "edit_file", "window_control", "make_page", "write_program", "power", "change_own_design", "sort_folder", "download_picture"} | ({"run_code"} if os.name == "nt" else set())  # no closed box there
+    changing = {"click_on_page", "type_on_page", "click_on_screen", "use_keyboard", "download_file", "send_message", "run_workflow", "move_file", "rename_file", "create_folder", "write_file", "trash_file", "run_command", "edit_file", "window_control", "make_page", "write_program", "power", "change_own_design", "sort_folder", "download_picture", "install_repair"} | ({"run_code"} if os.name == "nt" else set())  # no closed box there
     assert {name for name, tool in TOOLS.items() if tool.confirm} == changing
 
 

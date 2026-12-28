@@ -29,22 +29,29 @@ async def _web(about: str) -> list[dict]:
     """From the whole web, read in the background with Obscura, the small browser he gave Jinn. Adult ones are left out by the search."""
     from .reach import OBSCURA
 
-    if not OBSCURA.is_file():
-        return []
     address = f"https://www.bing.com/images/search?q={quote_plus(about)}&adlt=strict&qft=+filterui:imagesize-large"
-    process = await asyncio.create_subprocess_exec(
-        str(OBSCURA), "fetch", address, "--dump", "html", "--quiet", "--timeout", "15",
-        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-    )  # fmt: skip
-    try:
-        data, _ = await asyncio.wait_for(process.communicate(), 22)
-    except asyncio.TimeoutError:
-        process.kill()
-        return []
-    page = html.unescape(data.decode("utf-8", "replace"))
+    page = ""
+    try:  # the quick way first; when the search wants a real browser, Obscura
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6), headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Jinn personal assistant", "Accept-Language": "en"}) as http:
+            async with http.get(address) as reply:
+                page = await reply.text(errors="replace") if reply.status == 200 else ""
+    except (aiohttp.ClientError, asyncio.TimeoutError):
+        pass
+    if "murl" not in page and OBSCURA.is_file():
+        process = await asyncio.create_subprocess_exec(
+            str(OBSCURA), "fetch", address, "--dump", "html", "--quiet", "--timeout", "15",
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        )  # fmt: skip
+        try:
+            data, _ = await asyncio.wait_for(process.communicate(), 22)
+        except asyncio.TimeoutError:
+            process.kill()
+            return []
+        page = data.decode("utf-8", "replace")
+    page = html.unescape(page)
     rows = []
     for url in dict.fromkeys(re.findall(r'"murl":"(https://[^"\\]+)"', page)):
-        if re.search(r"(?i)\.(?:jpe?g|png|webp)(?:$|\?)", url):
+        if re.search(r"(?i)\.(?:jpe?g|png|webp)(?:$|\?)", url) and not _SHOPS.search(url):
             rows.append({"url": url, "title": about, "creator": urlsplit(url).hostname, "license": "", "source": urlsplit(url).hostname, "own": True})
     return rows[:8]
 
@@ -81,13 +88,8 @@ async def _choose(about: str) -> list[dict]:
     if about in _found:
         return _found[about]
     rows: list[dict] = []
-    for place in (_web, _commons, _openverse):
-        try:
-            rows += await place(about)
-        except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, KeyError):
-            continue
-        if len(rows) >= 3:
-            break
+    for found in await asyncio.gather(*(place(about) for place in (_web, _commons, _openverse)), return_exceptions=True):
+        rows += found if isinstance(found, list) else []
     if not rows:
         raise ToolError(f"No picture of “{about}” was found. Is the internet there?")
     _found[about] = rows
@@ -145,7 +147,7 @@ async def download_picture(files: Files, about: str = "", folder: str = "Picture
             body, ending = await _bytes(one["url"])
         except (ToolError, aiohttp.ClientError, asyncio.TimeoutError, ValueError):
             continue
-        if len(body) < 8000:
+        if len(body) < 30_000:
             continue
         _found.pop(_bare(about), None)  # asked again, he gets another one
         target = await _keep(files, path, str(one.get("title") or about or "picture"), body, ending)
@@ -156,6 +158,7 @@ async def download_picture(files: Files, about: str = "", folder: str = "Picture
     raise ToolError("Pictures were found, but none of the sites let me download one. Say it a little differently")
 
 
+_SHOPS = re.compile(r"(?i)shutterstock|alamy|istock|gettyimages|dreamstime|depositphotos|123rf|adobe|freepik|vecteezy|stock")  # small, and with their name across the picture
 _ON_PAGE = """(() => [...document.images].map((i) => { const r = i.getBoundingClientRect(); return { u: i.currentSrc || i.src, w: r.width, h: r.height, x: r.x, y: r.y, t: i.alt || "" }; })
   .filter((i) => i.w >= 90 && i.h >= 70 && i.y + i.h > 0 && i.y < innerHeight && /^(https?:|data:image)/.test(i.u) && !/logo|avatar|sprite|favicon/i.test(i.u.slice(0, 200)))
   .sort((a, b) => Math.round(a.y / 60) - Math.round(b.y / 60) || a.x - b.x).slice(0, 30))()"""

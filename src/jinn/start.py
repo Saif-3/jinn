@@ -85,6 +85,11 @@ class Server:
             if self.ended:
                 return
             if time.monotonic() - started < 20:
+                # A repair that Jinn made on itself in the last ten minutes, and now it does not start: the old code comes back.
+                from .repair import take_back
+
+                if take_back(time.time() - 600):
+                    continue
                 self.failed = True
                 return
             time.sleep(2)

@@ -501,7 +501,7 @@
         if (event.ok) been(event.thing);
         if (event.cards?.length) board.deal(event.cards, stage.searching());
         if (event.show?.folder) setTimeout(() => board.shelf.open(event.show.folder), 500);
-        if (event.show?.reload) setTimeout(() => (sessionStorage.setItem("jinn.changed", "1"), location.reload()), 6000); // its own design is new: time to say so first
+        if (event.show?.reload) setTimeout(() => (sessionStorage.setItem("jinn.changed", "1"), location.reload()), event.show.reload === true ? 6000 : event.show.reload * 1000); // its own design is new: time to say so first
         const lie = event.show?.thing;
         if (lie?.file) lie.model = `/api/file?session=${session}&n=${lie.file}&large=1`;
         if (event.show?.key) setTimeout(() => showKey(event.show.key), 500);

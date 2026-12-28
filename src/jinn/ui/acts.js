@@ -339,7 +339,6 @@
       if (e) g.line([[41, 1], [49, 9], [64, -8]], SNOW, 3.4);
       g.glow(52, 0, 60, ICE, 0.25 + e * 0.4);
     },
-    save_picture_on_page(g, t, e) { this.download_picture(g, t, e); },
     download_picture(g, t, e) { // a picture comes together out of the net, line by line from the top
       const c = e ? 1 : (t * 0.5) % 1.15;
       g.box(-62, -46, 124, 92, 8, { stroke: ICE, wide: 2.6, inside: 0.06, fill: ICE });
@@ -788,6 +787,29 @@
       const c = e ? 1 : 0.5 + 0.5 * sin(t * 1.4), n = 9;
       for (let i = 0; i < n; i++) { const a = (i / n) * TAU + t * 0.25, off = 20 * c * (e ? 1 - e : 1), new_ = e ? 1 : clamp((t * 1.1) % 3 * 0.6 - i / n * 0.8) > 0, x = cos(a + 0.28) * off, y = sin(a + 0.28) * off; g.ring(x, y, 62, new_ ? MINT : ICE, 5, 0.95, a, a + (TAU / n) * 0.78), g.ring(x * 0.5, y * 0.5, 40, new_ ? MINT : SKY, 2.5, 0.7, a, a + (TAU / n) * 0.6); }
       const p = -PI / 2 + t * 1.9; g.glow(0, 0, 34, ICE, 0.8), g.dot(0, 0, 6), e || (g.line([[cos(p) * 70, sin(p) * 70], [cos(p) * 92, sin(p) * 92]], SUN, 6), g.node(cos(p) * 68, sin(p) * 68, 4, SUN)); // the brush goes round
+    },
+    save_picture_on_page(g, t, e) { // one picture leaves its place on the page and goes down
+      const c = e ? 1 : smooth((t * 0.6) % 1.2);
+      g.box(-74, -58, 148, 84, 8, { stroke: ICE, wide: 2.4, inside: 0.05, fill: ICE });
+      for (let i = 0; i < 3; i++) g.box(-62 + i * 43, -44, 36, 30, 4, { stroke: i ? ICE : MIST, wide: 1.8, alpha: i ? 0.9 : 0.35, inside: i ? 0.16 : 0, fill: ICE });
+      g.box(-62 + 44 * c, -44 + 84 * c, 36, 30, 4, { stroke: SNOW, wide: 2.4, inside: 0.35, fill: SUN });
+      g.line([[-40, 66], [-40, 76], [40, 76], [40, 66]], e ? MINT : ICE, 3);
+    },
+    fix_myself(g, t, e) { // a light goes through its own rings and finds the one that is broken
+      const a = -PI / 2 + (e ? 5.1 : t * 1.7);
+      for (const [r, w] of [[70, 3], [50, 2.4], [30, 2]]) g.ring(0, 0, r, ICE, w, 0.6, r === 50 ? 0.5 : 0, r === 50 ? TAU - 0.1 : TAU);
+      g.line([[0, 0], [cos(a) * 70, sin(a) * 70]], SUN, 2.4, 0.9), g.node(cos(a) * 50, sin(a) * 50, 5, SUN), g.glow(cos(a) * 50, sin(a) * 50, 34, SUN, 0.6);
+      g.dot(0, 0, 6);
+    },
+    install_repair(g, t, e) { // the missing piece comes from outside and closes the ring
+      const c = e ? 1 : smooth(clamp((t * 0.55) % 1.3)), far = 50 + (1 - c) * 46;
+      g.ring(0, 0, 50, ICE, 5, 0.9, 0.35, TAU - 0.35), g.ring((far - 50), 0, 50, c > 0.98 ? MINT : SUN, 6, 1, -0.34, 0.34);
+      g.glow(50, 0, 40 * c, MINT, 0.5 * c), g.dot(0, 0, 7);
+    },
+    undo_repair(g, t, e) { // the piece goes out again and the one that was there before returns
+      const c = e ? 1 : smooth(clamp((t * 0.55) % 1.3));
+      g.ring(0, 0, 50, ICE, 5, 0.9, 0.35, TAU - 0.35), g.ring(c * 44, -c * 20, 50, SUN, 5, 1 - c, -0.34, 0.34), g.ring((1 - c) * -30, 0, 50, SNOW, 5, c, -0.34, 0.34);
+      g.dot(0, 0, 7);
     },
     undo_own_design(g, t, e) { // the same rings run backwards to where they were
       const c = e ? 1 : smooth((t * 0.6) % 1);

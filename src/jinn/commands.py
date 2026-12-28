@@ -115,6 +115,8 @@ _PROGRAMS = r"brave|chrome|chromium|firefox|edge|telegram|spotify|vs ?code|visua
 _OPEN = re.compile(_nfc(rf"(?:open|start|launch|run|show|bring up)(?: up)?(?: my| the)? ({_PROGRAMS})(?: browser| app)?(?: (?:from|on|in) (?:my |the )?(?:screen|desktop|laptop|computer|pc))?|(?:আমার )?({_PROGRAMS}|ব্রেভ|ক্রোম|ফায়ারফক্স|টেলিগ্রাম)(?: ?(?:ব্রাউজার|অ্যাপ))?(?:টা)? (?:খোলো|খুলো|খুলে দাও|ওপেন করো|ওপেন কর|open করো|চালু করো)"))
 _NAME_BN = {"ব্রেভ": "brave", "ক্রোম": "chrome", "ফায়ারফক্স": "firefox", "টেলিগ্রাম": "telegram"}
 _NEW_TAB = re.compile(_nfc(r"(?:(?:make|open|create|take|get)(?: me)? (?:a |one )?new tab|new tab(?: open)?|(?:একটা )?(?:নতুন|new) (?:একটা )?(?:ট্যাব|tab)(?:টা)?(?: ?(?:খোলো|খুলো|খুলে|ওপেন করো|নাও))?)(?: and| then| আর| here| in brave| এখানে)*(?: (?:search(?: for)?|look up|google|find)(?: for)? (.{2,60}?)|(?: এখানে)? (.{2,60}?)(?: লিখে)? (?:সার্চ|খোঁজ|search)(?: ?(?:করো|কর|দাও))?)?(?: (?:here|there|in it|on it))?"))
+_INSTALL = re.compile(_nfc(r"(?:install|put in|apply|use|take)(?: the| your| that| this)? (?:repair|fix)|(?:মেরামত|রিপেয়ার|ফিক্স|repair|fix)(?:টা|টি)? ?(?:বসাও|বসিয়ে দাও|লাগাও|ইনস্টল করো|install করো|দিয়ে দাও)"))
+_UNREPAIR = re.compile(_nfc(r"(?:take|put|bring) (?:the |your )?(?:repair|fix) back|undo (?:the |your )?(?:repair|fix)|(?:মেরামত|রিপেয়ার|ফিক্স)(?:টা|টি)? ?(?:ফেরত নাও|ফিরিয়ে নাও|বাতিল করো|আনডু করো)"))
 _APP = {"calculator": [r"open (?:the )?calculator", "ক্যালকুলেটর (?:খোলো|খুলুন|ওপেন করো)"], "terminal": [r"open (?:the |my )?terminal", "টার্মিনাল (?:খোলো|খুলুন|ওপেন করো)"]}
 
 _SAID = {
@@ -188,6 +190,10 @@ def match(text: str, on_shorts: bool = False) -> Quick | None:
             return Quick(tool, dict(values), done)
     from .self import INSIDE
 
+    if _INSTALL.fullmatch(said):
+        return Quick("install_repair", {}, ("বসিয়েছি। কয়েক সেকেন্ডে নতুন করে শুরু হচ্ছি।", "It is in. I start again in a few seconds."))
+    if _UNREPAIR.fullmatch(said):
+        return Quick("undo_repair", {}, ("আগের কোড ফিরিয়ে এনেছি। কয়েক সেকেন্ডে শুরু হচ্ছি।", "The old code is back. I start again in a few seconds."))
     if found := _NEW_TAB.fullmatch(said):
         if what := (found[1] or found[2] or "").strip():
             return Quick("search_in_browser", {"query": what}, ("সার্চ করেছি, ফল সামনে।", "Here are the results."))

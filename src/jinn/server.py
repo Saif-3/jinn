@@ -33,7 +33,7 @@ from aiohttp import web
 
 from jinn.system import hardware, machine, place
 from jinn.speech import ears, english_voice, piper_bn
-from jinn import brain, commands, facts, heard, media, notices, play, redesign, review, rooms, say, school, sculpt, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
+from jinn import brain, commands, facts, heard, media, notices, play, redesign, repair, review, rooms, say, school, sculpt, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
 from jinn.knowledge import NOTES
 from jinn.brain import Brain
 from jinn.eyes import EYES
@@ -78,6 +78,7 @@ class _State:
         self.synthesize = synthesize
         self.transcribe = transcribe or _transcribe
         self.brain = Brain(learning)
+        repair.STATE["learning"] = self.brain.learning
         self.brain_lock = asyncio.Lock()
         self.speech_lock = asyncio.Lock()
         self.hearing_lock = asyncio.Lock()
