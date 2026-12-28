@@ -78,8 +78,8 @@ def place_of(piece: Any, screen: Any) -> tuple[float, float, float] | None:
     import cv2
     import numpy as np
 
-    whole, part = (cv2.cvtColor(np.asarray(x), cv2.COLOR_RGB2GRAY) for x in (screen, piece))
-    if min(part.shape) < 8 or part.std() < 4:
+    whole, part = (np.asarray(x) for x in (screen, piece))  # in colour: four round pictures differ in nothing else
+    if min(part.shape[:2]) < 8 or part.std() < 4:
         return None  # an empty piece is everywhere
     k = min(1.0, 1100 / whole.shape[1])  # first small and quick, then exactly
     best = (0.0, 1.0)
@@ -96,7 +96,16 @@ def place_of(piece: Any, screen: Any) -> tuple[float, float, float] | None:
     size = (round(part.shape[1] * best[1]), round(part.shape[0] * best[1]))
     if best[0] < 0.6 or size[0] > whole.shape[1] or size[1] > whole.shape[0]:
         return None
-    _, sure, _, at = cv2.minMaxLoc(cv2.matchTemplate(whole, cv2.resize(part, size, interpolation=cv2.INTER_AREA), cv2.TM_CCOEFF_NORMED))
+    part = cv2.resize(part, size, interpolation=cv2.INTER_AREA)
+    fits, found = cv2.matchTemplate(whole, part, cv2.TM_CCOEFF_NORMED), []
+    for _ in range(6):  # the places that fit nearly as well; the colours decide between them
+        _, sure, _, at = cv2.minMaxLoc(fits)
+        if found and sure < found[0][1] - 0.12:
+            break
+        off = float(np.abs(whole[at[1] : at[1] + size[1], at[0] : at[0] + size[0]].astype(np.int16) - part).mean())
+        found.append((off, sure, at))
+        fits[max(0, at[1] - size[1] // 2) : at[1] + size[1] // 2 + 1, max(0, at[0] - size[0] // 2) : at[0] + size[0] // 2 + 1] = -1
+    _, sure, at = min(found)
     return (at[0] + size[0] / 2, at[1] + size[1] / 2, float(sure)) if sure > 0.72 else None
 
 

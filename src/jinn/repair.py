@@ -312,18 +312,21 @@ async def _think(prompt: str, words: int, think: bool = True) -> str:
     """The large online brain with time to think. A long answer is read as it comes, so that a slow one is not cut off."""
     import aiohttp
 
-    from . import brain
+    from . import brain, gemini
 
     key = brain.nvidia_key()
-    if not key:
+    ways = [(brain.ONLINE_MODEL, think), (brain.ONLINE_MODEL, False), (brain.ONLINE_RESERVE, think)] if key else []
+    if gemini.key():  # his second free brain, when the first has no room. Only Jinn's own code and his sentence go there
+        ways.append(("gemini", think))
+    if not ways:
         raise ToolError("For this the online brain is needed, and its key is not set")
     trouble = ""
-    for model, deep in ((brain.ONLINE_MODEL, think), (brain.ONLINE_MODEL, False), (brain.ONLINE_RESERVE, think)):
+    for model, deep in ways:
         payload = {"model": model, "temperature": 0.2, "max_tokens": words, "stream": True, "chat_template_kwargs": {"enable_thinking": deep}, "messages": [{"role": "user", "content": prompt}]}
         said = ""
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600, sock_connect=10, sock_read=90)) as http:
-                async with http.post(f"{brain.NVIDIA}/chat/completions", json=payload, headers={"Authorization": f"Bearer {key}"}) as reply:
+                async with await (gemini.ask(http, payload) if model == "gemini" else http.post(f"{brain.NVIDIA}/chat/completions", json=payload, headers={"Authorization": f"Bearer {key}"})) as reply:
                     if reply.status != 200:
                         trouble = f"error {reply.status}"
                         await asyncio.sleep(4)

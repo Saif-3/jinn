@@ -90,10 +90,10 @@ def order(eyes: bool = False) -> list[str]:
     return free or names[:1]
 
 
-def full(name: str) -> None:
-    _RESTS[name] = time.monotonic() + 90
+def full(name: str, seconds: float = 90) -> None:
+    _RESTS[name] = time.monotonic() + seconds
     if all(time.monotonic() < _RESTS.get(n, 0) for n in (model(), *_LITES)):
-        STATE["until"] = time.monotonic() + 60
+        STATE["until"] = min(time.monotonic() + 60, min(_RESTS.values()))
 
 
 async def ask(http: aiohttp.ClientSession, payload: dict, eyes: bool = False) -> aiohttp.ClientResponse:
@@ -103,10 +103,10 @@ async def ask(http: aiohttp.ClientSession, payload: dict, eyes: bool = False) ->
         reply = await http.post(f"{URL}/chat/completions", json=fitted(payload, name), headers={"Authorization": f"Bearer {key()}"})
         if reply.status not in (404, 429, 500, 503) or name == names[-1]:
             break
-        full(name)
+        full(name, 90 if reply.status == 429 else 6)  # 503 is only a crowd that passes
         reply.release()
     if reply.status in (429, 503):
-        full(name)
+        full(name, 90 if reply.status == 429 else 6)
     STATE["answered"] = name
     return reply
 

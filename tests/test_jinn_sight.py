@@ -207,3 +207,14 @@ def test_his_picture_goes_online_only_without_secrets(monkeypatch):
     assert _show(monkeypatch, [("Save", 10, 10)], "what is wrong here?", online=False)[1] == ["here"]
     done, went = _show(monkeypatch, None, "what is wrong here?")  # the reader is broken: nobody knows what stands in it
     assert went == ["here"] and "cannot check" in done["reply"]
+
+
+def test_things_of_one_shape_are_told_apart_by_colour():
+    pytest.importorskip("cv2")
+    desk = Image.new("RGB", (1300, 700), "#eef")
+    draw = ImageDraw.Draw(desk)
+    for i, colour in enumerate(("#d33", "#2a4", "#36c", "#fb0")):
+        draw.ellipse((200 + i * 220, 180, 310 + i * 220, 290), fill=colour)
+    for i in range(4):
+        x, y, _ = shown.place_of(desk.crop((190 + i * 220, 170, 320 + i * 220, 300)), desk)
+        assert abs(x - 255 - i * 220) < 4 and abs(y - 235) < 4

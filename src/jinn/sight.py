@@ -80,9 +80,18 @@ async def ask(system: str, text: str, image: Any, length: int = 400) -> AsyncIte
 
     url = await asyncio.to_thread(packed, image)
     messages = [*([{"role": "system", "content": system}] if system else []), {"role": "user", "content": [{"type": "text", "text": text}, {"type": "image_url", "image_url": {"url": url}}]}]
-    async for piece in brain._nvidia(messages, brain.nvidia_key() or "", False, False, plain=True, large=True, length=length):
-        if isinstance(piece, str) and (piece := brain._FOREIGN.sub("", piece)):
-            yield piece
+    for again in (True, False):
+        began = False
+        try:
+            async for piece in brain._nvidia(messages, brain.nvidia_key() or "", False, False, plain=True, large=True, length=length):
+                if isinstance(piece, str) and (piece := brain._FOREIGN.sub("", piece)):
+                    began = True
+                    yield piece
+            return
+        except brain.BrainError:
+            if began or not again:
+                raise
+            await asyncio.sleep(1.2)  # crowded for a moment; looking at it here would take half a minute
 
 
 async def tell(question: str, bengali: bool) -> AsyncIterator[str]:
