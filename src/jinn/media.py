@@ -154,7 +154,10 @@ async def volume(level: str) -> str:
 async def _bus():
     from dbus_fast.aio import MessageBus
 
-    return await MessageBus().connect()
+    try:
+        return await MessageBus().connect()
+    except Exception as exc:  # no desktop session, or its address is not set
+        raise OSError(f"the message bus cannot be reached: {exc}") from exc
 
 
 _PLAYER = "org.mpris.MediaPlayer2.Player"

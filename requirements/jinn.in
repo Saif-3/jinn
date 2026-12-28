@@ -1,0 +1,30 @@
+# What Jinn needs, on Linux and on Windows, all free and open.
+# The exact tested versions are in linux.txt and windows.txt, made from this file with scripts/lock.sh
+aiohttp
+numpy
+pillow
+psutil
+# ears and voices
+faster-whisper
+sherpa-onnx
+onnxruntime
+supertonic
+kokoro-onnx            # brings the eSpeak library along, for the Bangla voice
+# eyes: reading the screen, pictures, PDF and films
+rapidocr
+opencv-python
+pypdfium2
+av
+# hands
+mediapipe
+# the window
+PySide6
+# Linux
+dbus-fast ; sys_platform == "linux"
+# Windows
+pycaw ; sys_platform == "win32"
+comtypes ; sys_platform == "win32"
+winrt-runtime ; sys_platform == "win32"
+winrt-Windows.Media.Control ; sys_platform == "win32"
+winrt-Windows.Foundation ; sys_platform == "win32"
+winrt-Windows.Foundation.Collections ; sys_platform == "win32"

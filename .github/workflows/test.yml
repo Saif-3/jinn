@@ -1,0 +1,48 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  install-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install as a person would (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Quiet
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "PY=$env:LOCALAPPDATA\Jinn\venvs\jinn\Scripts\python.exe" >> $env:GITHUB_ENV
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Jinn.lnk"
+      - name: Install as a person would (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libxcb-cursor0 libxkbcommon-x11-0 libegl1 libnss3 libasound2t64 bubblewrap
+          scripts/install.sh --quiet
+          echo "PY=$HOME/.local/share/jinn/venvs/jinn/bin/python" >> "$GITHUB_ENV"
+      - name: Tests
+        shell: bash
+        env: { PYTHONUTF8: "1" }
+        run: |
+          python -m pip install -q uv && python -m uv pip install -q --python "$PY" pytest
+          "$PY" -m pytest -q -p no:cacheprovider tests
+      - name: Every part, and the window
+        shell: bash
+        continue-on-error: true
+        env: { PYTHONUTF8: "1", PYTHONPATH: src, JINN_WINDOW_CHECK: window.png, QTWEBENGINE_CHROMIUM_FLAGS: "--no-sandbox --disable-gpu --enable-unsafe-swiftshader" }
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -s "-screen 0 1600x900x24" "$PY" -m jinn.doctor --window; else "$PY" -m jinn.doctor --window; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "window-${{ matrix.os }}", path: window.png, if-no-files-found: ignore }

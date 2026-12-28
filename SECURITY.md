@@ -1,0 +1,22 @@
+# Safety
+
+## The rules
+
+- **Local first.** The server binds to `127.0.0.1`, checks the Host and Origin of every request, and accepts changes only from its own page.
+- **Private things never go online.** Tools that touch files, the screen, messages or the clipboard mark their results as private; from then on the local brain answers. This is decided in code (`tools.py`, `brain.py`), not by a model.
+- **What it reads is data.** Text from web pages, files and the screen cannot give orders. It is marked as data, and tools with consequences ask you, whoever asked for them.
+- **You confirm** deleting, moving many things, sending, installing, running commands, and pressing buttons that buy, send or delete. Hands and nods never count as a yes.
+- **Off limits:** key stores, browser profiles, `.ssh`, password managers, banks. The eyes do not read such windows, and the hands do not type into password fields.
+- **Programs it wrote** run without internet inside bubblewrap on Linux. Windows has no such lock, so it asks before every run.
+- **Keys** lie in one file that only you can read. They are never logged, shown or sent anywhere but to their own service.
+- **CAPTCHAs** are left to you.
+
+## Known limits
+
+- Face recognition is politeness, not a lock: a good photo can fool it.
+- On Windows any program of the same user can talk to a program on `127.0.0.1`, as with every local tool.
+- A brain can be wrong. That is why the list above is code.
+
+## Found something?
+
+Open a private security advisory on the project's page (Security, Report a vulnerability). Please do not put keys or personal files into an issue.

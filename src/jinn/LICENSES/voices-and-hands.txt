@@ -8,3 +8,12 @@ The rules in jinn/hands.py were written for Jinn after reading:
 handctl                           (c) 2026 vaibhavssulakhe-26, MIT licence. https://github.com/vaibhavssulakhe-26/handctl
 gesture-control-system            diyor-ai (ideas only). https://github.com/diyor-ai/gesture-control-system
 One Euro filter                   G. Casiez, N. Roussel, D. Vogel, CHI 2012
+
+Fetched on his wish through the page "Models and set-up" (src/jinn/store.py names the licence and address of each):
+
+Gemma 4, EmbeddingGemma           Google; Gemma terms. https://ai.google.dev/gemma/terms
+Qwen 3.5                          Alibaba Cloud; Apache-2.0
+Piper voice bn_BD google          Speech data OpenSLR 37, CC BY-SA 4.0. https://huggingface.co/rhasspy/piper-voices
+YuNet, SFace                      OpenCV Zoo; MIT and Apache-2.0
+Objaverse (list of 3D models)     Allen Institute for AI; ODC-By, each model has its own Creative Commons licence, shown with it.
+Hunyuan3D 2.0 and 2.1             Tencent; runs as a guest on Hugging Face, nothing of it is in this project. Tencent Hunyuan community licence.

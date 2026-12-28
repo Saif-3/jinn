@@ -1,8 +1,8 @@
 # Jinn design
 
-How it is made, piece by piece, and how a new piece is added: `src/freefall/jinn/skills/8-own-design.md`. Jinn reads that page itself, and changes its own design with `redesign.py` when Saif asks.
+How it is made, piece by piece, and how a new piece is added: `src/jinn/skills/8-own-design.md`. Jinn reads that page itself, and changes its own design with `redesign.py` when Saif asks.
 
-One place for every decision about how Jinn looks, moves and speaks. Change the design here first, then in the code. The files are in `src/freefall/jinn/ui/`.
+One place for every decision about how Jinn looks, moves and speaks. Change the design here first, then in the code. The files are in `src/jinn/ui/`.
 
 ## The idea
 
@@ -91,7 +91,18 @@ Kept only on the laptop, in `~/.local/share/jinn/design/references/`.
 | A ring of light round the hand | workbench |
 | Notes that tie themselves, a tilted disc of clouds (from `jinn-animation.zip`) | steps, mind |
 
+## Rooms (Beta 10)
+
+- Everything Jinn has is a room with a name (`rooms.py`), and one word brings him there and back. The page and the voice use the same list; a test checks that every room has a door.
+- **Pictures** (`rooms.js`) lie in one row through the room. The row hangs on the hand: it follows at once, and thrown it runs on to the next picture. Never a grid of thumbnails first.
+- **The web** is a real page inside Jinn's own window (`web_room.py`). Jinn draws only the frame, no wallpaper round it. When a question of Jinn must lie over it, a still picture stands there meanwhile.
+- **The teacher** (`coach.js`) shows him his own hand with light on its bones, and only the wrong fingers are red. One sentence at a time says what to change; it is spoken only when it lasts. Each sign is tried on something real: a ring, a button, a ball and a cup.
+- **The rings of the Orb** each turn round their own axis, in directions that change by chance, while Jinn listens, works or speaks. At rest they come back into one plane, one after the other.
+- **The way back** (All, the chat that opens) is slow at first, like something heavy. Under his own hand everything follows at once.
+
 ## History
+
+- **Beta 10, 28 December 2026.** The rooms above, a project of its own, Windows.
 
 - 27 Dec 2026, late: paper cards, the hand box, the Orb beside everything, the grid floor, buildings, planes and flat line icons were tried and thrown out. Saif: “cartoon”, “same as before”, “not a country map”, “like linear icons”.
 - **Beta 6, 27 December 2026.** Everything above. Before it: a glass ball with a cloud, blue panels, icons without words.
