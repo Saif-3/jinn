@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import json
 import math
 
 import numpy as np

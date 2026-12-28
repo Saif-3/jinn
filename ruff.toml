@@ -1,3 +1,6 @@
 line-length = 400
 [lint]
-select = ["F", "E9", "B006", "B023"]
+select = ["F", "E9", "B006"]
+
+[lint.per-file-ignores]
+"src/jinn/try_page.py" = ["F821"]

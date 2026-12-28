@@ -273,10 +273,10 @@ async def _chat(request: web.Request) -> web.StreamResponse:
 
 async def _second_opinion(state: _State, text: str) -> str:
     """What another Bengali ear heard in the same recordings, and the recordings kept to learn from."""
-    parts = [(words, *state.heard[words]) for words in list(state.heard) if words in text and len(words) > 1]
+    parts = [(said_, *state.heard[said_]) for said_ in list(state.heard) if said_ in text and len(said_) > 1]
     parts.sort(key=lambda p: text.index(p[0]))
-    for words, _, _ in parts:
-        state.heard.pop(words, None)
+    for said_, _, _ in parts:
+        state.heard.pop(said_, None)
     if not parts or state.transcribe is not _transcribe:
         return ""
 

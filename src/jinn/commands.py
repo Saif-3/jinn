@@ -54,7 +54,7 @@ _GO = {  # browser_go: action -> phrases
     "forward": [r"go forward", r"next page"],
     "top": [r"(?:scroll|go) (?:up )?to the (?:very )?top(?: of the page)?", rf"(?:একদম|সবার) (?:উপরে|ওপরে|উপরে){_DO_BN}"],
     "bottom": [r"(?:scroll|go) (?:down )?to the (?:very )?(?:bottom|end)(?: of the page)?", rf"(?:একদম|সবার) (?:নিচে|নীচে|শেষে){_DO_BN}"],
-    "new_tab": [r"(?:open (?:up )?)?(?:a |another )?new tab", rf"(?:নতুন|new) (?:ট্যাব|tab)(?: (?:খোলো|খুলো|ওপেন করো|নাও))?"],
+    "new_tab": [r"(?:open (?:up )?)?(?:a |another )?new tab", r"(?:নতুন|new) (?:ট্যাব|tab)(?: (?:খোলো|খুলো|ওপেন করো|নাও))?"],
     "close_tab": [r"close (?:the |this |that )?tab", rf"(?:এই )?(?:ট্যাব|tab)(?:টা)? (?:বন্ধ|ক্লোজ|close){_DO_BN}"],
     "full_screen": [r"(?:make (?:it|the video|this) )?full ?screen(?: (?:it|mode|the video))?", r"go full ?screen", rf"(?:ফুল ?স্ক্রি?ন|full ?screen){_DO_BN}"],
     "exit_full_screen": [r"(?:exit|leave|close|stop) (?:the )?full ?screen(?: mode)?"],
@@ -64,8 +64,8 @@ _SCROLL = {
     "up": [r"(?:keep )?scroll(?:ing)? up(?: (?:a (?:little|bit)|more|some more))*", rf"(?:উপরে|ওপরে|উপরের দিকে) (?:স্ক্রল|scroll|ওঠো|ওঠাও){_DO_BN}", rf"(?:স্ক্রল|scroll) (?:আপ|up){_DO_BN}"],
 }
 _MEDIA = {
-    "pause": [r"(?:pause|stop)(?: (?:it|the|this))?(?: (?:song|music|video|playback))", "pause", "pause it", rf"(?:গান|ভিডিও|মিউজিক)(?:টা)? (?:থামাও|বন্ধ করো|থামান|পজ করো|pause করো)"],
-    "play": [r"(?:play|resume|continue)(?: (?:it|the|this))?(?: (?:song|music|video|playback))?", "play it", rf"(?:গান|ভিডিও|মিউজিক)(?:টা)? (?:আবার )?(?:চালাও|ছাড়ো|প্লে করো)"],
+    "pause": [r"(?:pause|stop)(?: (?:it|the|this))?(?: (?:song|music|video|playback))", "pause", "pause it", r"(?:গান|ভিডিও|মিউজিক)(?:টা)? (?:থামাও|বন্ধ করো|থামান|পজ করো|pause করো)"],
+    "play": [r"(?:play|resume|continue)(?: (?:it|the|this))?(?: (?:song|music|video|playback))?", "play it", r"(?:গান|ভিডিও|মিউজিক)(?:টা)? (?:আবার )?(?:চালাও|ছাড়ো|প্লে করো)"],
     "next": [r"(?:play )?(?:the )?next(?: (?:song|music|track))?", rf"(?:পরের|নেক্সট|next) (?:গান|song)(?:টা)?{_DO_BN}"],
     "previous": [r"(?:play )?(?:the )?previous(?: (?:song|music|track))?", rf"(?:আগের|previous) (?:গান|song)(?:টা)?{_DO_BN}"],
 }
