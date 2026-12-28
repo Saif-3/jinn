@@ -299,7 +299,11 @@ void main() {
   const canvas = document.createElement("canvas");
   canvas.className = "jinn-scene";
   canvas.setAttribute("aria-hidden", "true");
-  const gl = canvas.getContext("webgl2", { alpha: false, antialias: true, depth: false, stencil: false, powerPreference: "high-performance" });
+  // When the graphics give up more than twice in ten minutes, the room goes on without the moving picture. It started again
+  // each time until 29 Dec 2026, and on a computer where that happens at once the whole window flickered.
+  const LOST = "jinn.lost", lost = (() => { try { return JSON.parse(sessionStorage.getItem(LOST) || "[]").filter((t) => Date.now() - t < 600000); } catch { return []; } })();
+  const still = lost.length > 2 || new URLSearchParams(location.search).has("still"), windows = navigator.userAgent.includes("Windows");
+  const gl = !still && canvas.getContext("webgl2", { alpha: false, antialias: true, depth: false, stencil: false, powerPreference: windows ? "default" : "high-performance" }); // two graphics chips: the one that shows the window also draws
   const nothing = { calls() {}, active: false, fps: 0, turn() {}, zoom() {}, inside: () => false, size() {}, camera() {}, bare() {}, stand() {}, home() { return this.place(); }, place: () => ({ x: innerWidth / 2, y: innerHeight * 0.42, r: innerHeight * 0.3, left: 0, right: innerWidth, bottom: innerHeight - 90 }), state() {}, pulse() {}, rest() {}, learn() {}, recall() {}, mark() {}, free() {}, layers: [], levels: { voice: 0, mic: 0, bands: null } };
   window.jinn = Object.assign(window.jinn || {}, { scene: nothing, gl });
   if (!gl) return;
@@ -786,6 +790,10 @@ void main() {
     else if (slow <= -14 && quality < 1) (quality = Math.min(1, quality + 0.05)), (slow = -4);
   }
   canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
-  canvas.addEventListener("webglcontextrestored", () => location.reload());
+  canvas.addEventListener("webglcontextrestored", () => {
+    try { sessionStorage.setItem(LOST, JSON.stringify([...lost, Date.now()])); } catch { /* then it only starts again */ }
+    console.warn(`The graphics were lost (${lost.length + 1})`);
+    location.reload();
+  });
   requestAnimationFrame(draw);
 })();

@@ -305,7 +305,14 @@
     refresh();
   }
   function note(text, isError) {
-    if (!text || (sheetKind && sheetKind !== "note")) return;
+    if (!text) return;
+    if (sheetKind && sheetKind !== "note") { // a page of the settings is open. What went wrong is said over it: until 29 Dec 2026 it was said nowhere
+      if (!isError) return;
+      document.querySelector(".toast")?.remove();
+      const toast = h("p.toast", { role: "alert" }, text);
+      document.body.append(toast), setTimeout(() => toast.remove(), 9000);
+      return;
+    }
     openSheet("note", h("p.tip", { role: "status" }, text));
     noteTimer = setTimeout(() => sheetKind === "note" && closeSheet(), isError ? 9000 : 5000);
   }
@@ -1541,7 +1548,19 @@
     following = false;
     $("hand").hidden = true;
     refresh();
-    if (error) note(error, true);
+    if (error && !(/could not|no picture/i.test(error) && await explain("camera"))) note(error, true);
+  }
+  /** Why a sense does not work, when it is known: a switch of Windows, or a part that was not fetched yet. Says it with the button that helps. */
+  async function explain(sense) {
+    const now = await fetch("/api/senses").then((r) => r.json()).catch(() => null), camera = sense === "camera", off = now?.[sense], missing = (camera ? now?.hands : now?.ears) || [];
+    if (!off && !missing.length) return false;
+    const name = camera ? "camera" : "microphone";
+    openSheet("sense", h(".head", null, h("span", { role: "heading", "aria-level": "2" }, off ? `Windows keeps the ${name} shut` : camera ? "My eyes for hands are not here yet" : "My ears are not here yet"), round("close", "Close", closeSheet)),
+      off ? h("p.tip", null, off) : h("p.tip", null, `Still to be fetched: ${missing.join(", ")}. Until then ${camera ? "I cannot see your hands" : "I cannot understand your voice"}.`),
+      off && h("p.tip", null, "Then come back and try again. Windows does not ask by itself."),
+      h(".two", null, off ? pill("pri", "Open that page of Windows", () => post("/api/senses", { open: camera ? "webcam" : "microphone" })) : pill("pri", "Models and set-up", () => go("models")),
+        pill("sec", "Try again", () => (closeSheet(), camera ? useHands(true) : talk || startTalk()))));
+    return true;
   }
   let palm = null;
   let mouse = [innerWidth / 2, innerHeight / 2];
@@ -1686,6 +1705,7 @@
   }
   async function useHands(on, quietly = false) {
     const response = await post("/api/hands", { on }).catch(() => null);
+    if (!response?.ok && on && !quietly && await explain("camera")) return false;
     if (!response?.ok) return note((await response?.json().catch(() => null))?.error || "The camera could not be started.", true), false;
     if (on) {
       followHands();
@@ -2054,7 +2074,8 @@
     ({
       NotAllowedError: "The microphone is blocked. Allow it for this page.",
       NotFoundError: "No microphone was found.",
-      NotReadableError: "Another program is using the microphone.",
+      NotReadableError: "The microphone could not be opened. Another program may be using it alone.",
+      OverconstrainedError: "The chosen microphone is not there any more.",
     })[error.name] || error.message;
 
   // ── Voice mode: the microphone stays open and nothing has to be pressed ──
@@ -2123,10 +2144,14 @@
     }
     refresh();
     try {
-      mine.stream = await navigator.mediaDevices.getUserMedia({
+      const wanted = {
         // The ears were trained on real rooms: a cleaned voice loses the soft letters, and "find files" became "fine fries".
         // Automatic gain would turn up a television in the next room whenever Saif is quiet.
-        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...(recall("jinn.mic", "") ? { deviceId: { ideal: recall("jinn.mic", "") } } : {}) },
+      };
+      mine.stream = await navigator.mediaDevices.getUserMedia(wanted).catch((error) => {
+        if (error.name === "NotAllowedError") throw error;
+        return navigator.mediaDevices.getUserMedia({ audio: true }); // some drivers refuse the wishes, not the microphone
       });
       mine.audio = new AudioContext({ sampleRate: RATE, latencyHint: "playback" });
       const code = URL.createObjectURL(new Blob([TAP], { type: "text/javascript" }));
@@ -2144,9 +2169,10 @@
       hearVoice();
       refresh();
       lookWho();
+      fetch("/api/senses").then((r) => r.json()).then((now) => talk === mine && !mine.live && now.ears.length && (stopTalk(), explain("microphone"))).catch(() => {});
     } catch (error) {
       if (talk === mine) stopTalk();
-      note(micProblem(error), true);
+      if (!(await explain("microphone"))) note(micProblem(error), true);
     }
   }
 
@@ -2203,6 +2229,10 @@
     let sum = 0;
     for (const x of chunk) sum += x * x;
     const loudness = Math.sqrt(sum / chunk.length);
+    // A room is never perfectly silent. Nothing but zeros is a microphone that is muted by a key, a switch or Windows.
+    if (sum === 0 && mine.nothing !== true) {
+      if ((mine.nothing = (mine.nothing || 0) + 1) > frames(4)) (mine.nothing = true), explain("microphone").then((said) => said || talk !== mine || note(`“${mine.stream?.getAudioTracks()[0]?.label || "The microphone"}” gives pure silence. Is it muted by a key or a switch? Another one can be chosen in Settings, Voice.`, true));
+    } else if (sum) mine.nothing = 0;
     mine.level += (Math.min(1, loudness * 7) - mine.level) * 0.5;
     const heardTones = tones(chunk, 0, chunk.length, RATE);
     mine.peak = Math.max(0.004, mine.peak * 0.995, ...heardTones);
@@ -2568,6 +2598,19 @@
     play(loudness(await response.blob()), { signal, onStart() {} }, text).catch(() => note("The voice could not be played.", true));
   }
   const ASK = { matters: "Only when it matters", all: "Every step" };
+  /** Which microphone. A computer often has several, and the first one is not always the one he talks into. */
+  function microphones() {
+    const box = h(".", null, tip("Looking for microphones…"));
+    navigator.mediaDevices?.enumerateDevices().then((all) => {
+      const found = all.filter((one) => one.kind === "audioinput" && one.deviceId && !["default", "communications"].includes(one.deviceId));
+      if (!found.length) return box.replaceChildren(tip("Start a talk once, then every microphone stands here by its name."));
+      box.replaceChildren(choices("Microphone", [["", "The one the system uses", talk?.stream?.getAudioTracks()[0]?.label || ""], ...found.map((one, i) => [one.deviceId, one.label || `Microphone ${i + 1}`, ""])], recall("jinn.mic", ""), (id) => {
+        remember("jinn.mic", id);
+        if (talk) stopTalk(), setTimeout(startTalk, 500);
+      }));
+    }, () => box.replaceChildren(tip("The microphones could not be listed.")));
+    return box;
+  }
   const pages = {
     async main() {
       const [memory, learned] = await Promise.all([fetch("/api/memory").then((r) => r.json()), fetch("/api/learned").then((r) => r.json())]).catch(() => [{ facts: [] }, { lessons: [] }]);
@@ -2619,6 +2662,8 @@
       choices("English voice", ENGLISH.map(([id, name, about]) => [id, name, about]), voiceEn, (id) => tryVoice(id, "I am Jinn. It is 4:18 PM, and your battery is at 82 percent.")),
       lab("Bangla voice"),
       choices("Bangla voice", VOICES.map(([id, name, about, bangla]) => [id, `${name} · ${bangla}`, about]), voiceBn, (id) => tryVoice(id, "আমি জিন। এখন থেকে এই গলায় কথা বলব।")),
+      lab("Microphone"),
+      microphones(),
       lab("When you pause"),
       h(".ln", null, words("Jinn waits", "Before it takes your sentence as finished"), h("span.r", null, segments("Jinn waits", [["1", "Short"], ["1.3", "Normal"], ["1.8", "Long"]], patience < 1.15 ? "1" : patience < 1.55 ? "1.3" : "1.8", (value) => {
         patience = Number(value);
@@ -2685,6 +2730,7 @@
         row("Processor", "", has(now.processor)),
         lab("Web pages open"),
         choices("Web pages", [["inside", "Inside Jinn", "In Jinn’s own window, moved with the mouse or your hands.", "Suggested"], ["brave", "In a Brave window", "A window of its own beside Jinn. WhatsApp and Gmail always open there."]], settings.browser, (value) => setting("browser", value)),
+        ...(inWindow && navigator.userAgent.includes("Windows") ? [lab("If the picture flickers"), choices("How the window is drawn", [["", "The usual way", "Direct3D", "Suggested"], ["opengl", "Another way", "OpenGL. Try this first when it flickers"], ["soft", "The calm way", "Without the graphics chip and without the moving room. Works everywhere, costs more processor"]], settings.drawing || "", async (way) => (await setting("drawing", way)) && (note("The window starts again."), tellWindow("again")))] : []),
         lab("Songs and long videos play in"),
         choices("Songs and long videos", [["firefox", "Firefox", "Plays to the end. Brave stops YouTube after about a minute now.", "Suggested"], ["his", "Your own browser", "In a new tab, signed in as you."], ["jinn", "Jinn’s Brave window", "Good again once Brave has corrected its error."]], settings.youtube, (value) => setting("youtube", value)),
       ];

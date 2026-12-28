@@ -19,7 +19,7 @@ Everything is installed for you alone, without administrator rights, into `%LOCA
 
 ## The first start
 
-1. Start **Jinn** from the desktop. Windows asks once whether it may use the microphone.
+1. Start **Jinn** from the desktop. Windows does not ask about the microphone; when it blocks it, Jinn says so and opens the right page of the settings.
 2. **Settings, Models and set-up, Get all of them.** About 8 GB. You can go on working, and a stopped download continues where it was.
 3. For quick answers: **Settings, Your AI**, and add a free NVIDIA or Gemini key. The steps are written there.
 4. Say "teach me the hand signs" or "what can you do".
@@ -37,7 +37,8 @@ $env:PYTHONPATH="$env:LOCALAPPDATA\Jinn\app\src"; & "$env:LOCALAPPDATA\Jinn\venv
 | Nothing opens | Look into `%LOCALAPPDATA%\Jinn\server.log`; the last lines say why |
 | "Port 8786 in use" | Jinn runs already, or another program uses this port. Restart the computer |
 | It does not hear | Windows Settings, Privacy, Microphone: allow desktop apps |
-| No camera | Same place, Camera. Close other programs that use it |
+| No camera | Same place, Camera. Close other programs that use it. The reason is in `%LOCALAPPDATA%\Jinn\hands.log` |
+| The picture flickers | Settings, This laptop, “If the picture flickers”: take OpenGL, and if that does not help the calm way |
 | It cannot press buttons in one program | That program runs as administrator. Windows does not let normal programs touch it |
 | Slow answers | Without an online key everything runs on your processor. Take the lighter brain, or add a key |
 

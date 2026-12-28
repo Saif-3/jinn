@@ -153,7 +153,12 @@ def main() -> int:
 
     def show() -> None:
         if window:
-            subprocess.run([window, "-m", "jinn.desktop", f"{URL}/"], env=_environment(), **machine.NO_WINDOW)
+            log = None
+            if place.WINDOWS:  # a window without a console: what goes wrong is written down
+                place.DATA.mkdir(parents=True, exist_ok=True)
+                log = open(place.DATA / "window.log", "w", encoding="utf-8", errors="replace")  # noqa: SIM115
+            while subprocess.run([window, "-m", "jinn.desktop", f"{URL}/"], env=_environment(), stdout=log, stderr=log, **machine.NO_WINDOW).returncode == 7:
+                pass  # it wants to be opened again, drawn in another way
         elif not os.environ.get("JINN_NO_BROWSER"):
             webbrowser.open(URL)
 

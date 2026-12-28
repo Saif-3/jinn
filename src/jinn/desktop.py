@@ -71,6 +71,24 @@ _AS_MARK = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn mark'))
 _MENU = "QMenu{background:#0a1c38;color:#f4f7ff;border:1px solid #2a4a72;padding:5px} QMenu::item{padding:7px 26px} QMenu::item:selected{background:#17396a}"
 
 
+# How the picture reaches the screen on Windows. The usual way is Direct3D; some graphics drivers flicker with it, and then
+# another way helps. He chooses it in Settings, This computer; it is read before anything is drawn.
+AGAIN = 7  # the window ends with this number when it wants to be opened once more
+DRAWING = {
+    "opengl": {"QSG_RHI_BACKEND": "opengl"},
+    "soft": {"QT_QUICK_BACKEND": "software", "QTWEBENGINE_CHROMIUM_FLAGS": "--disable-gpu"},
+}
+
+
+def way_of_drawing() -> str:
+    from jinn.settings import SETTINGS
+
+    way = SETTINGS["drawing"] if WINDOWS else ""
+    for name, value in DRAWING.get(way, {}).items():
+        os.environ.setdefault(name, value)
+    return way
+
+
 class Page(QWebEnginePage):
     def __init__(self, profile: QWebEngineProfile, view: "Window"):
         super().__init__(profile, view)
@@ -98,7 +116,9 @@ class Page(QWebEnginePage):
 
     def _permit(self, permission: QWebEnginePermission) -> None:
         wanted = permission.permissionType() in (QWebEnginePermission.PermissionType.MediaAudioCapture, QWebEnginePermission.PermissionType.ClipboardReadWrite)
-        permission.grant() if wanted and is_jinn(permission.origin()) else permission.deny()
+        good = wanted and is_jinn(permission.origin())
+        permission.grant() if good else permission.deny()
+        print(f"{permission.permissionType().name}: {'granted' if good else 'refused'}", file=sys.stderr, flush=True)
 
 
 class Window(QWebEngineView):
@@ -108,11 +128,16 @@ class Window(QWebEngineView):
         self.shape = ""
         self.web = None
         self.placed = False  # did he drag the bar somewhere himself?
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
-        self.setAutoFillBackground(False)
-        self.setStyleSheet("background: transparent; border: none;")
+        self.clear(True)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+
+    def clear(self, on: bool) -> None:
+        """Whether one can look through the window. Only the small bar needs it. On Windows a large window that is
+        mixed with what lies behind it is drawn on another path of the graphics, and that one flickered (29 Dec 2026)."""
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, on)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, on)
+        self.setAutoFillBackground(False)
+        self.setStyleSheet("background: transparent; border: none;" if on else "background: #070d1c; border: none;")
 
     def paste(self) -> None:
         """What lies in the clipboard goes into the field he is in. Done by the window itself, so that it also
@@ -139,6 +164,8 @@ class Window(QWebEngineView):
             self.setMask(QRegion(left, top, width, height))  # clicks beside the bar go to what lies under it
         elif what == "paste":
             self.paste()
+        elif what == "again":  # another way of drawing: start.py opens the window once more
+            QTimer.singleShot(900, lambda: QApplication.exit(AGAIN))
         elif what in ("copy", "cut"):
             self.page().triggerAction(QWebEnginePage.WebAction.Copy if what == "copy" else QWebEnginePage.WebAction.Cut)
         elif what == "words":  # the right mouse button on text that he can only read
@@ -182,6 +209,9 @@ class Window(QWebEngineView):
             self.settings_.setValue("window", self.saveGeometry())
         self.shape = shape
         self.hide()
+        if WINDOWS:
+            self.destroy()  # the window is made anew below, with or without a view through it
+            self.clear(shape == "small")
         if shape == "small":
             self.setZoomFactor(1.0)
             self.page().setBackgroundColor(Qt.GlobalColor.transparent)
@@ -298,6 +328,7 @@ class Acts:
 def main() -> int:
     # The desktop's own style (Darkly, Breeze and others) paints a solid background behind every
     # window, also behind one that asked to be clear: the bar then stood in a dark box.
+    way = way_of_drawing()
     QApplication.setStyle("Fusion")
     app = QApplication(sys.argv[:1])
     app.setApplicationName("Jinn")
@@ -405,7 +436,7 @@ def main() -> int:
     page.renderProcessTerminated.connect(drawn_again)
 
     address = QUrl(HOME)
-    address.setQuery("window=1")
+    address.setQuery("window=1&still=1" if way == "soft" else "window=1")
     view.load(address)
     if check := os.environ.get("JINN_WINDOW_CHECK"):  # used by the tests: report and quit
 

@@ -31,7 +31,7 @@ import aiohttp
 import numpy as np
 from aiohttp import web
 
-from jinn.system import hardware, machine, place
+from jinn.system import hardware, machine, place, senses
 from jinn.speech import ears, english_voice, piper_bn
 from jinn import brain, commands, facts, heard, media, notices, play, redesign, repair, review, rooms, say, school, sculpt, shown, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
 from jinn.knowledge import NOTES
@@ -437,6 +437,23 @@ async def _watch(request: web.Request) -> web.Response:
     tips, WATCHER.tips = WATCHER.tips, []
     news, play.NEWS[:] = play.NEWS[:], []
     return web.json_response({"on": WATCHER.on, "tips": tips, "news": news, "hands": HANDS.on, "eyes": EYES.on, "sees": EYES.seen.get("program", "") if EYES.on else ""}, headers=_NO_STORE)
+
+
+async def _senses(request: web.Request) -> web.Response:
+    """What stands between Jinn and his voice or his hands: a switch of Windows, or a part that is not here yet."""
+    if request.method == "POST":
+        kind = str((await _read_object(request)).get("open", ""))
+        return web.json_response({"opened": await asyncio.to_thread(senses.show, kind)}, headers=_NO_STORE)
+
+    def look() -> dict:
+        parts = {p.id: p for p in store.PARTS if p.group in ("ears", "voice", "hands") and p.need}
+        missing = [p for p in parts.values() if not store.there(p, set())]
+        return {
+            "microphone": senses.why("microphone"), "camera": senses.why("webcam"), "windows": place.WINDOWS,
+            "ears": [p.name for p in missing if p.group == "ears"], "hands": [p.name for p in missing if p.group == "hands"],
+        }
+
+    return web.json_response(await asyncio.to_thread(look), headers=_NO_STORE)
 
 
 async def _hands(request: web.Request) -> web.StreamResponse:
@@ -1227,6 +1244,8 @@ def create_app(
     app.router.add_post("/api/sounds", _sounds)
     app.router.add_get("/api/watch", _watch)
     app.router.add_post("/api/watch", _watch)
+    app.router.add_get("/api/senses", _senses)
+    app.router.add_post("/api/senses", _senses)
     app.router.add_get("/api/hands", _hands)
     app.router.add_post("/api/hands", _hands)
     app.router.add_get("/api/growth", _growth)

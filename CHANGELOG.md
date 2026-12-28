@@ -5,6 +5,10 @@
 - Hearing works on Windows: the newest PyAV no longer knew a word that faster-whisper used, so every recording failed there.
 - "Stop" ends Jinn while the word is still being said, and a new wish may be spoken into its sentence. One small ear listens at a time; before, a dozen questions at once made each of them slow.
 - Jinn knows what it said aloud and when, so its own voice is no longer taken for his words.
+- Windows: when a switch of Windows or a missing part keeps the microphone or the camera from working, Jinn says which one and opens the page (senses.py). Errors are said also while the settings are open.
+- Windows: the large window is no longer see-through, which made it flicker, and another way of drawing can be chosen in the settings.
+- A microphone can be chosen in Settings, Voice. A muted one is noticed. More kinds of cameras open.
+- When the graphics fail again and again the room goes on without the moving picture instead of starting anew each time.
 - Live: what he says before the line stands is heard too, and after "stop" it stays quiet.
 - A whole Bengali command is understood by the small ear, without waiting for the large one.
 

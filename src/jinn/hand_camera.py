@@ -70,12 +70,22 @@ def mirror(picture) -> str:
 
 
 def opened(source: str):
+    os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")  # else Windows needs twenty seconds for it
     import cv2
 
     if not source.isdigit():
         return cv2.VideoCapture(source)
-    # On Windows the older way to a camera opens in a second, the standard one needs up to twenty.
-    return cv2.VideoCapture(int(source), cv2.CAP_DSHOW) if sys.platform == "win32" else cv2.VideoCapture(int(source))
+    if sys.platform != "win32":
+        return cv2.VideoCapture(int(source))
+    # The older way to a camera opens in a second, the standard one needs up to twenty, but some new cameras only know that one.
+    # The first number may also be an infrared camera or a virtual one that opens and never gives a picture.
+    camera = None
+    for number, way in ((int(source), cv2.CAP_DSHOW), (int(source), cv2.CAP_MSMF), (int(source) + 1, cv2.CAP_DSHOW), (int(source) + 1, cv2.CAP_MSMF)):
+        camera = cv2.VideoCapture(number, way)
+        if camera.isOpened() and any(camera.read()[0] for _ in range(5)):
+            return camera
+        camera.release()
+    return camera
 
 
 def _listen() -> None:

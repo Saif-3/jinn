@@ -37,7 +37,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from .system import door, hardware, place
+from .system import door, hardware, place, senses
 from .system.events import OSEvent
 from .tools import TOOLS, Files, Result, Tool, ToolError
 from .workbench import HANDS_HERE
@@ -46,6 +46,17 @@ _HOME = place.DATA
 PYTHON = Path(os.environ.get("JINN_HANDS_PYTHON") or place.python_of("hands"))
 MODEL = _HOME / "models/hands/hand_landmarker.task"
 CAMERA = os.environ.get("JINN_CAMERA", "0")
+
+
+def _log() -> Any:
+    """What the camera program complains about is written down, only of the last time."""
+    try:
+        place.DATA.mkdir(parents=True, exist_ok=True)
+        return open(place.DATA / "hands.log", "w", encoding="utf-8", errors="replace")  # noqa: SIM115
+    except OSError:
+        return subprocess.DEVNULL
+
+
 ALONE = 300  # seconds without a hand, then the camera goes off by itself
 
 Point = tuple[float, float]
@@ -494,11 +505,13 @@ class Hands:
                 return
             if not PYTHON.exists() or not MODEL.is_file():
                 raise ToolError("The part that sees hands is not installed")
+            if CAMERA.isdigit() and (shut := senses.why("webcam")):
+                raise ToolError(shut)
             self.error, self.view = "", {}
             remember()
             self.camera = subprocess.Popen(
                 [str(PYTHON), str(Path(__file__).with_name("hand_camera.py")), str(MODEL), CAMERA],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=_log(), text=True, encoding="utf-8",
                 env=os.environ | {"JINN_HANDS_GPU": "yes" if hardware.hands_on_graphics() else "no"},
                 **({"creationflags": 0x08000000 | 0x00004000} if place.WINDOWS else {"preexec_fn": lambda: os.nice(4)}),
             )  # fmt: skip
@@ -575,6 +588,8 @@ class Hands:
                 if not began and not self.error and hardware.hands_on_graphics():
                     hardware.hands_on_processor()  # these graphics cannot do it: from now on the processor does
                     self.start()
+                elif not began and not self.error:
+                    self.error = "The camera program ended before it saw a picture. The reason is in hands.log"
 
     def _post(self, event: OSEvent) -> None:
         from . import reach
