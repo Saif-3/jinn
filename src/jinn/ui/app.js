@@ -2061,12 +2061,13 @@
     setState("listen", "Listening");
   }
   /** Is it "stop"? Asked while the word is still being said, not after it: two small ears need a moment only. */
+  const NEARLY = wordSet("স্টাফ স্টপস থামু থামোন ইথামোন থামব tambo tamov thamo tamo thamu stopped stops stopping chup chupa"); // what these ears wrote for "stop", "থামো" and "চুপ" on 28 Dec 2026
   async function hearStop(mine, turn) {
     turn.listens++;
     const response = await fetch("/api/listen?language=stop", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(turn.tail.slice(-frames(1.6))) }).catch(() => null);
     if (!response?.ok) return;
     const { heard } = await response.json();
-    if (run && !question && talk === mine && heard.some((text) => wordsOf(text).length < 6 && stops(wordsOf(text)))) dropTurn(mine), stop();
+    if (run && !question && talk === mine && heard.some((text) => { const words = wordsOf(text); return words.length < 6 && stops(words) || words.length < 4 && words.some((word) => NEARLY.has(word)); })) dropTurn(mine), stop();
   }
   let peekTook = 0; // how long the ears needed the last time
   function guessWords(mine, turn) {

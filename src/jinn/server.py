@@ -1205,6 +1205,7 @@ async def _warm_up(app: web.Application) -> None:
         for step in (
             lambda: _transcribe(_speech_wav(None, "Hello, how are you?")[0], "en"),
             lambda: _transcribe(_speech_wav(None, "আপনি কেমন আছেন?")[0], "bn"),
+            lambda: (ears.only_words(np.zeros(8000, np.float32)), ears.second_opinion(np.zeros(8000, np.float32))),  # they wait for "stop"
             lambda: turn_finished(np.zeros(16000, np.float32)),
             lambda: [english_voice.installed() and english_voice.synthesize(clean_for_speech(said)) for said in commands.OFTEN],
             lambda: ears.kind_of_sound(np.zeros(16000, np.float32)),
