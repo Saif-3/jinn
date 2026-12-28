@@ -773,6 +773,16 @@ async def _confirm(request: web.Request) -> web.Response:
     return web.Response(status=204)
 
 
+async def _pace(request: web.Request) -> web.Response:
+    """How long he waited for the first sound. Three numbers and the hour, nothing of what was said."""
+    body = await _read_object(request)
+    row = {k: body[k] for k in ("heard", "first", "sound") if isinstance(body.get(k), int) and 0 <= body[k] < 600_000}
+    if len(row) == 3:
+        file = request.app[_STATE].brain.learning.folder / "pace.jsonl"
+        await asyncio.to_thread(lambda: (file.parent.mkdir(parents=True, exist_ok=True), file.open("a", encoding="utf-8").write(json.dumps({"time": int(time.time()), **row}) + "\n")))
+    return web.Response(status=204)
+
+
 async def _feedback(request: web.Request) -> web.Response:
     body = await _read_object(request)
     correction = body.get("correction") or ""
@@ -1143,6 +1153,7 @@ def create_app(
     app.router.add_post("/api/memory", _memory)
     app.router.add_get("/api/vitals", _vitals)
     app.router.add_post("/api/feedback", _feedback)
+    app.router.add_post("/api/pace", _pace)
     app.router.add_post("/api/wake", _wake)
     app.router.add_get("/api/sounds", _sounds)
     app.router.add_post("/api/sounds", _sounds)

@@ -873,7 +873,7 @@
     source.buffer = buffer;
     source.connect(out.gain);
     const start = Math.max(out.ctx.currentTime + 0.012, out.ends);
-    out.ends = start + buffer.duration + (BREATH[text.trim().at(-1)] ?? 0.12);
+    out.ends = start + buffer.duration + (BREATH[text.trim().at(-1)] ?? 0.02);
     const finished = new Promise((resolve) => ((speaker.endSound = resolve), (source.onended = resolve)));
     try {
       source.start(start);
@@ -913,7 +913,14 @@
       if (text.length <= most) return [text, ""];
       const ends = (rule) => [...text.slice(0, most).matchAll(rule)].map((m) => m.index + 1).filter((i) => i > 18).at(-1);
       const at = ends(/[.!?।,;:](?=\s)/gu) || ends(/\s(?=(?:and|or|but|because|so|which|while|then|আর|এবং|কিন্তু|তাই|তারপর)\s)/gu);
-      return at ? [text.slice(0, at).trim(), text.slice(at).trim()] : [text, ""];
+      if (at) return [text.slice(0, at).trim(), text.slice(at).trim()];
+      // No comma to cut at. On a quick computer the whole sentence stays together; on a slow one a cut between two words,
+      // best before a small one, is not heard, but a piece that is made too late is a hole of seconds.
+      if (nth && effort > 0.6 && text.length > most * 1.3) {
+        const gaps = [...text.slice(0, most).matchAll(/\s(?=(?:for|to|from|with|in|on|at|of|that|the|by|as|when|if|থেকে|জন্য|সঙ্গে|সাথে|যে)\s)/gu)].map((m) => m.index).filter((i) => i > most * 0.5), i = gaps.at(-1) ?? text.lastIndexOf(" ", most);
+        if (i > 18) return [text.slice(0, i).trim(), text.slice(i).trim()];
+      }
+      return [text, ""];
     };
     const say = (text, last = false) => {
       // A long list is seen on the screen; only its beginning is read aloud.
@@ -1701,7 +1708,11 @@
   // He may mean the part in his hand. The server decides; this only says when its picture is worth drawing.
   const ABOUT_IT = new RegExp("\\b(?:this|that|it|part|piece|thing|holding|hold|pointed|pointing|selected|chosen|clicked)\\b|এটা|এইটা|ওটা|পার্ট|অংশ|জিনিস|পয়েন্ট|ধর|সিলেক্ট".normalize("NFC"), "i");
   /** live: Gemini Live handed this wish on. What was answered online it says itself; the rest Jinn says. Gives the turn. */
+  /** How long he waited, in numbers only and on this computer only: from his last word to Jinn's first sound. */
+  let pace = null;
   async function send(text, spoken = false, live = false) {
+    const mine_ = spoken && !live ? pace : null;
+    pace = null;
     const current = { abort: new AbortController(), speaker: null, text, answered: false };
     // First of all: does he mean what lies open here? Only then may anything make room for the answer. Until 28 Dec 2026
     // the folder was cleared away first, and then nobody knew any more which folder he meant.
@@ -1721,6 +1732,11 @@
     setState(chosen().id === "deep" ? "hard" : "normal", "Thinking");
     if (voiceOn && !live) current.speaker = makeSpeaker(() => {
       current.answered = true;
+      if (mine_ && !mine_.told) {
+        mine_.told = true;
+        const from = (at) => Math.round((at || 0) - mine_.ended);
+        post("/api/pace", { heard: from(mine_.heard), first: from(mine_.first || performance.now()), sound: from(performance.now()) }).catch(() => {});
+      }
       if (run === current) setState("speak", "Speaking");
       if (waits) setTimeout(sendWaiting, 1200);
     });
@@ -1746,6 +1762,7 @@
           answer += event.text;
           reply.write(answer, false);
           if (Math.random() < 0.25) scene.pulse("chat", false);
+          if (mine_) mine_.first ||= performance.now();
           current.speaker?.add(event.text);
         } else if (event.type === "done") {
           finished = true;
@@ -2303,7 +2320,7 @@
   }
 
   async function finishTurn(mine, turn) {
-    const { sure, over, parts } = turn;
+    const { sure, over, parts } = turn, ended = performance.now() - turn.quiet * (FRAME / RATE) * 1000; // when his last word was over
     if (turn.fresh >= frames(0.2) || (sure && !parts.length)) parts.push(turn.guess?.text || recognise(turn.heard));
     turn.guess = null;
     dropTurn(mine);
@@ -2345,6 +2362,7 @@
     } else learnPatience(false);
     if (!run && stops(heard) && (heard.length < 4 || heard[0] === "stop")) return rest(); // he only made sure that it is quiet
     caption.hear(text);
+    pace = { ended, heard: performance.now() };
     send(text, true);
   }
 
