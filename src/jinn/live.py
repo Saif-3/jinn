@@ -139,7 +139,7 @@ async def _from_page(page: web.WebSocketResponse, google: aiohttp.ClientWebSocke
                 await google.send_json({"realtimeInput": {"text": str(told.get("text", ""))[:4000]}})
             elif told.get("do") == "done":
                 turn = next((t for t in learning.recent(12, 1) if t.get("id") and t["id"] == told.get("turn")), None)
-                text, speak = answer(turn)
+                text, speak = (SAID, False) if told.get("here") is True else answer(turn)  # done by the page itself, such as putting a folder down
                 reply = {"id": told.get("id"), "name": TOOL["name"], "response": {"result": text}, "scheduling": "WHEN_IDLE" if speak else "SILENT"}
                 await google.send_json({"toolResponse": {"functionResponses": [reply]}})
     await google.close()

@@ -37,7 +37,7 @@ BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a h
 from . import commands, desk, hands, notices, page, play, program, review, space, watch  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
-from .self import about_jinn, look_around, right_now  # noqa: E402
+from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
 
 OLLAMA = os.environ.get("JINN_OLLAMA", "http://127.0.0.1:11434")
 MODEL = os.environ.get("JINN_MODEL", "gemma4:e2b")
@@ -846,6 +846,7 @@ class Brain:
             )  # fmt: skip
         else:
             prompt = f"{LOCAL_PROMPT}\n{about_jinn(online=False)}{memory}{more}"
+        prompt += where_he_is()
         if mine := words.rows():
             prompt += "\n\nWords of his own: " + "; ".join(f"“{r['said']}” means “{r['means']}”" for r in mine[-30:])
         messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}]

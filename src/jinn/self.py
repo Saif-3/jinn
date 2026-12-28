@@ -45,6 +45,29 @@ def about_jinn(online: bool) -> str:
     )
 
 
+_KINDS = {"file": "one of his files, large", "pictures": "his pictures, one by one", "web": "a web page", "folder": "a folder", "report": "your report or manual", "terminal": "your terminal", "space": "the map of his folders", "mind": "your mind", "bench": "the workbench"}
+INSIDE: dict = {"small": None, "open": []}
+
+
+def told_where(what: object) -> None:
+    """The page says whether Jinn fills the screen or is the small bar, and which kinds of things lie open in it. Never their names."""
+    given = what if isinstance(what, dict) else {}
+    INSIDE.update(small=given["small"] if isinstance(given.get("small"), bool) else None, open=[k for k in given.get("open", []) if isinstance(k, str) and k in _KINDS][:8] if isinstance(given.get("open"), list) else [])
+
+
+def where_he_is() -> str:
+    """In the large window he works in Jinn, beside the small bar he works on his desktop. He asked for exactly this on 28 Dec 2026."""
+    if INSIDE["small"] is None:
+        return ""
+    if INSIDE["small"]:
+        return "\n\nYou are only a small bar now and he works on his desktop. “The window”, “this page”, “the screen”, minimize, close, scroll and click mean his desktop and its programs."
+    lies = ", ".join(_KINDS[k] for k in INSIDE["open"]) or "nothing special, only you"
+    return (
+        f"\n\nYour own window fills his screen now, and he works inside you. Open in it: {lies}. What he says about a window, folder, page or button means those, not other programs. "
+        "Folders, pictures, web pages and your rooms open inside you (open_folder, show_pictures, open_website, visit). Use window_control, click_on_screen and use_keyboard only when he names another program or his desktop."
+    )
+
+
 def right_now() -> str:
     parts = [time.strftime("it is %I:%M %p")]
     if _now["programs"]:

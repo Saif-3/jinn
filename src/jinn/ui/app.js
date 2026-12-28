@@ -1056,8 +1056,95 @@
     const layer = b ? (bn ? ` কোন কথায় কোন কাজ, সেটার পরীক্ষায় এখন ${b.of}-এ ${b.right}।` : ` In the exam about what your wishes mean I now get ${b.right} of ${b.of}${own.length > 1 ? `, first it was ${a.right} of ${a.of}` : ""}.`) : "";
     return bn ? `এই যে, দিন ধরে যা শিখেছি। ${grown?.notes ?? 0}টা যাচাই করা নোট আছে, আর ${taught}টা পাঠের ${passed}টা কাজে লেগেছে।${layer}` : `Here it is, day by day. I have ${grown?.notes ?? 0} checked notes, and ${passed} of ${taught} lessons helped.${layer}`;
   }
+  // ── What lies open inside Jinn is put down and taken up again by its name ──
+  // "Minimize the download", he said on 28 Dec 2026, with a folder open here, and Jinn looked for a window of another
+  // program. So this is asked first, by the page that knows what is open. Anything else goes on to the server.
+  const inside = (() => {
+    const bar = h("div", { id: "tucked", role: "toolbar", "aria-label": "Put down" }), kept = [];
+    const FOLDER = "folder|downloads?|documents?|pictures?|photos?|music|videos?|desktop|files?|ফোল্ডার|ডাউনলোড|ডকুমেন্ট|পিকচার|ছবি|মিউজিক|ভিডিও";
+    /** Everything that is open here, the uppermost first: its name, the words for it, how it closes and how it comes back. */
+    const open = () => {
+      const { lens, shelf } = board, card = lens.card, place = shelf.path, view = stage.now, names = { space: "Space", mind: "Mind", bench: "Bench" };
+      return [
+        card && { kind: "file", name: card.name, words: "file|picture|photo|image|document|card|page|video|ফাইল|ছবি|কার্ড", close: () => lens.close(), back: () => lens.open(card, shelf.on ? shelf.files() : null) },
+        rooms.gallery.on && { kind: "pictures", name: "Pictures", words: "pictures?|photos?|images?|screen ?shots?|gallery|folder|ছবি|স্ক্রিনশট|গ্যালারি", back: rooms.gallery.keep(), close: () => rooms.gallery.close() },
+        rooms.web.on && { kind: "web", name: "Web", words: "web(?: ?(?:page|site))?|browser|internet|page|site|youtube|ওয়েব|ব্রাউজার|ইন্টারনেট|পেজ", close: () => rooms.web.close(), back: () => rooms.web.open() },
+        shelf.on && { kind: "folder", name: place.split("/").at(-1) || "Home", words: FOLDER, close: () => shelf.close(), back: () => shelf.open(place || "home") },
+        ["settings", "key"].includes(sheetKind) && { kind: "", name: "Settings", words: "settings?|sheet|সেটিংস|সেটিং", close: closeSheet, back: () => go("main") },
+        !paper.hidden && { kind: "report", name: paper.getAttribute("aria-label") || "Report", words: "report|manual|paper|রিপোর্ট|ম্যানুয়াল", close: () => (paper.hidden = true), back: () => (paper.hidden = false) },
+        !$("terminal").hidden && { kind: "terminal", name: "Terminal", words: "terminal|টার্মিনাল", close: showTerminal, back: showTerminal },
+        names[view] && { kind: view, name: names[view], words: `${view}|map|brain|model|view|${{ space: "স্পেস|ম্যাপ", mind: "মাইন্ড|ব্রেইন", bench: "বেঞ্চ|মডেল" }[view]}`, close: () => look(view), back: () => stage.now === view || look(view) },
+      ].filter(Boolean);
+    };
+    function show() {
+      bar.replaceChildren(...kept.map((one) => h("button", { "data-tip": `${one.name}|Press to open it again, or say “bring it back”`, onclick: () => up(one) }, h("span", { dir: "auto" }, one.name))));
+      bar.hidden = !kept.length;
+    }
+    const drop = (one) => { const i = kept.findIndex((k) => k.name === one.name); if (i >= 0) kept.splice(i, 1); };
+    function down(one) { const { name, back } = one; drop(one), one.close(), kept.push({ name, back }), kept.length > 4 && kept.shift(), show(); }
+    function up(one) { drop(one), show(), one.back(); }
+    const POLITE = /^(?:(?:ok(?:ay)?|jinn|jin|hey|please|now|just|stop|can you|could you|i said|i(?:'| a)?m asking you(?: to)?|i want you to|ওকে|আচ্ছা|জিন|এখন|প্লিজ)[, ]+)+/;
+    const DOWN = /^(?:minimi[sz]e|hide|put (?:away|down)|tuck away)(?: down)?\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:মিনিমাইজ|minimi[sz]e|নামিয়ে|লুকিয়ে|লুকাও|হাইড|namiye|lukao)(?: ?(?:করো|কর|করে|দাও|রাখো|দেন|করেন|koro|kore|dao|rakho))*$/;
+    const SHUT = /^(?:close|shut|exit|quit)\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:বন্ধ|ক্লোজ|bondho|close)(?: ?(?:করো|কর|করে|দাও|koro|kore|dao))*$/;
+    const UP = /^(?:bring|get|take|put|open|show)(?: me)? (?:it|that|this|them|the (\w+)(?: folder)?) (?:back|up|again)$|^(?:restore|maximi[sz]e|un ?minimi[sz]e)\b ?(.*)$|^(.*?)(?:টা|টাকে)? ?(?:আবার আনো|ফিরিয়ে আনো|আবার দেখাও|আবার খোলো|abar ano|abar kholo)$/;
+    const PLAIN = /^(?:it|this|that|the|a|an|my|your|window|windows|one|thing|on|in|inside|screen|which|is|are|open|here|of|jinn'?s?|folder|to|for me|please|now|এটা|ওটা|এইটা|উইন্ডো|জানালা|স্ক্রিনের|জিনের|ভেতরের|eta|ota|window|\s)*$/;
+    /** Gives what to say, or nothing when it was meant for somebody else. */
+    function hear(text) {
+      const said = text.normalize("NFC").toLowerCase().replace(/[.!?।,]+/g, " ").replace(/\s+/g, " ").trim().replace(POLITE, "");
+      if (said.length > 60 || /\b(?:lock|shut ?down|delete|restart|and|then)\b|আর |তারপর/.test(said)) return "";
+      const bn = /[\u0980-\u09ff]/.test(said), back = UP.exec(said);
+      if (back && kept.length) {
+        const what = (back[1] || back[2] || back[3] || "").trim(), one = PLAIN.test(what) ? kept.at(-1) : kept.find((k) => what.split(" ").some((w) => w.length > 2 && k.name.toLowerCase().startsWith(w.replace(/s$/, ""))));
+        if (one) return up(one), bn ? `${one.name} আবার খুলেছি।` : `${one.name} is back.`;
+      }
+      const put = DOWN.exec(said), shut = !put && SHUT.exec(said), found = put || shut;
+      if (!found) return "";
+      const what = (found[1] ?? found[2] ?? "").trim(), list = open();
+      if (/^(?:jinn|yourself|জিন|নিজেকে)$/.test(what)) return ""; // his own window: the desktop does that
+      if (put && !list.length && PLAIN.test(what)) return setTimeout(() => setShape("small"), 500), bn ? "আমি ছোট হয়ে যাচ্ছি।" : "I make myself small."; // nothing lies open: he means Jinn
+      const one = list.find((o) => new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা|\\s|$)`.normalize("NFC")).test(what) || what && o.name.toLowerCase() === what) || (PLAIN.test(what) && list[0]);
+      if (!one) return "";
+      if (put) return down(one), bn ? `${one.name} নামিয়ে রেখেছি। নিচে বাঁয়ে নাম চাপলে আবার আসবে।` : `${one.name} is put down. Its name is at the bottom left.`;
+      return one.close(), bn ? "বন্ধ করেছি।" : "Closed.";
+    }
+    /** Any button of Jinn's own window by the words on it. What removes something, and a yes to a question, needs his hand or its own words. */
+    const HEAVY = /^(?:remove|forget|delete|allow|yes|disconnect|really|get all|download)/i;
+    function press(said) {
+      const found = /^(?:click|press|tap|push|select|choose|open|turn on|turn off|switch on|switch off)(?: on)?(?: the)? (.+?)(?: button| tab| switch| option)?$/.exec(said) || /^(.+?) ?(?:এ|তে|টা|টায়)? ?(?:ক্লিক|চাপ|প্রেস|সিলেক্ট|click|press|select)(?: ?(?:করো|কর|দাও|ো|koro|dao))*$/.exec(said);
+      if (!found) return "";
+      const plain = (t) => t.toLowerCase().replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim(), want = plain(found[1]), loose = !/^open/.test(said);
+      if (want.length < 2) return "";
+      const seen = [...document.querySelectorAll("button, [role=button], [role=switch], input[type=checkbox]")].filter((b) => !b.disabled && !b.closest(".ask") && b.getClientRects().length && b.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false);
+      const names = (b) => [b.getAttribute("aria-label"), b.querySelector(":scope > .t, :scope > span, :scope > div")?.firstChild?.textContent, b.firstChild?.nodeType === 3 ? b.firstChild.textContent : "", b.textContent.length < 40 ? b.textContent : "", b.dataset.tip?.split("|")[0]].filter(Boolean).map(plain);
+      const one = seen.find((b) => names(b).includes(want)) || (loose && want.length > 3 && seen.find((b) => names(b).some((n) => n.startsWith(want))));
+      if (!one || HEAVY.test(names(one)[0] || "")) return "";
+      one.scrollIntoView({ block: "nearest" }), one.click(), one.animate?.([{ boxShadow: "0 0 0 3px #7cd8ff" }, { boxShadow: "0 0 0 14px #7cd8ff00" }], { duration: 520 });
+      return /[\u0980-\u09ff]/.test(said) ? "চেপেছি।" : "Pressed.";
+    }
+    /** Up and down in what lies on top. A web page is moved by the server, which holds it. */
+    function move(said) {
+      const down = /^(?:scroll|go|move)(?: a (?:bit|little))? down\b|নিচে (?:যাও|নামাও|স্ক্রল|নামো)|স্ক্রল (?:করো|ডাউন)/.test(said), up_ = /^(?:scroll|go|move)(?: a (?:bit|little))? up\b|উপরে (?:যাও|ওঠাও|স্ক্রল|ওঠো)/.test(said), top = /\b(?:to the top|very top)\b|একদম উপরে/.test(said), end = /\b(?:to the (?:bottom|end))\b|একদম নিচে/.test(said);
+      if (!(down || up_ || top || end) || rooms.web.on) return "";
+      const from = [board.lens.card && board.lens.glass, sheetKind && sheet, !paper.hidden && paper, board.shelf.on && board.shelf.glass, !$("terminal").hidden && $("terminal"), stage.now === "mind" && $("yours"), page.classList.contains("talking") && $("talk")].filter(Boolean);
+      const box = from.flatMap((n) => [n, ...n.querySelectorAll("*")]).find((n) => n.scrollHeight > n.clientHeight + 30 && /auto|scroll/.test(getComputedStyle(n).overflowY));
+      if (!box) return from.length ? "✓" : ""; // all of it can be seen already
+      box.scrollTo({ top: top ? 0 : end ? box.scrollHeight : box.scrollTop + (down ? 0.75 : -0.75) * box.clientHeight, behavior: "smooth" });
+      return "✓";
+    }
+    /** Only while Jinn fills the screen. As the small bar everything he says means his desktop. */
+    function obey(text) {
+      if (small()) return "";
+      const said = text.normalize("NFC").toLowerCase().replace(/[.!?।,]+/g, " ").replace(/\s+/g, " ").trim().replace(POLITE, "");
+      if (said.length > 60) return "";
+      return hear(text) || move(said) || press(said);
+    }
+    const kinds = () => open().map((o) => o.kind).filter(Boolean);
+    return { bar, hear: obey, open, kinds };
+  })();
   function ownWords(text, reply, current) {
     const said = text.normalize("NFC");
+    const tucked = current.did;
+    if (tucked) return sayMyself(tucked === "✓" ? "" : tucked, reply, current);
     const aboutVoice = voiceWords(said);
     if (aboutVoice) return sayMyself(aboutVoice, reply, current);
     const bn = /[\u0980-\u09ff]/.test(said);
@@ -1587,13 +1674,16 @@
   /** live: Gemini Live handed this wish on. What was answered online it says itself; the rest Jinn says. Gives the turn. */
   async function send(text, spoken = false, live = false) {
     const current = { abort: new AbortController(), speaker: null, text, answered: false };
+    // First of all: does he mean what lies open here? Only then may anything make room for the answer. Until 28 Dec 2026
+    // the folder was cleared away first, and then nobody knew any more which folder he meant.
+    current.did = !live && person.who !== "guest" ? inside.hear(text) : "";
     run = current;
     chat.querySelector(".hello")?.remove();
     if (day(Date.now()) !== newestDay) chat.append(h("p.day", null, (newestDay = day(Date.now()))));
-    if (sheetKind && sheetKind !== "ask") closeSheet();
+    if (!current.did && sheetKind && sheetKind !== "ask") closeSheet();
     if (small()) showing = true;
     caption.give(text);
-    if (stage.now === "") board.clear();
+    if (stage.now === "" && !current.did && !board.shelf.on && !board.lens.card) board.clear(); // a folder or file that he looks at stays while he talks
     scene.pulse("chat", true, 4);
     const mine = live ? h("i") : addUser(text);
     const reply = addReply();
@@ -1614,7 +1704,7 @@
     const goes = chosen().online ? setTimeout(() => run === current && window.jinn.city?.online("out"), 350) : 0;
     const home = () => (clearTimeout(goes), window.jinn.city?.online(""));
     try {
-      const response = await post("/api/chat", { text, session, model: chosen().id, spoken, bench: stage.now === "bench" && !small() ? window.jinn.bench?.about(text.length < 260 && ABOUT_IT.test(text)) : undefined }, current.abort.signal);
+      const response = await post("/api/chat", { text, session, model: chosen().id, spoken, here: { small: small(), open: small() ? [] : inside.kinds() }, bench: stage.now === "bench" && !small() ? window.jinn.bench?.about(text.length < 260 && ABOUT_IT.test(text)) : undefined }, current.abort.signal);
       if (!response.ok) throw await failure(response);
       for await (const event of events(response)) {
         if (event.type === "delta" && !answer && goes) window.jinn.city?.online("in");
@@ -1748,6 +1838,7 @@
       else if (now.type === "wish") {
         live.asked.add(now.id), (live.his = null);
         if (run) stop();
+        if (inside.hear(now.wish)) return void line.send(JSON.stringify({ do: "done", id: now.id, here: true }));
         const turn = await send(now.wish, true, true).catch(() => null);
         if (live.asked.delete(now.id) && line.readyState === 1) line.send(JSON.stringify({ do: "done", id: now.id, turn }));
       } else if (now.type === "never mind") now.ids.forEach((id) => live.asked.delete(id));
@@ -2211,6 +2302,7 @@
       mine.turn.parts.unshift(text); // he went on while this was being written down, and saw nothing of it
       return;
     } else learnPatience(false);
+    if (!run && heard.length < 4 && stops(heard)) return rest(); // he only made sure that it is quiet
     caption.hear(text);
     send(text, true);
   }
@@ -3015,7 +3107,7 @@
       }
       addEventListener("resize", () => glass.hidden || box_place());
       addEventListener("keydown", (event) => { if (!glass.hidden && !lens.card && event.key === "Escape") event.stopPropagation(), goBack(); }, { capture: true });
-      return { glass, open, close, back: goBack, files, get on() { return !glass.hidden; }, get items() { return items; } };
+      return { glass, open, close, back: goBack, files, get path() { return path; }, get on() { return !glass.hidden; }, get items() { return items; } };
     })();
     const clearCards = () => { cards.forEach((c) => c.node.remove()), (cards = []), (box.hidden = true); };
     /** What he says about the cards that lie before him, answered at once, without a model. */
@@ -3062,7 +3154,7 @@
       fetch("/api/space").then((r) => r.json()).then(({ windows }) => row.replaceChildren(...windows.map((w) => h("button.win", { "data-tip": `${w.title}|${w.small ? "Hidden. Press to bring it here" : "Press to bring it to the front"}`, onclick: () => post("/api/space", { window: w.id }) }, h("i", null, w.program.slice(0, 1)), h("span", null, w.program), h("small", null, w.title))))).catch(() => {});
     }
     return {
-      deal, clear, space, hear, shelf,
+      deal, clear, space, hear, shelf, lens,
       /** One file, opened large in front of him inside Jinn: a report, a picture, a page. */
       show(card) {
         if (small()) setShape("full");
@@ -3508,6 +3600,7 @@
     outside: (url) => (inWindow ? post("/api/outside", { url }).catch(() => {}) : open(url, "_blank", "noreferrer")),
     bn: () => lastLanguage === "-bn", known: () => (person = { ...person, learned: true, on: true, who: "owner" }), say: speakAlone,
   };
+  page.insertBefore(inside.bar, $("corner")), (inside.bar.hidden = true);
   rooms.give(tools), coach.give(tools);
   build();
   if (recall("jinn.panel", "")) page.classList.add("talking");

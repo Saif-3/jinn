@@ -27,7 +27,7 @@ def _nfc(text: str) -> str:
 # Politeness, his name for Jinn and the small words around a command.
 _BEFORE = re.compile(
     _nfc(
-        r"^(?:(?:hey|hi|ok|okay|okey|alright|then|and|now|so|good|please|just|again|jinn|jin|jean|gene|can you|could you|will you|you should|i want you to|i want to|let's|"
+        r"^(?:(?:i ?a?m asking you(?: to| for)?|i (?:just )?(?:said|told you)(?: to)?|i am telling you(?: to)?|hey|hi|ok|okay|okey|alright|then|and|now|so|good|please|just|again|jinn|jin|jean|gene|can you|could you|will you|you should|i want you to|i want to|let's|"
         r"আচ্ছা|ওকে|ঠিক আছে|এখন|তাহলে|দেন|এবার|তারপর|জিন|প্লিজ|একটু|আবার|তুমি) )+"
     )
 )

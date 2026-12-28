@@ -149,6 +149,8 @@
     }
     return {
       open, close, step, drag, larger,
+      /** What brings it back as it is now. */
+      keep() { const was = list, i = now(); return () => { open(was), jump(i); }; },
       get on() { return Boolean(box && !box.hidden); },
       hear(said) {
         if (!box || box.hidden) return false;

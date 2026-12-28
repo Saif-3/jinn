@@ -295,3 +295,19 @@ def test_a_slow_online_brain_gets_a_rival(monkeypatch):
 
     asyncio.run(go())
     assert asked == [brain.ONLINE_MODEL, brain.ONLINE_RESERVE]
+
+
+def test_he_works_in_jinn_when_it_is_large_and_on_his_desktop_when_it_is_small():
+    from jinn import self as own
+
+    try:
+        own.told_where({"small": False, "open": ["folder", "web", "My bank letters", 7]})
+        said = own.where_he_is()
+        assert "a folder" in said and "a web page" in said and "bank" not in said and "window_control" in said
+        own.told_where({"small": True, "open": []})
+        assert "desktop" in own.where_he_is()
+        for nonsense in (None, "x", {"small": "no"}):
+            own.told_where(nonsense)
+            assert own.where_he_is() == ""
+    finally:
+        own.told_where(None)

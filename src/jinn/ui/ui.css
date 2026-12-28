@@ -686,3 +686,11 @@ body[data-shape="full"][data-view="space"] #caption.on { background: #06132ae0; 
 .ln.part .line { margin-top: 7px; } .ln.part.there { opacity: 0.86; } .bad { color: var(--stop); } .store .first { display: grid; gap: 11px; padding: 14px 0 4px; } .store .r { flex: none; }
 .message { content-visibility: auto; contain-intrinsic-size: auto 90px; }
 @media (max-width: 1100px) { #yard { right: 380px; } #coach { width: 350px; } #sculpt .two { grid-template-columns: 1fr; } }
+
+/* What he has put down for a moment: its names stand over the bar, a press brings it back */
+#tucked { position: fixed; z-index: 19; left: 24px; bottom: calc(var(--base) + 4px); display: flex; gap: 8px; }
+#tucked[hidden] { display: none; }
+.talking #tucked { left: 424px; }
+#tucked button { max-width: 190px; min-height: 40px; padding: 6px 17px; overflow: hidden; border-radius: 10px; background: #0f2a50f2; box-shadow: inset 0 0 0 1px #7cd8ff59, 0 10px 26px #00030a90; font-weight: 580; text-overflow: ellipsis; white-space: nowrap; animation: rise 0.3s var(--ease); }
+#tucked button:hover { background: #1b437c; }
+[data-shape="small"] #tucked { display: none; }

@@ -41,6 +41,7 @@ from jinn.face import FACE
 from jinn.hands import HANDS
 from jinn.learning import Learning
 from jinn.settings import SETTINGS
+from jinn import self as self_
 from jinn.tools import ToolError, _check_url as check_url, shell, vitals
 from jinn.watch import WATCHER
 
@@ -250,6 +251,7 @@ async def _chat(request: web.Request) -> web.StreamResponse:
 
     try:
         spoken = body.get("spoken") is True
+        self_.told_where(body.get("here"))
         study.LAST_USED[0] = time.monotonic()
         if FACE.who == "guest":  # not Saif: a kind talk, and nothing on his laptop
             began, bengali = time.monotonic(), brain.reply_language(text, "") == "bn"
