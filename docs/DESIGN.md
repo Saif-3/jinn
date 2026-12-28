@@ -45,7 +45,7 @@ Colour is rank. It is only there when it says something, so nearly everything is
 - **The workbench** (`bench.js`): a phone, open models from Objaverse (`things.py`), his own .glb, .obj and .stl files. All of it turns all the way round, every part too; parts click into place.
 - **The brain** (`stage.js`, from `skin` to `drawBeams`): the checked notes themselves are its skin, every field has its own region, the folds take the colour of the region they pass. Round it sit those who teach and learn. One story at a time runs between them: question, answers, who decided, what stays. When nothing happens an old one is told again, with its time. Decoration that looks like learning is a lie.
 - **Islands** (`build` in `city.js`): folders are scattered by their name, always in the same spot, with water between them. Never in a ring, never so far apart that they stop belonging together.
-- **The voice** (`thread.js`): three soft bands over the bar while somebody talks, nothing otherwise. No line may run behind buttons, and nothing ties the bar to the core.
+- **The voice** (`thread.js`): the bar glows a little while somebody talks, nothing else. No line may lie over or behind the bar.
 - **Jinn stays below** in Space: it does not rise when it listens. The water shows it.
 - **Net** (`online` in `city.js`): light passes the gate only when a question really goes to the large model.
 
