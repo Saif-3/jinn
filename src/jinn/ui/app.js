@@ -934,7 +934,7 @@
       let began = 0;
       const sound = making.catch(() => {}).then(() => ((began = performance.now()), post("/api/speak", { text, voice: voiceBn, english: voiceEn }, abort.signal))).then(async (response) => {
         if (!response.ok) throw await failure(response);
-        const made = loudness(await response.blob()), took = (performance.now() - began) / 1000, long = made.samples.length / made.rate;
+        const made = await loudness(await response.blob()), took = (performance.now() - began) / 1000, long = made.samples.length / made.rate;
         if (long > 1 && took > 0.25) (effort += (Math.min(1.5, took / long) - effort) * 0.4), remember("jinn.effort", effort.toFixed(2)); // quicker than that it was only kept from before
         return made;
       });
