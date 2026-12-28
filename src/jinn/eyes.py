@@ -1,9 +1,9 @@
 """Jinn's eyes: the window Saif works in is always read, so "what is this?" is answered at once.
 
-Everything stays on this laptop. The picture lives in memory-only storage for a second, its
-words in this process until the next look, and neither is written to disk or sent anywhere;
-an answer that uses them comes from the model on the laptop. Private windows, password
-managers and banks are not read at all. A small eye in the bar shows that it is on, and one
+Looking stays on this laptop: the picture and its words live in memory until the next look and are
+never written to disk. Only when he asks about his screen may an online brain see it, and only if
+nothing sensitive is on it (guard.py, sight.py). Private windows, password managers and banks are
+not read at all. A small eye in the bar shows that it is on, and one
 press there turns it off.
 """
 

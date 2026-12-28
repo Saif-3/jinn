@@ -1,0 +1,209 @@
+"""What may be seen online and what may not, eyes that find things without words, and pictures that he shows."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import io
+import time
+from types import SimpleNamespace
+
+import pytest
+from PIL import Image, ImageDraw
+
+from jinn import brain, gemini, guard, reach, shown, sight
+from jinn.settings import SETTINGS
+from jinn.tools import Result, ToolError
+
+
+@pytest.mark.parametrize("text", [
+    "Your OTP is 482913", "482913 is your bKash verification code", "Password: hunter2x", "PIN: 4821", "CVV 123", "Card 4111 1111 1111 1111 valid thru",
+    "Account No: 1234 5678 9012", "Available balance BDT 12,300", "NID 1234567890123", "api_key=abcdef1234567890", "nvapi-abcdefghijklmnop1234", "Write down your recovery phrase",
+    "-----BEGIN OPENSSH PRIVATE KEY-----", "আপনার ব্যালেন্স ৫০০ টাকা",
+])
+def test_sensitive_words_stay_here(text):
+    assert guard.why(text) and not guard.may_go(text)
+
+
+@pytest.mark.parametrize("text", ["File Edit View  Save As  Sign in  Create account", "error: expected ';' at line 118", "Order 2024-11-02, 3 items", "Password reset is possible in the settings", "The bank of the river", "Total 1234567 rows in 0.3 s", "আজকের আবহাওয়া"])
+def test_ordinary_words_may_go(text):
+    assert guard.why(text) == ""
+
+
+@pytest.mark.parametrize("place", ["Brave: bKash | Login", "Firefox: (3) WhatsApp", "Gmail - Inbox", "KeePassXC", "Contents of Documents/.env", "Islami Bank iBanking", "Documents/NID front.jpg", "New Incognito tab", "$ cat ~/.ssh/config"])
+def test_private_places_stay_here(place):
+    assert guard.why("hello", place)
+
+
+def test_he_can_close_the_door(monkeypatch):
+    monkeypatch.setattr(type(SETTINGS), "all", lambda self: {"share": False})
+    assert not guard.may_go("hello") and not sight.ready()
+
+
+def test_the_names_of_all_windows_count():
+    said = Result("Everything on his screen\n── Brave: news ──\nhello\n── Brave: WhatsApp ──\nhi", "x", "Read", ["Brave: news"])
+    assert guard.why(said.text, guard.place_of(said))
+
+
+def _window(title, app="brave", x=0, y=0, w=1000, h=800):
+    return SimpleNamespace(title=title, app=app, program=app, x=x, y=y, w=w, h=h, small=False, front=True, id=title)
+
+
+@pytest.fixture
+def screen(monkeypatch):
+    image = Image.new("RGB", (1000, 800), "white")
+    ImageDraw.Draw(image).ellipse((640, 160, 760, 280), fill="green")
+    windows = [_window("Choose a profile")]
+
+    async def all_():
+        return windows
+
+    async def wide():
+        return 1000
+
+    async def read(only_front=False):
+        sight.SHOT.update(image=image, words=[("Work", 100, 700), ("Delete", 200, 700)], front=False, at=time.monotonic())
+        return sight.SHOT["words"]
+
+    async def none(*_, **__):
+        return None
+
+    monkeypatch.setattr(reach.DESKTOP, "windows", all_)
+    monkeypatch.setattr(reach.DESKTOP, "wide", wide)
+    monkeypatch.setattr(reach, "read_screen", read)
+    monkeypatch.setattr(reach, "_his_hands_are_still", none)
+    monkeypatch.setattr(sight, "ready", lambda: True)
+    did = []
+    monkeypatch.setattr(reach, "hands", lambda: SimpleNamespace(post=did.append))
+    return SimpleNamespace(image=image, windows=windows, did=did)
+
+
+def _eyes(monkeypatch, said, asked=None):
+    async def ask(system, text, image, length=400):
+        if asked is not None:
+            asked.append((text, image.size))
+        yield said
+
+    monkeypatch.setattr(sight, "ask", ask)
+
+
+def test_a_thing_without_words_is_found_and_clicked(monkeypatch, screen):
+    _eyes(monkeypatch, '```json\n{"found": true, "x": 700, "y": 275, "label": "green profile picture"}\n```')
+    assert asyncio.run(reach.click_on_screen(None, "the green picture")).text == "Clicked “the green picture”."
+    downs = [e for e in screen.did if e.kind == "mouse_down"]
+    assert [(e.x, round(e.y)) for e in downs] == [(700, 220)]
+
+
+@pytest.mark.parametrize("said", ['{"found": false}', "I cannot see it", '{"found": true, "x": 4000, "y": 2}', ""])
+def test_nothing_is_clicked_when_the_eyes_are_not_sure(monkeypatch, screen, said):
+    _eyes(monkeypatch, said)
+    with pytest.raises(ToolError, match="cannot be seen"):
+        asyncio.run(reach.click_on_screen(None, "the green picture"))
+    assert not screen.did
+
+
+def test_a_dangerous_thing_is_not_pressed_by_a_harmless_name(monkeypatch, screen):
+    _eyes(monkeypatch, '{"found": true, "x": 500, "y": 500, "label": "Delete account button"}')
+    with pytest.raises(ToolError, match="Delete account"):
+        asyncio.run(reach.click_on_screen(None, "the red thing"))
+    assert not screen.did
+
+
+def test_a_private_window_is_never_shown_and_one_beside_it_is_cut_away(monkeypatch, screen):
+    asked = []
+    _eyes(monkeypatch, '{"found": true, "x": 500, "y": 500, "label": "a picture"}', asked)
+    screen.windows[:] = [_window("(2) WhatsApp", w=400), _window("Pictures", x=400, w=600)]
+    asyncio.run(reach.click_on_screen(None, "the green picture"))
+    assert asked[0][1] == (600, 800)  # only his own window went out
+    assert next(e for e in screen.did if e.kind == "mouse_down").x == 700  # and the place is still right
+    screen.windows[:] = [_window("bKash login")]
+    with pytest.raises(ToolError, match="private"):
+        asyncio.run(reach.click_on_screen(None, "the green picture"))
+    assert len(asked) == 1
+
+
+def test_each_gemini_model_has_its_own_rest(monkeypatch):
+    monkeypatch.setattr(gemini, "_RESTS", {})
+    monkeypatch.setitem(gemini.STATE, "until", 0.0)
+    assert gemini.order(eyes=True)[0] == gemini._LITE and gemini.order()[0] == gemini.model()
+    gemini.full(gemini._LITE)
+    assert gemini._LITE not in gemini.order(eyes=True) and gemini.STATE["until"] == 0
+    for name in gemini.order():
+        gemini.full(name)
+    assert gemini.STATE["until"] > time.monotonic() and gemini.order()
+
+
+def _data(image):
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+
+
+def _desk():
+    image = Image.new("RGB", (1366, 768), "#223")
+    draw = ImageDraw.Draw(image)
+    for i in range(9):
+        draw.rectangle((60 + i * 140, 90 + i * 60, 150 + i * 140, 130 + i * 60), fill=(40 + i * 20, 90, 200 - i * 15))
+        draw.ellipse((80 + i * 140, 95 + i * 60, 100 + i * 140, 122 + i * 60), fill=(250, 200 - i * 20, i * 25))
+    return image
+
+
+@pytest.mark.parametrize("scale", [1.0, 0.8, 1.25])
+def test_a_piece_he_cut_out_is_found_on_the_screen(scale):
+    pytest.importorskip("cv2")
+    desk = _desk()
+    piece = desk.crop((460, 255, 600, 320))
+    piece = piece.resize((round(piece.width * scale), round(piece.height * scale)))
+    x, y, sure = shown.place_of(piece, desk)
+    assert abs(x - 530) < 5 and abs(y - 287) < 5 and sure > 0.8
+    assert shown.place_of(Image.new("RGB", (80, 40), "white"), desk) is None
+
+
+@pytest.mark.parametrize("bad", ["", "http://x/y.png", "data:text/html;base64,AAAA", "data:image/png;base64,AAAA", 7])
+def test_only_real_pictures_are_opened(bad):
+    with pytest.raises(ToolError):
+        shown.opened(bad)
+
+
+def _show(monkeypatch, words, text, online=True):
+    told, went = [], []
+
+    async def ask(system, said, image, length=400):
+        went.append("online")
+        yield "A form is open."
+
+    async def ollama(*_, **__):
+        went.append("here")
+        yield "I see a form."
+
+    async def fitting(model):
+        return model
+
+    monkeypatch.setattr(shown, "read", lambda image: words)
+    monkeypatch.setattr(sight, "ready", lambda: True)
+    monkeypatch.setattr(sight, "ask", ask)
+    monkeypatch.setattr(brain, "_ollama", ollama)
+    monkeypatch.setattr(brain, "fitting", fitting)
+
+    async def emit(event):
+        told.append(event)
+
+    class Brain:
+        def session(self, name):
+            return SimpleNamespace(files=None)
+
+        async def _finish(self, *values, **more):
+            told.append({"type": "done", "reply": values[2], "where": values[3], **more})
+
+    asyncio.run(shown.answer(Brain(), "s", text, _data(_desk()), emit, online))
+    return told[-1], went
+
+
+def test_his_picture_goes_online_only_without_secrets(monkeypatch):
+    done, went = _show(monkeypatch, [("Save", 10, 10)], "what is wrong here?")
+    assert went == ["online"] and done["where"] == "nvidia" and done["reply"] == "A form is open."
+    done, went = _show(monkeypatch, [("Your OTP is 482913", 10, 10)], "what is wrong here?")
+    assert went == ["here"] and done["where"] == "local" and "one-time code" in done["reply"]
+    assert _show(monkeypatch, [("Save", 10, 10)], "what is wrong here?", online=False)[1] == ["here"]
+    done, went = _show(monkeypatch, None, "what is wrong here?")  # the reader is broken: nobody knows what stands in it
+    assert went == ["here"] and "cannot check" in done["reply"]

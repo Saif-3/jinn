@@ -715,3 +715,17 @@ body[data-shape="full"][data-view="space"]:not(:has(#shelf:not([hidden]), #galle
 #words.busy { color: #bfeaff; animation: busy 1.5s ease-in-out infinite; font-variant-numeric: tabular-nums; }
 @keyframes busy { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { #words.busy { animation: none; } }
+
+/* The picture that goes along with what he says next. */
+#shown { order: 1; display: flex; align-items: center; gap: 13px; margin: 8px 10px 0; padding: 8px 8px 8px 9px; border-radius: 12px; background: #102a4fd9; }
+#shown[hidden] { display: none; } #shown img { width: 76px; height: 52px; border-radius: 7px; object-fit: cover; box-shadow: 0 0 0 1px #7cd8ff55; }
+#shown > div { flex: 1; min-width: 0; } #shown b { display: block; font: 600 14.5px var(--ui); color: #f2f8ff; } #shown small { font: 500 13px var(--ui); color: #a9c4ea; }
+#shown .where { min-height: 36px; padding: 0 13px; border: 0; border-radius: 9px; background: #7cd8ff24; color: #cfeaff; font: 580 13px var(--ui); cursor: pointer; } #shown .where[aria-pressed="true"] { background: #ffbf5e33; color: #ffdf9e; }
+body.over::after { content: "Drop the picture here"; position: fixed; inset: 14px; z-index: 60; display: grid; place-items: center; border: 2px dashed #7cd8ff; border-radius: 20px; background: #061630cc; color: #e8f5ff; font: 640 24px var(--ui); pointer-events: none; }
+
+/* The album of the hand training. */
+#yard .frame { position: absolute; top: 20vh; width: min(600px, 46vw); height: 46vh; transition: transform 0.45s var(--ease), opacity 0.45s; }
+#yard .frame.away { transform: translate(-30vw, 46vh) scale(0.12); opacity: 0.6; }
+#yard .album { display: flex; height: 100%; transition: transform 0.4s var(--ease); } #yard .photo { flex: 0 0 100%; display: grid; place-items: center; border-radius: 16px; transition: transform 0.08s linear, opacity 0.3s; box-shadow: 0 20px 60px #0009; }
+#yard .photo b { font: 700 90px var(--ui); color: #ffffffd9; } #yard .menu { position: absolute; padding: 12px 18px; border-radius: 10px; background: #0f2a50; color: #e8f5ff; box-shadow: 0 12px 34px #000a; }
+#coach .dots { gap: 1px; } #coach .dots button { width: 18px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; } #coach .dots button::after { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--fill-2); transition: background 0.3s, transform 0.2s; } #coach .dots button:hover::after { transform: scale(1.4); } #coach .dots button.on, #coach .dots button.done { background: none; } #coach .dots button.on::after { background: #7cd8ff; } #coach .dots button.done::after { background: var(--ok); }

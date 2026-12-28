@@ -17,6 +17,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import time
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
 import aiohttp
 
+from . import sight
 from .self import INSIDE
 from .system import door, machine, place
 from .system.events import OSEvent
@@ -443,13 +445,15 @@ async def _read(only_front: bool) -> list[tuple[str, float, float]]:
         await _picture(shot, only_front)
         from PIL import Image
 
-        with Image.open(shot) as image:
+        with Image.open(shot) as opened:
             if not only_front:
-                _screen = image.size
-            print_ = hashlib.blake2b(image.convert("RGB").tobytes(), digest_size=16).digest()
+                _screen = opened.size
+            image = opened.convert("RGB")
+            print_ = hashlib.blake2b(image.tobytes(), digest_size=16).digest()
         if (last := _LAST.get(only_front)) and last[0] == print_:  # nothing has changed: no need to read it again
             _BOXES.clear()
             _BOXES.update(last[2])
+            sight.SHOT.update(image=image, words=last[1], front=only_front, at=time.monotonic())
             return last[1]
         found = await asyncio.to_thread(lambda: _reader()(str(shot)))
     except (OSError, asyncio.TimeoutError):
@@ -462,6 +466,7 @@ async def _read(only_front: bool) -> list[tuple[str, float, float]]:
     _BOXES.clear()
     _BOXES.update({(x, y): (float(box[:, 0].min()), float(box[:, 1].min()), float(box[:, 0].max() - box[:, 0].min()), float(box[:, 1].max() - box[:, 1].min())) for (_, x, y), box in zip(seen, found.boxes)})
     _LAST[only_front] = (print_, seen, dict(_BOXES))
+    sight.SHOT.update(image=image, words=seen, front=only_front, at=time.monotonic())
     return seen
 
 
@@ -577,6 +582,22 @@ def find_on_screen(words: list[tuple[str, float, float]], what: str) -> tuple[st
     raise ToolError(f"“{what}” is not written anywhere on the screen now")
 
 
+async def _find(what: str) -> tuple[str, float, float]:
+    """By the words on it, and when they are not there by how it looks: "the green picture", "the gear"."""
+    words = await read_screen()
+    try:
+        return find_on_screen(words, what)
+    except ToolError as exc:
+        if not sight.ready():
+            raise
+        try:
+            label, x, y = await sight.find(what)
+        except ToolError as other:
+            raise ToolError(f"{exc}. {other}") from None
+        _BOXES[x, y] = (x - 24, y - 24, 48.0, 48.0)
+        return label, x, y
+
+
 async def _his_hands_are_still(longest: float = 8) -> tuple[float, float] | None:
     """Saif may use the mouse at the same time: wait until he pauses, and remember his place."""
     try:
@@ -601,7 +622,7 @@ async def click_on_screen(files: Files, what: str, button: str = "left") -> Resu
         await work_window()  # Jinn's own window may lie over it
     except ToolError:
         pass  # another desktop than KDE, or only Jinn is open
-    name, x, y = find_on_screen(await read_screen(), what)
+    name, x, y = await _find(what)
     if risky(name) and not risky(what):  # what is really there matters, not what the model called it
         raise ToolError(f"The text there is “{name}”. Ask for it by that name")
 
@@ -665,7 +686,7 @@ async def point_at(files: Files, what: str, say: str = "") -> Result:
         await work_window()
     except ToolError:
         pass
-    name, x, y = find_on_screen(await read_screen(), what)
+    name, x, y = await _find(what)
     if not await show_act("point_at", _BOXES[x, y], text=say or what, seconds=8):
         raise ToolError("Marks can only be drawn from Jinn's own window")
     return Result(f"A light points at “{what}” on his screen for eight seconds.", title=f"Pointed at {what}")
@@ -772,9 +793,9 @@ for tool in (
     Tool("type_on_page", "Write in a field in Jinn's browser window", {"element": "number from the last page", "text": "what to write", "enter": "yes to press Enter afterwards (optional)"}, type_on_page, "Writing", _type_question),
     Tool("scroll_page", "Scroll the page he looks at, or go back to the page before", {"direction": "down, up or back (optional)"}, scroll_page, "Scrolling"),
     Tool("send_message", "Send a WhatsApp message or an email. It opens WhatsApp or Gmail in Jinn's browser by itself, so nothing has to be opened before", {"app": "whatsapp or gmail", "to": "name of the chat as saved, or the email address", "text": "the message", "subject": "email subject (optional)"}, send_message, "Sending", _message_question),
-    Tool("look_at_screen", "Look at the window he is working in, on this laptop: to help him with it, to check what he does, or to find something. Not for Jinn's browser window: use look_at_page there", {"question": "what he wants to know (optional)"}, look_at_screen, "Reading the screen"),
-    Tool("click_on_screen", "Click something in another program by the words written on it. It finds them itself, no need to look first", {"what": "the words on it, for example Save", "button": "left, right or double (optional: left)"}, click_on_screen, "Clicking", _click_screen_question),
-    Tool("point_at", "Show him where something is on his screen with a ring around it, when he asks where to click or how to do something himself", {"what": "the words on it, for example Export", "say": "two or three words beside it (optional)"}, point_at, "Showing you where"),
+    Tool("look_at_screen", "Look at the window he is working in: to help him with it, to check what he does, or to find something. Not for Jinn's browser window: use look_at_page there", {"question": "what he wants to know (optional)"}, look_at_screen, "Reading the screen"),
+    Tool("click_on_screen", "Click something in another program by the words written on it, or by how it looks when it has none. It finds it itself, no need to look first", {"what": "the words on it, for example Save, or how it looks and where, for example the blue plus at the bottom right", "button": "left, right or double (optional: left)"}, click_on_screen, "Clicking", _click_screen_question),
+    Tool("point_at", "Show him where something is on his screen with a ring around it, when he asks where to click or how to do something himself", {"what": "the words on it, for example Export, or how it looks", "say": "two or three words beside it (optional)"}, point_at, "Showing you where"),
     Tool("use_keyboard", "Type text or press keys in another program. It says whether the text can really be seen there. Not for Jinn's browser window", {"text": "what to type (optional)", "keys": "for example ctrl+t or enter (optional)", "window": "the program it is for, for example Konsole (optional: the one he worked in)"}, use_keyboard, "Writing your words", _keys_question),
     Tool("run_workflow", "Start one of Saif's own n8n workflows, only when he names one", {"name": "its name", "text": "what to give it (optional)"}, run_workflow, "Running the workflow", _workflow_question),
     Tool("remember", "Keep something lasting about Saif or how he wants things, for all later conversations", {"fact": "one short sentence"}, remember, "Remembering"),

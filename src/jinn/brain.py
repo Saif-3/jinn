@@ -25,7 +25,8 @@ from typing import Any
 import aiohttp
 
 from .system import hardware, machine, place
-from . import gemini, words
+from . import gemini, guard, sight, words
+from .settings import SETTINGS
 from . import workbench
 from . import facts, skills
 from .learning import Learning
@@ -468,7 +469,7 @@ class Brain:
         extra = await self._extra(text, session, spoken, other, online)
         if bench:
             extra["bench"] = workbench.told(bench, for_online=online)
-        if online and _PRIVATE & set(offered):
+        if online and _PRIVATE & set(offered) and not SETTINGS["share"]:
             _waking.add(waking := asyncio.create_task(wake(local_model)))  # it will answer, so it gets ready meanwhile
             waking.add_done_callback(_waking.discard)
         if ways := extra.get("ways"):
@@ -540,6 +541,15 @@ class Brain:
             # with all of its tools and memories in view it needed three times as long.
             call = Call("look_at_screen", {"question": text})
             result = await self._use(call, session.files, emit, ask, language == "bn")
+            if result.ok and online and not result.private and sight.ready():
+                try:  # someone who sees it, not only its words
+                    async for piece in sight.tell(text, language == "bn"):
+                        reply += piece
+                        await emit({"type": "delta", "text": piece})
+                except (ToolError, BrainError) as exc:
+                    print(f"Jinn: the online eyes: {exc}", flush=True)
+                if reply.strip():
+                    return await self._finish(session, text, reply.strip(), "nvidia", _BUSY["answered"].split("/")[-1], [call.name], [("", [call], [(call, result)])], offline, emit, started, extra, said=True)
             if result.ok:
                 await emit({"type": "private"})
                 local_model = await fitting(local_model)
@@ -814,6 +824,9 @@ class Brain:
             result = await use(tool, files, values)
             if looking:
                 await self._shown(call.id, files, emit, end=True)
+            closed = tool.name in guard.ALWAYS_HERE or (tool.name.endswith("_page") and BROWSER.is_open and BROWSER.page.private)
+            if result.private and not closed and guard.may_go(result.text, guard.place_of(result)):
+                result.public, result.read_locally = None, False  # nothing sensitive in it: the online brain may answer from it
         except (ToolError, OSError) as exc:
             message = str(exc) if isinstance(exc, ToolError) else (exc.strerror or type(exc).__name__)
             await emit({"type": "result", "id": call.id, "ok": False, "title": message, "items": []})
@@ -1049,11 +1062,11 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
         order = [ONLINE_MODEL] * 3  # of these two only the large one can see; whoever asked has another way
     order = order if key else []
     if gemini.usable():  # his second free brain: first when he chose it, otherwise when NVIDIA has no room
-        order = ["gemini", *order[:2]] if prefer == "gemini" or not order else [*order[:2], "gemini", *order[2:3]]
+        order = ["gemini", *order[:2]] if prefer == "gemini" or large or not order else [*order[:2], "gemini", *order[2:3]]
 
     async def ask(model: str) -> aiohttp.ClientResponse:
         if model == "gemini":
-            return await http.post(f"{gemini.URL}/chat/completions", json=gemini.fitted(payload), headers={"Authorization": f"Bearer {gemini.key()}"})
+            return await gemini.ask(http, payload, large)
         return await http.post(f"{NVIDIA}/chat/completions", json=payload | {"model": model}, headers={"Authorization": f"Bearer {key}"})
 
     # Not one after the other: whoever has not begun after a moment gets a rival, and the first who answers is taken.
@@ -1077,12 +1090,10 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
                 if resp.status not in _FULL:
                     if full is not None:
                         full.release()
-                    _BUSY["answered"] = gemini.model() if model == "gemini" else model
+                    _BUSY["answered"] = gemini.STATE.get("answered") or gemini.model() if model == "gemini" else model
                     return resp
                 if model == ONLINE_MODEL:
                     _BUSY["until"] = time.monotonic() + 15
-                if model == "gemini":
-                    gemini.crowded()
                 if full is not None:
                     full.release()
                 full = resp

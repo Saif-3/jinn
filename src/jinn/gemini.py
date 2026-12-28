@@ -21,6 +21,7 @@ URL = os.environ.get("JINN_GEMINI", "https://generativelanguage.googleapis.com/v
 FILE = place.CONFIG / "gemini.env"
 PAGE = "https://aistudio.google.com/apikey"
 _USUAL = "gemini-flash-latest"
+_LITES = ("gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")  # each has a free limit of its own
 _LITE = "gemini-flash-lite-latest"  # smaller, and it has room when the other one is crowded (28 Dec 2026: no answer in 20 seconds)
 STATE: dict = {"model": "", "state": "", "at": 0.0, "until": 0.0}  # until: today's or this minute's limit is reached, not asked before
 SAYS = {
@@ -78,12 +79,36 @@ async def check(try_: str = "") -> str:
         return _note("offline")
 
 
-def crowded() -> None:
-    """The model that he has is full now: the lighter one for the next question, and only then a minute's rest."""
-    if model() != _LITE:
-        STATE["model"] = _LITE
-    else:
+_RESTS: dict[str, float] = {}  # a model whose limit is reached is left alone for a while
+
+
+def order(eyes: bool = False) -> list[str]:
+    """Which models to try, one after the other. For a picture the light ones first: they see well and answer in one to
+    four seconds, and the large one had no room at all that evening (28 Dec 2026)."""
+    names = [*_LITES, model()] if eyes else [model(), *_LITES]
+    free = [n for n in dict.fromkeys(names) if time.monotonic() > _RESTS.get(n, 0)]
+    return free or names[:1]
+
+
+def full(name: str) -> None:
+    _RESTS[name] = time.monotonic() + 90
+    if all(time.monotonic() < _RESTS.get(n, 0) for n in (model(), *_LITES)):
         STATE["until"] = time.monotonic() + 60
+
+
+async def ask(http: aiohttp.ClientSession, payload: dict, eyes: bool = False) -> aiohttp.ClientResponse:
+    """The first of his Gemini models that has room."""
+    names = order(eyes)
+    for name in names:
+        reply = await http.post(f"{URL}/chat/completions", json=fitted(payload, name), headers={"Authorization": f"Bearer {key()}"})
+        if reply.status not in (404, 429, 500, 503) or name == names[-1]:
+            break
+        full(name)
+        reply.release()
+    if reply.status in (429, 503):
+        full(name)
+    STATE["answered"] = name
+    return reply
 
 
 def _note(state: str) -> str:
@@ -113,10 +138,11 @@ def usable() -> bool:
     return bool(key()) and time.monotonic() > STATE["until"]
 
 
-def fitted(payload: dict) -> dict:
+def fitted(payload: dict, name: str = "") -> dict:
     """The same question without the words that only NVIDIA's servers know."""
-    body = {k: v for k, v in payload.items() if k != "chat_template_kwargs"} | {"model": model()}
-    return body | {"reasoning_effort": "high" if (payload.get("chat_template_kwargs") or {}).get("enable_thinking") else "low"}
+    body = {k: v for k, v in payload.items() if k != "chat_template_kwargs"} | {"model": name or model()}
+    thinks = (payload.get("chat_template_kwargs") or {}).get("enable_thinking")
+    return body | {"reasoning_effort": "high" if thinks else "none" if "lite" in body["model"] else "low"}
 
 
 def shown() -> dict:

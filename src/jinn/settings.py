@@ -12,7 +12,8 @@ FILE = Path(os.environ.get("JINN_SETTINGS", place.DATA / "settings.json"))
 CHOICES = {
     "ask": ("matters", "all"),  # before what costs something, or before every step that touches the laptop
     "own_folder": (False, True),  # new files in Documents/Jinn without a question
-    "eyes": (True, False),  # always reads the window in front, on this laptop only
+    "eyes": (True, False),  # always reads the window in front
+    "share": (True, False),  # online brains may see what is not sensitive (guard.py). His decision of 28 Dec 2026
     "face": (False, True),  # looks for two seconds who is there when a talk begins
     "browser": ("inside", "brave"),  # where web pages open: in Jinn's own window, or in a Brave window of its own
     "live": (False, True),  # talking through Google's Gemini Live: quick, but his voice leaves this computer

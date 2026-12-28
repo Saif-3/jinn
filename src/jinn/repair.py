@@ -83,6 +83,31 @@ def index() -> str:
     return "\n".join(told)
 
 
+def trail(problem: str, record: str) -> str:
+    """The lines of the source that say the same as Jinn said to him: the shortest way to the place."""
+    told = re.sub(r"[^\w\s]", " ", f"{problem} {record}".lower())
+    seen, found = " ".join(told.split()), []
+    for path in sorted(PACKAGE.rglob("*.py")):
+        name = path.relative_to(PACKAGE).as_posix()
+        if name in CLOSED or "skills" in name:
+            continue
+        try:
+            tree = ast.parse(path.read_text("utf-8"))
+        except SyntaxError:
+            continue
+        spans = [(n.lineno, n.end_lineno, n.name) for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and 14 < len(node.value) < 400:
+                words = re.sub(r"[^\w\s]", " ", node.value.lower()).split()
+                runs = [" ".join(words[i : i + 4]) for i in range(len(words) - 3)]
+                same = sum(run in seen for run in runs)
+                if same:
+                    where = min((x for x in spans if x[0] <= node.lineno <= x[1]), key=lambda x: x[1] - x[0], default=(node.lineno, node.lineno, "top of the file"))
+                    found.append((same, f"{name} line {node.lineno}, in {where[2]} ({where[0]}-{where[1]}): {node.value[:140]!r}"))
+    found.sort(key=lambda x: -x[0])
+    return "\n".join(dict.fromkeys(line for _, line in found[:8]))
+
+
 # ── The change ────────────────────────────────────────────────────────────
 
 
@@ -204,17 +229,24 @@ def proved(new: dict[Path, str], test: str) -> str:
         before, _ = _tests(folder, "tests/test_the_repair.py")
         if before:
             return "your test passes with the old code already, so it does not show the problem. Write a test that fails now"
-        failed_before = _failed(folder)
         for path, text in new.items():
             (folder / "src" / "jinn" / path.relative_to(PACKAGE)).write_text(text, "utf-8")
         after, said = _tests(folder, "tests/test_the_repair.py")
         if not after:
             return f"with your change your own test still fails:\n{said}"
         own.unlink()
-        worse = _failed(folder) - failed_before
+        worse = _failed(folder)
+        if worse:  # did they fail before as well? Then it is not this change
+            _copy_back(folder, new)
+            worse -= _failed(folder)
         return f"your change breaks other tests: {', '.join(sorted(worse))[:900]}" if worse else ""
     finally:
         shutil.rmtree(folder, ignore_errors=True)
+
+
+def _copy_back(folder: Path, new: dict[Path, str]) -> None:
+    for path in new:
+        shutil.copy2(path, folder / "src" / "jinn" / path.relative_to(PACKAGE))
 
 
 def _failed(folder: Path) -> set[str]:
@@ -310,11 +342,13 @@ async def _think(prompt: str, words: int, think: bool = True) -> str:
 async def mend(problem: str, learning: Any, say: Any = lambda _: None) -> dict[str, Any]:
     """Finds, writes and proves a repair. Nothing of Jinn itself is changed here."""
     record, wrong, said = happened(learning), "", ""
+    if near := trail(problem, record):
+        record += f"\n\nPlaces in the code that say what he heard (the cause is most often there or in what leads there):\n{near}"
     say("looking for the place")
     for again in range(3):
         first = await _think(
             f"{_WHO}\n\nIts functions, with their lines:\n{index()}\n\nSaif says that this is wrong:\n{problem}\n\nWhat happened in the last minutes:\n{record}\n\n"
-            'Which pieces of code must be read to find the cause and repair it? Think of the way from what he said to what was done. Answer only with JSON: {"pieces": [{"file": "commands.py", "from": 100, "to": 160}]}. At most 6 pieces, together at most 700 lines.', 6000, think=True)  # fmt: skip
+            'Which pieces of code must be read to find the cause and repair it? Think of the way from what he said to what was done. Answer only with JSON: {"pieces": [{"file": "commands.py", "from": 100, "to": 160}]}. At most 6 pieces, together at most 700 lines.', 6000, think=again == 2)  # fmt: skip
         try:
             parts = pieces(first)
             break
@@ -324,22 +358,24 @@ async def mend(problem: str, learning: Any, say: Any = lambda _: None) -> dict[s
     shown = "\n\n".join(f"=== {path.relative_to(PACKAGE).as_posix()} lines {a}-{b} ===\n" + "\n".join(path.read_text("utf-8").splitlines()[a - 1 : b]) for path, a, b in parts)
     ask = (
         f"{_WHO}\n\n{shown}\n\nSaif says that this is wrong:\n{problem}\n\nWhat happened in the last minutes:\n{record}\n\n"
-        "Repair the cause, as small as possible, in the same style of code, and write one test with pytest that shows it: it must fail with the code above and pass with your change. The test runs without internet, screen, microphone and models, so test the function itself, and import from jinn inside the test. "
+        "First think what really happens with his exact words, step by step, in the code above. Repair the cause where it is, as small as possible, in the same style of code, and write one test with pytest that shows it: it must fail with the code above and pass with your change. The test runs without internet, screen, microphone and models, so test the function itself, and import from jinn inside the test. "
         "Think also of other ways in which he could say or meet the same thing, in Bangla and English.\nAnswer in exactly this form, without code fences:\n\nABOUT: one short sentence for Saif on what works now\n<<<FILE commands.py\n<<<OLD\ntext copied exactly from above, unique in the file\n<<<NEW\nwhat stands there instead\n<<<END\n<<<TEST\ndef test_short_name():\n    from jinn import commands\n    ...\n<<<END"
     )
-    for turn in range(4):
+    for turn in range(6):  # quick tries first, a few seconds each; a long think only when they do not do it
         say(f"writing the change, attempt {turn + 1}")
-        said = await _think(ask + (f"\n\nYour last answer was:\n{said[-6000:]}\n\nIt could not be used: {wrong}\nGive the whole answer again, corrected." if wrong else ""), 14000, think=True)
+        said = await _think(ask + (f"\n\nYour last answer was:\n{said[-6000:]}\n\nIt could not be used: {wrong}\nGive the whole answer again, corrected." if wrong else ""), 14000, think=turn >= 4)
         try:
             about, new, test = parse(said)
         except ToolError as exc:
             wrong = str(exc)
+            say(f"that could not be used: {wrong[:300]}")
             continue
         say("trying it with all my tests")
         if wrong := await asyncio.to_thread(proved, new, test):
+            say(f"that was not it: {wrong[:300]}")
             continue
         return {"problem": problem, "about": about, "new": new, "test": test, "was": {path: path.read_text("utf-8") for path in new}, "attempts": turn + 1}
-    raise ToolError(f"I tried four times and could not prove a repair, so nothing was changed. The last trouble: {wrong[:220]}")
+    raise ToolError(f"I tried six times and could not prove a repair, so nothing was changed. The last trouble: {wrong[:220]}")
 
 
 def _news(bangla: str, english: str) -> None:
@@ -361,14 +397,22 @@ async def _go(problem: str, learning: Any) -> None:
         STATE.update(doing="", task=None)
 
 
+def begin(problem: str) -> None:
+    STATE.update(ready=None, doing="thinking", task=asyncio.create_task(_go(problem, STATE["learning"])))
+
+
 async def fix_myself(files: Files, problem: str) -> Result:
     problem = re.sub(r"\s+", " ", problem).strip()[:900]
     if len(problem) < 8:
         raise ToolError("Say what went wrong, and what should have happened")
     if STATE["task"]:
         raise ToolError(f"I am still at the last one: {STATE['doing'] or 'thinking'}")
-    STATE.update(ready=None, doing="thinking", task=asyncio.create_task(_go(problem, STATE["learning"])))
-    said = "You began to look for the cause in your own code. It takes two to six minutes; meanwhile he can go on. Nothing is changed before he agrees. Say so in one sentence."
+    from . import shown
+
+    if shown.LAST["words"] and time.monotonic() - shown.LAST["at"] < 600:
+        problem += f"\n(He showed a picture a moment ago. In it stands: {shown.LAST['words'][:600]})"
+    begin(problem)
+    said = "You began to look for the cause in your own code. It takes one to six minutes; meanwhile he can go on. Nothing is changed before he agrees. Say so in one sentence."
     return Result(said, said, "Looking for my mistake", [problem[:120]])
 
 

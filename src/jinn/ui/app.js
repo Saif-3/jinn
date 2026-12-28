@@ -41,7 +41,7 @@
   let voiceEn = recall("jinn.voice.en", "grace"); // and which English one
   let choice = recall("jinn.model", "auto");
   let models = []; // what can answer, from the server
-  let settings = { ask: "matters", own_folder: false, youtube: "firefox", browser: "inside", live: false, live_voice: "Charon", eyes: true, english: "" };
+  let settings = { ask: "matters", own_folder: false, youtube: "firefox", browser: "inside", live: false, live_voice: "Charon", eyes: true, share: true, english: "" };
   let connected = false;
   const chosen = () => models.find((model) => model.id === choice) || models[0] || { id: "auto", name: "Auto", about: "", online: true };
 
@@ -51,6 +51,7 @@
     send: "M12 19V5M6 11l6-6 6 6",
     stop: "M8 8h8v8H8Z",
     close: "M7 7l10 10M17 7 7 17",
+    picture: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01",
     minus: "M6 12h12",
     back: "m14.5 5.5-6.5 6.5 6.5 6.5",
     next: "m9.5 6 6 6-6 6",
@@ -1174,11 +1175,20 @@
       if (said.length > 60) return "";
       return hear(text) || move(said) || press(said);
     }
+    /** A throw up or down: a picture or file goes down to its name and comes back up, a list moves by a page. */
+    let thrownDown = 0;
+    function flick(up_) {
+      const top_ = open()[0], file = top_ && ["file", "pictures"].includes(top_.kind);
+      if (file) return up_ < 0 && ((thrownDown = performance.now()), down(top_));
+      if (up_ > 0 && kept.length && performance.now() - thrownDown < 60000) return (thrownDown = 0), up(kept.at(-1)); // what he has just thrown down, also over a folder
+      if (top_) return move(up_ > 0 ? "scroll down" : "scroll up");
+      if (up_ > 0 && kept.length) up(kept.at(-1));
+    }
     const kinds = () => open().map((o) => o.kind).filter(Boolean);
     /** The key beside every "Close": puts it down to the bottom left, as it is. */
     const put = (kind) => { const one = open().find((o) => o.kind === kind); if (one) down(one); };
     const keys = h("div", { id: "viewkeys" }, round("minus", "Put it down|Its name stays at the bottom left. Or say “minimize”", () => put(stage.now), "large"), round("close", "Close", () => stage.now && look(stage.now), "large"));
-    return { bar, hear: obey, open, kinds, put, keys };
+    return { bar, hear: obey, open, kinds, put, keys, flick };
   })();
   function ownWords(text, reply, current) {
     const said = text.normalize("NFC");
@@ -1586,6 +1596,9 @@
     if (duo?.id !== both.id) return void (duo = { ...both });
     const d = { x: both.x - duo.x, y: both.y - duo.y, spin: both.spin - duo.spin, grow: both.grow - duo.grow };
     duo = { ...both };
+    if (coach.on) return;
+    if (rooms.gallery.on) return rooms.gallery.two(d);
+    if (board.lens.card) return board.lens.two(d);
     if (stage.now === "bench") return window.jinn.bench.two(d, both.kind);
     const what = stage.now ? stage : scene;
     what.turn(d.x * 820, d.y * 620);
@@ -1599,7 +1612,10 @@
     if (event[0] !== thrown) {
       const first = !thrown && event[0] > 1;
       thrown = event[0];
-      if (!first && event[1] === "swipe" && rooms.gallery.on) rooms.gallery.step(event[2] > 0 ? -1 : 1);
+      if (first || coach.on) { /* only the lesson looks at it */ }
+      else if (event[1] === "swipe" && rooms.gallery.on) rooms.gallery.step(event[2] > 0 ? -1 : 1);
+      else if (event[1] === "swipe" && board.lens.card) board.lens.next(event[2] > 0 ? -1 : 1); // the file before or after it
+      else if (event[1] === "flick") inside.flick(event[2]);
       else if (!first && event[1] === "swipe" && !coach.on) board.any ? board.sweep(event[2]) : stage.now && look(stage.now);
       if (!first && event[1] === "spread") stage.now === "bench" ? window.jinn.bench.spread(event[2]) : stage.now && stage.closer(event[2] > 0 ? 1.5 : 0.62);
       if (!first && event[1] === "shake") sheetKind === "ask" ? sheet.querySelector(".ask .btn.sec")?.click() : run && (stop(), caption.write("Stopped")); // a shaken head: no, or enough
@@ -1712,7 +1728,7 @@
     setTimeout(survey, survey.now ? 45000 : 1500);
   }
   function showEyes(on, sees = "") {
-    tellSense("eye", on ? "eye" : "eyeoff", on, on ? "Jinn’s eyes are open|It reads the window you work in, on this computer only. Press to close them" : "Jinn’s eyes are closed|It does not look at your screen. Press to open them, then ask “what is this?”");
+    tellSense("eye", on ? "eye" : "eyeoff", on, on ? "Jinn’s eyes are open|It reads the window you work in. Press to close them" : "Jinn’s eyes are closed|It does not look at your screen. Press to open them, then ask “what is this?”");
     if ($("eye")) $("eye").querySelector("em").textContent = !on ? "closed" : sees ? `on ${sees.slice(0, 14)}` : "open"; // what it reads now, so that he can see that it works
     settings.eyes = on;
   }
@@ -1735,7 +1751,8 @@
     const current = { abort: new AbortController(), speaker: null, text, answered: false };
     // First of all: does he mean what lies open here? Only then may anything make room for the answer. Until 28 Dec 2026
     // the folder was cleared away first, and then nobody knew any more which folder he meant.
-    current.did = !live && person.who !== "guest" ? inside.hear(text) : "";
+    const picture = live ? {} : shown.use(); // what he pasted belongs to exactly this
+    current.did = !live && !picture.picture && person.who !== "guest" ? inside.hear(text) : "";
     run = current;
     chat.querySelector(".hello")?.remove();
     if (day(Date.now()) !== newestDay) chat.append(h("p.day", null, (newestDay = day(Date.now()))));
@@ -1771,12 +1788,12 @@
     }
     current.abort.signal.addEventListener("abort", () => waiting.forEach(clearTimeout));
     let maybeMusic = false; // it opened something that may be playing now
-    if (person.who !== "guest" && !live && ownWords(text, reply, current)) return;
+    if (person.who !== "guest" && !live && !picture.picture && ownWords(text, reply, current)) return;
     // What goes through the gate on the map is this question itself, on its way to the large model.
     const goes = chosen().online ? setTimeout(() => run === current && window.jinn.city?.online("out"), 350) : 0;
     const home = () => (clearTimeout(goes), window.jinn.city?.online(""));
     try {
-      const response = await post("/api/chat", { text, session, model: chosen().id, spoken, here: { small: small(), open: small() ? [] : inside.kinds() }, bench: stage.now === "bench" && !small() ? window.jinn.bench?.about(text.length < 260 && ABOUT_IT.test(text)) : undefined }, current.abort.signal);
+      const response = await post("/api/chat", { ...picture, text, session, model: chosen().id, spoken, here: { small: small(), open: small() ? [] : inside.kinds() }, bench: stage.now === "bench" && !small() ? window.jinn.bench?.about(text.length < 260 && ABOUT_IT.test(text)) : undefined }, current.abort.signal);
       if (!response.ok) throw await failure(response);
       for await (const event of events(response)) {
         if (event.type === "delta" && !answer && goes) window.jinn.city?.online("in");
@@ -1968,7 +1985,37 @@
     if (waits && field.value.trim() === waits) submit();
     waits = "";
   }
+  // ── A picture for Jinn: pasted, dropped or chosen. It goes along with the next thing he writes or says ──
+  const shown = (() => {
+    let picture = "", online = true;
+    const box = h("div", { id: "shown", role: "group", "aria-label": "Picture for Jinn", hidden: "" });
+    const choose = h("input", { type: "file", accept: "image/*", hidden: "", onchange: () => (take(choose.files[0]), (choose.value = "")) });
+    async function take(file) {
+      if (!file) return;
+      try {
+        const image = await createImageBitmap(file), k = Math.min(1, 2600 / Math.max(image.width, image.height)), canvas = h("canvas", { width: String(Math.round(image.width * k)), height: String(Math.round(image.height * k)) });
+        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+        picture = canvas.toDataURL("image/png");
+        if (picture.length > 7e6) picture = canvas.toDataURL("image/jpeg", 0.92);
+        show();
+      } catch { note("That is no picture I can open.", true); }
+    }
+    function show() {
+      box.hidden = !picture;
+      if (!picture) return box.replaceChildren(), refresh();
+      const where = h("button.where", { "aria-pressed": String(online), "data-tip": "Who looks at it|Online is quick; when a password, code or bank thing is in the picture, Jinn keeps it here by itself. On this PC takes about half a minute", onclick: () => ((online = !online), show()) }, online ? "Online, quick" : "On this PC, private");
+      box.replaceChildren(h("img", { src: picture, alt: "The picture for Jinn" }), h("div", null, h("b", null, "Say or write what about it"), h("small", null, "“What is wrong here?”, “click here”")), where, round("close", "Take the picture away", () => ((picture = ""), show())));
+      refresh(), talk || field.focus();
+    }
+    addEventListener("paste", (event) => { const one = [...(event.clipboardData?.items || [])].find((i) => i.type.startsWith("image/")); if (one) event.preventDefault(), take(one.getAsFile()); });
+    addEventListener("dragover", (event) => event.dataTransfer?.types.includes("Files") && (event.preventDefault(), page.classList.add("over")));
+    addEventListener("dragleave", (event) => event.relatedTarget || page.classList.remove("over"));
+    addEventListener("drop", (event) => { page.classList.remove("over"); const one = [...(event.dataTransfer?.files || [])].find((f) => f.type.startsWith("image/")); if (one) event.preventDefault(), take(one); });
+    window.jinn.pasteImage = (data) => fetch(data).then((r) => r.blob()).then(take).catch(() => {}); // from the window's own clipboard
+    return { box, choose, pick: () => choose.click(), get has() { return Boolean(picture); }, use() { const told = picture ? { picture, picture_online: online } : {}; if (picture) (picture = ""), show(); return told; } };
+  })();
   function submit() {
+    if (!field.value.trim() && shown.has && !talk && !run) field.value = lastLanguage === "-bn" ? "এটা দেখো, কী আছে এখানে?" : "Look at this. What is it?";
     const text = field.value.trim();
     if (text && openCard?.card.isConnected) {
       const allow = verdict(wordsOf(text)); // he types "yes" instead of pressing the button
@@ -2444,7 +2491,7 @@
         refresh();
         if (!chosen().online) post("/api/wake", { model: id }).catch(() => {});
       }),
-      tip("Names and contents of files, the screen and your messages never go online, whatever you choose here."),
+      tip(settings.share ? "Files and the screen may be read online when you ask about them. Banks, passwords, codes, identity papers, chats and mail never. Change it under Screen and hands." : "Names and contents of files, the screen and your messages never go online, whatever you choose here."),
       lab("The online brain"),
       later("NVIDIA", (async () => {
         const now = await fetch("/api/online").then((r) => r.json()).catch(() => ({ state: "offline" })), state = h("small", null, KEY_SAYS[now.state] || "");
@@ -2509,7 +2556,8 @@
     },
     body: async () => (person = await fetch("/api/face").then((r) => r.json()).catch(() => person)) && [
       lab("Your screen"),
-      toggle("See my screen", "So you can ask “what is this?” and say “click Save”. Read on this laptop, never sent, never kept", settings.eyes, async (on) => (await setting("eyes", on)) && showEyes(on)),
+      toggle("See my screen", "So you can ask “what is this?” and say “click Save”. Never kept", settings.eyes, async (on) => (await setting("eyes", on)) && showEyes(on)),
+      toggle("Good eyes and quick brains online", "Your screen, files and pictures may be seen by Google Gemini or NVIDIA when you ask about them. Banks, passwords, codes, cards, identity papers, chats and mail always stay on this computer", settings.share, async (on) => (settings.share = (await setting("share", on)) ? on : !on)),
       toggle("Look along", "Also warns you of mistakes while you work", along, async (on) => {
         await post("/api/watch", { on, language: lastLanguage === "-bn" ? "bn" : "en" });
         along = on;
@@ -3121,7 +3169,9 @@
         const does = { Escape: close, ArrowRight: () => next(1), ArrowLeft: () => next(-1), Delete: () => { const c = card; if (from_) return next(1); next(1); if (card === c) close(); throwAway(c); }, "+": () => larger(1.25), "-": () => larger(0.8) }[event.key];
         if (does) event.preventDefault(), event.stopPropagation(), does();
       }, { capture: true });
-      return { glass, open, close, next, larger, get card() { return card; }, act, keep: mine, get list() { return from_; }, not() { const c = card; next(1); if (from_) return; if (card === c) close(); throwAway(c); } };
+      /** Both hands: larger, smaller, and along with them. */
+      const two = (d) => { if (d.grow) larger(Math.exp(d.grow * 1.35)); if (view && zoom > 1) (at = [at[0] + d.x * innerWidth * 1.1, at[1] + d.y * innerHeight * 1.1]), place(); };
+      return { glass, open, close, next, two, larger, get card() { return card; }, act, keep: mine, get list() { return from_; }, not() { const c = card; next(1); if (from_) return; if (card === c) close(); throwAway(c); } };
     })();
     // A folder of his, in Jinn's own way: the places at the side, the way at the top, and everything
     // in it with its real face. All of it large enough and far enough apart for a hand in the air.
@@ -3278,7 +3328,8 @@
         // While something lies here that can be thrown, a throw of the hand is meant for this room alone.
         let told = false;
         setInterval(() => {
-          const mine = following && document.hasFocus() && (cards.length > 0 || shelf.on || Boolean(stage.now));
+          // Jinn fills the screen: then every sign is for what lies in Jinn. Until 28 Dec 2026 the pictures were forgotten here, and a throw changed the window instead.
+          const mine = following && document.hasFocus() && !small() && !rooms.web.on;
           if (mine !== told) post("/api/hands", { page: (told = mine) }).catch(() => {});
         }, 400);
         document.addEventListener("click", async (event) => { // a folder in his space is pressed: it opens out
@@ -3308,7 +3359,7 @@
     rooms.web.cover(Boolean(sheetKind)); // a question or a page of the settings lies over the web for a moment
     const typed = Boolean(field.value.trim());
     const ready = Boolean(talk?.ready);
-    const open = Boolean(sheetKind) || (small() && showing);
+    const open = Boolean(sheetKind) || shown.has || (small() && showing);
     page.classList.toggle("open", open);
     page.classList.toggle("wide", typed || Boolean(run) || Boolean(talk));
     page.classList.toggle("heard", Boolean(talk?.words) || Boolean(talk && run));
@@ -3322,6 +3373,7 @@
     $("words").textContent = !ready ? "Allow the microphone…" : since > 0.9 ? `${label}… ${Math.floor(since)} s` : talk?.words || label;
     $("words").classList.toggle("busy", since > 0.9);
     $("mark").hidden = !run || page.dataset.orb === "speak";
+    $("clip").hidden = Boolean(run) || small() && Boolean(talk);
     $("gear").hidden = Boolean(talk) || Boolean(run) || typed;
     $("fold").hidden = !small() || !showing || Boolean(sheetKind) || Boolean(run) || Boolean(talk);
     $("mic").hidden = Boolean(talk || run) || typed;
@@ -3475,6 +3527,8 @@
     tick();
     put("gear", "gear", "Settings", () => (sheetKind === "settings" ? closeSheet() : go("main")));
     put("fold", "close", "Close the answer", () => unfold(false));
+    put("clip", "picture", "Give Jinn a picture|Or paste a screenshot with Ctrl+V, or drop it here", () => shown.pick());
+    $("command").before(shown.box), page.append(shown.choose);
     put("mic", "mic", "Talk with Jinn|Then just speak. Nothing more to press", () => startTalk(), "mic");
     put("send", "send", "Send|Enter", submit, "white");
     put("stop", "stop", "Stop|Esc", stop, "white.square");
@@ -3682,15 +3736,17 @@
   const FIELD = "input:not([type=range], [type=checkbox], [type=file]), textarea";
   addEventListener("focusin", (event) => event.target.matches?.(FIELD) && (lastField = event.target));
   window.jinn.paste = (text) => {
-    const at = document.activeElement?.matches?.(FIELD) ? document.activeElement : lastField;
-    if (!at?.isConnected) return;
+    let at = document.activeElement?.matches?.(FIELD) ? document.activeElement : lastField;
+    if (!at?.isConnected || at.hidden || !at.getClientRects().length) at = field.hidden ? null : field;
+    if (!at) return;
     at.focus();
     if (at.tagName === "INPUT") text = text.trim().replace(/\s+/g, " ");
     if (!document.execCommand("insertText", false, text)) at.setRangeText(text, at.selectionStart, at.selectionEnd, "end"), at.dispatchEvent(new Event("input", { bubbles: true }));
   };
   if (inWindow) {
+    // Every Ctrl+V goes through the window: it knows pictures too, and it works with any keyboard and wherever he is.
+    addEventListener("keydown", (event) => { if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyV") event.preventDefault(), event.stopPropagation(), tellWindow("paste"); }, { capture: true });
     addEventListener("contextmenu", (event) => { const at = event.target.closest?.(FIELD); if (at) event.preventDefault(), at.focus(), tellWindow("edit"); });
-    addEventListener("keydown", (event) => { if (event.ctrlKey && !event.altKey && event.code === "KeyV" && event.key.toLowerCase() !== "v" && event.target.matches?.(FIELD)) event.preventDefault(), tellWindow("paste"); }, { capture: true });
   }
   const tools = {
     h, round, pill, icon, note, post, events, session, small, inWindow, tellWindow, setShape, sound, openSheet, closeSheet, useHands, visit, sign: signPicture,

@@ -1,5 +1,12 @@
 # What changed
 
+## 28 December 2026, night
+
+- Give Jinn a picture: paste it, drop it or choose it, and ask what is wrong. "Click here" finds a cut-out piece on the screen and clicks it.
+- Eyes that see, not only read: "click the green picture", "where is the gear". An online model looks when nothing sensitive is on the screen (sight.py, guard.py).
+- By hand: throw to the side for the next picture or file, two hands make it larger and smaller, down puts it away, up brings it back.
+- The training has 13 signs, any of them can be chosen, and it learns how he makes them. The same measures are used at work (hands.json).
+
 ## 28 December 2026, evening
 
 - Jinn mends its own code when it is told what is wrong: proved by a test on a copy, put in after a yes, taken back when it does not start (repair.py).

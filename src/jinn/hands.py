@@ -50,6 +50,34 @@ ALONE = 300  # seconds without a hand, then the camera goes off by itself
 
 Point = tuple[float, float]
 
+# How he makes the signs, learned in the hand training (ui/coach.js): how near his two tips come when he pinches, how
+# straight his fingers get, how far he throws. Every hand is a little different; the lesson and the work use the same.
+FILE = _HOME / "hands.json"
+USUAL = {"pinch": 0.25, "straight": 1.13, "throw": 0.24}
+_LIMITS = {"pinch": (0.2, 0.42), "straight": (1.03, 1.24), "throw": (0.13, 0.28)}
+MINE = dict(USUAL)
+
+
+def learn(new: dict | None) -> dict[str, float]:
+    """Keeps his own measures, inside sensible limits. None: back to the usual ones."""
+    if new is None:
+        MINE.update(USUAL)
+    for name, value in (new or {}).items():
+        if name in _LIMITS and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            low, high = _LIMITS[name]
+            MINE[name] = round(min(high, max(low, float(value))), 3)
+    FILE.parent.mkdir(parents=True, exist_ok=True)
+    FILE.write_text(json.dumps(MINE), "utf-8")
+    return dict(MINE)
+
+
+def remember() -> None:
+    try:
+        saved = json.loads(FILE.read_text("utf-8"))
+        MINE.update({k: min(_LIMITS[k][1], max(_LIMITS[k][0], float(saved[k]))) for k in USUAL if k in saved})
+    except (OSError, ValueError, TypeError):
+        pass
+
 
 class Act(NamedTuple):
     kind: str  # move, down, up, click, right, scroll, zoom, swipe, flick, call, spread
@@ -86,11 +114,11 @@ def _far(a: Point, b: Point, tall: float) -> float:
 def pose(p: list[Point], tall: float, pinching: str = "") -> str:
     """What this hand shows: point, two, three, open, fist, pinch, pinch2 or nothing known."""
     palm = max(1e-4, _far(p[0], p[9], tall), 1.25 * _far(p[5], p[17], tall))  # a hand seen from the side is still as large
-    index, middle, ring, little = (_far(p[tip], p[0], tall) > 1.13 * _far(p[tip - 2], p[0], tall) for tip in (8, 12, 16, 20))
+    index, middle, ring, little = (_far(p[tip], p[0], tall) > MINE["straight"] * _far(p[tip - 2], p[0], tall) for tip in (8, 12, 16, 20))
     for name, tip, folded in (("pinch", 8, 1.02), ("pinch2", 12, 1.02)):
         close = _far(p[4], p[tip], tall) / palm
         # In a fist the thumb lies on the fingers as well, but the fingertip is then close to the wrist.
-        if close < (0.42 if pinching == name else 0.25) and _far(p[tip], p[0], tall) / palm > folded:
+        if close < (max(0.42, MINE["pinch"] + 0.12) if pinching == name else MINE["pinch"]) and _far(p[tip], p[0], tall) / palm > folded:
             other = _far(p[4], p[20 - tip], tall) / palm
             if pinching == name or close <= other:
                 return name
@@ -121,6 +149,7 @@ class Gestures:
         self.side, self._led, self._wants = "", 0.0, 0.0
         self._last = self._seen = 0.0
         self._opened = self._closed = self._called = 0.0
+        self._went = ("", 0)  # and where to
         self._thrown = 0.0  # when the hand was last thrown, so that its way back is no second throw
         self._throw: deque[tuple[float, float, float]] = deque(maxlen=9)
         self._pinch: dict | None = None
@@ -349,20 +378,22 @@ class Gestures:
     def _throws(self, hand: list[Point], now: float) -> Act | None:
         """An open hand that is thrown to one side: far, quick and straight. Slow moving is only resting."""
         self._throw.append((now, *hand[9]))
-        if now - self._thrown < 0.9:
+        if now - self._thrown < 0.6:
             self._throw.clear()
             return None
         first = next((w for w in self._throw if now - w[0] < 0.26), None)
         if first is None or now - first[0] < 0.09:
             return None
         dx, dy = hand[9][0] - first[1], hand[9][1] - first[2]
-        if abs(dx) > 0.24 and abs(dy) < 0.45 * abs(dx):
+        if abs(dx) > MINE["throw"] and abs(dy) < 0.45 * abs(dx):
             kind, by = "swipe", 1 if dx > 0 else -1
-        elif abs(dy) > 0.27 and abs(dx) < 0.45 * abs(dy):
+        elif abs(dy) > MINE["throw"] * 1.12 and abs(dx) < 0.45 * abs(dy):
             kind, by = "flick", 1 if dy < 0 else -1  # upwards: the next one comes from below
         else:
             return None
-        self._thrown = now
+        if now - self._thrown < 1.3 and (kind, by) != self._went:
+            return None  # only the hand that comes back for the next throw
+        self._thrown, self._went = now, (kind, by)
         self._throw.clear()
         return Act(kind, by=by)
 
@@ -464,6 +495,7 @@ class Hands:
             if not PYTHON.exists() or not MODEL.is_file():
                 raise ToolError("The part that sees hands is not installed")
             self.error, self.view = "", {}
+            remember()
             self.camera = subprocess.Popen(
                 [str(PYTHON), str(Path(__file__).with_name("hand_camera.py")), str(MODEL), CAMERA],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
@@ -520,7 +552,7 @@ class Hands:
                 if "shot" in told:
                     shots += 1
                     shot = told["shot"]
-                self.view = {"hands": told["hands"], "sides": told.get("sides", []), "shot": shot, "shots": shots, "awake": gestures.awake, "shows": gestures.shows, "ms": told["ms"], "dark": told.get("dark", False), "did": acts[-1].kind if acts else "", "event": self.event, "other": gestures.other, "both": {k: v if isinstance(v, (int, str)) else round(v, 4) for k, v in gestures.both.items()}}
+                self.view = {"mine": MINE, "hands": told["hands"], "sides": told.get("sides", []), "shot": shot, "shots": shots, "awake": gestures.awake, "shows": gestures.shows, "ms": told["ms"], "dark": told.get("dark", False), "did": acts[-1].kind if acts else "", "event": self.event, "other": gestures.other, "both": {k: v if isinstance(v, (int, str)) else round(v, 4) for k, v in gestures.both.items()}}
                 for act in acts:
                     held = {"down": True, "up": False}.get(act.kind, held)
                     self._do(act)

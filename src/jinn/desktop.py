@@ -19,7 +19,7 @@ import time
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
+from PySide6.QtCore import QBuffer, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QCursor, QDesktopServices, QIcon, QKeySequence, QRegion, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineSettings
@@ -114,7 +114,16 @@ class Window(QWebEngineView):
     def paste(self) -> None:
         """What lies in the clipboard goes into the field he is in. Done by the window itself, so that it also
         works with a Bangla keyboard, where Ctrl+V is no V, and by mouse alone (28 Dec 2026: he could not paste his key)."""
-        if text := QApplication.clipboard().text():
+        board = QApplication.clipboard()
+        if board.mimeData().hasImage() and not (board.image().isNull() or board.text().strip()):  # a screenshot
+            image, kept = board.image(), QBuffer()
+            kept.open(QBuffer.OpenModeFlag.WriteOnly)
+            if image.width() > 2600:
+                image = image.scaledToWidth(2600, Qt.TransformationMode.SmoothTransformation)
+            image.save(kept, "PNG")
+            self.page().runJavaScript(f"window.jinn.pasteImage('data:image/png;base64,{bytes(kept.data().toBase64()).decode()}')")
+            return
+        if text := board.text():
             self.setFocus()
             self.page().runJavaScript(f"window.jinn.paste({json.dumps(text[:200_000])})")
 

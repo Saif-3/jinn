@@ -332,3 +332,45 @@ def test_the_pointer_stays_with_its_hand_and_either_hand_may_lead():
     # One hand found twice is one hand.
     show([hand("point", 0.25), hand("point", 0.255)], ["Left", "Right"], 5)
     assert g.other == ""
+
+
+def test_the_training_moves_the_measure_to_his_hand(tmp_path, monkeypatch):
+    from jinn import hands as h
+
+    monkeypatch.setattr(h, "FILE", tmp_path / "hands.json")
+    monkeypatch.setattr(h, "MINE", dict(h.USUAL))
+    # His tips stay a little apart when he pinches: at first that is only pointing.
+    p = hand("pinch", 0.5, 0.6)
+    palm = max(h._far(p[0], p[9], 0.75), 1.25 * h._far(p[5], p[17], 0.75))
+    p[4] = (p[8][0] - 0.31 * palm, p[8][1])
+    assert h.pose(p, 0.75) != "pinch"
+    h.learn({"pinch": 0.36, "throw": 9, "straight": "x", "other": 1})
+    assert h.pose(p, 0.75) == "pinch" and h.MINE == {"pinch": 0.36, "straight": 1.13, "throw": 0.28}
+    monkeypatch.setattr(h, "MINE", dict(h.USUAL))
+    h.remember()
+    assert h.MINE["pinch"] == 0.36  # it is still there after a new start
+    assert h.learn(None) == h.USUAL
+    # A softer throw counts once it is learned.
+    def throw(far):
+        g, now, acts = h.Gestures(), 50.0, []
+        for i in range(30):
+            now += 0.033
+            acts += g.see([hand("open", 0.3, 0.6)], now)
+        for i in range(9):
+            now += 0.033
+            acts += g.see([hand("open", 0.3 + far * min(1, i / 7), 0.6)], now)
+        return [a.kind for a in acts]
+    assert "swipe" not in throw(0.2)
+    h.learn({"throw": 0.16})
+    assert "swipe" in throw(0.2)
+
+
+def test_throwing_again_and_again_turns_only_one_way():
+    g, clock = awake()
+    acts = []
+    for _ in range(3):  # throw, and bring the hand back to its place, as anyone does
+        acts += show(g, clock, "open", 0.24, 0.68, 0.6, to=(0.3, 0.6))
+        acts += show(g, clock, "open", 0.2, 0.3, 0.6)
+        acts += show(g, clock, "open", 0.3, 0.3, 0.6, to=(0.68, 0.6))
+        acts += show(g, clock, "open", 0.2, 0.68, 0.6)
+    assert [(a.kind, a.by) for a in acts if a.kind in ("swipe", "flick")] == [("swipe", -1)] * 3

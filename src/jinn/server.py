@@ -33,12 +33,13 @@ from aiohttp import web
 
 from jinn.system import hardware, machine, place
 from jinn.speech import ears, english_voice, piper_bn
-from jinn import brain, commands, facts, heard, media, notices, play, redesign, repair, review, rooms, say, school, sculpt, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
+from jinn import brain, commands, facts, heard, media, notices, play, redesign, repair, review, rooms, say, school, sculpt, shown, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
 from jinn.knowledge import NOTES
 from jinn.brain import Brain
 from jinn.eyes import EYES
 from jinn import gemini, online, store, words, workbench
 from jinn.face import FACE
+from jinn import hands as hand_signs
 from jinn.hands import HANDS
 from jinn.learning import Learning
 from jinn.settings import SETTINGS
@@ -263,7 +264,7 @@ async def _chat(request: web.Request) -> web.StreamResponse:
             return out
         other = await _second_opinion(state, text) if spoken else ""
         async with state.brain_lock:
-            work = asyncio.create_task(state.brain.answer(session, text, emit, ask, spoken=spoken, other=other, bench=workbench.checked(body.get("bench")), **brain.choose(str(body.get("model", "auto")), text)))
+            work = asyncio.create_task(shown.answer(state.brain, session, text, body["picture"], emit, body.get("picture_online") is True)) if body.get("picture") else asyncio.create_task(state.brain.answer(session, text, emit, ask, spoken=spoken, other=other, bench=workbench.checked(body.get("bench")), **brain.choose(str(body.get("model", "auto")), text)))
             try:
                 # "Stop" closes the line. A long task would only notice when it has something to say, so it is watched.
                 while not (await asyncio.wait({work}, timeout=0.3))[0]:
@@ -447,6 +448,8 @@ async def _hands(request: web.Request) -> web.StreamResponse:
         if "show" in body:  # he learns the signs and wants to see himself meanwhile
             HANDS.tell(f"show {300 if body['show'] is True else 0}")
             return web.json_response({"on": HANDS.on}, headers=_NO_STORE)
+        if "learn" in body:  # measured in the training: how he himself makes a sign
+            return web.json_response({"mine": hand_signs.learn(body["learn"] if isinstance(body["learn"], dict) else None)}, headers=_NO_STORE)
         if "page" in body:  # the room says whether throws are meant for it
             HANDS.page = body["page"] is True
             return web.json_response({"on": HANDS.on}, headers=_NO_STORE)

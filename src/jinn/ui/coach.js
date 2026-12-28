@@ -13,9 +13,9 @@
   // ── What a hand shows, measured as hands.py does it ───────────────────
   function measure(p, tall = 0.75) {
     const far = (a, b) => Math.hypot(p[a][0] - p[b][0], (p[a][1] - p[b][1]) * tall), palm = Math.max(1e-4, far(0, 9), 1.25 * far(5, 17));
-    const out = [8, 12, 16, 20].map((tip) => far(tip, 0) / (1.13 * far(tip - 2, 0)));
+    const raw = [8, 12, 16, 20].map((tip) => far(tip, 0) / far(tip - 2, 0)), out = raw.map((v) => v / mine_.straight);
     const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
-    return { palm, out, long: out.map((v) => v > 1), pinch: far(4, 8) / palm, pinch2: far(4, 12) / palm, thumb: far(4, 5) / palm, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    return { raw, palm, out, long: out.map((v) => v > 1), pinch: far(4, 8) / palm, pinch2: far(4, 12) / palm, thumb: far(4, 5) / palm, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
   }
   /** What is wrong with where the hand is, or nothing. */
   function place(m, dark) {
@@ -34,7 +34,7 @@
   function wrong(m, want) {
     if (want === "pinch" || want === "pinch2") {
       const gap = want === "pinch" ? m.pinch : m.pinch2, i = want === "pinch" ? 1 : 2;
-      if (gap < 0.27) return [[], ""];
+      if (gap < mine_.pinch) return [[], ""];
       return [[0, i], gap > 0.6 ? say(`Bring your thumb to your ${FINGERS[i][0]}`, `বুড়ো আঙুলটা ${FINGERS[i][1]}র কাছে আনুন`) : say("Nearly. Let the two tips touch", "প্রায় হয়েছে, দুই ডগা ছোঁয়ান")];
     }
     const bad = [];
@@ -44,6 +44,38 @@
     const i = bad[0], out = want[i] === "1";
     return [bad, bad.length > 2 ? (want === "00000" ? say("Close your whole hand", "পুরো হাতটা মুঠো করুন") : want === "11111" ? say("Open your whole hand, fingers apart", "পুরো হাতটা খুলুন, আঙুল ছড়িয়ে") : say(`Only ${want === "01000" ? "the index finger" : want === "01100" ? "index and middle finger" : "these fingers"} stretched, the others folded`, `শুধু ${want === "01000" ? "তর্জনী" : want === "01100" ? "তর্জনী আর মাঝের আঙুল" : "এই আঙুলগুলো"} সোজা, বাকিগুলো ভাঁজ`)) : say(`${out ? "Stretch" : "Fold"} your ${FINGERS[i][0]}`, `${FINGERS[i][1]} ${out ? "সোজা করুন" : "ভাঁজ করুন"}`)];
   }
+  let pair_ = {};
+  // ── His own way of making the signs ──────────────────────────────────
+  // The lesson and the work are judged by the same program (hands.py). When a sign of his is nearly right again and again,
+  // the measure moves to him, not he to the measure, and it is kept for all later work.
+  let mine_ = { pinch: 0.25, straight: 1.13, throw: 0.24 }, tried = [], path_ = [], opens = [], folds = [];
+  function learn(now, m, step) {
+    if (now.mine) mine_ = now.mine;
+    if (!m) return void (path_ = []);
+    const t = performance.now(), hand = now.hands[0], waited = t - since;
+    if (step.want === "11111" && now.awake && m.long.every(Boolean)) opens.push(Math.min(...m.raw)), opens.length > 60 && opens.shift();
+    if (step.want === "00000" && !m.long.some(Boolean)) folds.push(Math.max(...m.raw)), folds.length > 60 && folds.shift();
+    if (step.want.startsWith("pinch")) {
+      const gap = step.want === "pinch2" ? m.pinch2 : m.pinch;
+      tried.push([t, gap]), (tried = tried.filter((x) => t - x[0] < 3500));
+      const nearest = Math.min(...tried.map((x) => x[1]));
+      if (waited > 4000 && nearest > mine_.pinch && nearest < 0.4 && tried.filter((x) => x[1] < nearest * 1.2).length > 3) take({ pinch: nearest * 1.18 });
+    }
+    if (step.want === "11111" && step.practice) {
+      path_.push([t, hand[9][0], hand[9][1]]), (path_ = path_.filter((x) => t - x[0] < 260));
+      const far = Math.max(Math.abs(path_.at(-1)[1] - path_[0][1]), Math.abs(path_.at(-1)[2] - path_[0][2]) / 1.12);
+      if (far > 0.12) tried.push([t, far]);
+      tried = tried.filter((x) => t - x[0] < 6000);
+      const best = Math.max(0, ...tried.map((x) => x[1]));
+      if (waited > 5000 && best > 0.135 && best < mine_.throw) take({ throw: best * 0.88 });
+    }
+  }
+  function take(what) {
+    tried = [], (mine_ = { ...mine_, ...what }), kit.sound("yes");
+    kit.post("/api/hands", { learn: what }).catch(() => {});
+    speak(say("I learned how you do it. Once more, please.", "আপনি কীভাবে করেন শিখে নিলাম। আরেকবার করুন।"), true);
+  }
+  const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
   const NAMES = { point: ["Pointing: the pointer follows", "দেখাচ্ছেন: পয়েন্টার চলছে"], pinch: ["Pinched: click, or hold to drag", "চিমটি: ক্লিক, ধরে রাখলে টানা"], pinch2: ["Right click", "রাইট ক্লিক"], two: ["Two fingers: scrolling", "দুই আঙুল: স্ক্রল"], three: ["Three fingers: larger or smaller", "তিন আঙুল: বড় ছোট"], open: ["Open hand: resting", "খোলা হাত: বিশ্রাম"], fist: ["Fist: hold to stop", "মুঠো: ধরে রাখলে থামে"], call: ["Telephone: calls Jinn", "টেলিফোন: জিনকে ডাকে"] };
   /** One line beside the hand, whatever he does: what is understood, or what to change. */
   function line({ hands = [], sides = [], awake, shows, both, other, dark, tall }) {
@@ -66,7 +98,11 @@
     { want: "pinch", en: ["Click", "Point at the button, then touch thumb and index finger together, and let go."], bn: ["ক্লিক", "বাটনের উপর তর্জনী রেখে বুড়ো আঙুল আর তর্জনী ছুঁইয়ে ছেড়ে দিন।"], practice: "button", ok: (n, m, s) => s.clicked },
     { want: "pinch", en: ["Drag", "Pinch on the ball, keep the fingers together, carry it into the cup, then open."], bn: ["টেনে নেওয়া", "বলের উপর চিমটি দিয়ে ধরে রাখুন, বাটিতে নিয়ে আঙুল খুলুন।"], practice: "ball", ok: (n, m, s) => s.dropped },
     { want: "01100", en: ["Scroll", "Index and middle finger stretched, then move the hand up and down."], bn: ["স্ক্রল", "তর্জনী আর মাঝের আঙুল সোজা রেখে হাত উপরে নিচে নিন।"], practice: "list", ok: (n, m, s) => s.scrolled > 160 },
-    { want: "11111", en: ["Throw", "Open hand, then one quick throw to the side. That is the next picture, or cards away."], bn: ["ছুঁড়ে দেওয়া", "খোলা হাত, তারপর একপাশে দ্রুত একটা ঝটকা। এভাবে পরের ছবি আসে, কার্ড সরে।"], ok: (n, m, s) => s.threw === "swipe" },
+    { want: "pinch2", en: ["Right click", "Point at the button, then touch your thumb with the middle finger."], bn: ["রাইট ক্লিক", "বাটনের উপর তর্জনী রেখে বুড়ো আঙুল আর মাঝের আঙুল ছোঁয়ান।"], practice: "menu", ok: (n, m, s) => s.right },
+    { want: "11111", en: ["Next picture, next file", "Open hand, then one quick throw to the side. Go through three pictures."], bn: ["পরের ছবি, পরের ফাইল", "খোলা হাত, তারপর একপাশে দ্রুত ঝটকা। এভাবে তিনটা ছবি পার করুন।"], practice: "pictures", ok: (n, m, s) => s.turned >= 3 },
+    { want: "11111", en: ["Put it down, get it back", "Open hand, then a quick throw downwards. The picture goes to the bottom left. A throw upwards brings it back."], bn: ["নামিয়ে রাখা, ফিরিয়ে আনা", "খোলা হাত, তারপর নিচের দিকে দ্রুত ঝটকা। ছবি নিচে বাঁয়ে নেমে যায়। উপরে ঝটকা দিলে ফেরে।"], practice: "pictures", ok: (n, m, s) => s.down && s.up },
+    { want: "pinch pinch", two: true, en: ["Both hands: make a picture large", "Pinch with both hands, as if you held the picture at two corners. Pull them apart until it is large."], bn: ["দুই হাতে ছবি বড় করা", "দুই হাতেই চিমটি দিন, যেন ছবির দুই কোণা ধরেছেন। টেনে দূরে নিলে ছবি বড় হয়।"], practice: "pictures", ok: (n, m, s) => s.scale > 1.9 },
+    { want: "pinch pinch", two: true, en: ["Both hands: small again", "Pinch with both hands apart, and bring them together."], bn: ["দুই হাতে আবার ছোট করা", "দুই হাত দূরে রেখে চিমটি দিন, তারপর কাছে আনুন।"], practice: "large", ok: (n, m, s) => s.scale < 1.15 },
     { want: "pinch pinch", two: true, en: ["Both hands: turn and stretch", "Pinch with both hands and pull them apart. On the bench that brings everything closer; twisting turns it."], bn: ["দুই হাতে ঘোরানো আর টানা", "দুই হাতেই চিমটি দিয়ে হাত দুটো দূরে টানুন। বেঞ্চে এতে জিনিস কাছে আসে, মোচড়ালে ঘোরে।"], ok: (n, m, s) => s.stretched > 0.25 },
     { want: "11111 11111", two: true, en: ["Both hands: take apart", "Both hands open and close together, then quickly apart. A thing on the bench comes apart."], bn: ["দুই হাতে খুলে ফেলা", "দুই খোলা হাত কাছাকাছি রেখে দ্রুত দুই দিকে নিন। বেঞ্চের জিনিস খুলে যায়।"], ok: (n, m, s) => s.threw === "spread" },
     { want: "00000", en: ["Stop", "Make a fist and hold it for a second. The hand control rests until you open your hand again."], bn: ["থামানো", "এক সেকেন্ড মুঠো করে রাখুন। আবার হাত খোলা পর্যন্ত জিন হাত দেখবে না।"], ok: (n) => !n.awake },
@@ -98,21 +134,23 @@
   }
   function go(n) {
     if (n >= STEPS.length) return finish();
-    at = Math.max(0, n), held = 0, since = performance.now(), first_ = null, stretch0 = null;
+    at = Math.max(0, n), held = 0, tried = [], since = performance.now(), first_ = null, stretch0 = null;
     const { h } = kit, step = STEPS[at], [title, about] = kit.bn() ? step.bn : step.en;
-    self = { clicked: false, dropped: false, scrolled: 0, threw: "", stretched: 0, inRing: () => false };
+    self = { right: false, turned: 0, scale: 1, down: false, up: false, clicked: false, dropped: false, scrolled: 0, threw: "", stretched: 0, inRing: () => false };
     words.replaceChildren(h("h3", null, title), h("p", null, about));
     sign.replaceChildren(kit.sign(step.want));
-    dots.replaceChildren(...STEPS.map((_, i) => h("i", { class: i < at ? "done" : i === at ? "on" : "" })));
+    dots.replaceChildren(...STEPS.map((_, i) => h("button", { class: i < at ? "done" : i === at ? "on" : "", "aria-label": (kit.bn() ? STEPS[i].bn : STEPS[i].en)[0], "data-tip": (kit.bn() ? STEPS[i].bn : STEPS[i].en)[0], onclick: () => go(i) })));
     practice(step.practice);
     speak(about, true);
   }
   function finish() {
     const { h, pill } = kit;
+    // Between his straight and his folded finger lies the measure for "stretched".
+    if (opens.length > 8 && folds.length > 4 && middle(opens) - middle(folds) > 0.12) kit.post("/api/hands", { learn: { straight: (middle(opens) + middle(folds)) / 2 } }).catch(() => {});
     practice();
     words.replaceChildren(h("h3", null, say("You can do it all", "সব শিখে গেছেন")), h("p", null, say("Try it on the bench: take a car apart with your hands.", "এবার বেঞ্চে চেষ্টা করুন: হাত দিয়ে একটা গাড়ি খুলে দেখুন।"))), sign.replaceChildren(), (tip.textContent = "");
     dots.replaceChildren(...STEPS.map(() => h("i.done")));
-    words.append(pill("pri.sm", say("To the bench", "বেঞ্চে চলুন"), () => (close(), kit.visit("bench"))));
+    words.append(pill("sec.sm", say("Usual measures again", "সাধারণ মাপে ফিরি"), () => kit.post("/api/hands", { learn: null }).catch(() => {})), pill("sec.sm", say("From the start", "আবার শুরু থেকে"), () => go(0)), pill("pri.sm", say("To the bench", "বেঞ্চে চলুন"), () => (close(), kit.visit("bench"))));
     speak(say("You can do it all now.", "সব শিখে গেছেন।"), true), (at = STEPS.length);
   }
   /** Something real to try the sign on. */
@@ -133,6 +171,17 @@
       ball.onpointermove = (event) => from && ((ball.style.left = `${event.clientX - from[0]}px`), (ball.style.top = `${event.clientY - from[1]}px`));
       ball.onpointerup = () => { from = null, ball.classList.remove("held"); const a = ball.getBoundingClientRect(), b = cup.getBoundingClientRect(); if (Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2) < b.width * 0.75) (mine.dropped = true), cup.classList.add("full"), ball.remove(); };
       yard.append(cup, ball);
+    } else if (kind === "menu") {
+      const menu = h(".menu", { style: `left:${x + 40}px;top:${y + 74}px`, hidden: "" }, h("p", null, say("That is the right click", "এটাই রাইট ক্লিক")));
+      yard.append(h("button.btn.sec.target", { style: `left:${x}px;top:${y}px`, oncontextmenu: (event) => (event.preventDefault(), (mine.right = true), (menu.hidden = false)) }, say("Right click me", "আমাকে রাইট ক্লিক করুন")), menu);
+    } else if (kind === "pictures" || kind === "large") { // drawn here, so that nothing of his has to be opened
+      const row = h(".album", null, ...["#2f8dff,#0b2a5c", "#ffbf5e,#7a3b10", "#3fd6a0,#0b4a3a", "#ff7a90,#5c1230", "#b59bff,#2a1c66"].map((c, i) => h(".photo", { style: `background:linear-gradient(160deg,${c})` }, h("b", null, String(i + 1)))));
+      const frame_ = h(".frame", { style: `left:${Math.max(70, W / 2 - 300)}px` }, row);
+      let place_ = 0;
+      mine.scale = kind === "large" ? 2.4 : 1;
+      mine.show = () => { row.style.transform = `translateX(${-place_ * 100}%)`; [...row.children].forEach((p, i) => ((p.style.transform = i === place_ ? `scale(${mine.scale})` : ""), (p.style.zIndex = i === place_ ? "1" : ""), (p.style.opacity = i === place_ ? "1" : "0.25"))); frame_.classList.toggle("away", mine.down && !mine.up); };
+      mine.turn = (by) => ((place_ = (place_ + by + 5) % 5), mine.turned++, mine.show());
+      yard.append(frame_), mine.show();
     } else if (kind === "list") {
       const list = h(".scrolls", { style: `left:${Math.max(90, W / 2 - 200)}px` }, ...Array.from({ length: 40 }, (_, i) => h("p", null, `${i + 1}`)));
       let before = 0;
@@ -165,11 +214,17 @@
         text = first < 0 ? "" : step.two ? `${say(`${now.sides?.[first] || ""} hand`, now.sides?.[first] === "Left" ? "বাঁ হাত" : "ডান হাত")}: ${all[first][1]}` : all[first][1];
         fits = first < 0;
         if (step.want === "pinch" && now.awake && now.shows === "point") (text = say("Good. Now bring the two tips together", "ভালো। এবার দুই ডগা ছোঁয়ান")), (bad = [[]]);
-        if (fits) text = step.want === "00000" ? say("Hold it…", "ধরে রাখুন…") : step.want === "01100" ? say("Good. Now up and down", "ভালো। এবার উপরে নিচে নিন") : step.practice === "ball" ? say("You have it. Carry it into the cup", "ধরেছেন। বাটিতে নিয়ে যান") : at === 5 ? say("Good. Now throw it to the side", "ভালো। এবার একপাশে ঝটকা দিন") : step.two ? say("Good. Now pull them apart", "ভালো। এবার দুই হাত দূরে নিন") : say("Good, hold it", "ভালো, ধরে রাখুন");
+        if (fits) text = step.want === "00000" ? say("Hold it…", "ধরে রাখুন…") : step.want === "01100" ? say("Good. Now up and down", "ভালো। এবার উপরে নিচে নিন") : step.practice === "ball" ? say("You have it. Carry it into the cup", "ধরেছেন। বাটিতে নিয়ে যান") : step.practice === "pictures" && !step.two ? (step.ok(now, m, { turned: 3 }) ? say("Good. Now throw it to the side", "ভালো। এবার একপাশে ঝটকা দিন") : self.down ? say("Now throw it up, it comes back", "এবার উপরে ঝটকা দিন, ফিরে আসবে") : say("Good. Now throw it down", "ভালো। এবার নিচের দিকে ঝটকা দিন")) : step.practice === "large" ? say("Good. Now bring them together", "ভালো। এবার দুই হাত কাছে আনুন") : step.two ? say("Good. Now pull them apart", "ভালো। এবার দুই হাত দূরে নিন") : say("Good, hold it", "ভালো, ধরে রাখুন");
       }
       if (!now.awake && at && step.want !== "00000") text = say("Jinn's eye for your hand sleeps. Open your hand first", "হাত দেখা বন্ধ আছে, আগে হাতটা খুলুন");
     }
-    if (step && now.event && (first_ ??= now.event[0]) !== now.event[0]) (self.threw = now.event[1]), (first_ = now.event[0]);
+    if (step && now.event && (first_ ??= now.event[0]) !== now.event[0]) {
+      (self.threw = now.event[1]), (first_ = now.event[0]);
+      if (now.event[1] === "swipe") self.turn?.(now.event[2] > 0 ? -1 : 1);
+      if (now.event[1] === "flick" && self.show) (now.event[2] < 0 ? (self.down = true) : self.down && (self.up = true)), self.show();
+    }
+    if (step?.two && self.show && now.both?.kind) { if (now.both.id === pair_.id) (self.scale = Math.max(1, Math.min(4, self.scale * Math.exp((now.both.grow - pair_.grow) * 1.35)))), self.show(); pair_ = { ...now.both }; }
+    if (step) learn(now, m, step);
     if (step?.two && now.both?.kind === "whole") (stretch0 ??= now.both.grow), (self.stretched = Math.abs(now.both.grow - stretch0));
     else stretch0 = null;
     draw(now, bad, fits);

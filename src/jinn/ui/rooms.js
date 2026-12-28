@@ -113,6 +113,12 @@
     function step(by) { if (box?.hidden !== false) return false; zoom = 1, pan = [0, 0]; const next = limit(Math.round(to) + by); if (next === Math.round(to)) speed += by * 2.2; to = next; tell(), go(); return true; }
     function jump(i) { (zoom = 1), (pan = [0, 0]), (to = limit(i)); if (Math.abs(to - at) > 6) at = to - Math.sign(to - at) * 3; tell(), go(); }
     function larger(by) { zoom = Math.max(1, Math.min(7, zoom * by)); if (zoom < 1.05) (zoom = 1), (pan = [0, 0]); go(); }
+    /** Both hands hold the picture: pulled apart it grows, brought together it shrinks, and it goes where they go. */
+    function two(d) {
+      if (!box || box.hidden) return;
+      if (d.grow) larger(Math.exp(d.grow * 1.35));
+      if (zoom > 1) (pan = [pan[0] + d.x * innerWidth * 1.1, pan[1] + d.y * innerHeight * 1.1]), go();
+    }
     function slideshow(on) { clearInterval(show), (show = 0), box && (box.play.textContent = on ? "Pause" : "Play"); if (on) show = setInterval(() => (now() >= list.length - 1 ? jump(0) : step(1)), 3600); }
     /** An open hand in the air pulls the row along; let go, it settles on the nearest one. */
     function drag(dx, held_ = true) {
@@ -148,7 +154,7 @@
       if (Math.abs(to - at) > 0.0006 || Math.abs(speed) > 0.004) go(); else at = to;
     }
     return {
-      open, close, step, drag, larger,
+      open, close, step, drag, larger, two,
       /** What brings it back as it is now. */
       keep() { const was = list, i = now(); return () => { open(was), jump(i); }; },
       get on() { return Boolean(box && !box.hidden); },
