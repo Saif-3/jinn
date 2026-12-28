@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Jinn</title>
+    <link rel="icon" href="/ui/jinn.svg" />
+    <link rel="stylesheet" href="/ui/ui.css" />
+  </head>
+  <body data-shape="full" data-orb="idle">
+    <aside id="talk" class="surface" aria-label="Conversation">
+      <header><span>Conversation</span></header>
+      <div id="found" hidden></div>
+      <div id="chat"></div>
+    </aside>
+    <p id="caption" aria-hidden="true"></p>
+    <main id="bar" class="surface">
+      <section id="sheet" hidden></section>
+      <canvas id="act" width="320" height="180" aria-hidden="true" hidden></canvas>
+      <form id="command">
+        <button id="mini" type="button" data-tip="Jinn|Brings it in front of you. Press again and it goes to the side" aria-label="Bring Jinn in front, or put it to the side"><canvas width="68" height="68"></canvas></button>
+        <textarea id="prompt" rows="1" maxlength="8000" dir="auto" aria-label="Ask Jinn" spellcheck="false"></textarea>
+        <canvas id="wave" hidden></canvas>
+        <span id="words" dir="auto" hidden></span>
+        <i id="mark" class="st go" hidden></i>
+      </form>
+    </main>
+    <section id="terminal" class="surface" aria-label="Terminal" hidden>
+      <header><span>Terminal<small>runs as you, on this laptop</small></span></header>
+      <div id="output"></div>
+      <form id="shell"><label id="where" for="command-line">~ $</label><input id="command-line" autocomplete="off" spellcheck="false" placeholder="type a command" /></form>
+      <i class="size" aria-hidden="true"></i>
+    </section>
+    <div id="tie" aria-hidden="true" hidden></div>
+    <div id="hand" aria-hidden="true" hidden><canvas id="joints" width="440" height="440"></canvas><span id="hand-says"></span></div>
+    <div id="hand2" aria-hidden="true" hidden><canvas width="440" height="440"></canvas></div>
+    <div id="alert" class="glass" role="alert" hidden></div>
+    <div id="windows" hidden></div>
+    <aside id="yours" class="surface" aria-label="What waits for you, and how good each of them is" hidden><section class="verdicts"></section><section class="marks"></section></aside>
+    <aside id="talks" class="surface" aria-label="What they say to each other" hidden></aside>
+    <div id="when" hidden></div>
+    <canvas id="thread" aria-hidden="true"></canvas>
+    <nav id="corner" aria-label="Views"></nav>
+    <div id="side" role="group" aria-label="Eyes, hands and the time"></div>
+    <div id="live" role="status" style="position: absolute; clip-path: inset(50%)"></div>
+    <script src="/ui/alive.js"></script>
+    <script src="/ui/temml.js"></script>
+    <script src="/ui/acts.js"></script>
+    <script src="/ui/forms.js"></script>
+    <script src="/ui/scene.js"></script>
+    <script src="/ui/paint.js"></script>
+    <script src="/ui/city.js"></script>
+    <script src="/ui/dial.js"></script>
+    <script src="/ui/flow.js"></script>
+    <script src="/ui/stage.js"></script>
+    <script src="/ui/thread.js"></script>
+    <script src="/ui/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+Parts that run beside Jinn and are not copied into it:
+
+Supertonic 3 (English voice)      Supertone Inc.; code MIT, model OpenRAIL-M. https://huggingface.co/Supertone/supertonic-3
+Hand Landmarker (MediaPipe)       Google; Apache-2.0. https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker
+CED-tiny (coughs and noises)      Heinrich Dinkel and others, through sherpa-onnx; Apache-2.0. https://github.com/RicherMans/CED
+
+The rules in jinn/hands.py were written for Jinn after reading:
+handctl                           (c) 2026 vaibhavssulakhe-26, MIT licence. https://github.com/vaibhavssulakhe-26/handctl
+gesture-control-system            diyor-ai (ideas only). https://github.com/diyor-ai/gesture-control-system
+One Euro filter                   G. Casiez, N. Roussel, D. Vogel, CHI 2012

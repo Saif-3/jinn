@@ -1,0 +1,42 @@
+"""Saif's own choices about how Jinn behaves, in one small file on this laptop."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+FILE = Path(os.environ.get("JINN_SETTINGS", Path.home() / ".local/share/jinn/settings.json"))
+CHOICES = {
+    "ask": ("matters", "all"),  # before what costs something, or before every step that touches the laptop
+    "own_folder": (False, True),  # new files in Documents/Jinn without a question
+    "eyes": (True, False),  # always reads the window in front, on this laptop only
+    "face": (False, True),  # looks for two seconds who is there when a talk begins
+    "youtube": ("firefox", "jinn", "his"),  # where long videos play
+}
+
+
+class Settings:
+    def __init__(self, file: Path | None = None):
+        self.file = file or FILE
+
+    def all(self) -> dict:
+        try:
+            saved = json.loads(self.file.read_text("utf-8"))
+        except (OSError, ValueError):
+            saved = {}
+        return {name: saved.get(name) if saved.get(name) in allowed else allowed[0] for name, allowed in CHOICES.items()}
+
+    def __getitem__(self, name: str):
+        return self.all()[name]
+
+    def set(self, name: str, value) -> None:
+        if name not in CHOICES or value not in CHOICES[name] or type(value) is not type(CHOICES[name][0]):
+            raise ValueError(f"unknown setting {name}")
+        self.file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        new = self.file.with_suffix(".new")
+        new.write_text(json.dumps(self.all() | {name: value}), "utf-8")
+        new.replace(self.file)
+
+
+SETTINGS = Settings()

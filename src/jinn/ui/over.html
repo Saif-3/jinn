@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- What Jinn does on the real screen, drawn over it at the place where it happens. Takes no clicks. -->
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Jinn over the screen</title>
+  <style>@font-face { font-family: "Anek"; src: url("/ui/anek-latin.woff2"); font-weight: 100 800; } @font-face { font-family: "Anek"; src: url("/ui/anek-bangla.woff2"); font-weight: 100 800; unicode-range: U+0964-09FF, U+200C-200D; } html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; } canvas { position: fixed; inset: 0; width: 100%; height: 100%; }</style>
+  <canvas></canvas>
+  <script src="/ui/acts.js"></script>
+  <script>
+    (() => {
+      const { draw, brush, colors: { ICE, MINT, ROSE, SNOW } } = window.jinn.acts;
+      const canvas = document.querySelector("canvas"), pen = canvas.getContext("2d"), g = brush(pen);
+      const out = (x) => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3, clamp = (x) => Math.max(0, Math.min(1, x));
+      let shows = [], frame = 0, last = 0, clock = 0;
+      const WAY = 0.34; // seconds that the light needs from Jinn to the place
+      /** { name, box: [x, y, w, h], text, seconds, how, count, ok }: box in the pixels of this page */
+      window.play = (one) => {
+        const again = shows.find((s) => s.name === one.name && s.end < 0 && one.over);
+        if (again) return void Object.assign(again, { end: Math.max(clock, again.born + WAY + 0.3), ok: one.ok !== false, box: one.box || again.box });
+        if (one.over && !one.box) return;
+        shows = shows.filter((s) => s.end >= 0);
+        shows.push({ ok: true, seconds: 1.4, ...one, born: clock, end: one.over ? clock + WAY + 0.25 : -1 });
+        if (!frame) (last = performance.now()), (frame = requestAnimationFrame(paint));
+      };
+      function paint(now) {
+        frame = 0;
+        clock += Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const ratio = Math.min(devicePixelRatio || 1, 1.5), w = Math.round(innerWidth * ratio), h = Math.round(innerHeight * ratio);
+        if (canvas.width !== w || canvas.height !== h) (canvas.width = w), (canvas.height = h);
+        pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+        pen.clearRect(0, 0, innerWidth, innerHeight);
+        pen.lineCap = pen.lineJoin = "round";
+        for (const s of shows) {
+          const t = clock - s.born, [x, y, wide, tall] = s.box, cx = x + wide / 2, cy = y + tall / 2;
+          if (s.end < 0 && t > s.seconds) s.end = clock;
+          const end = s.end >= 0 ? clamp((clock - s.end) / 0.6) : 0, a = 1 - clamp((s.end >= 0 ? clock - s.end - 0.55 : 0) / 0.35);
+          if (a <= 0) { s.dead = true; continue; }
+          const from = [innerWidth / 2, 26], come = out(t / WAY);
+          const on = s.name === "click_on_screen" || s.name === "point_at";
+          const to = on || s.name === "type_on_page" ? [cx, cy] : [cx, Math.max(40, y)];
+          g.strand(from, to, 0.14, "#071433", 7, 0.4 * a * (1 - clamp((t - WAY) / 0.5)), come);
+          const way = g.strand(from, to, 0.14, ICE, 2.2, 0.75 * a * (1 - clamp((t - WAY) / 0.5)), come);
+          if (t < WAY) for (let i = 0; i < 5; i++) g.node(...way(clamp(1 - i * 0.06)), 5 - i * 0.8, ICE, 1 - i * 0.18);
+          if (t < WAY * 0.85) continue;
+          const at = t - WAY * 0.85, about = { t: at, end, ok: s.ok, how: s.how, count: s.count, words: s.words, alpha: a * clamp(at / 0.15) };
+          if (on) for (let i = 0; i < 3; i++) g.glow(cx, cy, Math.max(120, wide * 0.95), "#071433", a * clamp(at / 0.15)); // so that it is seen on a white page too
+          if (s.name === "click_on_screen") draw(s.name, pen, cx, cy, 200, { ...about, w: wide, h: tall });
+          else if (s.name === "point_at") {
+            const up = cy > innerHeight - 190;
+            pen.save();
+            pen.translate(cx, cy), pen.scale(1, up ? -1 : 1);
+            draw(s.name, pen, 0, 46 * 1.1, 220, about);
+            pen.restore();
+            if (s.text) {
+              pen.font = "600 15px Anek, 'Noto Sans', 'Noto Sans Bengali', sans-serif";
+              const long = pen.measureText(s.text).width + 28, lx = Math.max(8, Math.min(innerWidth - long - 8, cx - long / 2)), ly = up ? cy - 190 : cy + 138;
+              g.ink("#14244a", 1, a), pen.beginPath(), pen.roundRect(lx, ly, long, 34, 17), pen.fill();
+              g.box(lx, ly, long, 34, 17, { stroke: ICE, wide: 1.6, alpha: a });
+              g.say(s.text, lx + long / 2, ly + 17.5, 15, SNOW, a);
+            }
+          } else { // something with a whole window: its frame is drawn round, and the act lies on it
+            const c = out(at / 0.6), b = [[x + wide / 2, y], [x + wide, y], [x + wide, y + tall], [x + wide / 2, y + tall]], d = [[x + wide / 2, y], [x, y], [x, y + tall], [x + wide / 2, y + tall]];
+            const color = end ? (s.ok ? MINT : ROSE) : ICE;
+            for (const line of [b, d]) { g.drawn(line, c, color, 7, 0.22 * a); const tip = g.drawn(line, c, color, 2.4, 0.95 * a); if (c < 1) g.node(...tip, 5, SNOW, a); }
+            const size = Math.max(110, Math.min(230, tall * 0.5, wide * 0.5)), py = s.name === "use_keyboard" ? y + tall - size * 0.62 : cy;
+            pen.globalAlpha = 0.9 * a * clamp(at / 0.2), (pen.fillStyle = "#0a1430"), pen.beginPath(), pen.roundRect(cx - size * 0.62, py - size * 0.5, size * 1.24, size, 26), pen.fill();
+            draw(s.name, pen, cx, py, size * 0.86, about);
+          }
+        }
+        shows = shows.filter((s) => !s.dead);
+        pen.globalAlpha = 1;
+        if (shows.length) frame = requestAnimationFrame(paint);
+        else pen.clearRect(0, 0, innerWidth, innerHeight), console.log("jinn:over done");
+      }
+    })();
+  </script>
+</html>

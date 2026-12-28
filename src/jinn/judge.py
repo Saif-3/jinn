@@ -1,0 +1,152 @@
+"""Saif is the judge. The brains answer, he says what is right, and they do it again.
+
+Two kinds of cards wait for him in Jinn's brain:
+- an answer: a question that Nemotron thought of, and what each brain said. He marks it right or
+  wrong and can write what would be right. Then the one that was wrong gets his correction and the
+  same task once more, and he sees whether it understood.
+- a wish: something he once said for which Jinn's own layer is not sure which tool he means. His
+  choice goes straight into the training of that layer.
+
+What he writes stays on this laptop. Only when he allows it for a correction does Nemotron see it.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import uuid
+from typing import Any
+
+from . import brain, chooser, school
+from .knowledge import FOLDER
+from .tools import TOOLS
+
+FILE = "judge.json"
+_QUESTIONS = """Write {many} questions to find out how good a small assistant's brain is. A person must be able to judge the answer by himself in a few seconds. Mixed: thinking (two or three steps), everyday knowledge, the Bangla language, translating a phrase, giving short practical advice, explaining something simply. Half in English, half in everyday Bangla (Bengali script). One or two sentences each. Nothing about news, and nothing that needs a computer.
+Not like these: {seen}
+Answer only with JSON: ["question", ...]"""
+
+
+def _cards() -> list[dict]:
+    return school._load(FILE, [])
+
+
+def _save(cards: list[dict]) -> None:
+    done = [c for c in cards if c.get("done")]
+    school._save(FILE, [c for c in cards if not c.get("done")] + done[-200:])
+
+
+async def _answer(who: str, question: str, hint: str = "") -> str:
+    ask = f"{question}\n\n{hint}\nAnswer in at most three short sentences, in the language of the question." if hint else f"{question}\nAnswer in at most three short sentences, in the language of the question."
+    said = await (school.ask_teacher(ask, 400) if who == school.TEACHER else school.ask_pupil(who, ask, 260))
+    return " ".join(said.split())[:700]
+
+
+async def think_up(many: int = 3) -> int:
+    """New questions, answered by every brain that has room now."""
+    cards = _cards()
+    seen = "; ".join(c["question"][:70] for c in cards if c["kind"] == "answer")[-1500:] or "none"
+    said = await school.ask_teacher(_QUESTIONS.format(many=many, seen=seen), 900)
+    try:
+        questions = [q.strip() for q in json.loads(said[said.index("[") : said.rindex("]") + 1]) if isinstance(q, str) and 8 < len(q) < 400][:many]
+    except ValueError:
+        return 0
+    new = [{"id": uuid.uuid4().hex[:10], "kind": "answer", "time": int(time.time()), "question": q, "answers": []} for q in questions]
+    for who in (school.TEACHER, *school.PUPILS):
+        if who != school.TEACHER and not await school.pupil_ready(who):
+            continue
+        for card in new:
+            card["answers"].append({"who": who, "said": await _answer(who, card["question"])})
+    for card in new:
+        school.tell(f"A new question for you to judge: {card['question'][:120]}", kind="ask", ask=card["question"], answers={a["who"]: {"said": a["said"][:160]} for a in card["answers"]}, by="Saif")
+    _save(_cards() + new)
+    return len(new)
+
+
+async def unsure(learning: Any, many: int = 4) -> int:
+    """His own earlier wishes that Jinn's layer cannot place. They never leave the laptop."""
+    cards = _cards()
+    asked = {c["question"] for c in cards} | {r["text"] for r in chooser._rows("judged.jsonl")}
+    found = []
+    for turn in reversed(learning.recent(400, 24 * 21)):
+        text = " ".join(str(turn.get("question", "")).split())
+        if not 8 < len(text) < 140 or text in asked:
+            continue
+        asked.add(text)
+        picks = await chooser.pick(text, 3)
+        if picks and 0.2 < picks[0][1] < 0.6:
+            found.append({"id": uuid.uuid4().hex[:10], "kind": "wish", "time": int(time.time()), "question": text, "choices": [p[0] for p in picks if p[0] in TOOLS]})
+        if len(found) >= many:
+            break
+    if found:
+        _save(_cards() + found)
+    return len(found)
+
+
+def shown() -> dict:
+    cards = _cards()
+    waiting = [c for c in cards if not c.get("done")]
+    out = [
+        {**{k: c[k] for k in ("id", "kind", "question", "time")}, "answers": [{**a, "name": school.NAMES.get(a["who"], a["who"])} for a in c.get("answers", [])], "choices": [{"tool": t, "label": TOOLS[t].label} for t in c.get("choices", []) if t in TOOLS]}
+        for c in waiting[-12:]
+    ]
+    marks: dict[str, list[int]] = {}
+    for card in cards:
+        for a in card.get("answers", []):
+            if "ok" in a:
+                one = marks.setdefault(a["who"], [0, 0])
+                one[0] += a["ok"]
+                one[1] += 1
+    return {"cards": out, "waiting": len(waiting), "judged": len(cards) - len(waiting), "marks": marks, "his": len(chooser._rows("judged.jsonl"))}
+
+
+async def decide(id_: str, learning: Any, tool: str | None = None, who: str = "", ok: bool | None = None, right: str = "", share: bool = False, skip: bool = False) -> dict:
+    """His verdict. With a correction, the brain that was wrong gets the task again."""
+    cards = _cards()
+    card = next((c for c in cards if c["id"] == id_), None)
+    if card is None:
+        raise KeyError(id_)
+    if skip:
+        card["done"] = True
+        card["skipped"] = True
+        _save(cards)
+        return {"done": True}
+    if card["kind"] == "wish":
+        if tool not in TOOLS and tool != chooser.TALK:
+            raise ValueError("There is no such tool")
+        with (FOLDER / "judged.jsonl").open("a", encoding="utf-8") as out:
+            out.write(json.dumps({"text": card["question"], "tool": tool, "time": int(time.time())}, ensure_ascii=False) + "\n")
+        card["done"] = True
+        _save(cards)
+        school.tell("You showed Jinn what a wish of yours means", kind="judge", to="jinn", by="Saif", ok=True)
+        return {"done": True}
+    answer = next((a for a in card["answers"] if a["who"] == who), None)
+    if answer is None:
+        raise KeyError(who)
+    if ok is not None:
+        answer["ok"] = ok
+    right, again = right.strip()[:1200], ""
+    if right:
+        learning.teach(card["question"], f"Saif corrected this: {right}", public=share)
+        if who in school.PUPILS and await school.pupil_ready(who) or who == school.TEACHER and share:
+            again = await _answer(who, card["question"], f"Your first answer was: {answer['said'][:300]}\nSaif says what is right: {right}\nNow answer the question again, correctly and in your own words.")
+            answer["again"] = again
+    # Others may have changed the file while the brain thought.
+    now = _cards()
+    for i, one in enumerate(now):
+        if one["id"] == id_:
+            now[i] = card
+    card["done"] = all("ok" in a for a in card["answers"])
+    _save(now)
+    if ok is not None:
+        school.tell(f"You judged {school.NAMES.get(who, who)}: {'right' if ok else 'wrong'}", kind="judge", to=who, by="Saif", ok=ok, ask=card["question"][:200], answers={who: {"said": (again or answer["said"])[:160], "ok": ok}}, rule=right[:200] if share else "")
+    return {"done": card["done"], "again": again}
+
+
+async def step(learning: Any) -> str:
+    """One quiet step: fill up what waits for him, but never pile it up."""
+    waiting = sum(not c.get("done") for c in _cards())
+    if waiting >= 8:
+        return "enough waits for Saif"
+    wishes = await unsure(learning, 3)
+    return f"{wishes} wishes and {await think_up(3) if brain.nvidia_key() else 0} questions for Saif"

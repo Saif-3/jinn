@@ -1,0 +1,796 @@
+/* What Jinn does, as moving pictures: one act, one picture, always the same one.
+   An act is drawn in a square from -100 to 100. While the work goes on it repeats; when the work
+   is done it comes to its end once. Nothing here knows how long the work will take, so nothing
+   pretends to. The same drawings appear in Jinn's room, in the small bar and over the real
+   screen at the place where something happens. */
+(() => {
+  "use strict";
+  const ICE = "#7cd8ff", SKY = "#2f8dff", LILAC = "#a99bff", MINT = "#58d6a3", SUN = "#ffbf5e", ROSE = "#ff8472", SNOW = "#fbf1dc", MIST = "#9db7dd";
+  const TAU = Math.PI * 2;
+  const { sin, cos, abs, min, max, floor, hypot, PI } = Math;
+  const clamp = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+  const smooth = (x) => ((x = clamp(x)), x * x * (3 - 2 * x));
+  const out = (x) => 1 - (1 - clamp(x)) ** 3;
+  const back = (x) => ((x = clamp(x)), 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2);
+  const mix = (a, b, x) => a + (b - a) * x;
+  const span = (x, a, b) => clamp((x - a) / (b - a));
+  const rnd = (n) => ((n = sin(n * 127.1 + 11.7) * 43758.5453), n - floor(n));
+  const curve = (a, b, c, x) => [(1 - x) ** 2 * a[0] + 2 * x * (1 - x) * b[0] + x * x * c[0], (1 - x) ** 2 * a[1] + 2 * x * (1 - x) * b[1] + x * x * c[1]];
+
+  // Glow is a small picture that is drawn again and again: a real blur would cost far more.
+  const lights = new Map();
+  function light(color) {
+    if (lights.has(color)) return lights.get(color);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    const pen = canvas.getContext("2d");
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+    const fade = pen.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (const [at, a] of [[0, 0.85], [0.18, 0.42], [0.45, 0.12], [1, 0]]) fade.addColorStop(at, `rgba(${r},${g},${b},${a})`);
+    pen.fillStyle = fade;
+    pen.fillRect(0, 0, 64, 64);
+    lights.set(color, canvas);
+    return canvas;
+  }
+
+  /** The few strokes that everything is made of. */
+  function brush(pen) {
+    const g = {
+      pen,
+      ink(color, wide = 2.2, alpha = 1) {
+        pen.strokeStyle = pen.fillStyle = color;
+        pen.lineWidth = wide;
+        pen.globalAlpha = clamp(alpha);
+      },
+      glow(x, y, r, color = ICE, alpha = 1) {
+        if (alpha <= 0.01 || r <= 0) return;
+        pen.globalAlpha = clamp(alpha);
+        pen.drawImage(light(color), x - r, y - r, r * 2, r * 2);
+      },
+      dot(x, y, r, color = SNOW, alpha = 1) {
+        if (alpha <= 0.01 || r <= 0) return;
+        g.ink(color, 1, alpha);
+        pen.beginPath();
+        pen.arc(x, y, r, 0, TAU);
+        pen.fill();
+      },
+      node(x, y, r = 4, color = ICE, alpha = 1) {
+        g.glow(x, y, r * 4.4, color, alpha * 0.8);
+        g.dot(x, y, r, SNOW, alpha);
+      },
+      ring(x, y, r, color = ICE, wide = 2, alpha = 1, from = 0, to = TAU) {
+        if (alpha <= 0.01 || r <= 0) return;
+        g.ink(color, wide, alpha);
+        pen.beginPath();
+        pen.arc(x, y, r, from, to);
+        pen.stroke();
+      },
+      line(points, color = ICE, wide = 2.2, alpha = 1, closed = false) {
+        if (alpha <= 0.01 || points.length < 2) return;
+        g.ink(color, wide, alpha);
+        pen.beginPath();
+        points.forEach(([x, y], i) => pen[i ? "lineTo" : "moveTo"](x, y));
+        if (closed) pen.closePath();
+        pen.stroke();
+      },
+      /** The first part (0 to 1) of a line of points, as if it were being drawn now. */
+      drawn(points, part, color, wide, alpha = 1) {
+        const long = points.slice(1).map((p, i) => hypot(p[0] - points[i][0], p[1] - points[i][1]));
+        let left = long.reduce((a, b) => a + b, 0) * clamp(part);
+        const shown = [points[0]];
+        for (let i = 0; i < long.length && left > 0; i++) {
+          const x = min(1, left / (long[i] || 1));
+          shown.push([mix(points[i][0], points[i + 1][0], x), mix(points[i][1], points[i + 1][1], x)]);
+          left -= long[i];
+        }
+        g.line(shown, color, wide, alpha);
+        return shown.at(-1);
+      },
+      box(x, y, w, h, r = 6, { fill, stroke = ICE, wide = 2, alpha = 1, inside = 0.14 } = {}) {
+        if (alpha <= 0.01 || w <= 0 || h <= 0) return;
+        pen.beginPath();
+        pen.roundRect(x, y, w, h, min(r, w / 2, h / 2));
+        if (fill) g.ink(fill, 1, alpha * inside), pen.fill();
+        if (stroke) g.ink(stroke, wide, alpha), pen.stroke();
+      },
+      /** A strand between two places, bent by so much, up to a part of its way. */
+      strand(a, b, bend = 0, color = ICE, wide = 2, alpha = 1, part = 1) {
+        const c = [(a[0] + b[0]) / 2 - (b[1] - a[1]) * bend, (a[1] + b[1]) / 2 + (b[0] - a[0]) * bend];
+        const points = [];
+        for (let i = 0; i <= 18; i++) points.push(curve(a, c, b, (i / 18) * clamp(part)));
+        g.line(points, color, wide, alpha);
+        return (x) => curve(a, c, b, x);
+      },
+      say(text, x, y, tall, color = SNOW, alpha = 1, bold = 650) {
+        g.ink(color, 1, alpha);
+        pen.font = `${bold} ${tall}px Anek, "Noto Sans", sans-serif`;
+        pen.textAlign = "center";
+        pen.textBaseline = "middle";
+        pen.fillText(text, x, y);
+      },
+      at(x, y, turn, big, paint) {
+        pen.save();
+        pen.translate(x, y);
+        if (turn) pen.rotate(turn);
+        if (typeof big === "number") pen.scale(big, big);
+        else pen.scale(big[0], big[1]);
+        paint();
+        pen.restore();
+      },
+      within(x, y, w, h, r, paint) {
+        pen.save();
+        pen.beginPath();
+        pen.roundRect(x, y, w, h, r);
+        pen.clip();
+        paint();
+        pen.restore();
+      },
+    };
+    return g;
+  }
+  const sheet = (g, x, y, w, h, color = ICE, alpha = 1, corner = 14) => {
+    const edge = [[x, y], [x + w - corner, y], [x + w, y + corner], [x + w, y + h], [x, y + h]];
+    g.pen.beginPath();
+    edge.forEach(([a, b], i) => g.pen[i ? "lineTo" : "moveTo"](a, b));
+    g.pen.closePath();
+    g.ink(color, 1, alpha * 0.14);
+    g.pen.fill();
+    g.line(edge, color, 2.2, alpha, true);
+    g.line([[x + w - corner, y], [x + w - corner, y + corner], [x + w, y + corner]], color, 1.6, alpha * 0.8);
+  };
+  const folder = (g, x, y, s, color = ICE, alpha = 1, open = 0) => {
+    g.at(x, y, 0, s, () => {
+      const shape = [[-34, 26], [-34, -26], [-10, -26], [-3, -17], [34, -17], [34, 26]];
+      g.pen.beginPath();
+      shape.forEach(([a, b], i) => g.pen[i ? "lineTo" : "moveTo"](a, b));
+      g.pen.closePath();
+      g.ink(color, 1, alpha * 0.12);
+      g.pen.fill();
+      g.line(shape, color, 2.2, alpha, true);
+      const lean = open * 13;
+      g.line([[-34, 26], [-34 + lean, -8 + open * 6], [34 + lean, -8 + open * 6], [34, 26]], color, 2.2, alpha * (0.5 + open * 0.5));
+    });
+  };
+  const screen = (g, y = -8, color = ICE, alpha = 1, w = 128, h = 84) => {
+    g.box(-w / 2, y - h / 2, w, h, 8, { fill: color, stroke: color, wide: 2.4, alpha, inside: 0.08 });
+    g.line([[0, y + h / 2], [0, y + h / 2 + 13]], color, 2.4, alpha * 0.8);
+    g.line([[-20, y + h / 2 + 14], [20, y + h / 2 + 14]], color, 2.4, alpha * 0.8);
+  };
+  const windowed = (g, x, y, w, h, color = ICE, alpha = 1, inside = 0.1) => {
+    g.box(x, y, w, h, 8, { fill: color, stroke: color, wide: 2.2, alpha, inside });
+    g.line([[x, y + 14], [x + w, y + 14]], color, 1.5, alpha * 0.6);
+    for (let i = 0; i < 3; i++) g.dot(x + 9 + i * 7, y + 7, 1.9, color, alpha);
+  };
+  const globe = (g, x, y, r, turn, color = ICE, alpha = 1) => {
+    g.ring(x, y, r, color, 2.2, alpha);
+    g.line([[x - r, y], [x + r, y]], color, 1.4, alpha * 0.55);
+    for (const s of [-1, 1]) g.pen.beginPath(), g.ink(color, 1.4, alpha * 0.55), g.pen.ellipse(x, y + s * r * 0.5, r * 0.86, r * 0.16, 0, 0, TAU), g.pen.stroke();
+    for (let i = 0; i < 4; i++) {
+      const wide = cos((i / 4) * PI + turn);
+      g.pen.beginPath();
+      g.ink(color, 1.6, alpha * (0.35 + 0.5 * abs(wide)));
+      g.pen.ellipse(x, y, max(0.1, r * abs(wide)), r, 0, wide > 0 ? -PI / 2 : PI / 2, wide > 0 ? PI / 2 : PI * 1.5);
+      g.pen.stroke();
+    }
+  };
+  // A small sky in which things are remembered. The same stars in all three acts of memory.
+  const SKY_OF_STARS = [[-62, -34], [-30, -62], [4, -28], [42, -56], [66, -10], [30, 14], [-18, 20], [-58, 30], [-8, 62], [46, 54]];
+  const TIES = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [2, 6], [6, 7], [6, 8], [8, 9], [5, 9]];
+
+  /** Every act: (g, t: seconds since it began, e: 0 while it works, then 0 to 1 at its end, k: { ok, how, count, level }) */
+  function boxes(g, t, e, back_) {
+    const hue = [ICE, LILAC, MINT, SUN];
+    for (let i = 0; i < 4; i++) { const x = -66 + i * 44; g.line([[x - 17, 26], [x - 17, 68], [x + 17, 68], [x + 17, 26]], hue[i], 2.6, 0.95); g.glow(x, 50, 26, hue[i], e * 0.6); }
+    for (let i = 0; i < 12; i++) {
+      const kind = (i * 7) % 4, c = e ? 1 : smooth(clamp(((t * 0.55 + i * 0.081) % 1.25) * 1.25 - 0.1)), u = back_ ? 1 - c : c, fx = -62 + rnd(i) * 124, fy = -72 + rnd(i + 20) * 62, tx = -66 + kind * 44 + ((i % 3) - 1) * 8, ty = 60 - ((i / 4) | 0) * 12;
+      g.at(fx + (tx - fx) * u, fy + (ty - fy) * u - sin(u * PI) * 16, (1 - u) * (rnd(i + 5) - 0.5) * 2.2, 1, () => g.box(-7, -5, 14, 10, 2.5, { fill: hue[kind], stroke: hue[kind], inside: 0.35 + 0.4 * u, wide: 1.6 }));
+    }
+  }
+  const ACTS = {
+    // ── Hands on the screen ─────────────────────────────────────────────
+    click_on_screen(g, t, e, k) {
+      const w = k.w || 56, h = k.h || 26; // over the real screen the frame has the size of the real button
+      const c = e ? 1 : (t % 1.5) / 1.5, near = out(span(c, 0, 0.45)), away = (1 - near) * 40;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const x = a * (w / 2 + 7 + away), y = b * (h / 2 + 7 + away);
+        g.line([[x - a * 13, y], [x, y], [x, y - b * 11]], ICE, 2.8, 0.25 + near * 0.75);
+      }
+      const fall = span(c, 0.3, 0.52);
+      if (!e && fall < 1) g.node(0, mix(-92, 0, fall * fall), 4 + fall * 2, ICE, fall ? 1 : 0);
+      for (let i = 0; i < 3; i++) {
+        const r = e ? out(e * 1.4 - i * 0.18) : out(span(c, 0.52 + i * 0.09, 1));
+        if (r > 0 && r < 1) g.ring(0, 0, 8 + r * (52 - i * 9), i ? ICE : SNOW, 3 - r * 2, 1 - r);
+      }
+      if (e) g.box(-w / 2 - 7, -h / 2 - 7, w + 14, h + 14, 9, { fill: k.ok ? MINT : ROSE, stroke: k.ok ? MINT : ROSE, inside: 0.3, alpha: sin(min(1, e * 1.1) * PI) });
+    },
+    click_on_page(g, t, e) {
+      g.box(-70, -56, 140, 112, 8, { stroke: MIST, wide: 1.6, alpha: 0.55 });
+      for (let i = 0; i < 3; i++) g.line([[-54, -34 + i * 15], [i === 2 ? 10 : 52, -34 + i * 15]], MIST, 3, 0.3);
+      const c = e || (t % 1.7) / 1.7, under = out(span(c, 0.05, 0.5)), jump = back(span(c, 0.5, 0.85));
+      g.line([[-54, 26], [-54 + 62 * under, 26]], ICE, 3.2);
+      g.node(-54 + 62 * under, 26, 3, ICE, 1 - jump);
+      for (let i = 0; i < 4; i++) g.box(-52 + i * 15, 10 - jump * 5, 11, 9, 2, { fill: ICE, stroke: null, inside: 0.45 + under * 0.5 });
+      g.at(20 + jump * 26, 16 - jump * 40, 0, 0.6 + jump * 0.5, () => g.line([[-14, 14], [14, -14], [-2, -14]], SNOW, 4, jump) || g.line([[14, -14], [14, 2]], SNOW, 4, jump));
+      g.glow(46, -24, 34, ICE, jump * 0.5);
+    },
+    point_at(g, t, e, k) {
+      const swing = e ? 0 : sin(t * 2.4) * 0.75 * Math.exp(-t * 0.5) + (t > 3 ? sin(t * 1.3) * 0.05 : 0);
+      g.at(0, 70, swing, 1, () => {
+        const fade = g.pen.createLinearGradient(0, 0, 0, -132);
+        fade.addColorStop(0, "#66d7ffcc");
+        fade.addColorStop(1, "#66d7ff00");
+        g.pen.globalAlpha = 0.6;
+        g.pen.fillStyle = fade;
+        g.pen.beginPath();
+        g.pen.moveTo(-3, 0), g.pen.lineTo(-30, -132), g.pen.lineTo(30, -132), g.pen.lineTo(3, 0);
+        g.pen.fill();
+      });
+      g.node(0, 70, 7, ICE);
+      const beat = (t % 1.2) / 1.2;
+      g.ring(0, -46, 16, SNOW, 3);
+      g.ring(0, -46, 16 + out(beat) * 26, ICE, 2, 1 - beat);
+      g.dot(0, -46, 4 + sin(t * 5), k.ok === false ? ROSE : SNOW);
+    },
+    use_keyboard(g, t, e, k) {
+      if (k.how) { // keys pressed together: rings on one thread
+        const keys = String(k.how).split(/\s*\+\s*/).slice(0, 4), wide = 46, press = e ? sin(min(1, e * 1.4) * PI) : 0.5 + 0.5 * sin(t * 5);
+        keys.forEach((name, i) => { const x = (i - (keys.length - 1) / 2) * wide; if (i) g.line([[x - wide + 20, 0], [x - 20, 0]], SNOW, 2.4, 0.8); g.glow(x, 0, 30 + press * 12, ICE, 0.35 + press * 0.4), g.ring(x, 0, 19 - press * 2, ICE, 2.6), g.say(name.length > 5 ? name.slice(0, 4) : name[0].toUpperCase() + name.slice(1), x, 1, name.length > 3 ? 11 : 14, SNOW); });
+        return;
+      }
+      // His voice on the left becomes a seam on the right: what he said is written.
+      for (let i = 0; i < 5; i++) { const h = e ? 4 : 5 + 17 * abs(sin(t * 6 + i * 1.3)) * (1 - abs(i - 2) * 0.22); g.line([[-86 + i * 7, -h], [-86 + i * 7, h]], SNOW, 3.4, 0.9); }
+      const many = min(16, max(5, Math.ceil((k.count || 24) / 3))), step = 118 / many, done = e ? many : (t * 9) % (many + 5);
+      for (let i = 0; i < many; i++) { const x = -34 + i * step, s = out(done - i); if (s > 0) g.line([[mix(-54, x, s), mix(sin(i * 2 + t * 6) * 18, 0, s)], [mix(-50, x + step * 0.62, s), mix(sin(i * 2 + 1 + t * 6) * 18, 0, s)]], s < 1 ? ICE : SNOW, 3.4, s); }
+      if (!e && done < many) g.node(-34 + done * step, 0, 4, ICE);
+      if (k.words) g.within(-40, -44, 40 + 84 * (e || clamp(done / many)), 40, 0, () => g.say(k.words.length > 26 ? `${k.words.slice(0, 25)}…` : k.words, 25, -18, min(17, 210 / min(26, k.words.length)), SNOW));
+    },
+    type_on_page(g, t, e, k) {
+      const many = min(22, k.count || 11);
+      g.box(-74, -20, 148, 40, 12, { fill: ICE, inside: 0.08, wide: 2.6 });
+      const done = e ? many : min(many, (t * 6) % (many + 6));
+      for (let i = 0; i < many; i++) {
+        const landed = out(done - i), x = -60 + (i * 116) / many;
+        if (landed <= 0) continue;
+        g.dot(mix(90 + i * 2, x, landed), mix(-70 + rnd(i) * 140, 0, landed), mix(2, 3.4, landed), mix(0, 1, landed) > 0.95 ? SNOW : ICE, landed);
+      }
+      const x = -60 + (min(done, many) * 116) / many;
+      g.line([[x, -11], [x, 11]], ICE, 2.6, 0.5 + 0.5 * sin(t * 8));
+      if (e) g.box(-74 - e * 6, -20 - e * 6, 148 + e * 12, 40 + e * 12, 14, { stroke: k.ok === false ? ROSE : MINT, alpha: 1 - e });
+    },
+    scroll_page(g, t, e, k) {
+      const way = /up|back|top/.test(k.how || "") ? -1 : 1, run = (e ? 0 : t * 70 * way) % 88;
+      g.within(-48, -70, 96, 140, 10, () => {
+        for (let i = -3; i < 10; i++) {
+          const y = -70 + i * 22 - run + (way < 0 ? -88 : 0) + 22, edge = 1 - abs(y) / 74;
+          g.line([[-34, y], [((i + 40) % 4) * 14 - 8, y]], (i + 40) % 4 ? ICE : SNOW, 5, edge);
+        }
+      });
+      g.box(-48, -70, 96, 140, 10, { stroke: MIST, alpha: 0.5, wide: 1.6 });
+      const thumb = ((way > 0 ? t * 0.35 : 1 - ((t * 0.35) % 1)) % 1) * 96;
+      g.box(58, -66, 5, 132, 3, { fill: MIST, stroke: null, inside: 0.25 });
+      g.box(58, -66 + thumb, 5, 34, 3, { fill: ICE, stroke: null, inside: 1 });
+      for (let i = 0; i < 2; i++) g.at(-68, way * (((t * 40 + i * 18) % 36) - 18), 0, [1, way], () => g.line([[-8, -5], [0, 4], [8, -5]], ICE, 3, 0.8 - i * 0.3));
+    },
+    // ── Files and folders ───────────────────────────────────────────────
+    open_file(g, t, e) {
+      const c = e ? 1 : smooth(span((t % 2) / 2, 0.1, 0.75)); // a folded letter opens
+      const fold = (y, from) => { const s = max(0.04, span(c, from, from + 0.45)); g.at(0, y, 0, [1, y < 0 ? s : s], () => (g.box(-42, y < 0 ? -40 : 0, 84, 40, 3, { fill: ICE, inside: 0.1 + (1 - s) * 0.3 }), [12, 24].forEach((d) => g.line([[-28, y < 0 ? -d - 4 : d + 2], [26, y < 0 ? -d - 4 : d + 2]], SNOW, 2.6, s * 0.8)))); };
+      g.box(-42, -20, 84, 40, 3, { fill: ICE, inside: 0.22 });
+      g.line([[-28, -6], [20, -6]], SNOW, 2.6, 0.9), g.line([[-28, 6], [28, 6]], SNOW, 2.6, 0.9);
+      fold(-20, 0), fold(20, 0.4);
+      g.glow(0, 0, 80, ICE, c * 0.25);
+    },
+    open_folder(g, t, e) {
+      const c = e ? 1 : back(span((t % 2) / 2, 0.08, 0.6));
+      for (let i = 0; i < 3; i++) g.at(0, 20, (i - 1) * 0.36 * c, 1, () => g.box(-21, -30 - c * 48, 42, 54, 4, { fill: i === 1 ? SNOW : ICE, stroke: i === 1 ? SNOW : ICE, inside: 0.13, wide: 1.8 }));
+      folder(g, 0, 20, 1.55, ICE, 1, clamp(c));
+      g.glow(0, 10, 70, ICE, c * 0.3);
+    },
+    list_folder(g, t, e) {
+      folder(g, -58, 0, 0.62);
+      const rows = 5, c = e ? 9 : (t * 2.6) % (rows + 3);
+      for (let i = 0; i < rows; i++) {
+        const y = (i - 2) * 28, x = out(c - i);
+        g.strand([-34, 0], [18, y], 0.0, ICE, 1.6, x * 0.8, x);
+        if (x > 0.7) g.node(18, y, 3.4, ICE, x), g.line([[30, y], [30 + (30 + rnd(i) * 26) * out(c - i - 0.5), y]], SNOW, 3.4, 0.85);
+      }
+    },
+    find_files(g, t, e, k) {
+      const sweep = e ? 2 : ((t * 0.75) % 1.35) * 2 - 0.3, hits = [7, 13, 22];
+      for (let i = 0; i < 25; i++) {
+        const cx = i % 5, cy = floor(i / 5), x = -62 + cx * 31, y = -62 + cy * 31, passed = sweep * 4 - (cx + cy) / 2, on = clamp(1 - abs(passed) * 1.6), found = hits.includes(i) && passed > 0 && k.ok !== false;
+        g.box(x - 9 - (found ? 2 : 0), y - 11 - (found ? 2 : 0), 18 + (found ? 4 : 0), 22 + (found ? 4 : 0), 3, { fill: found ? SNOW : ICE, stroke: found ? SNOW : ICE, wide: found ? 2.4 : 1.4, alpha: found ? 1 : 0.28 + on * 0.6, inside: found ? 0.5 : 0.1 + on * 0.4 });
+        if (found) g.glow(x, y, 26, ICE, 0.8);
+      }
+      if (e) return;
+      const at = sweep * 124 - 62;
+      g.line([[at + 74, -76], [at - 74, 72]], ICE, 2.4, 0.7);
+    },
+    read_file(g, t, e) {
+      sheet(g, -50, -70, 100, 140);
+      const c = e ? 6 : (t * 1.5) % 6;
+      for (let i = 0; i < 6; i++) {
+        const y = -44 + i * 19, long = 72 - (i % 3) * 14, here = clamp(c - i);
+        g.line([[-36, y], [-36 + long, y]], MIST, 5, 0.25);
+        if (here > 0) g.line([[-36, y], [-36 + long * here, y]], here < 1 ? SNOW : ICE, 5, here < 1 ? 1 : 0.7);
+        if (here > 0 && here < 1) g.glow(-36 + long * here, y, 20, ICE), g.line([[-62, y], [-54, y]], SNOW, 3);
+      }
+    },
+    move_file(g, t, e) {
+      const c = e ? 0.62 + e * 0.38 : smooth(span((t % 1.9) / 1.9, 0.1, 0.72)) * (t < 1.9 ? 1 : 1), x = clamp(c);
+      folder(g, -58, 34, 0.72, MIST, 0.8, 1 - x), folder(g, 58, 34, 0.72, ICE, 1, x);
+      const way = g.strand([-58, 22], [58, 22], -0.62, ICE, 1.6, 0.3);
+      for (let i = 1; i < 9; i++) { const p = way(max(0, x - i * 0.035)); g.dot(p[0], p[1] - 4, 4.6 - i * 0.45, ICE, x < 1 ? 0.5 - i * 0.05 : 0); }
+      const [px, py] = way(x);
+      g.at(px, py - 6, sin(x * TAU) * 0.22, 1 - span(x, 0.9, 1) * 0.55, () => (sheet(g, -13, -17, 26, 34, SNOW, 1, 7), g.line([[-6, 2], [6, 2]], SNOW, 2), g.line([[-6, 8], [4, 8]], SNOW, 2)));
+      g.glow(58, 34, 60, ICE, span(x, 0.85, 1) * 0.6);
+    },
+    sort_folder(g, t, e) { // what lay about finds its own box, each kind another
+      boxes(g, t, e, false);
+    },
+    undo_sorting(g, t, e) { // and out of the boxes again, each to where it was
+      boxes(g, t, e, true);
+    },
+    check_online_brain(g, t, e) { // a word goes out along the thread, and an answer comes back
+      g.box(-74, -18, 36, 36, 9, { stroke: ICE, wide: 2.4, inside: 0.12, fill: ICE });
+      g.ring(52, 0, 26, e ? "#8ef0b4" : MIST, 2.6), g.ring(52, 0, 15, e ? "#8ef0b4" : ICE, 2, 0.7);
+      const way = g.strand([-36, 0], [26, 0], 0.22, ICE, 1.6, 0.35), x = (t * 0.8) % 2, there = x < 1 ? x : 2 - x;
+      if (!e) for (let i = 0; i < 6; i++) { const p = way(clamp(there - (x < 1 ? 1 : -1) * i * 0.05)); g.dot(p[0], p[1], 4.4 - i * 0.6, SNOW, 0.95 - i * 0.15); }
+      if (e) g.line([[41, 1], [49, 9], [64, -8]], SNOW, 3.4);
+      g.glow(52, 0, 60, ICE, 0.25 + e * 0.4);
+    },
+    download_picture(g, t, e) { // a picture comes together out of the net, line by line from the top
+      const c = e ? 1 : (t * 0.5) % 1.15;
+      g.box(-62, -46, 124, 92, 8, { stroke: ICE, wide: 2.6, inside: 0.06, fill: ICE });
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 11; x++) { const on = clamp(c * 11 - y - rnd(x + y * 11) * 1.4); if (on <= 0) continue; const hill = y > 6.6 - 3.2 * Math.abs(sin(x * 0.62 + 0.5)), sun = Math.hypot(x - 8, y - 1.6) < 1.3; g.box(-55 + x * 10, -39 + y * 10 - (1 - on) * 46, 8, 8, 1.5, { fill: sun ? SUN : hill ? MINT : SKY, inside: (sun ? 0.95 : hill ? 0.6 : 0.3) * on, stroke: "", wide: 0 }); }
+      if (!e) g.line([[-62, -46 + 92 * clamp(c)], [62, -46 + 92 * clamp(c)]], SNOW, 2, 0.8);
+      g.glow(0, 0, 80, ICE, 0.2 + e * 0.3);
+    },
+    rename_file(g, t, e) {
+      g.line([[-78, 0], [-58, -26], [72, -26], [72, 26], [-58, 26]], ICE, 2.4, 1, true);
+      g.ring(-58, 0, 5, ICE, 2.2);
+      for (let i = 0; i < 6; i++) { // letters turn over like the board in a station
+        const c = e ? 1 : span((t * 0.9) % 2, i * 0.13, i * 0.13 + 0.45), s = cos(c * PI), x = -34 + i * 19;
+        g.at(x, 0, 0, [1, max(0.06, abs(s))], () => (g.box(-7.5, -14, 15, 28, 3, { fill: s > 0 ? MIST : ICE, stroke: s > 0 ? MIST : SNOW, wide: 1.6, inside: s > 0 ? 0.12 : 0.4 }), g.line([[-3.5 + rnd(i) * 3, s > 0 ? 5 : -5], [4, s > 0 ? 5 : -5]], s > 0 ? MIST : SNOW, 3)));
+      }
+    },
+    create_folder(g, t, e) {
+      const shape = [[-54, 44], [-54, -42], [-18, -42], [-6, -28], [54, -28], [54, 44], [-54, 44]];
+      const c = e ? 1 : (t % 1.8) / 1.5, tip = g.drawn(shape, smooth(c), ICE, 3);
+      if (c < 1) g.node(...tip, 4.5, ICE);
+      const plus = back(e ? 1 : span(c, 0.8, 1.15));
+      g.at(0, 9, 0, max(0.01, plus), () => (g.line([[-15, 0], [15, 0]], SNOW, 5), g.line([[0, -15], [0, 15]], SNOW, 5)));
+      g.glow(0, 8, 62, ICE, plus * 0.45);
+    },
+    write_file(g, t, e) {
+      sheet(g, -48, -66, 88, 132);
+      const c = e ? 5 : (t * 1.25) % 5.4;
+      let tip = [-34, -38];
+      for (let i = 0; i < 5; i++) {
+        const part = clamp(c - i), points = [];
+        if (part <= 0) break;
+        for (let n = 0; n <= 22 * part; n++) points.push([-34 + n * 2.7, -38 + i * 22 + sin(n * 1.7 + i) * 3.4 * (n % 7 ? 1 : 0.2)]);
+        g.line(points, SNOW, 2.4, 0.9);
+        if (points.length) tip = points.at(-1);
+      }
+      if (e) tip = [mix(tip[0], 76, out(e)), mix(tip[1], -70, out(e))];
+      g.at(tip[0], tip[1], 0.62, 1, () => (g.line([[0, 0], [-7, -16], [-7, -58], [7, -58], [7, -16]], ICE, 2.2, 1, true), g.line([[0, 0], [0, -14]], ICE, 1.6), g.glow(0, 0, 16, ICE)));
+    },
+    edit_file(g, t, e) {
+      const c = e ? 1 : smooth(span((t % 2.2) / 2.2, 0.12, 0.6)), gap = c * 26;
+      g.box(-66, -64, 132, 128, 8, { stroke: MIST, alpha: 0.6, wide: 1.6 });
+      for (let i = 0; i < 3; i++) g.line([[-50, -42 + i * 15], [44 - i * 18, -42 + i * 15]], ICE, 5, 0.5), g.line([[-50, 8 + i * 15 + gap], [30 + i * 9, 8 + i * 15 + gap]], ICE, 5, i === 2 ? 0.5 * (1 - c) : 0.5);
+      const slide = out(span(c, 0.35, 1));
+      g.glow(0, 9, 60, MINT, slide * 0.35);
+      g.line([[mix(110, -50, slide), 9], [mix(190, 38, slide), 9]], MINT, 7, slide);
+      g.line([[-60, -3], [-60, 9 + gap * 0.45]], MINT, 3, c);
+      g.at(-60, 0, 0, c, () => (g.dot(0, 0, 5, MINT), 0));
+    },
+    trash_file(g, t, e) {
+      const c = e ? 0.55 + e * 0.45 : span((t % 2.1) / 2.1, 0.05, 0.62) * 0.98, ball = smooth(span(c, 0, 0.5)), fall = span(c, 0.5, 0.86) ** 2, shut = back(span(c, 0.86, 1));
+      const y = mix(-44, 38, fall), points = [];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * TAU, far = min(26 / max(abs(cos(a)), 0.01), 34 / max(abs(sin(a)), 0.01));
+        const r = mix(far, 13 + rnd(i) * 7, ball);
+        points.push([cos(a + ball * 2.4 + fall * 2) * r, y + sin(a + ball * 2.4 + fall * 2) * r]);
+      }
+      if (fall < 1) g.line(points, SNOW, 2.2, 1, true), ball > 0.2 && g.line([points[1], points[5], points[9], points[3]], SNOW, 1.3, 0.6);
+      g.line([[-30, 14], [-23, 74], [23, 74], [30, 14]], ICE, 2.6);
+      for (const x of [-10, 0, 10]) g.line([[x, 28], [x * 0.85, 62]], ICE, 2, 0.5);
+      g.at(-34, 10, (1 - shut) * -0.95, 1, () => (g.line([[0, 0], [68, 0]], ICE, 3), g.line([[25, 0], [25, -6], [43, -6], [43, 0]], ICE, 2.4)));
+    },
+    // ── Programs and windows ────────────────────────────────────────────
+    open_app(g, t, e) {
+      const c = e ? 1 : smooth(span((t % 2) / 2, 0.25, 0.7));
+      for (let i = 0; i < 9; i++) {
+        if (i === 4) continue;
+        const x = (i % 3) - 1, y = floor(i / 3) - 1;
+        g.box(x * (36 + c * 34) - 10, y * (36 + c * 30) - 10, 20, 20, 6, { fill: ICE, inside: 0.14, wide: 1.8, alpha: 0.7 * (1 - c) });
+      }
+      const wait = 1 + (1 - c) * 0.12 * sin(t * 9);
+      const w = mix(20, 138, c) * wait, h = mix(20, 102, c) * wait;
+      if (c > 0.45) windowed(g, -w / 2, -h / 2, w, h, SNOW, 1, 0.12);
+      else g.box(-w / 2, -h / 2, w, h, 7, { fill: SNOW, stroke: SNOW, inside: 0.6 });
+      g.glow(0, 0, 40 + c * 50, ICE, 0.5);
+    },
+    window_control(g, t, e, k) {
+      const how = k.how || "front", c = e ? 1 : smooth(span((t % 1.8) / 1.8, 0.12, 0.66));
+      g.line([[-84, 78], [84, 78]], MIST, 1.6, 0.4);
+      if (/close|quit/.test(how)) { // the window folds into one line and is gone
+        const h = mix(92, 0.1, span(c, 0, 0.55)), w = mix(124, 2, span(c, 0.5, 1));
+        h > 16 ? windowed(g, -w / 2, -h / 2, w, h, ICE) : g.line([[-w / 2, 0], [w / 2, 0]], SNOW, 3.4), g.glow(0, 0, w * 0.6, ICE, span(c, 0.4, 0.7) * (1 - span(c, 0.8, 1)));
+      } else if (/hide|min/.test(how)) { // it is drawn down into the bar like water
+        const s = 1 - c * 0.9;
+        g.pen.beginPath();
+        g.ink(ICE, 2.4);
+        g.pen.moveTo(-60 * s, -52 + c * 126), g.pen.lineTo(60 * s, -52 + c * 126);
+        g.pen.quadraticCurveTo(60 * s, 40, mix(60, 7, c), mix(44, 76, c)), g.pen.lineTo(mix(-60, -7, c), mix(44, 76, c)), g.pen.quadraticCurveTo(-60 * s, 40, -60 * s, -52 + c * 126);
+        g.pen.stroke();
+        g.node(0, 78, 3 + c * 2, ICE, c);
+      } else if (/max|full|large/.test(how)) {
+        g.box(-86, -64, 172, 128, 6, { stroke: MIST, alpha: 0.4, wide: 1.4 });
+        const w = mix(62, 172, c), h = mix(44, 128, c);
+        windowed(g, -w / 2, -h / 2, w, h, SNOW);
+        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.line([[a * (w / 2 - 20), b * (h / 2 - 20)], [a * (w / 2 - 9), b * (h / 2 - 9)]], ICE, 3, 1 - c);
+      } else { // from the back of the pile to the front
+        const lift = sin(c * PI) * -34, front = c > 0.5;
+        const card = (i, dx, dy, color, a) => windowed(g, -52 + dx, -36 + dy, 92, 66, color, a, 0.16);
+        if (!front) card(0, 30, -26 + lift, SNOW, 1);
+        card(1, 12 + c * 14, -8 - c * 14, MIST, 0.6), card(2, -6 + c * 14, 10 - c * 14, MIST, 0.7);
+        if (front) card(0, 30 - c * 40, -26 + c * 40 + lift, SNOW, 1);
+      }
+    },
+    run_command(g, t, e, k) {
+      g.box(-76, -58, 152, 116, 10, { fill: SKY, stroke: ICE, inside: 0.1 });
+      const c = e ? 9 : (t * 1.7) % 7;
+      g.line([[-60, -42], [-51, -34], [-60, -26]], SNOW, 3.6);
+      const typed = clamp(c) * 70;
+      g.line([[-40, -34], [-40 + typed, -34]], ICE, 5);
+      if (c < 1.4 && floor(t * 4) % 2) g.box(-34 + typed, -41, 8, 14, 1, { fill: SNOW, stroke: null, inside: 1 });
+      for (let i = 0; i < 5; i++) if (c > 1.4 + i * 0.6) g.line([[-60, -14 + i * 15], [-60 + (40 + rnd(i * 3) * 70) * out((c - 1.4 - i * 0.6) * 2.4), -14 + i * 15]], e && i === 4 ? (k.ok === false ? ROSE : MINT) : MIST, 3.6, 0.75);
+    },
+    run_code(g, t, e, k) {
+      const color = e ? (k.ok === false ? ROSE : MINT) : ICE; // a closed glass box, and what goes on in it
+      const f = [[-46, -22], [22, -22], [22, 48], [-46, 48]], d = [26, -30];
+      for (let i = 0; i < 7; i++) {
+        const a = t * (2.1 + rnd(i) * 1.6) + i, b = t * (1.7 + rnd(i + 9) * 1.6) + i * 2, fold = (n) => abs(((n / PI) % 2) - 1);
+        g.node(mix(-38, 36, fold(a)), mix(-18, 40, fold(b)), 2.6, i % 2 ? ICE : LILAC, 1 - e);
+      }
+      g.line(f, color, 2.4, 1, true);
+      g.line([f[0], [f[0][0] + d[0], f[0][1] + d[1]], [f[1][0] + d[0], f[1][1] + d[1]], f[1]], color, 2, 0.8);
+      g.line([[f[1][0] + d[0], f[1][1] + d[1]], [f[2][0] + d[0], f[2][1] + d[1]], f[2]], color, 2, 0.8);
+      const s = e ? back(e) : 0.82 + 0.08 * sin(t * 6);
+      g.at(-10, 13, 0, s, () => (g.pen.beginPath(), g.pen.moveTo(-11, -16), g.pen.lineTo(17, 0), g.pen.lineTo(-11, 16), g.pen.closePath(), g.ink(e ? color : SNOW, 3, e ? 1 : 0.8), e ? g.pen.fill() : g.pen.stroke()));
+    },
+    power(g, t, e, k) {
+      const how = k.how || "";
+      if (/lock/.test(how)) {
+        const shut = e ? back(e) : 0.12 + 0.1 * sin(t * 4);
+        g.box(-36, -6, 72, 58, 10, { fill: ICE, inside: 0.2, wide: 3 });
+        g.at(0, mix(-22, -6, shut), 0, 1, () => (g.pen.beginPath(), g.ink(ICE, 5), g.pen.moveTo(-22, 0), g.pen.lineTo(-22, -20), g.pen.arc(0, -20, 22, PI, 0), g.pen.lineTo(22, mix(-14, 0, shut)), g.pen.stroke()));
+        return g.dot(0, 18, 6), g.line([[0, 20], [0, 34]], SNOW, 4);
+      }
+      if (/sleep|suspend/.test(how)) {
+        g.pen.save(), g.pen.beginPath(), g.ink(ICE, 2.6), g.pen.arc(-6, 0, 44, 0.9, 5.4), g.pen.arc(22, -10, 38, 4.4, 1.7, true), g.pen.closePath(), g.pen.stroke(), g.pen.globalAlpha = 0.18, g.pen.fill(), g.pen.restore();
+        for (let i = 0; i < 3; i++) { const c = (t * 0.45 + i / 3) % 1; g.say("z", 26 + c * 30, 12 - c * 66, 12 + c * 12, SNOW, sin(c * PI) * (1 - e)); }
+        return;
+      }
+      const again = /restart|reboot/.test(how), c = e ? 1 : (t % 2.4) / 2.4;
+      if (again) { // round and into itself
+        const a = t * 3.2;
+        g.ring(0, 0, 48, ICE, 5, 1, a, a + 4.9);
+        const x = cos(a + 4.9) * 48, y = sin(a + 4.9) * 48;
+        g.at(x, y, a + 4.9 + PI / 2, 1, () => g.line([[-3, -13], [13, 0], [-3, 13]], SNOW, 5));
+        return g.glow(0, 0, 40, ICE, 0.6 + 0.3 * sin(t * 5));
+      }
+      g.ring(0, 4, 46 * (1 - out(e)), ICE, 5, 1, -PI / 2 + 0.55, -PI / 2 - 0.55 + TAU * (1 - (e ? 0 : c) * 0.5)); // the light goes into one point, and out
+      g.line([[0, -56 * (1 - e)], [0, -6 * (1 - e)]], SNOW, 6, 1 - e);
+      g.node(0, 0, 5 * sin(e * PI), SNOW, sin(e * PI)), g.glow(0, 4, 60 * (1 - e), ICE, 0.5 * (1 - e));
+    },
+    set_volume(g, t, e, k) {
+      const to = k.level ?? 0.6, level = e ? to : 0.5 + 0.35 * sin(t * 3);
+      g.pen.beginPath(), g.ink(SNOW, 3);
+      [[-66, -13], [-48, -13], [-26, -32], [-26, 32], [-48, 13], [-66, 13]].forEach(([x, y], i) => g.pen[i ? "lineTo" : "moveTo"](x, y));
+      g.pen.closePath(), g.pen.stroke(), (g.pen.globalAlpha = 0.25), g.pen.fill();
+      if (e && to < 0.02) return g.line([[2, -16], [34, 16]], ROSE, 5), g.line([[34, -16], [2, 16]], ROSE, 5);
+      for (let i = 0; i < 5; i++) {
+        const on = clamp(level * 5 - i);
+        g.ring(-24, 0, 22 + i * 15, on > 0.05 ? ICE : MIST, 3 + on * 3, 0.16 + on * 0.84, -0.72, 0.72);
+      }
+    },
+    system_status(g, t, e) {
+      [[62, 0.82, MINT], [48, 0.55, ICE], [34, 0.3, LILAC]].forEach(([r, part, color], i) => {
+        const x = e ? out(e) * part : (0.5 + 0.45 * sin(t * 2 + i * 1.4));
+        g.ring(0, 0, r, color, 7, 0.14), g.pen.lineCap = "round", g.ring(0, 0, r, color, 7, 1, -PI / 2, -PI / 2 + TAU * max(0.02, x));
+      });
+      const beat = [];
+      for (let i = 0; i <= 30; i++) { const x = i / 30, d = (x - ((t * 0.9) % 1.3)) * 14; beat.push([-22 + x * 44, abs(d) < 2 ? -sin(d * PI) * 15 * Math.exp(-d * d * 0.8) : 0]); }
+      g.line(beat, SNOW, 2.4);
+    },
+    current_time(g, t, e) {
+      g.ring(0, 0, 60, ICE, 2.6);
+      const now = new Date(), h = ((now.getHours() % 12) + now.getMinutes() / 60) / 12, m = now.getMinutes() / 60, c = e ? out(e) : 0;
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; g.line([[cos(a) * 52, sin(a) * 52], [cos(a) * (i % 3 ? 47 : 43), sin(a) * (i % 3 ? 47 : 43)]], ICE, i % 3 ? 1.6 : 3); }
+      const hand = (part, long, wide, fast) => { const a = mix(t * fast, part * TAU, c) - PI / 2; g.line([[-cos(a) * 8, -sin(a) * 8], [cos(a) * long, sin(a) * long]], SNOW, wide); g.glow(cos(a) * long, sin(a) * long, 12, ICE); };
+      hand(h, 28, 5, 1.6), hand(m, 41, 3.4, 5.5), g.dot(0, 0, 4.4, ICE);
+    },
+    notifications(g, t, e) {
+      const ringing = e ? (1 - e) * 0.2 : 0.34;
+      g.at(-34, -44, sin(t * 11) * ringing * (0.6 + 0.4 * sin(t * 2)), 1, () => {
+        g.pen.beginPath(), g.ink(ICE, 2.8), g.pen.moveTo(-26, 52), g.pen.quadraticCurveTo(-20, 44, -20, 26), g.pen.bezierCurveTo(-20, -4, 20, -4, 20, 26), g.pen.quadraticCurveTo(20, 44, 26, 52), g.pen.closePath(), g.pen.stroke(), (g.pen.globalAlpha = 0.15), g.pen.fill();
+        g.ring(0, 56, 7, SNOW, 3, 1, 0, PI), g.dot(0, 0, 3.4);
+      });
+      for (let i = 0; i < 3; i++) { const c = e ? 1 : back(span((t * 0.8) % 1.8, i * 0.28, i * 0.28 + 0.4)); g.box(mix(-20, 12, c), -50 + i * 34, 70 * clamp(c), 26, 8, { fill: ICE, inside: 0.16, wide: 1.8, alpha: clamp(c) }), g.dot(24, -37 + i * 34, 4, SNOW, clamp(c)), g.line([[36, -37 + i * 34], [70, -37 + i * 34]], SNOW, 3, clamp(c * 2 - 1)); }
+    },
+    // ── The web ─────────────────────────────────────────────────────────
+    open_website(g, t, e) {
+      const c = e ? smooth(e) : 0, r = 54;
+      if (c < 1) globe(g, 0, 0, r * (1 + c * 0.2), t * 1.5, ICE, 1 - c);
+      if (!e) for (let i = 0; i < 2; i++) { const a = t * 2.2 + i * PI; g.node(cos(a) * 72, sin(a) * 20, 3.4, ICE, 0.4 + 0.6 * (sin(a) > 0)); }
+      if (c > 0) windowed(g, mix(-r, -72, c), mix(-r, -52, c), mix(r * 2, 144, c), mix(r * 2, 104, c), SNOW, c);
+    },
+    web_search(g, t, e) {
+      const places = [[-74, -46], [-26, -72], [32, -66], [76, -34], [82, 16], [-84, 8]];
+      places.forEach((p, i) => {
+        const c = e ? 1 : (t * 0.7 + rnd(i + 2)) % 1, go = span(c, 0, 0.45), come = span(c, 0.5, 0.95);
+        const way = g.strand([0, 52], p, (i - 2.5) * 0.09, ICE, 1.5, 0.25 + 0.3 * go);
+        if (!e) go < 1 ? g.dot(...way(out(go)), 3, ICE) : g.node(...way(1 - smooth(come)), 3.6, SNOW, 1 - span(come, 0.9, 1));
+        g.node(...p, 4 + (go >= 1) * 1.6, go >= 1 ? ICE : SKY, 0.5 + 0.5 * go);
+      });
+      g.glow(0, 52, 44 + e * 26, ICE, 0.9), g.ring(0, 52, 15, SNOW, 2.6), g.line([[11, 63], [22, 75]], SNOW, 4.5);
+    },
+    search_in_browser(g, t, e) {
+      windowed(g, -78, -60, 156, 120, MIST, 0.6, 0.06);
+      const y = e ? -8 : -8 + ((t * 26) % 60), x = e ? -20 : sin(t * 1.9) * 30, rows = [-30, -8, 14, 36];
+      for (const [i, r] of rows.entries()) g.line([[-62, r], [44 - (i % 2) * 24, r]], MIST, 5, 0.3);
+      g.pen.save(), g.pen.beginPath(), g.pen.arc(x, y, 24, 0, TAU), g.pen.clip();
+      g.glow(x, y, 40, ICE, 0.5);
+      for (const [i, r] of rows.entries()) g.line([[-62, mix(y, r, 1.35)], [60 - (i % 2) * 24, mix(y, r, 1.35)]], SNOW, 8);
+      g.pen.restore();
+      g.ring(x, y, 24, SNOW, 3.4), g.line([[x + 17, y + 17], [x + 34, y + 34]], SNOW, 6);
+    },
+    read_page(g, t, e) {
+      g.box(-80, -56, 76, 112, 7, { stroke: ICE, wide: 2, fill: ICE, inside: 0.07 });
+      for (let i = 0; i < 6; i++) {
+        const y = -40 + i * 16, c = e ? 1 : (t * 0.8 + i * 0.16) % 1.3, gone = span(c, 0, 1);
+        g.line([[-70 + gone * 54, y], [-14, y]], SNOW, 4.5, (1 - gone) * 0.8); // the words leave the page and run to him
+        for (let n = 0; n < 5; n++) { const s = clamp(gone * 1.5 - n * 0.1); if (s > 0 && s < 1) { const p = curve([-14, y], [28, y], [62, 0], s); g.dot(...p, 2.8, n % 2 ? ICE : SNOW, sin(s * PI)); } }
+      }
+      g.glow(64, 0, 40 + 5 * sin(t * 6), ICE, 0.9), g.dot(64, 0, 9), g.ring(64, 0, 18, ICE, 2, 0.8);
+    },
+    look_at_page(g, t, e) {
+      windowed(g, -78, -60, 156, 120, MIST, 0.55, 0.05);
+      const spots = [[-58, -30, 40, 13], [-4, -30, 58, 13], [-58, -6, 62, 38], [18, 0, 40, 13], [18, 24, 26, 13]];
+      const c = e ? 9 : (t * 2.4) % 6.5;
+      spots.forEach(([x, y, w, h], i) => {
+        const on = back(clamp((c - i) * 1.7));
+        g.box(x, y, w, h, 3, { fill: MIST, stroke: null, inside: 0.25 });
+        if (on > 0) g.box(x - 3, y - 3, w + 6, h + 6, 5, { stroke: ICE, alpha: clamp(on) }), g.dot(x - 3, y - 3, 7 * on, SKY), g.say(String(i + 1), x - 3, y - 2.6, 9 * max(0.1, on), SNOW);
+      });
+    },
+    download_file(g, t, e) {
+      for (let i = 0; i < 9; i++) { const c = (t * (0.8 + rnd(i) * 0.6) + rnd(i + 5)) % 1; g.line([[-32 + i * 8, -84 + c * 96], [-32 + i * 8, -84 + c * 96 - 12 * c]], i % 3 ? ICE : SNOW, 3, sin(c * PI) * (1 - e)); }
+      const c = e ? back(e) : 0;
+      if (e) sheet(g, -20, mix(-26, -30, c), 40, 52, SNOW, clamp(c), 10);
+      g.line([[-58, 22], [-58, 58], [58, 58], [58, 22]], ICE, 4);
+      const wave = [];
+      for (let i = 0; i <= 20; i++) wave.push([-54 + i * 5.4, 40 + sin(i * 0.9 + t * 5) * 4 * (1 - e)]);
+      g.line(wave, ICE, 2.4, 0.8 * (1 - e)), g.glow(0, 50, 60, ICE, 0.4);
+    },
+    send_message(g, t, e) {
+      const c = e ? 0.5 + e * 0.5 : ((t * 0.5) % 1) * 0.5 + 0;
+      const path = (x) => [mix(-78, 74, x) + sin(x * TAU) * 26, 34 - sin(x * PI) * 74 + sin(x * TAU * 1) * 26];
+      const trail = [];
+      for (let i = 0; i <= 26; i++) trail.push(path((c * i) / 26));
+      g.pen.setLineDash([3, 8]), g.line(trail, ICE, 2.4, 0.7), g.pen.setLineDash([]);
+      const [x, y] = path(c), [x2, y2] = path(min(1, c + 0.01)), a = Math.atan2(y2 - y, x2 - x);
+      g.node(-78, 34, 4, SKY), g.ring(74, 34, 12 + (e ? out(e) * 14 : 0), e ? MINT : MIST, 2.4, e ? 1 - e * 0.6 : 0.6), e > 0.9 && g.dot(74, 34, 7, MINT);
+      g.at(x, y, c >= 1 ? 0 : a, 1.1 - (e > 0.85 ? (e - 0.85) * 6 : 0), () => (g.line([[20, 0], [-16, -14], [-8, 0], [-16, 14]], SNOW, 2.8, 1, true), g.line([[20, 0], [-8, 0]], SNOW, 2)));
+    },
+    browser_go(g, t, e, k) {
+      const how = k.how || "next";
+      if (/refresh|reload/.test(how)) {
+        g.box(-46, -62, 92, 124, 9, { stroke: MIST, alpha: 0.6 });
+        const a = t * 4;
+        for (const s of [0, PI]) g.ring(0, 0, 24, ICE, 4, 1, a + s, a + s + 2.3), g.at(cos(a + s + 2.3) * 24, sin(a + s + 2.3) * 24, a + s + 2.3 + PI / 2, 0.7, () => g.line([[-2, -9], [9, 0], [-2, 9]], SNOW, 4));
+        return g.line([[-46, mix(-62, 62, e || (t * 0.8) % 1)], [46, mix(-62, 62, e || (t * 0.8) % 1)]], SNOW, 2, 0.7);
+      }
+      if (/full/.test(how)) {
+        const c = e ? 1 : smooth(span((t % 1.4) / 1.4, 0.1, 0.8)), d = mix(20, 66, c), h = mix(14, 46, c);
+        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.line([[a * d, b * (h - 16)], [a * d, b * h], [a * (d - 18), b * h]], ICE, 4.4), g.line([[a * 8, b * 6], [a * (d - 8), b * (h - 6)]], SNOW, 2, 0.4);
+        return;
+      }
+      if (/tab/.test(how)) {
+        const c = e ? 1 : back(span((t % 1.6) / 1.6, 0.15, 0.6));
+        g.box(-76, -26, 152, 76, 6, { stroke: ICE, fill: ICE, inside: 0.07 }), g.box(-70, -50, 48, 26, 7, { stroke: MIST, alpha: 0.7 });
+        return g.box(-16, -50 + (1 - c) * 30, 48, 26, 7, { stroke: SNOW, fill: SNOW, inside: 0.3, alpha: clamp(c) }), g.line([[8, -46 + (1 - c) * 30], [8, -30 + (1 - c) * 30]], SNOW, 3, clamp(c)), g.line([[0, -38 + (1 - c) * 30], [16, -38 + (1 - c) * 30]], SNOW, 3, clamp(c));
+      }
+      const side = /back/.test(how) ? "x" : "y", way = /back|prev/.test(how) ? -1 : 1, c = e ? 1 : smooth(span((t % 1.5) / 1.5, 0.1, 0.62));
+      for (let i = -1; i < 2; i++) { // one card goes, the next one comes
+        const place = (i - (c - (i === 1 ? 0 : 0))) * 104 * way, a = 1 - min(1, abs(place) / 118);
+        g.at(side === "x" ? place : 0, side === "y" ? place : 0, 0, 0.72 + a * 0.28, () => (g.box(-34, -56, 68, 112, 10, { fill: i ? ICE : MIST, stroke: i ? SNOW : MIST, inside: 0.15, alpha: a }), g.line([[-7, -11], [11, 0], [-7, 11]], i ? SNOW : MIST, 3, a, true)));
+      }
+      for (let i = 0; i < 4; i++) { const y = ((t * 60 + i * 24) % 96) * -way + 48 * way; g.dot(side === "x" ? y : 58, side === "x" ? 72 : y, 2.6, ICE, (1 - abs(y) / 50) * (1 - e)); }
+    },
+    // ── Sound and pictures ──────────────────────────────────────────────
+    play_video(g, t, e, k) {
+      const s = e ? 1 + sin(e * PI) * 0.16 : 0.9 + 0.05 * sin(t * 6);
+      for (let i = 0; i < 40; i++) { const a = (i / 40) * TAU - PI / 2, loud = (0.35 + 0.65 * abs(sin(i * 1.7 + t * 5) * cos(i * 0.6 - t * 3))) * (e ? 1 : 0.35 + 0.65 * clamp(sin(a - t * 2.6))); g.line([[cos(a) * 46, sin(a) * 46], [cos(a) * (50 + loud * 28), sin(a) * (50 + loud * 28)]], i % 2 ? ICE : LILAC, 3.2, 0.35 + loud * 0.65); }
+      g.at(0, 0, 0, s, () => (g.glow(0, 0, 62, SKY, 0.8), g.ring(0, 0, 36, SNOW, 3), g.pen.beginPath(), g.pen.moveTo(-10, -16), g.pen.lineTo(18, 0), g.pen.lineTo(-10, 16), g.pen.closePath(), g.ink(k.ok === false ? ROSE : SNOW), g.pen.fill()));
+    },
+    media_control(g, t, e, k) {
+      const how = k.how || "", stops = /pause|stop/.test(how), next = /next|prev/.test(how);
+      const a = stops ? 5 * out(t / 2) * 1.6 : t * 4, slide = next ? (e ? 1 : smooth(span((t % 1.4) / 1.4, 0.2, 0.75))) : 0, way = /prev/.test(how) ? -1 : 1;
+      const disc = (x, turn, alpha) => { g.ring(x, 0, 52, ICE, 2.6, alpha), [42, 34, 26].forEach((r) => g.ring(x, 0, r, ICE, 1.2, alpha * 0.45)), g.ring(x, 0, 46, SNOW, 2, alpha * 0.8, turn, turn + 0.8), g.ring(x, 0, 38, SNOW, 2, alpha * 0.8, turn + PI, turn + PI + 0.8), g.dot(x, 0, 13, stops ? SUN : SKY, alpha), g.dot(x, 0, 3, SNOW, alpha); };
+      if (next) disc(-slide * 130 * way, a, 1 - slide), disc((1 - slide) * 130 * way, a, slide);
+      else disc(0, a, 1);
+      const lift = stops ? out(t / 0.8) : 0;
+      g.at(64, -58, mix(0.42, 0.02, lift), 1, () => (g.dot(0, 0, 6, SNOW), g.line([[0, 0], [0, 54], [-8, 72]], SNOW, 3.6)));
+      if (stops && e) for (const x of [-8, 8]) g.line([[x, 66], [x, 86]], SNOW, 6, e);
+    },
+    watch_screen(g, t, e) {
+      screen(g, 0, MIST, 0.65, 104, 68);
+      [[-34, -16, 46], [-34, -2, 60], [-34, 12, 34]].forEach(([x, y, w]) => g.line([[x, y], [x + w, y]], MIST, 4, 0.35));
+      const a = t * 1.5, x = cos(a) * 80, y = sin(a) * 30 - 2; // a companion that goes round and looks
+      g.pen.beginPath(), g.ink(ICE, 1.4, 0.35), g.pen.ellipse(0, -2, 80, 30, 0, 0, TAU), g.pen.stroke();
+      const to = [-34 + ((t * 32) % 60), -16 + floor((t * 32) / 60) % 3 * 14];
+      g.line([[x, y], to], ICE, 1.6, 0.6), g.glow(...to, 13, ICE, 0.9), g.node(x, y, 6, ICE), g.ring(x, y, 11, ICE, 1.6, 0.7);
+    },
+    look_at_screen(g, t, e) {
+      const c = e ? 1 : smooth(span(t, 0, 0.6)) * (sin(t * 1.4) > 0.985 ? 0.1 : 1), h = 42 * c; // it opens, and looks
+      g.pen.beginPath(), g.ink(ICE, 3), g.pen.moveTo(-84, 0), g.pen.quadraticCurveTo(0, -h * 2, 84, 0), g.pen.quadraticCurveTo(0, h * 2, -84, 0), g.pen.stroke();
+      if (c < 0.3) return;
+      const x = sin(t * 2.1) * 13 * (1 - e), r = 32;
+      g.glow(x, 0, 56, ICE, 0.6), g.ring(x, 0, r, ICE, 2.4);
+      for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU + t * 0.4; g.line([[x + cos(a) * 21, sin(a) * 21], [x + cos(a) * (r - 3), sin(a) * (r - 3)]], ICE, 1.6, 0.6); }
+      g.box(x - 13, -9, 26, 18, 3, { fill: SNOW, stroke: SNOW, inside: 0.25, wide: 2 }), g.line([[x - 8, -3], [x + 6, -3]], SNOW, 2), g.line([[x - 8, 3], [x + 1, 3]], SNOW, 2);
+    },
+    hand_control(g, t, e, k) {
+      const off = /off|stop/.test(k.how || ""), open = off ? 1 - (e ? 1 : 0.5 - 0.5 * cos(t * 3)) : e ? 1 : 0.5 - 0.5 * cos(t * 3);
+      const palm = [0, 64], tips = [];
+      [[-46, 0, 0.62], [-27, -40, 0.9], [-5, -48, 1], [17, -42, 0.93], [38, -24, 0.78]].forEach(([x, y], i) => {
+        const root = [x * 0.55, i ? 8 : 34], end = [mix(root[0], x * 1.12, 0.25 + open * 0.75), mix(root[1] + 12, y - 28, open)], mid = [mix(root[0], end[0], 0.5) + (1 - open) * 6, mix(root[1], end[1], 0.5) - (1 - open) * 16];
+        g.line([palm, root, mid, end], ICE, 2.8, 0.85), g.dot(...root, 3, ICE), g.dot(...mid, 3, ICE), tips.push(end);
+      });
+      tips.forEach((p) => g.node(...p, 4.2, off ? MIST : ICE)), g.node(...palm, 5, ICE);
+    },
+    // ── Making ──────────────────────────────────────────────────────────
+    make_page(g, t, e) {
+      const parts = [[-64, -62, 128, 16, -40, -90], [-64, -40, 128, 44, 130, 0], [-64, 10, 39, 52, -120, 40], [-19.5, 10, 39, 52, 0, 120], [25, 10, 39, 52, 120, 90]];
+      const c = e ? 9 : (t * 1.6) % 8;
+      parts.forEach(([x, y, w, h, fx, fy], i) => { // the pieces fly in and become a page
+        const s = back(clamp(c - i * 0.7)), a = clamp(c - i * 0.7) * (e ? 1 : 1 - span(c, 7, 8));
+        g.box(mix(x + fx, x, s), mix(y + fy, y, s), w, h, 5, { fill: [ICE, SKY, LILAC, ICE, MINT][i], stroke: [ICE, SKY, LILAC, ICE, MINT][i], inside: 0.22, alpha: a });
+      });
+      g.box(-74, -72, 148, 144, 10, { stroke: SNOW, alpha: e ? out(e) : 0.25, wide: e ? 3 : 1.4 });
+    },
+    change_page(g, t, e) {
+      const c = e ? 1 : smooth(0.5 - 0.5 * cos(t * 1.8)); // the same pieces, another order and another colour
+      const a = [[-66, -60, 132, 36], [-66, -16, 62, 76], [4, -16, 62, 76]], b = [[-66, -60, 50, 120], [-8, -60, 74, 56], [-8, 4, 74, 56]];
+      const from = [MIST, SKY, ICE], to = [LILAC, MINT, SUN];
+      a.forEach((p, i) => { const q = p.map((v, n) => mix(v, b[i][n], c)); g.box(...q, 7, { fill: from[i], stroke: from[i], inside: 0.2, alpha: 1 - c }), g.box(...q, 7, { fill: to[i], stroke: to[i], inside: 0.26, alpha: c }); });
+      const x = mix(-84, 84, e ? 1 : ((t * 1.8) / TAU) % 1);
+      g.line([[x, -74], [x, 74]], SNOW, 2, 0.6 * (1 - e));
+    },
+    write_program(g, t, e, k) {
+      g.pen.lineJoin = "round";
+      for (const s of [-1, 1]) g.pen.beginPath(), g.ink(SNOW, 4), g.pen.moveTo(s * 58, -66), g.pen.bezierCurveTo(s * 86, -66, s * 58, -8, s * 88, 0), g.pen.bezierCurveTo(s * 58, 8, s * 86, 66, s * 58, 66), g.pen.stroke();
+      const nodes = [[0, -52], [-30, -14], [30, -14], [-30, 26], [30, 26], [0, 56]], ties = [[0, 1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 5], [1, 4]], c = e ? 9 : (t * 1.9) % 9;
+      ties.forEach(([a, b], i) => { const s = clamp(c - i * 0.8 - 0.4); if (s > 0) g.drawn([nodes[a], nodes[b]], s, ICE, 2.2, 0.8); });
+      nodes.forEach(([x, y], i) => { const s = back(clamp(c - i * 0.85)); if (s > 0) i % 5 ? g.box(x - 9 * s, y - 7 * s, 18 * s, 14 * s, 4, { fill: ICE, stroke: ICE, inside: 0.35 }) : g.node(x, y, 6 * s, e && i ? (k.ok === false ? ROSE : MINT) : ICE); });
+    },
+    change_program(g, t, e) {
+      const c = e ? 1 : smooth(span((t % 2) / 2, 0.15, 0.7));
+      for (let i = 0; i < 5; i++) if (i !== 2) g.line([[-46, -48 + i * 24], [30 - (i % 2) * 22, -48 + i * 24]], ICE, 6, 0.45), g.dot(-62, -48 + i * 24, 3, MIST, 0.6);
+      g.at(mix(0, -120, c), 0, 0, 1, () => (g.line([[-46, 0], [40, 0]], ROSE, 7, 1 - c), g.line([[-66, 0], [-58, 0]], ROSE, 3.4, 1 - c))); // the wrong line leaves, the right one takes its place
+      g.at(mix(120, 0, c), 0, 0, 1, () => (g.line([[-46, 0], [54, 0]], MINT, 7, c), g.line([[-67, 0], [-57, 0]], MINT, 3.4, c), g.line([[-62, -5], [-62, 5]], MINT, 3.4, c)));
+      g.glow(0, 0, 60, MINT, c * 0.35);
+    },
+    run_workflow(g, t, e) {
+      const at = [[-68, 0], [0, -36], [0, 36], [68, 0]], ties = [[0, 1], [0, 2], [1, 3], [2, 3]], c = e ? 1 : (t * 0.6) % 1;
+      ties.forEach(([a, b], i) => { const p = at[a], q = at[b], part = i < 2 ? span(c, 0, 0.5) : span(c, 0.5, 1); g.pen.beginPath(), g.ink(MIST, 2, 0.5), g.pen.moveTo(...p), g.pen.bezierCurveTo((p[0] + q[0]) / 2, p[1], (p[0] + q[0]) / 2, q[1], ...q), g.pen.stroke(); if (!e && part > 0 && part < 1) { const s = smooth(part); g.node(mix(p[0], q[0], part), mix(p[1], q[1], s), 4, SUN); } });
+      at.forEach(([x, y], i) => { const on = e ? 1 : clamp(1 - abs(c - [0, 0.5, 0.5, 1][i]) * 5); g.box(x - 16, y - 16, 32, 32, 9, { fill: SUN, stroke: on > 0.3 ? SUN : ICE, inside: 0.06 + on * 0.5, wide: 2.4 }); });
+    },
+    calculate(g, t, e) {
+      const c = e ? 1 : smooth(span((t % 1.9) / 1.9, 0.15, 0.7)); // three and four come together and are seven
+      for (let i = 0; i < 7; i++) {
+        const left = i < 3, a = left ? [-52 + (i % 2) * 22 - (i === 2) * -11, -14 + floor(i / 2) * 24] : [34 + ((i - 3) % 2) * 24, -16 + floor((i - 3) / 2) * 26];
+        const turn = (i / 6) * TAU, b = i === 6 ? [0, 0] : [cos(turn) * 27, sin(turn) * 27];
+        g.node(mix(a[0], b[0], c), mix(a[1], b[1], c), 6.4, left ? ICE : LILAC);
+      }
+      g.line([[-9, 0], [9, 0]], SNOW, 4, 1 - c * 1.6), g.line([[0, -9], [0, 9]], SNOW, 4, 1 - c * 1.6);
+      g.ring(0, 0, 44, SNOW, 2.4, span(c, 0.7, 1));
+      for (const y of [58, 66]) g.line([[-15 * c, y], [15 * c, y]], SNOW, 3, c);
+    },
+    // ── Memory ──────────────────────────────────────────────────────────
+    remember(g, t, e) {
+      TIES.forEach(([a, b]) => g.line([SKY_OF_STARS[a], SKY_OF_STARS[b]], MIST, 1.3, 0.35));
+      SKY_OF_STARS.forEach(([x, y], i) => i !== 5 && g.dot(x, y, 2.6, MIST, 0.7));
+      const c = e ? 1 : smooth(span((t % 2.2) / 2.2, 0, 0.55)), x = mix(-6, 30, c), y = mix(100, 14, c); // a new star rises to its place and is tied in
+      g.node(x, y, 6 + c * 1.5, SUN);
+      const tie = e ? 1 : span((t % 2.2) / 2.2, 0.55, 0.8);
+      for (const other of [4, 2, 9]) g.drawn([[30, 14], SKY_OF_STARS[other]], tie, SUN, 2.4, tie);
+      g.ring(30, 14, 9 + tie * 16, SUN, 2, tie * (1 - tie) * 4);
+    },
+    recall(g, t, e) {
+      const way = [7, 6, 2, 3, 4], c = e ? 5 : (t * 2) % 6.4; // a light goes from star to star until it is there
+      TIES.forEach(([a, b]) => g.line([SKY_OF_STARS[a], SKY_OF_STARS[b]], MIST, 1.3, 0.3));
+      SKY_OF_STARS.forEach(([x, y]) => g.dot(x, y, 2.6, MIST, 0.6));
+      for (let i = 0; i < 4; i++) { const s = clamp(c - i); if (s > 0) { const tip = g.drawn([SKY_OF_STARS[way[i]], SKY_OF_STARS[way[i + 1]]], s, LILAC, 3); if (s < 1) g.node(...tip, 4, LILAC); } }
+      way.forEach((n, i) => c > i && g.node(...SKY_OF_STARS[n], i === 4 ? 7 : 4, LILAC));
+      if (c > 4) g.ring(66, -10, 14 + 3 * sin(t * 6), LILAC, 2.4, 0.8);
+    },
+    forget(g, t, e) {
+      const c = e ? e : span((t % 2.2) / 2.2, 0.1, 0.9) * 0.8;
+      TIES.forEach(([a, b]) => { const mine = a === 2 || b === 2; g.line([SKY_OF_STARS[a], SKY_OF_STARS[b]], MIST, 1.3, 0.35 * (mine ? 1 - c : 1)); });
+      SKY_OF_STARS.forEach(([x, y], i) => i !== 2 && g.dot(x, y, 2.6, MIST, 0.7));
+      for (let i = 0; i < 26; i++) { const a = rnd(i) * TAU, far = c * (18 + rnd(i + 40) * 46); g.dot(4 + cos(a) * far + c * 20, -28 + sin(a) * far - c * c * 26, 2.6 * (1 - c), ROSE, 1 - c); } // the star becomes dust
+      g.node(4, -28, 7 * (1 - span(c, 0, 0.35)), ROSE, 1 - span(c, 0, 0.4));
+    },
+    take_apart(g, t, e) {
+      const c = e ? 1 : 0.5 - 0.5 * cos(t * 2.2); // a thing opens into its layers and closes again
+      const plate = (y, w, color, a) => { const d = w * 0.5, p = [[-w, y], [0, y - d], [w, y], [0, y + d]]; g.pen.beginPath(), p.forEach(([x, z], i) => g.pen[i ? "lineTo" : "moveTo"](x, z)), g.pen.closePath(), g.ink(color, 1, 0.16 * a), g.pen.fill(), g.line(p, color, 2.3, a, true); };
+      for (const s of [-1, 1]) g.line([[s * 52, -46 * c], [s * 52, 46 * c]], MIST, 1.3, 0.5 * c);
+      plate(48 * c, 52, SKY, 1), plate(16 * c, 52, ICE, 0.9), g.box(-9, 16 * c - 7, 18, 14, 3, { fill: SUN, stroke: SUN, inside: 0.5, wide: 1.8 }), plate(-16 * c, 52, LILAC, 0.9), plate(-48 * c, 52, SNOW, 1);
+    },
+    // ── What is no tool, but is done too ────────────────────────────────
+    think(g, t, e) {
+      const layers = [3, 4, 4, 2], place = (l, i) => [-66 + l * 44, (i - (layers[l] - 1) / 2) * 34]; // one thought runs through the net
+      const c = (t * 1.5) % 4.4;
+      for (let l = 0; l < 3; l++) for (let i = 0; i < layers[l]; i++) for (let n = 0; n < layers[l + 1]; n++) { const s = clamp(c - l), on = rnd(l * 40 + i * 7 + n * 3 + floor((t * 1.5) / 4.4)) > 0.6; g.line([place(l, i), place(l + 1, n)], ICE, 1.2, 0.18); if (on && s > 0 && s < 1) { const a = place(l, i), b = place(l + 1, n); g.dot(mix(a[0], b[0], s), mix(a[1], b[1], s), 2.8, LILAC); } }
+      layers.forEach((many, l) => { for (let i = 0; i < many; i++) g.node(...place(l, i), 4, LILAC, 0.35 + 0.65 * clamp(1 - abs(c - l) * 2.4)); });
+    },
+    think_private(g, t, e) {
+      g.line([[-78, 58], [78, 58]], ICE, 4), g.box(-60, -46, 120, 96, 8, { fill: ICE, inside: 0.07, wide: 2.6 }); // everything stays inside the laptop
+      for (let i = 0; i < 3; i++) { const a = t * (1.6 + i * 0.5) + i * 2.1; g.pen.beginPath(), g.ink(LILAC, 1.4, 0.45), g.pen.ellipse(0, 0, 36, 13, i * 1.05, 0, TAU), g.pen.stroke(); const x = cos(a) * 36, y = sin(a) * 13, r = i * 1.05; g.node(x * cos(r) - y * sin(r), x * sin(r) + y * cos(r), 3.4, LILAC); }
+      g.dot(0, 0, 6);
+    },
+    permission(g, t) {
+      const beat = 0.5 + 0.5 * sin(t * 3.2); // a gate that only he can open
+      g.pen.beginPath(), g.ink(SUN, 3), g.pen.moveTo(-46, 62), g.pen.lineTo(-46, -14), g.pen.arc(0, -14, 46, PI, 0), g.pen.lineTo(46, 62), g.pen.stroke();
+      for (const x of [-23, 0, 23]) g.line([[x, 62], [x, -14 - Math.sqrt(46 * 46 - x * x)]], SUN, 2, 0.55);
+      g.line([[-46, 12], [46, 12]], SUN, 2, 0.55), g.glow(0, 12, 46, SUN, 0.4 + beat * 0.6), g.dot(0, 12, 10 + beat * 2, SUN), g.say("?", 0, 13, 15, "#1a1505", 1, 800);
+    },
+    teach(g, t, e, k) {
+      const c = e ? 1 : (t * 0.6) % 1; // what one knows, the other one learns
+      g.node(-58, -26, 12, SUN), g.ring(-58, -26, 22, SUN, 2, 0.6);
+      for (let i = 0; i < 5; i++) { const s = clamp(c * 1.7 - i * 0.14), p = curve([-58, -26], [0, -74 + i * 22], [54, 26], smooth(s)); g.strand([-58, -26], [54, 26], -0.4 + i * 0.16, SUN, 1.2, 0.25); if (s > 0 && s < 1) g.dot(...p, 3.4, i % 2 ? SUN : SNOW); }
+      const full = e ? 1 : smooth(c);
+      g.ring(54, 26, 26, ICE, 2, 0.5), g.ring(54, 26, 26, MINT, 4, 1, -PI / 2, -PI / 2 + TAU * (e ? 1 : 0.0001)), g.node(54, 26, 6 + full * 7, e && k.ok !== false ? MINT : ICE);
+    },
+    change_own_design(g, t, e) { // its own rings are taken apart, painted anew and closed again
+      const c = e ? 1 : 0.5 + 0.5 * sin(t * 1.4), n = 9;
+      for (let i = 0; i < n; i++) { const a = (i / n) * TAU + t * 0.25, off = 20 * c * (e ? 1 - e : 1), new_ = e ? 1 : clamp((t * 1.1) % 3 * 0.6 - i / n * 0.8) > 0, x = cos(a + 0.28) * off, y = sin(a + 0.28) * off; g.ring(x, y, 62, new_ ? MINT : ICE, 5, 0.95, a, a + (TAU / n) * 0.78), g.ring(x * 0.5, y * 0.5, 40, new_ ? MINT : SKY, 2.5, 0.7, a, a + (TAU / n) * 0.6); }
+      const p = -PI / 2 + t * 1.9; g.glow(0, 0, 34, ICE, 0.8), g.dot(0, 0, 6), e || (g.line([[cos(p) * 70, sin(p) * 70], [cos(p) * 92, sin(p) * 92]], SUN, 6), g.node(cos(p) * 68, sin(p) * 68, 4, SUN)); // the brush goes round
+    },
+    undo_own_design(g, t, e) { // the same rings run backwards to where they were
+      const c = e ? 1 : smooth((t * 0.6) % 1);
+      for (const [r, w, k] of [[66, 5, 1], [46, 3, 1.6], [28, 2, 2.3]]) { const end = -PI / 2 - TAU * c * 0.86 * (e ? 1.16 : 1); g.ring(0, 0, r, MIST, w, 0.25), g.ring(0, 0, r, ICE, w, 1, end, -PI / 2), k === 1 && !e && g.line([[cos(end) * r - cos(end - 0.5) * 17, sin(end) * r - sin(end - 0.5) * 17], [cos(end) * r, sin(end) * r], [cos(end) * r + cos(end + 0.5) * 17, sin(end) * r + sin(end + 0.5) * 17]], SNOW, 5); }
+      g.glow(0, 0, 26, e ? MINT : ICE, 0.8), g.dot(0, 0, 6);
+    },
+    exam(g, t, e, k) {
+      const c = e ? 9 : (t * 1.5) % 5.5; // question after question; the marks come only at the end
+      for (let i = 0; i < 4; i++) { const on = clamp(c - i); g.box(-68, -66 + i * 35, 136, 27, 7, { stroke: on > 0 && on < 1 ? SNOW : ICE, fill: ICE, inside: 0.05 + 0.1 * on, alpha: 0.5 + 0.5 * on, wide: 1.8 }), g.line([[-34, -52.5 + i * 35], [-34 + 84 * on, -52.5 + i * 35]], SNOW, 4, 0.85), g.ring(-52, -52.5 + i * 35, 6.5, ICE, 2); if (e) g.dot(-52, -52.5 + i * 35, 6 * back(e * 2 - i * 0.25), k.ok === false && i === 3 ? ROSE : MINT, clamp(e * 2 - i * 0.25)); }
+    },
+  };
+
+  /** Draw one act into a pen, in the middle at x, y, size pixels wide.
+      about: { t, end, ok, how, count, level, w, h, alpha } */
+  function draw(name, pen, x, y, size, about) {
+    const act = ACTS[name] || ACTS.think;
+    pen.save();
+    pen.translate(x, y);
+    pen.scale(size / 200, size / 200);
+    pen.lineCap = pen.lineJoin = "round";
+    pen.globalCompositeOperation = "source-over";
+    if (about.alpha !== undefined && about.alpha < 0.999) {
+      const real = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "globalAlpha");
+      Object.defineProperty(pen, "globalAlpha", { configurable: true, get: () => real.get.call(pen) / (about.alpha || 1e-6), set: (value) => real.set.call(pen, value * about.alpha) });
+    }
+    act(brush(pen), about.t, clamp(about.end || 0), { ok: true, ...about });
+    delete pen.globalAlpha;
+    pen.restore();
+  }
+  window.jinn = window.jinn || {};
+  window.jinn.acts = { draw, light, brush, names: Object.keys(ACTS), has: (name) => name in ACTS, colors: { ICE, SKY, LILAC, MINT, SUN, ROSE, SNOW, MIST } };
+})();

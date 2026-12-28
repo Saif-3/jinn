@@ -1,0 +1,327 @@
+"""Jinn's window. Run with the system Python, which has Qt (pyside6).
+
+It has two shapes: the room with the Orb, an ordinary window, and the small bar, which has no
+frame, lies over every other program and lets clicks beside it through. The bar's place and
+manner (top centre, grows downwards, one object) follow OpenSky's design, MIT licence, see
+LICENSES/opensky.txt. On Wayland a program may not place or raise its own window, so KWin is
+asked to do it with a few lines of script.
+
+The window only shows Jinn's local page. It may use the microphone there and nowhere else,
+and links to other sites open in the normal browser.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import tempfile
+from pathlib import Path
+
+from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
+from PySide6.QtDBus import QDBusConnection, QDBusInterface
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QKeySequence, QRegion, QShortcut
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineSettings
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QApplication
+
+HOME = QUrl(sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8786/")
+ICON = Path(__file__).with_name("jinn.svg")
+TITLE = "Jinn · Beta 9"
+BAR = (420, 640)  # the small window; only the bar in it can be seen and touched
+DOOR = f"jinn-window-{HOME.port()}"  # where a second start, or Jinn's server, finds this window
+
+
+def is_jinn(url: QUrl) -> bool:
+    return (url.scheme(), url.host(), url.port()) == (HOME.scheme(), HOME.host(), HOME.port())
+
+
+def kwin(script: str) -> None:
+    """Let KWin run a few lines."""
+    bus = QDBusConnection.sessionBus()
+    handle, name = tempfile.mkstemp(suffix=".js", prefix="jinn-window-", dir=os.environ.get("XDG_RUNTIME_DIR"))
+    os.write(handle, script.encode())
+    os.close(handle)
+    scripting = QDBusInterface("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", bus)
+    key = Path(name).stem
+    number = scripting.call("loadScript", name, key).arguments()
+    if number and isinstance(number[0], int) and number[0] >= 0:
+        QDBusInterface("org.kde.KWin", f"/Scripting/Script{number[0]}", "org.kde.kwin.Script", bus).call("run")
+    scripting.call("unloadScript", key)
+    Path(name).unlink(missing_ok=True)
+
+
+_OURS = f"const mine = workspace.windowList().filter(w => w.pid === {os.getpid()});\n"
+_AS_BAR = _OURS + """for (const w of mine) if (w.caption.startsWith('Jinn bar')) {
+  const area = workspace.clientArea(KWin.PlacementArea, w);
+  w.keepAbove = true; w.onAllDesktops = true; w.skipTaskbar = true; w.skipSwitcher = true;
+  if (PLACE) w.frameGeometry = { x: Math.round(area.x + (area.width - w.width) / 2), y: area.y + 8, width: w.width, height: w.height };
+  workspace.activeWindow = w;
+}"""
+_IN_FRONT = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn') && !w.caption.startsWith('Jinn mark')) { w.minimized = false; workspace.activeWindow = w; }"
+_AS_MARK = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn mark')) { w.keepAbove = true; w.skipTaskbar = true; w.skipSwitcher = true; w.frameGeometry = workspace.clientArea(KWin.ScreenArea, w); }"
+
+
+class Page(QWebEnginePage):
+    def __init__(self, profile: QWebEngineProfile, view: "Window"):
+        super().__init__(profile, view)
+        self.view = view
+        self.permissionRequested.connect(self._permit)
+
+    def acceptNavigationRequest(self, url: QUrl, kind: QWebEnginePage.NavigationType, main: bool) -> bool:
+        if is_jinn(url) or url.scheme() in ("blob", "data", "about"):
+            return True
+        if main and url.scheme() in ("http", "https"):
+            QDesktopServices.openUrl(url)
+        return False
+
+    def createWindow(self, kind: QWebEnginePage.WebWindowType) -> QWebEnginePage:
+        """A link for a new window: only its address matters, it opens in his browser."""
+        away = QWebEnginePage(self.profile(), self)
+        away.urlChanged.connect(lambda url: (QDesktopServices.openUrl(url) if url.scheme() in ("http", "https") else None, away.deleteLater()))
+        return away
+
+    def javaScriptConsoleMessage(self, level, text: str, line: int, source: str) -> None:
+        if text.startswith("jinn:window ") and is_jinn(QUrl(source)):
+            self.view.obey(json.loads(text.removeprefix("jinn:window ")))
+        elif level != QWebEnginePage.JavaScriptConsoleMessageLevel.InfoMessageLevel or os.environ.get("JINN_WINDOW_CHECK"):
+            print(f"page {line}: {text}", file=sys.stderr, flush=True)
+
+    def _permit(self, permission: QWebEnginePermission) -> None:
+        wanted = permission.permissionType() in (QWebEnginePermission.PermissionType.MediaAudioCapture, QWebEnginePermission.PermissionType.ClipboardReadWrite)
+        permission.grant() if wanted and is_jinn(permission.origin()) else permission.deny()
+
+
+class Window(QWebEngineView):
+    def __init__(self) -> None:
+        super().__init__()
+        self.settings_ = QSettings("Jinn", "Jinn")
+        self.shape = ""
+        self.placed = False  # did he drag the bar somewhere himself?
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setAutoFillBackground(False)
+        self.setStyleSheet("background: transparent; border: none;")
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+
+    def obey(self, wish: dict) -> None:
+        what = wish.get("what")
+        if what == "shape":
+            QTimer.singleShot(0, lambda: self.take(wish["shape"]))
+        elif what == "region" and self.shape == "small":
+            left, top, width, height = wish["region"]
+            self.setMask(QRegion(left, top, width, height))  # clicks beside the bar go to what lies under it
+        elif what == "drag" and self.shape == "small" and self.windowHandle():
+            self.placed = True
+            self.windowHandle().startSystemMove()
+
+    def take(self, shape: str) -> None:
+        if shape == self.shape:
+            return
+        if self.shape == "full":
+            self.settings_.setValue("window", self.saveGeometry())
+        self.shape = shape
+        self.hide()
+        if shape == "small":
+            self.setZoomFactor(1.0)
+            self.page().setBackgroundColor(Qt.GlobalColor.transparent)
+            self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+            self.setWindowTitle("Jinn bar")
+            self.setWindowState(Qt.WindowState.WindowNoState)
+            self.setFixedSize(*BAR)
+            self.show()
+            for wait in (120, 500):  # KWin knows the window a moment after it is shown
+                QTimer.singleShot(wait, lambda: kwin(_AS_BAR.replace("PLACE", "false" if self.placed else "true")))
+        else:
+            self.clearMask()
+            self.setZoomFactor(1.12 if self.screen().size().width() / max(1.0, self.logicalDpiX() / 96) >= 1800 else 1.0)  # letters are small on a wide screen
+            self.page().setBackgroundColor(QColor("#070d1c"))
+            self.setMinimumSize(480, 420)
+            self.setMaximumSize(16777215, 16777215)
+            self.setWindowFlags(Qt.WindowType.Window)
+            self.setWindowTitle(TITLE)
+            if not self.restoreGeometry(self.settings_.value("window") or b""):
+                self.resize(1500, 900)
+                self.setWindowState(Qt.WindowState.WindowMaximized)
+            self.show()
+            QTimer.singleShot(150, lambda: kwin(_IN_FRONT))
+        self.setFocus()
+
+    def called(self) -> None:
+        """Started again, or his key was pressed: come forward; and go away when it was there already."""
+        if self.shape == "small" and self.isVisible() and self.isActiveWindow():
+            self.hide()
+            return
+        self.show()
+        kwin(_AS_BAR.replace("PLACE", "false") if self.shape == "small" else _IN_FRONT)
+        self.page().runJavaScript("window.jinn.focus?.()")
+
+
+class Over(QWebEngineView):
+    """Draws what Jinn does over the real screen, with the same pictures as in its room. It takes no
+    clicks, is made when it is needed, and its memory is given back when nothing was drawn for a while."""
+
+    KEEP = 90_000  # milliseconds
+
+    def __init__(self, profile: QWebEngineProfile) -> None:
+        super().__init__()
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowTransparentForInput | Qt.WindowType.WindowDoesNotAcceptFocus | Qt.WindowType.Tool)
+        for sign in (Qt.WidgetAttribute.WA_TranslucentBackground, Qt.WidgetAttribute.WA_ShowWithoutActivating, Qt.WidgetAttribute.WA_NoSystemBackground, Qt.WidgetAttribute.WA_TransparentForMouseEvents):
+            self.setAttribute(sign)
+        self.setStyleSheet("background: transparent; border: none;")
+        self.setWindowTitle("Jinn mark")
+        self.ready, self.waiting = False, []
+        page = QWebEnginePage(profile, self)
+        page.setBackgroundColor(Qt.GlobalColor.transparent)
+        page.loadFinished.connect(self._loaded)
+        self.setPage(page)
+        self.load(HOME.resolved(QUrl("/ui/over.html")))
+        self.leaving = QTimer(self, singleShot=True)
+
+    def _loaded(self, ok: bool) -> None:
+        self.ready = ok
+        while ok and self.waiting:
+            self._play(self.waiting.pop(0))
+
+    def show_act(self, wish: dict) -> None:
+        screen = QApplication.primaryScreen()
+        if box := wish.get("box"):
+            wish["box"] = [v / screen.devicePixelRatio() for v in box]  # the screen's own pixels
+        elif window := wish.pop("window", None):
+            wish["box"] = window  # KWin counts as Qt does
+        else:
+            return
+        wish["text"] = str(wish.get("text", ""))[:80]
+        fresh = not self.isVisible()
+        self.setGeometry(screen.geometry())
+        self.show()
+        if fresh:
+            QTimer.singleShot(60, lambda: kwin(_AS_MARK))
+        self._play(wish) if self.ready else self.waiting.append(wish)
+        self.leaving.start(int(min(20.0, max(1.0, float(wish.get("seconds", 1.5)))) * 1000) + 2200)
+
+    def _play(self, wish: dict) -> None:
+        self.page().runJavaScript(f"window.play({json.dumps(wish)})")
+
+
+class Acts:
+    """Keeps the picture over the screen only as long as it is of use."""
+
+    def __init__(self, profile: QWebEngineProfile) -> None:
+        self.profile, self.over = profile, None
+        self.rest = QTimer(singleShot=True)
+        self.rest.timeout.connect(self.end)
+
+    def show(self, wish: dict) -> None:
+        if self.over is None:
+            self.over = Over(self.profile)
+            self.over.leaving.timeout.connect(self.over.hide)
+        self.over.show_act(wish)
+        self.rest.start(Over.KEEP)
+
+    def end(self) -> None:
+        if self.over is not None:
+            over, self.over = self.over, None
+            page = over.page()
+            over.setPage(None)
+            page.deleteLater()
+            over.deleteLater()
+
+
+def main() -> int:
+    # The desktop's own style (Darkly, Breeze and others) paints a solid background behind every
+    # window, also behind one that asked to be clear: the bar then stood in a dark box.
+    QApplication.setStyle("Fusion")
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("Jinn")
+    app.setDesktopFileName("jinn")
+    app.setWindowIcon(QIcon(str(ICON)))
+    app.setQuitOnLastWindowClosed(False)  # the bar can be hidden
+
+    knock = QLocalSocket()
+    knock.connectToServer(DOOR)
+    if knock.waitForConnected(300):  # Jinn is open already: that window comes instead of a second one
+        knock.write(b'{"what": "come"}\n')
+        knock.waitForBytesWritten(500)
+        return 0
+
+    view = Window()
+    profile = QWebEngineProfile("jinn", view)  # keeps choices such as voice on or off
+    acts = Acts(profile)
+    page = Page(profile, view)
+    page.settings().setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
+    page.setBackgroundColor(QColor("#070d1c"))
+    view.setPage(page)
+
+    door = QLocalServer()
+    door.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+    QLocalServer.removeServer(DOOR)
+    door.listen(DOOR)
+
+    def answer() -> None:
+        guest = door.nextPendingConnection()
+
+        def read() -> None:
+            while guest.canReadLine():
+                try:
+                    wish = json.loads(bytes(guest.readLine()).decode())
+                except ValueError:
+                    continue
+                if wish.get("what") == "come":
+                    view.called()
+                elif wish.get("what") == "act":
+                    acts.show(wish)
+
+        guest.readyRead.connect(read)
+        read()
+
+    door.newConnection.connect(answer)
+
+    view.closeEvent = lambda event: (view.settings_.setValue("window", view.saveGeometry()) if view.shape == "full" else None, app.quit())
+    QShortcut(QKeySequence("F11"), view, lambda: view.shape == "full" and (view.showNormal() if view.isFullScreen() else view.showFullScreen()))
+    QShortcut(QKeySequence("Ctrl+R"), view, view.reload)
+    QShortcut(QKeySequence("Ctrl+Q"), view, app.quit)
+
+    def loaded(ok: bool) -> None:
+        if not ok:  # the server is still starting
+            QTimer.singleShot(700, lambda: view.load(address))
+        elif not view.shape:  # the page says which shape it wants; without a word from it, the room
+            view.take("full")
+
+    page.loadFinished.connect(loaded)
+
+    # When memory runs out, Linux ends the part that draws the page and leaves an empty window
+    # (28 Dec 2026). It is drawn again, but not more than five times in ten minutes.
+    ends: list[float] = []
+
+    def drawn_again(status, code: int) -> None:
+        now = time.monotonic()
+        ends[:] = [t for t in ends if now - t < 600] + [now]
+        print(f"Jinn's page ended ({status}, {code}).", file=sys.stderr, flush=True)
+        if len(ends) <= 5:
+            QTimer.singleShot(2000 * len(ends), view.reload)
+
+    page.renderProcessTerminated.connect(drawn_again)
+
+    address = QUrl(HOME)
+    address.setQuery("window=1")
+    view.load(address)
+    if check := os.environ.get("JINN_WINDOW_CHECK"):  # used by the tests: report and quit
+
+        def report() -> None:
+            view.grab().save(check)
+            page.runJavaScript("[document.body.dataset.shape, document.body.dataset.orb, window.jinn.scene.fps, !!navigator.mediaDevices].join(' | ')", lambda text: (print(text, flush=True), app.quit()))
+
+        QTimer.singleShot(int(os.environ.get("JINN_WINDOW_WAIT", "12000")), report)
+    code = app.exec()
+    door.close()
+    acts.end()
+    view.setPage(None)
+    page.deleteLater()
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

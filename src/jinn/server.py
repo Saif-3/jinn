@@ -1,0 +1,1046 @@
+"""Jinn's local web app: the page (jinn/ui), brain, tools, terminal, speech and hearing.
+
+One loopback-only process serves everything, so the page and its API share an
+origin and no CORS is needed.
+
+Run with:  python -m jinn.server
+"""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import io
+import json
+import os
+
+os.environ.setdefault("OMP_NUM_THREADS", "4")  # voices and ears leave some of the processor to the picture
+import re
+import time
+import uuid
+import wave
+from collections import OrderedDict
+from pathlib import Path
+from typing import Any, Callable
+from urllib.parse import urlsplit
+
+import aiohttp
+import numpy as np
+from aiohttp import web
+
+from jinn.speech import ears, english_voice, piper_bn
+from jinn import brain, commands, facts, heard, media, notices, play, redesign, review, say, school, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
+from jinn.knowledge import NOTES
+from jinn.brain import Brain
+from jinn.eyes import EYES
+from jinn import online, workbench
+from jinn.face import FACE
+from jinn.hands import HANDS
+from jinn.learning import Learning
+from jinn.settings import SETTINGS
+from jinn.tools import ToolError, shell, vitals
+from jinn.watch import WATCHER
+
+HOST = "127.0.0.1"
+PORT = int(os.environ.get("JINN_PORT", "8786"))
+# Whisper models: a name already in the local cache, or a folder. Never downloaded here.
+HEAR_EN = os.environ.get("JINN_HEAR_EN", "small")
+HEAR_BN = os.environ.get(
+    "JINN_HEAR_BN", str(Path.home() / ".local/share/jinn/models/bangla-asr-ct2")
+)
+
+_UI = Path(__file__).resolve().parent / "ui"
+_ICON = _UI.parent / "jinn.svg"
+_KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
+
+MAX_TEXT = 8000
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+MAX_AUDIO_SECONDS = 180
+HEARING_MARGIN = 300  # silence kept after a recording, in hundredths of a second
+SPEECH_CHUNK = 300
+CONFIRM_SECONDS = 180
+MIN_VOICE = 0.15  # seconds of talking; a cough or a knock has less
+
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+class _ClientGone(Exception):
+    """The browser stopped listening (Stop button, closed tab)."""
+
+
+class _State:
+    def __init__(self, synthesize: Callable[..., dict] | None, transcribe: Callable[[bytes, str], str] | None, learning: Learning | None):
+        self.synthesize = synthesize
+        self.transcribe = transcribe or _transcribe
+        self.brain = Brain(learning)
+        self.brain_lock = asyncio.Lock()
+        self.speech_lock = asyncio.Lock()
+        self.hearing_lock = asyncio.Lock()
+        self.questions: dict[str, asyncio.Future[bool]] = {}
+        self.folders: dict[str, Path] = {}  # where each terminal is
+        self.heard: OrderedDict[str, tuple[bytes, str]] = OrderedDict()  # the last recordings, by the words found in them
+
+
+_STATE: web.AppKey[_State] = web.AppKey("jinn_state", _State)
+_WARM: web.AppKey[asyncio.Task] = web.AppKey("jinn_warm_up", asyncio.Task)
+_KEY_WATCH: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_watch", asyncio.Task)
+
+
+def clean_for_speech(text: str) -> str:
+    """Numbers, units and signs in words, without markdown."""
+    text = say.aloud(text, brain.detect_language(text))
+    return text if any(ch.isalnum() for ch in text) else ""
+
+
+def split_for_speech(text: str, limit: int = SPEECH_CHUNK) -> list[str]:
+    """Group sentences into chunks; the English voice has a hard input limit."""
+    pieces: list[str] = []
+    for sentence in re.split(r"(?<=[.!?।])\s+", text):
+        while len(sentence) > limit:
+            cut = sentence.rfind(" ", 1, limit)
+            cut = cut if cut > 0 else limit
+            pieces.append(sentence[:cut].strip())
+            sentence = sentence[cut:].strip()
+        if sentence:
+            pieces.append(sentence)
+    chunks: list[str] = []
+    for piece in pieces:
+        if chunks and len(chunks[-1]) + 1 + len(piece) <= limit:
+            chunks[-1] += " " + piece
+        else:
+            chunks.append(piece)
+    return chunks
+
+
+def trim_silence(audio: np.ndarray, rate: int) -> np.ndarray:
+    """Cut the silence a voice adds around each sentence, leaving a natural short pause."""
+    loud = np.flatnonzero(np.abs(audio) > 0.01)
+    if loud.size == 0:
+        return audio
+    return audio[max(0, loud[0] - rate // 50) : loud[-1] + rate // 5]
+
+
+def _error(status: int, message: str) -> web.Response:
+    return web.json_response({"error": message}, status=status, headers=_NO_STORE)
+
+
+@web.middleware
+async def _guard(request: web.Request, handler: Any) -> web.StreamResponse:
+    """Only this machine's own page may talk to Jinn (also stops DNS rebinding)."""
+    try:
+        host = urlsplit(f"//{request.headers.get('Host', '')}")
+        name, port = host.hostname, host.port or 80
+    except ValueError:
+        return _error(403, "forbidden host")
+    if name not in ("127.0.0.1", "localhost"):
+        return _error(403, "forbidden host")
+    if request.method not in ("GET", "HEAD"):
+        origin = request.headers.get("Origin")
+        if origin is not None and origin not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
+            return _error(403, "forbidden origin")
+    if request.method == "POST":
+        expected = "audio/" if request.path in ("/api/listen", "/api/voice", "/api/turn") else "application/json"
+        if not request.content_type.startswith(expected):
+            return _error(415, f"expected {expected}")
+    return await handler(request)
+
+
+async def _read_object(request: web.Request) -> dict[str, Any]:
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    return body if isinstance(body, dict) else {}
+
+
+async def _read_text(request: web.Request) -> tuple[dict[str, Any], str]:
+    body = await _read_object(request)
+    if not isinstance(body.get("text"), str):
+        raise ValueError("'text' is required")
+    text = body["text"].strip()
+    if not 1 <= len(text) <= MAX_TEXT:
+        raise ValueError(f"'text' must be 1 to {MAX_TEXT} characters")
+    return body, text
+
+
+async def _page(request: web.Request) -> web.Response:
+    """The page and its files. Only what lies in jinn/ui, by name."""
+    name = request.match_info.get("name", "index.html")
+    file = _ICON if name == _ICON.name else next((f for f in _UI.iterdir() if f.name == name and f.suffix in _KINDS), None)
+    if file is None:
+        return _error(404, "there is no such file")
+    if file.suffix == ".woff2":
+        return web.Response(body=file.read_bytes(), content_type=_KINDS[file.suffix], headers={"Cache-Control": "max-age=86400"})
+    return web.Response(body=file.read_bytes(), content_type=_KINDS[file.suffix], charset="utf-8", headers=_NO_STORE)
+
+
+async def _health(request: web.Request) -> web.Response:
+    ollama = ready = False
+    names: set[str] = set()
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3)) as http:
+            async with http.get(f"{brain.OLLAMA}/api/tags") as resp:
+                resp.raise_for_status()
+                names = {m.get("name") for m in (await resp.json()).get("models", [])}
+        ollama, ready = True, bool({brain.MODEL, f"{brain.MODEL}:latest"} & names)
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+        pass
+    return web.json_response(
+        {
+            "ok": True,
+            "ollama": ollama,
+            "model": brain.MODEL,
+            "model_ready": ready,
+            "online_model": brain.ONLINE_MODEL.split("/")[-1] if brain.nvidia_key() else None,
+            "models": brain.choices(sorted(names), brain.nvidia_key() is not None),
+            "hears": ["en", "bn"] if ears.installed() or Path(HEAR_BN).is_dir() else ["en"],
+        },
+        headers=_NO_STORE,
+    )
+
+
+def _event_stream(request: web.Request) -> tuple[web.StreamResponse, Callable[[dict[str, Any]], Any]]:
+    out = web.StreamResponse(headers=_NO_STORE)
+    out.content_type = "application/x-ndjson"
+    out.charset = "utf-8"
+
+    async def emit(event: dict[str, Any]) -> None:
+        if request.transport is None or request.transport.is_closing():
+            raise _ClientGone
+        try:
+            await out.write(json.dumps(event, ensure_ascii=False).encode() + b"\n")
+        except ConnectionError:
+            raise _ClientGone from None
+
+    return out, emit
+
+
+def _session_name(body: dict[str, Any]) -> str:
+    session = body.get("session")
+    if not isinstance(session, str) or not 1 <= len(session) <= 64:
+        raise ValueError("'session' must be 1 to 64 characters")
+    return session
+
+
+async def _chat(request: web.Request) -> web.StreamResponse:
+    try:
+        body, text = await _read_text(request)
+        session = _session_name(body)
+    except ValueError as exc:
+        return _error(400, str(exc))
+    state = request.app[_STATE]
+    out, emit = _event_stream(request)
+    await out.prepare(request)
+
+    async def ask(title: str, detail: str, say: str) -> bool:
+        """Show Saif exactly what will happen. Silence or a closed page means no."""
+        question = uuid.uuid4().hex
+        answer = state.questions[question] = asyncio.get_running_loop().create_future()
+        try:
+            await emit({"type": "confirm", "id": question, "title": title, "detail": detail, "say": say})
+            return await asyncio.wait_for(answer, CONFIRM_SECONDS)
+        except asyncio.TimeoutError:
+            return False
+        finally:
+            del state.questions[question]
+
+    try:
+        spoken = body.get("spoken") is True
+        study.LAST_USED[0] = time.monotonic()
+        if FACE.who == "guest":  # not Saif: a kind talk, and nothing on his laptop
+            began, bengali = time.monotonic(), brain.reply_language(text, "") == "bn"
+            await FACE.answer_guest(text, bengali, emit)
+            await emit({"type": "done", "turn": "", "language": "bn" if bengali else "en", "model": "guest", "online": True, "seconds": round(time.monotonic() - began, 1)})
+            await out.write_eof()
+            return out
+        other = await _second_opinion(state, text) if spoken else ""
+        async with state.brain_lock:
+            await state.brain.answer(session, text, emit, ask, spoken=spoken, other=other, bench=workbench.checked(body.get("bench")), **brain.choose(str(body.get("model", "auto")), text))
+        study.LAST_USED[0] = time.monotonic()
+    except brain.BrainError as exc:
+        try:
+            await emit({"type": "error", "message": str(exc)})
+        except _ClientGone:
+            return out
+    except _ClientGone:
+        return out
+    await out.write_eof()
+    return out
+
+
+async def _second_opinion(state: _State, text: str) -> str:
+    """What another Bengali ear heard in the same recordings, and the recordings kept to learn from."""
+    parts = [(words, *state.heard[words]) for words in list(state.heard) if words in text and len(words) > 1]
+    parts.sort(key=lambda p: text.index(p[0]))
+    for words, _, _ in parts:
+        state.heard.pop(words, None)
+    if not parts or state.transcribe is not _transcribe:
+        return ""
+
+    asyncio.get_running_loop().run_in_executor(None, study.keep_voice, parts)
+    if commands.match(text) or facts.wanted(text):
+        return ""  # clear enough, so no time is spent on it
+
+    def listen() -> str:
+        from faster_whisper.audio import decode_audio
+
+        latin = len(re.findall(r"[A-Za-z]+", text)) / max(1, len(re.findall(r"[A-Za-z]+|[\u0980-\u09ff]+", text)))
+        said = []
+        for _, sound, _ in parts:
+            audio = decode_audio(io.BytesIO(sound), sampling_rate=16000)[: 28 * 16000]
+            if latin < 0.6:
+                said.append(ears.second_opinion(audio))
+                continue
+            said.append(ears.only_words(audio))  # the English ear alone: a third of a second
+        return "" if _same_words(" ".join(said), text) else " ".join(said)
+
+    try:
+        return await asyncio.to_thread(listen)
+    except Exception as exc:  # only a help, never a reason to fail
+        print(f"Jinn second ear: {type(exc).__name__}: {exc}", flush=True)
+        return ""
+
+
+def _same_words(one: str, two: str) -> bool:
+    return re.findall(r"\w+", one.casefold()) == re.findall(r"\w+", two.casefold())
+
+
+async def _online(request: web.Request) -> web.Response:
+    """Does the online brain's key work (GET), look again, or take a new one (POST). The key itself is never sent back."""
+    if request.method == "POST":
+        body = await _read_object(request)
+        if isinstance(key := body.get("key"), str) and key.strip():
+            good, said = await online.renew(key[:400])
+            return web.json_response(online.shown() | {"good": good, "said": said}, headers=_NO_STORE)
+        await online.check()
+    elif not online.STATE["state"]:
+        await online.check()
+    return web.json_response(online.shown() | {"said": online.SAYS.get(online.STATE["state"], ("", ""))[0]}, headers=_NO_STORE)
+
+
+async def _face(request: web.Request) -> web.StreamResponse:
+    """Who is there: what is known (GET); look, learn, forget, or "it is me" (POST)."""
+    if request.method == "GET":
+        return web.json_response(FACE.shown(), headers=_NO_STORE)
+    body = await _read_object(request)
+    what = body.get("do")
+    if what == "learn":
+        out, emit = _event_stream(request)
+        await out.prepare(request)
+        steps = FACE.learn()
+        try:
+            async for step in steps:
+                await emit(step)
+        except (ToolError, OSError) as exc:
+            await emit({"type": "end", "good": False, "say": str(exc)})
+        except _ClientGone:
+            return out
+        finally:
+            await steps.aclose()
+        await out.write_eof()
+        return out
+    said = saw = ""
+    if what == "look":
+        before = FACE.who
+        try:
+            saw = await FACE.look(body.get("force") is True)
+        except (ToolError, OSError) as exc:
+            return web.json_response(FACE.shown() | {"error": str(exc)}, headers=_NO_STORE)
+        bengali = body.get("language") == "bn"
+        if saw == "other" and before != "guest":
+            said = FACE.greeting(bengali)
+        elif saw == "owner" and before == "guest":
+            said = "এই যে আপনি। আবার আপনার কথা শুনছি।" if bengali else "There you are. I am all yours again."
+    elif what == "me":
+        FACE.me()
+    elif what == "forget":
+        FACE.forget()
+    return web.json_response(FACE.shown() | {"saw": saw, "say": said}, headers=_NO_STORE)
+
+
+async def _sounds(request: web.Request) -> web.Response:
+    """Whether music plays, and turning it down while somebody talks."""
+    if request.method == "POST":
+        await media.duck((await _read_object(request)).get("low") is True)
+    return web.json_response(await media.state(), headers=_NO_STORE)
+
+
+async def _watch(request: web.Request) -> web.Response:
+    """Looking along: on or off, and what Jinn noticed."""
+    if request.method == "POST":
+        body = await _read_object(request)
+        WATCHER.start(str(body.get("language", "bn")), "") if body.get("on") is True else WATCHER.stop()
+    if request.query.get("here") == "1":
+        study.LAST_USED[0] = time.monotonic()  # he moves in Jinn: the study steps aside
+    tips, WATCHER.tips = WATCHER.tips, []
+    news, play.NEWS[:] = play.NEWS[:], []
+    return web.json_response({"on": WATCHER.on, "tips": tips, "news": news, "hands": HANDS.on, "eyes": EYES.on}, headers=_NO_STORE)
+
+
+async def _hands(request: web.Request) -> web.StreamResponse:
+    """Hand control: on, off, or (GET) where the joints are, about twenty times a second, for his eyes."""
+    if request.method == "POST":
+        body = await _read_object(request)
+        if "page" in body:  # the room says whether throws are meant for it
+            HANDS.page = body["page"] is True
+            return web.json_response({"on": HANDS.on}, headers=_NO_STORE)
+        try:
+            await asyncio.to_thread(HANDS.start) if body.get("on") is True else HANDS.stop()
+        except (ToolError, OSError) as exc:
+            return _error(503, str(exc))
+        return web.json_response({"on": HANDS.on}, headers=_NO_STORE)
+    out, emit = _event_stream(request)
+    await out.prepare(request)
+    try:
+        while HANDS.on:
+            await emit({"type": "hands", **HANDS.view})
+            await asyncio.sleep(0.033)
+        await emit({"type": "end", "error": HANDS.error})
+    except _ClientGone:
+        return out
+    await out.write_eof()
+    return out
+
+
+async def _growth(request: web.Request) -> web.Response:
+    """How much Jinn has really learned: checked notes and its test results, never a guess."""
+    grown = await asyncio.to_thread(study.growth)
+    grown["school"] = school.shown(await brain._loaded())
+    grown["studying"] = grown["studying"] or ("the school of the models" if school.running() else "")
+    return web.json_response(grown, headers=_NO_STORE)
+
+
+async def _space(request: web.Request) -> web.Response:
+    """His folders and open windows, for the page; or one of those windows to the front."""
+    if request.method == "POST":
+        try:
+            await space.to_front(str((await _read_object(request)).get("window", "")))
+        except ToolError as exc:
+            return _error(404, str(exc))
+        return web.Response(status=204)
+    return web.json_response({"folders": await asyncio.to_thread(space.folders), "windows": await space.windows()}, headers=_NO_STORE)
+
+
+async def _file(request: web.Request) -> web.Response:
+    """A card in front of him: its picture (GET), or what he does with it. Only files that were shown in this talk."""
+    brain_ = request.app[_STATE].brain
+    try:
+        if request.method == "GET":
+            files = brain_.session(str(request.query.get("session", ""))[:64]).files
+            number, large = int(request.query.get("n", 0)), request.query.get("large") == "1"
+            kind = space.face(files.path(f"file {number}"))
+            if request.query.get("count"):
+                return web.Response(text=str(await asyncio.to_thread(space.pages, files, number)), headers=_NO_STORE)
+            if large and "page" not in request.query:
+                try:
+                    path, type_ = space.whole(files, number)
+                except ToolError:
+                    pass
+                else:  # a page of his is looked at without running: no scripts, nothing from the internet
+                    shut = {"Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"} if type_ == "text/html" else {}
+                    return web.FileResponse(path, headers={**_NO_STORE, **shut, "Content-Type": type_ + ("; charset=utf-8" if shut else "")})
+            if kind == "text":
+                return web.Response(text=await asyncio.to_thread(space.first_lines, files, number, large), headers=_NO_STORE)
+            return web.Response(body=await asyncio.to_thread(space.thumbnail, files, number, large, max(1, int(request.query.get("page", 1)))), content_type="image/webp", headers=_NO_STORE)
+        body = await _read_object(request)
+        files = brain_.session(_session_name(body)).files
+        if folder := body.get("folder"):
+            place = files.path(str(folder))
+            inside = "" if place == files.home else str(place.relative_to(files.home))
+            return web.json_response({"cards": await space.lay_out(files, str(folder)), "path": inside, "places": [{"name": f["name"], "files": f["files"] + sum(d["files"] for d in f["folders"])} for f in await asyncio.to_thread(space.folders)]}, headers=_NO_STORE)
+        what, name = body.get("do"), f"file {int(body.get('n', 0))}"
+        if what == "open":
+            await brain.desk.open_file(files, name)
+        elif what == "folder":
+            await brain.desk.open_folder(files, files.show(files.path(name).parent))
+        elif what == "outside":
+            await brain.desk.open_folder(files, str(body.get("path", "home")), "file manager")
+        elif what == "keep":
+            files.held = files.path(name)
+        elif what == "drop":
+            files.held = None
+        else:
+            return _error(400, "'do' must be open, folder, keep or drop")
+    except (ToolError, OSError, ValueError) as exc:
+        return _error(404, str(exc))
+    return web.json_response({"ok": True}, headers=_NO_STORE)
+
+
+async def _look(request: web.Request) -> web.Response:
+    """The page says after a change of its own design that it runs, or what went wrong."""
+    redesign.alive(str((await _read_object(request)).get("error") or ""))
+    return web.Response(status=204)
+
+
+async def _thing(request: web.Request) -> web.StreamResponse:
+    """An open 3D model that lies on the laptop, for the workbench."""
+    try:
+        return web.FileResponse(things.model(str(request.query.get("id", ""))), headers={"Content-Type": "model/gltf-binary", "Cache-Control": "max-age=86400"})
+    except ToolError as exc:
+        return _error(404, str(exc))
+
+
+async def _report(request: web.Request) -> web.Response:
+    """What was learned, day by day."""
+    return web.json_response(await asyncio.to_thread(study.report), headers=_NO_STORE)
+
+
+async def _manual(request: web.Request) -> web.Response:
+    """How Jinn is used, as Jinn itself knows it."""
+    text = (Path(space.__file__).parent / "skills" / "9-manual.md").read_text("utf-8")
+    return web.Response(text=text.split("---", 2)[-1].strip(), headers=_NO_STORE)
+
+
+async def _school(request: web.Request) -> web.Response:
+    """The lessons the models give each other: begin, end, or what happened since a number."""
+    if request.method == "POST":
+        if (await _read_object(request)).get("on") is not True:
+            return web.json_response({"said": school.stop()}, headers=_NO_STORE)
+        if not brain.nvidia_key():
+            return _error(503, "The online teacher needs its key")
+        if brain.free_memory() < 3.4 and not await brain._loaded():
+            return _error(503, "The laptop's memory is nearly full. Close a large program first")
+        return web.json_response({"said": school.start()}, headers=_NO_STORE)
+    try:
+        after = int(request.query.get("after") or 0)
+    except ValueError:
+        after = 0
+    said = {"events": [e for e in school.EVENTS if e["at"] > after], "studying": school.running()}
+    if request.query.get("lately"):
+        said["lately"] = await asyncio.to_thread(school.lately)
+    return web.json_response(said, headers=_NO_STORE)
+
+
+async def _judge(request: web.Request) -> web.Response:
+    """What waits for his verdict, and his verdict."""
+    from jinn import judge
+
+    if request.method == "GET":
+        return web.json_response(await asyncio.to_thread(judge.shown), headers=_NO_STORE)
+    asked, learning = await _read_object(request), request.app[_STATE].brain.learning
+    try:
+        if asked.get("more"):
+            count = await judge.unsure(learning, 3)
+            if brain.nvidia_key():
+                count += await judge.think_up(3)
+            return web.json_response({"count": count}, headers=_NO_STORE)
+        said = await judge.decide(str(asked.get("id", "")), learning, tool=asked.get("tool"), who=str(asked.get("who", "")), ok=asked.get("ok") if isinstance(asked.get("ok"), bool) else None, right=str(asked.get("right", "")), share=asked.get("share") is True, skip=asked.get("skip") is True)
+    except KeyError:
+        return _error(404, "This card is not there any more")
+    except (ValueError, brain.BrainError) as exc:
+        return _error(503, str(exc))
+    return web.json_response(said, headers=_NO_STORE)
+
+
+async def _note(request: web.Request) -> web.Response:
+    """The text of one light in the mind. Numbered like the lights: the last seven hundred notes."""
+    NOTES.load()
+    newest = NOTES.notes[-700:]
+    try:
+        note = newest[int(request.query.get("n", -1))]
+    except (ValueError, IndexError):
+        return _error(404, "there is no such note")
+    return web.json_response({"text": f"{note['text'][:420]}", "source": note.get("source", "")}, headers=_NO_STORE)
+
+
+async def _history(request: web.Request) -> web.Response:
+    """What was said before, newest last: a page of it, or everything about a word."""
+    try:
+        before = float(request.query.get("before") or 0)
+    except ValueError:
+        return _error(400, "'before' must be a time")
+    learning = request.app[_STATE].brain.learning
+    return web.json_response(await asyncio.to_thread(learning.history, before, request.query.get("find", "")[:200]), headers=_NO_STORE)
+
+
+async def _learned(request: web.Request) -> web.Response:
+    """The lessons that came from him, which he can take back, and the plain count of today."""
+    learning = request.app[_STATE].brain.learning
+    if request.method == "POST":
+        learning.drop(str((await _read_object(request)).get("drop", "")))
+    lessons = [{key: lesson.get(key, "") for key in ("id", "question", "answer")} for lesson in reversed(learning.lessons.values())]
+    rows = review.judged(review.turns(learning, 16))
+    bad, good = (sum(kind == wanted for _, kind, _ in rows) for wanted in ("bad", "good"))
+    today = f"In the last hours: {len(rows)} answers. You were not content with {bad} of them and praised {good}." if rows else "Nothing was asked in the last hours."
+    return web.json_response({"lessons": lessons, "waiting": await asyncio.to_thread(study.waiting), "today": today}, headers=_NO_STORE)
+
+
+async def _settings(request: web.Request) -> web.Response:
+    if request.method == "POST":
+        body = await _read_object(request)
+        try:
+            SETTINGS.set(str(body.get("name")), body.get("value"))
+        except (ValueError, TypeError) as exc:
+            return _error(400, str(exc))
+    return web.json_response(SETTINGS.all(), headers=_NO_STORE)
+
+
+async def _keys(request: web.Request) -> web.Response:
+    """KDE's own page for shortcuts. He sets the key there himself."""
+    await asyncio.create_subprocess_exec("systemsettings", "kcm_keys", stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+    return web.Response(status=204)
+
+
+async def _memory(request: web.Request) -> web.Response:
+    """What Jinn remembers, for Saif to see and to delete."""
+    if request.method == "POST":
+        body = await _read_object(request)
+        brain.MEMORY.drop(str(body.get("forget", "")))
+    return web.json_response({"facts": brain.MEMORY.known(online=False, limit=200)[::-1]}, headers=_NO_STORE)
+
+
+async def _vitals(request: web.Request) -> web.Response:
+    """The laptop's pulse, for the panel."""
+    return web.json_response(await asyncio.to_thread(vitals), headers=_NO_STORE)
+
+
+async def _confirm(request: web.Request) -> web.Response:
+    body = await _read_object(request)
+    answer = request.app[_STATE].questions.get(body.get("id"))
+    if answer is None or answer.done():
+        return _error(404, "that question is no longer open")
+    if not isinstance(body.get("allow"), bool):  # neither yes nor no: the question stays open, it is never taken for a no
+        return _error(400, "'allow' must be true or false")
+    if body.get("allow") is True and HANDS.clicked():
+        return _error(409, "A hand gesture cannot say yes. Use the mouse, or say it")
+    answer.set_result(body.get("allow") is True)
+    return web.Response(status=204)
+
+
+async def _feedback(request: web.Request) -> web.Response:
+    body = await _read_object(request)
+    correction = body.get("correction") or ""
+    if not isinstance(body.get("good"), bool) or not isinstance(correction, str) or len(correction) > MAX_TEXT:
+        return _error(400, "'good' must be true or false")
+    try:
+        learned = await asyncio.to_thread(
+            request.app[_STATE].brain.learning.feedback, str(body.get("turn")), body["good"], correction
+        )
+    except KeyError:
+        return _error(404, "that answer is no longer in memory")
+    return web.json_response({"learned": learned}, headers=_NO_STORE)
+
+
+async def _wake(request: web.Request) -> web.Response:
+    """He chose a model on the laptop: bring it into memory now, not at his first question."""
+    name = brain.choose(str((await _read_object(request)).get("model")), "").get("local_model") or brain.MODEL
+    return web.json_response({"awake": await brain.wake(name)}, headers=_NO_STORE)
+
+
+async def _terminal(request: web.Request) -> web.StreamResponse:
+    """Run a command Saif typed himself in the terminal window."""
+    try:
+        body, command = await _read_text(request)
+        session = _session_name(body)
+    except ValueError as exc:
+        return _error(400, str(exc))
+    folders = request.app[_STATE].folders
+    out, emit = _event_stream(request)
+    await out.prepare(request)
+    run = shell(command, folders.get(session, Path.home()), seconds=1800)
+    try:
+        async for event in run:
+            if event[0] == "out":
+                await emit({"type": "out", "text": event[1]})
+            else:
+                folders[session] = event[2]
+                shown = str(event[2]).replace(str(Path.home()), "~", 1)
+                await emit({"type": "end", "code": event[1], "folder": shown})
+    except _ClientGone:
+        return out
+    finally:
+        await run.aclose()
+    await out.write_eof()
+    return out
+
+
+def _wav(audio: np.ndarray, rate: int) -> bytes:
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes((np.clip(audio, -1.0, 1.0) * 32767).astype("<i2").tobytes())
+    return buffer.getvalue()
+
+
+def _speech_wav(synthesize: Callable[..., dict] | None, text: str, voice: str = "", english: str = "") -> tuple[bytes, str]:
+    if synthesize is None and brain.detect_language(text) != "bn" and english != "lily" and english_voice.installed():
+
+        def synthesize(chunk: str, **_: Any) -> dict:
+            return english_voice.synthesize(chunk, english)
+
+    elif synthesize is None and brain.detect_language(text) == "bn" and voice != "swara" and piper_bn.installed():
+
+        def synthesize(chunk: str, **_: Any) -> dict:
+            return piper_bn.synthesize(chunk, voice or "nodi")
+
+    elif synthesize is None:
+        synthesize = _other_voice(text)
+    language = brain.detect_language(text)
+    parts = [synthesize(chunk, language=language, connectivity="OFFLINE_ONLY") for chunk in split_for_speech(text)]
+    audio = np.concatenate([np.asarray(p["audio"], dtype=np.float32).reshape(-1) for p in parts])
+    if audio.size == 0:
+        raise RuntimeError("the voice engine returned no audio")
+    audio = trim_silence(audio, int(parts[0]["sample_rate"]))
+    return _wav(audio, int(parts[0]["sample_rate"])), str(parts[0].get("backend", "unknown"))
+
+
+def _other_voice(text: str) -> Callable[..., dict]:
+    """Swara, where that voice is installed; otherwise it is said which voice is missing."""
+    if brain.detect_language(text) == "bn" and (Path.home() / ".local/share/jinn/models/tiny-swara/tiny_voca").is_dir():
+        from jinn.speech import swara
+
+        return lambda chunk, **_: swara.synthesize(chunk)
+    raise RuntimeError("This voice is not installed yet. Open Settings, then “Models and set-up”")
+
+
+async def _speak(request: web.Request) -> web.Response:
+    try:
+        body, text = await _read_text(request)
+    except ValueError as exc:
+        return _error(400, str(exc))
+    voice, english = str(body.get("voice", "")), str(body.get("english", ""))
+    text = clean_for_speech(text)
+    if not text:
+        return _error(400, "nothing to say")
+    state = request.app[_STATE]
+    try:
+        async with state.speech_lock:
+            wav, voice = await asyncio.to_thread(_speech_wav, state.synthesize, text, voice, english)
+    except Exception as exc:  # any voice failure must reach the page, not kill the chat
+        return _error(500, f"{type(exc).__name__}: {exc}")
+    return web.Response(body=wav, content_type="audio/wav", headers={**_NO_STORE, "X-Jinn-Voice": voice})
+
+
+@functools.lru_cache(maxsize=2)
+def _whisper(name: str) -> Any:
+    from faster_whisper import WhisperModel  # heavy: only when the microphone is used
+
+    return WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=4, local_files_only=True)
+
+
+def voice_seconds(audio: np.ndarray) -> float:
+    """How much of a 16 kHz recording is a person talking, not a knock, a click or rustling."""
+    return sum(part["end"] - part["start"] for part in _voice_parts(audio)) / 16000
+
+
+def only_talk(audio: np.ndarray) -> tuple[np.ndarray, str]:
+    """The recording without coughs, and whether somebody talks in it: "talk", "doubt" or "nothing"."""
+    parts = _voice_parts(audio)
+    if sum(part["end"] - part["start"] for part in parts) < MIN_VOICE * 16000:
+        return audio, "nothing"
+    return ears.without_coughs(audio, parts)
+
+
+def _voice_parts(audio: np.ndarray) -> list[dict]:
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    options = VadOptions(threshold=0.6, min_speech_duration_ms=100, min_silence_duration_ms=100, speech_pad_ms=0)
+    return get_speech_timestamps(audio, options)
+
+
+def _transcribe(recording: bytes, language: str) -> str:
+    from faster_whisper.audio import decode_audio
+
+    audio = decode_audio(io.BytesIO(recording), sampling_rate=16000)
+    if audio.size > MAX_AUDIO_SECONDS * 16000:
+        raise ValueError(f"the recording is longer than {MAX_AUDIO_SECONDS} seconds")
+    # Whisper invents words for silence and noise, so do not ask it about a recording without a voice.
+    if audio.size < 16000 * 0.3 or float(np.abs(audio).max()) < 0.01 :
+        return ""
+    audio, left = only_talk(audio)
+    # In doubt the English ear decides: on coughs it hears nothing at all, on his voice always something.
+    if left == "nothing" or left == "doubt" and ears.installed() and not re.sub(r"(?i)\b(?:uh+|um+|m+-?hm+|mm+|hm+|ah+|oh)\b|\W", "", ears.only_words(audio)):
+        return ""
+    if ears.installed():
+        if language != "both" and (text := _hear_long(audio, language)):
+            return text
+        if language == "both":  # a single yes or no is too short to tell the language
+            return " | ".join(ears.hear(audio, code)[0] for code in ("bn", "en"))
+        return ""
+    if language == "both":  # a single yes or no is too short to tell the language
+        return " | ".join(_transcribe_short(_whisper(name), audio, code) for name, code in ((HEAR_BN, "bn"), (HEAR_EN, "en")))
+    if language.startswith("auto"):
+        language = _spoken_language(audio, before=language[5:])
+    whisper = _whisper(HEAR_BN if language == "bn" else HEAR_EN)
+    if audio.size > 25 * 16000:
+        segments, _ = whisper.transcribe(
+            audio, language=language, beam_size=1, temperature=0.0, condition_on_previous_text=False, without_timestamps=True
+        )
+        return " ".join(segment.text.strip() for segment in segments).strip()
+    # A single short word is sometimes missed at first; a little more silence before it helps.
+    return _transcribe_short(whisper, audio, language) or _transcribe_short(whisper, np.pad(audio, (6400, 0)), language)
+
+
+# Names the model writes as something more common. Only what Saif would hardly ever mean.
+_MEANT = [(re.compile(r"(?i)\bbangalore\b"), "Bangla"), (re.compile(r"(?i)\bjin\b"), "Jinn"), (re.compile(r"(?i)^((?:hey|hi|hello|ok|okay)[, ]+)(?:gene|jean|jin|gin|zinn)\b"), r"\1Jinn")]
+
+
+def _hear_long(audio: np.ndarray, language: str) -> str:
+    """Up to 28 seconds at once; anything longer is cut where he takes a breath."""
+    texts = []
+    while audio.size:
+        piece = audio[: 28 * 16000]
+        if audio.size > piece.size:
+            loud = np.abs(piece[14 * 16000 :]).reshape(-1, 1600).mean(1)
+            piece = piece[: 14 * 16000 + int(loud.argmin()) * 1600 + 800]
+        audio = audio[piece.size :]
+        if language.startswith("auto") and (text := ears.surely_english(piece, voice_seconds(piece), language[5:])) and not ears.phantom(text, piece, voice_seconds(piece)):
+            texts.append(text)
+            continue
+        text, spoken, english = ears.hear(piece, language if language in ("bn", "en") else "auto")
+        if language.startswith("auto-") and spoken != language[5:] and 0.1 < english < 0.9 and piece.size < 16000 * 2:
+            text = ears.hear(piece, language[5:])[0]  # a word or two in between keeps the language before it
+        if ears.phantom(text, piece, voice_seconds(piece)):
+            continue
+        if language.startswith("auto"):
+            text = ears.english_first(text, piece, language[5:], _spoken_language if Path(HEAR_BN).is_dir() else None)
+        texts.append(text)
+    text = " ".join(filter(None, texts))
+    for pattern, meant in _MEANT:
+        text = pattern.sub(meant, text)
+    if text and not re.search(r"[\u0980-\u09ff]", text):
+        text = heard.mend(text, known=commands.match(text) is not None)
+    return text
+
+
+def _spoken_language(audio: np.ndarray, before: str = "") -> str:
+    """English or Bengali, from the first seconds. The model often calls Bengali Hindi or
+    Assamese, so everything that is not English counts as Bengali, the only other choice.
+    One or two words are often misjudged, so then the language used before counts too."""
+    if not Path(HEAR_BN).is_dir():
+        return "en"
+    whisper = _whisper(HEAR_EN)
+    likely = dict(whisper.model.detect_language(_ears(whisper, audio[: 16000 * 4]))[0])
+    english = likely.get("<|en|>", 0)
+    if before and voice_seconds(audio) < 1.1 and 0.03 < english < 0.97:
+        return before
+    return "en" if english > 0.5 else "bn"
+
+
+def _ears(whisper: Any, audio: np.ndarray) -> Any:
+    """Whisper normally processes 30 seconds however short the sentence is. Giving it
+    only the real length is about ten times faster on this laptop."""
+    import ctranslate2
+
+    features = whisper.feature_extractor(audio)
+    frames = min(3000, audio.size // 160 + HEARING_MARGIN)
+    features = features[:, :frames]
+    features = np.pad(features, ((0, 0), (0, frames - features.shape[-1])))
+    return ctranslate2.StorageView.from_array(np.ascontiguousarray(features[None], dtype=np.float32))
+
+
+def _transcribe_short(whisper: Any, audio: np.ndarray, language: str) -> str:
+    from faster_whisper.tokenizer import Tokenizer
+
+    tokenizer = Tokenizer(whisper.hf_tokenizer, whisper.model.is_multilingual, task="transcribe", language=language)
+    heard = whisper.model.generate(
+        _ears(whisper, audio),
+        [[*tokenizer.sot_sequence, tokenizer.no_timestamps]],
+        # Hesitating ("কি কি কি") sent the Bangla model round in circles. Both settings
+        # together brought it from 36 to 24 wrong words in 100 on recordings of real people.
+        beam_size=5,
+        no_repeat_ngram_size=5 if language == "bn" else 0,
+        max_length=224,
+    )
+    text = tokenizer.decode(heard[0].sequences_ids[0]).strip()
+    # On a short recording Whisper sometimes repeats everything. Numbers are left as heard.
+    return re.sub(r"^(.{8,}?|\D+?)(?:\s+\1)+$", r"\1", text, flags=re.S)
+
+
+async def _listen(request: web.Request) -> web.Response:
+    """Turn a recording into text."""
+    language = request.query.get("language", "auto")
+    if language not in ("auto", "auto-bn", "auto-en", "both", "bn", "en"):
+        return _error(400, "'language' must be auto, both, bn or en")
+    state = request.app[_STATE]
+    if language == "bn" and state.transcribe is _transcribe and not ears.installed() and not Path(HEAR_BN).is_dir():
+        return _error(503, "The Bangla listening model is not installed yet")
+    recording = await request.read()
+    if not recording:
+        return _error(400, "the recording is empty")
+    started = time.monotonic()
+    try:
+        async with state.hearing_lock:
+            text = await asyncio.to_thread(state.transcribe, recording, language)
+    except Exception as exc:  # any hearing failure must reach the page
+        return _error(500, f"{type(exc).__name__}: {exc}")
+    if text and language != "both":
+        state.heard[text] = (recording, language)
+        while len(state.heard) > 12:
+            state.heard.popitem(last=False)
+    whole = bool(text) and language != "both" and commands.match(text) is not None  # a command that is complete: the page need not wait for more
+    return web.json_response({"text": text, "command": whole, "seconds": round(time.monotonic() - started, 1)}, headers=_NO_STORE)
+
+
+@functools.lru_cache(maxsize=1)
+def _turn_model() -> Any:
+    from jinn.speech.ears import FOLDER
+
+    path = FOLDER / "smart-turn.onnx"
+    if not path.is_file():
+        return None
+    import onnxruntime
+
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = 2
+    from faster_whisper.feature_extractor import FeatureExtractor
+
+    return onnxruntime.InferenceSession(str(path), options, providers=["CPUExecutionProvider"]), FeatureExtractor(feature_size=80, chunk_length=8)
+
+
+def turn_finished(audio: np.ndarray) -> float:
+    """How likely it is that somebody has finished talking, from the sound of the last 8 seconds.
+    A pause in the middle of a sentence keeps its melody in the air."""
+    found = _turn_model()
+    if found is None:
+        return 0.5
+    session, features = found
+    audio = audio[-8 * 16000 :]
+    audio = np.pad(audio, (8 * 16000 - audio.size, 0)).astype(np.float32)
+    audio = (audio - audio.mean()) / np.sqrt(audio.var() + 1e-7)
+    mel = features(audio, padding=0)[:, :800]
+    mel = np.pad(mel, ((0, 0), (0, 800 - mel.shape[-1])))
+    return float(session.run(None, {"input_features": mel[None].astype(np.float32)})[0].reshape(-1)[0])
+
+
+def _sound(recording: bytes) -> np.ndarray:
+    try:
+        with wave.open(io.BytesIO(recording)) as wav:
+            if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (16000, 1, 2):
+                raise ValueError("16 kHz mono sound is needed")
+            return np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2").astype(np.float32) / 32768
+    except (wave.Error, EOFError) as exc:
+        raise ValueError(f"unreadable sound: {exc}") from None
+
+
+async def _turn(request: web.Request) -> web.Response:
+    """Asked at every pause: has he finished, or is he only thinking of the next word?"""
+    try:
+        audio = _sound(await request.read())
+    except ValueError as exc:
+        return _error(400, str(exc))
+    return web.json_response({"finished": round(await asyncio.to_thread(turn_finished, audio), 3)}, headers=_NO_STORE)
+
+
+async def _voice(request: web.Request) -> web.Response:
+    """Whether the last moment of sound was a voice, asked while Jinn is busy or talking."""
+    try:
+        audio = _sound(await request.read())
+    except ValueError as exc:
+        return _error(400, str(exc))
+
+    def talk() -> float:
+        clean, left = only_talk(audio[-16000 * 3 :])
+        return voice_seconds(clean) if left == "talk" else 0.0
+
+    return web.json_response({"voice": round(await asyncio.to_thread(talk), 2)}, headers=_NO_STORE)
+
+
+async def _forget(request: web.Request) -> web.Response:
+    request.app[_STATE].brain.sessions.pop(request.match_info["id"], None)
+    return web.Response(status=204)
+
+
+def create_app(
+    synthesize: Callable[..., dict] | None = None,
+    transcribe: Callable[[bytes, str], str] | None = None,
+    learning: Learning | None = None,
+) -> web.Application:
+    app = web.Application(middlewares=[_guard], client_max_size=MAX_AUDIO_BYTES)
+    app[_STATE] = _State(synthesize, transcribe, learning)
+    app.router.add_get("/", _page)
+    app.router.add_get("/ui/{name}", _page)
+    app.router.add_get("/api/health", _health)
+    app.router.add_post("/api/chat", _chat)
+    app.router.add_post("/api/confirm", _confirm)
+    app.router.add_get("/api/history", _history)
+    app.router.add_get("/api/learned", _learned)
+    app.router.add_post("/api/learned", _learned)
+    app.router.add_get("/api/settings", _settings)
+    app.router.add_post("/api/settings", _settings)
+    app.router.add_post("/api/keys", _keys)
+    app.router.add_get("/api/online", _online)
+    app.router.add_get("/api/face", _face)
+    app.router.add_post("/api/face", _face)
+    app.router.add_post("/api/online", _online)
+    app.router.add_get("/api/memory", _memory)
+    app.router.add_post("/api/memory", _memory)
+    app.router.add_get("/api/vitals", _vitals)
+    app.router.add_post("/api/feedback", _feedback)
+    app.router.add_post("/api/wake", _wake)
+    app.router.add_get("/api/sounds", _sounds)
+    app.router.add_post("/api/sounds", _sounds)
+    app.router.add_get("/api/watch", _watch)
+    app.router.add_post("/api/watch", _watch)
+    app.router.add_get("/api/hands", _hands)
+    app.router.add_post("/api/hands", _hands)
+    app.router.add_get("/api/growth", _growth)
+    app.router.add_get("/api/judge", _judge)
+    app.router.add_post("/api/judge", _judge)
+    app.router.add_get("/api/note", _note)
+    app.router.add_get("/api/school", _school)
+    app.router.add_post("/api/school", _school)
+    app.router.add_get("/api/space", _space)
+    app.router.add_post("/api/space", _space)
+    app.router.add_post("/api/look", _look)
+    app.router.add_get("/api/report", _report)
+    app.router.add_get("/api/thing", _thing)
+    app.router.add_get("/api/manual", _manual)
+    app.router.add_get("/api/file", _file)
+    app.router.add_post("/api/file", _file)
+    app.router.add_post("/api/terminal", _terminal)
+    app.router.add_post("/api/speak", _speak)
+    app.router.add_post("/api/listen", _listen)
+    app.router.add_post("/api/voice", _voice)
+    app.router.add_post("/api/turn", _turn)
+    app.router.add_delete("/api/session/{id}", _forget)
+    return app
+
+
+async def _warm_up(app: web.Application) -> None:
+    """Load the voice and the ears before they are needed, so the first use is not slow."""
+
+    def load() -> None:
+        for step in (
+            lambda: _transcribe(_speech_wav(None, "Hello, how are you?")[0], "en"),
+            lambda: _transcribe(_speech_wav(None, "আপনি কেমন আছেন?")[0], "bn"),
+            lambda: turn_finished(np.zeros(16000, np.float32)),
+            lambda: [english_voice.installed() and english_voice.synthesize(clean_for_speech(said)) for said in commands.OFTEN],
+            lambda: ears.kind_of_sound(np.zeros(16000, np.float32)),
+        ):
+            try:
+                step()
+            except Exception as exc:  # reported again, on the page, when it is really used
+                print(f"Jinn warm-up: {type(exc).__name__}: {exc}", flush=True)
+
+    app[_WARM] = asyncio.create_task(asyncio.to_thread(load))
+
+
+async def _hands_off(app: web.Application) -> None:
+    HANDS.stop()
+    EYES.stop()
+    if watching := app.get(_KEY_WATCH):
+        watching.cancel()
+
+
+async def _open_eyes(app: web.Application) -> None:
+    EYES.follow()
+    app[_KEY_WATCH] = asyncio.create_task(online.watch())
+
+
+def main() -> None:
+    app = create_app()
+    app.on_startup.append(_warm_up)
+    app.on_startup.append(study.start)
+    app.on_startup.append(notices.start)
+    app.on_cleanup.append(notices.stop)
+    app.on_startup.append(_open_eyes)
+    app.on_cleanup.append(_hands_off)
+    print(f"Jinn: http://{HOST}:{PORT}", flush=True)
+    web.run_app(app, host=HOST, port=PORT, print=None, handler_cancellation=True, shutdown_timeout=3)
+
+
+if __name__ == "__main__":
+    main()
