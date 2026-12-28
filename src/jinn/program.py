@@ -7,13 +7,14 @@ the mistake back, up to three times. What worked is kept as an example for the n
 
 from __future__ import annotations
 
-import json
 import re
 import unicodedata
 from pathlib import Path
 from typing import Any
 
 import aiohttp
+
+from .system import machine, place
 
 _KINDS = (  # words he uses, ending
     (r"\bhtml\b|web ?page|web ?site|\bgame\b|calculator|dashboard|\bto-?do\b|\btimer\b|\bquiz\b|\bui\b|ওয়েব|গেম|ক্যালকুলেটর|কুইজ|টাইমার", ".html"),
@@ -165,10 +166,10 @@ def _mistake_in_page(page: str) -> str:
         return "The file stops in the middle. Write it shorter, and complete."
     if shutil.which("node"):
         for script in scripts:
-            with tempfile.NamedTemporaryFile("w", suffix=".mjs" if "import " in script else ".js", encoding="utf-8") as handle:
-                handle.write(script)
-                handle.flush()
-                done = subprocess.run(["node", "--check", handle.name], capture_output=True, text=True, timeout=15)
+            with tempfile.TemporaryDirectory(prefix="jinn-") as folder:
+                written = Path(folder) / ("page.mjs" if "import " in script else "page.js")
+                written.write_text(script, "utf-8")
+                done = subprocess.run(["node", "--check", str(written)], capture_output=True, text=True, encoding="utf-8", timeout=15, **machine.NO_WINDOW)
             if done.returncode:
                 return re.sub(r"/\S*/", "", done.stderr.strip())[:400]
     used = {name for script in scripts for name in re.findall(r"getElementById\(\s*['\"]([\w-]+)['\"]", script)}
@@ -180,15 +181,18 @@ def _mistake_in_page(page: str) -> str:
     return ""
 
 
+def window_python() -> str:
+    """The Python that has Qt. On Linux that is the system's own, on Windows everything is in one."""
+    return "/usr/bin/python3" if not place.WINDOWS and Path("/usr/bin/python3").exists() else str(place.python_of("window"))
+
+
 async def _open_quietly(path: Path) -> str:
     """The page is opened unseen and without internet, its buttons are pressed; its first mistake comes back."""
     import asyncio
     import os
 
-    if not Path("/usr/bin/python3").exists():
-        return ""
     process = await asyncio.create_subprocess_exec(
-        "/usr/bin/python3", str(Path(__file__).with_name("try_page.py")), str(path), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=os.environ | {"QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": ""}
+        window_python(), str(Path(__file__).with_name("try_page.py")), str(path), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=os.environ | {"QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": ""}, **machine.NO_WINDOW,
     )
     try:
         out, _ = await asyncio.wait_for(process.communicate(), 20)

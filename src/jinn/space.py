@@ -13,6 +13,7 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -22,6 +23,7 @@ from typing import Any
 
 import aiohttp
 
+from .system import machine, place
 from .learning import DEFAULT_FOLDER
 from .tools import _SECRET_NAME, _SKIP_FOLDERS, TOOLS, Files, Result, Tool, ToolError
 from .windows import DESKTOP
@@ -51,7 +53,7 @@ def showable(text: str) -> str:
 def _thing(files: Files, path: Path) -> dict:
     """What the map shows of a file: its kind, its name, and the folder it lies in."""
     inside = path.parent
-    at = str(inside.relative_to(files.home)) if inside != files.home and files.home in inside.parents else ""
+    at = inside.relative_to(files.home).as_posix() if inside != files.home and files.home in inside.parents else ""
     return {"kind": "folder" if path.is_dir() or not path.suffix and not path.is_file() else path.suffix.lower().lstrip(".") or "file", "file": path.name[:80], "at": "/".join(at.split("/")[:2])}
 
 
@@ -172,14 +174,52 @@ _two = threading.Semaphore(2)  # pictures are made two at a time, so that the pa
 
 def _run(*command: str) -> bytes:
     try:
-        return subprocess.run(("nice", "-n", "5", *command), capture_output=True, timeout=12, stdin=subprocess.DEVNULL).stdout
+        return subprocess.run(command if place.WINDOWS else ("nice", "-n", "5", *command), capture_output=True, timeout=12, stdin=subprocess.DEVNULL, **machine.NO_WINDOW).stdout
     except (OSError, subprocess.TimeoutExpired):
         return b""
 
 
 def pages(files: Files, number: int) -> int:
+    if not shutil.which("pdfinfo"):
+        import pypdfium2
+
+        paper = pypdfium2.PdfDocument(files.path(f"file {number}"))
+        try:
+            return len(paper)
+        finally:
+            paper.close()
     told = re.search(rb"Pages:\s+(\d+)", _run("pdfinfo", str(files.path(f"file {number}"))))
     return int(told[1]) if told else 1
+
+
+def _paper(path: Path, page: int, side: int) -> io.BytesIO:
+    """One page of a PDF where poppler is not installed, as on Windows."""
+    import pypdfium2
+
+    out, paper = io.BytesIO(), pypdfium2.PdfDocument(path)
+    try:
+        sheet = paper[max(0, min(len(paper), page) - 1)]
+        sheet.render(scale=side / max(sheet.get_size())).to_pil().convert("RGB").save(out, "JPEG", quality=90)
+    finally:
+        paper.close()
+    out.seek(0)
+    return out
+
+
+def _frame(path: Path) -> io.BytesIO:
+    """One frame of a film where ffmpeg is not installed."""
+    import av
+
+    out = io.BytesIO()
+    try:
+        with av.open(str(path)) as film:
+            if (film.duration or 0) > 4_000_000:
+                film.seek(2_000_000)
+            next(film.decode(video=0)).to_image().save(out, "JPEG")
+    except (av.error.FFmpegError, StopIteration, IndexError):
+        pass
+    out.seek(0)
+    return out
 
 
 def thumbnail(files: Files, number: int, large: bool = False, page: int = 1) -> bytes:
@@ -195,7 +235,11 @@ def thumbnail(files: Files, number: int, large: bool = False, page: int = 1) -> 
 
     with _two:
         source: Any = path
-        if ending == ".pdf":
+        if ending == ".pdf" and not shutil.which("pdftoppm"):
+            source = _paper(path, page, 1500 if large else 420)
+        elif ending in _FILMS and not shutil.which("ffmpeg"):
+            source = _frame(path)
+        elif ending == ".pdf":
             source = io.BytesIO(_run("pdftoppm", "-f", str(page), "-l", str(page), "-scale-to", "1500" if large else "420", "-jpeg", str(path)))
         elif ending in _FILMS:
             source = io.BytesIO(_run("ffmpeg", "-v", "error", "-ss", "2", "-i", str(path), "-frames:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-") or _run("ffmpeg", "-v", "error", "-i", str(path), "-frames:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-"))

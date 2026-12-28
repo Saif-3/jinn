@@ -17,7 +17,6 @@ import sqlite3
 import sys
 import time
 import urllib.request
-from pathlib import Path
 
 from .things import _FROM, FOLDER
 

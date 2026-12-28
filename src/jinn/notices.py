@@ -15,6 +15,7 @@ import shutil
 import time
 from collections import deque
 
+from .system import place
 from .tools import TOOLS, Files, Result, Tool, ToolError
 
 SEEN: deque[dict] = deque(maxlen=100)
@@ -72,7 +73,7 @@ async def stop(_app=None) -> None:
 
 def notifications(files: Files) -> Result:
     if not _listening and not SEEN:
-        raise ToolError("Notifications are only heard while Jinn's own window is running")
+        raise ToolError("Windows does not let programs like Jinn read notifications" if place.WINDOWS else "Notifications are only heard while Jinn's own window is running")
     if not SEEN:
         return Result("No notification has come since Jinn was started. Older ones are in the bell at the right end of the taskbar.", None, "No notifications yet")
     lines = [f"{time.strftime('%I:%M %p', time.localtime(n['time'])).lstrip('0')} · {n['program']}: {n['title']}{'. ' + n['text'] if n['text'] else ''}"[:260] for n in list(SEEN)[-15:][::-1]]

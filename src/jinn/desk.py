@@ -8,12 +8,14 @@ import difflib
 import os
 import re
 import shutil
+import sys
 import tempfile
 import time
 import unicodedata
 from pathlib import Path
 from urllib.parse import quote_plus
 
+from .system import machine, place
 from . import media, tools
 from .learning import DEFAULT_FOLDER
 from .reach import BROWSER, _page_result, show_act
@@ -51,12 +53,12 @@ async def open_file(files: Files, file: str) -> Result:
     if path.is_dir():
         return await open_folder(files, file)
     before = await _before()
-    if path.suffix.lower() in _TEXT and (editor := shutil.which("kwrite") or shutil.which("kate")):
+    if path.suffix.lower() in _TEXT and (editor := ("notepad.exe" if place.WINDOWS else shutil.which("kwrite") or shutil.which("kate"))):
         tools._launch(editor, str(path))  # to read or change it, never to run it
-    elif path.suffix.lower() in tools._RUNS_CODE or os.access(path, os.X_OK):
+    elif path.suffix.lower() in tools._RUNS_CODE or not place.WINDOWS and os.access(path, os.X_OK):
         raise ToolError("That file is a program, so it is not opened this way")
     else:
-        tools._launch("xdg-open", str(path))
+        machine.open_with_default(str(path))
     seen = await _in_front(before, path.stem if path.suffix.lower() in _TEXT else "", "open_file")
     return Result(f"Opened {files.show(path)}.{seen}", f"Opened {files.handle(path)}.{seen}", "Opened", [files.show(path)])
 
@@ -66,12 +68,12 @@ async def open_folder(files: Files, folder: str = "home", where: str = "") -> Re
     if not path.is_dir():
         raise ToolError("That is a file, not a folder")
     if not re.search(r"(?i)dolphin|file manager|outside|desktop window|ডলফিন|ফাইল ম্যানেজার", where):  # in Jinn itself
-        inside = "home" if path == files.home else str(path.relative_to(files.home)) if files.home in path.parents else ""
+        inside = "home" if path == files.home else path.relative_to(files.home).as_posix() if files.home in path.parents else ""
         if inside:
             count = await asyncio.to_thread(lambda: sum(1 for p in path.iterdir() if not p.name.startswith(".")))
             return Result(f"The folder {files.show(path)} is open in front of him inside Jinn, with {count} things in it. He sees them all, so do not list them.", "The folder is open in front of him inside Jinn.", "Opened", [files.show(path)], show={"folder": inside})
     before = await _before()
-    tools._launch("dolphin", "--new-window", str(path)) if shutil.which("dolphin") else tools._launch("xdg-open", str(path))
+    tools._launch("dolphin", "--new-window", str(path)) if shutil.which("dolphin") else machine.open_with_default(str(path))
     seen = await _in_front(before, "" if path == files.home else path.name, "open_folder")
     usual = path.parent == files.home and path.name in tools._FOLDER_WORDS.values() or path == files.home
     return Result(f"Opened the folder {files.show(path)}.{seen}", None if usual else f"Opened the folder.{seen}", "Opened", [files.show(path)])
@@ -189,22 +191,28 @@ def edit_file(files: Files, file: str, text: str, instead_of: str = "") -> Resul
 # ── Running code in a closed box ──────────────────────────────────────────
 
 
+def _copy(folder: Path, work: Path) -> None:
+    size = 0
+    for path in sorted(folder.rglob("*")):
+        if path.is_file() and not path.is_symlink() and not any(p.startswith(".") or p in tools._SKIP_FOLDERS for p in path.relative_to(folder).parts):
+            size += path.stat().st_size
+            if size > 20_000_000:
+                raise ToolError("The folder of that program is too large to try it safely")
+            target = work / path.relative_to(folder)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+
+
 async def boxed(command: list[str], folder: Path, given: str = "", seconds: float = 20) -> tuple[int, str]:
     """Run a program that sees only the system's programs and a copy of its own folder. No internet."""
+    if place.WINDOWS:
+        return await _with_limits(command, folder, given, seconds)
     box = shutil.which("bwrap")
     if not box:
         raise ToolError("Running code safely needs the program bubblewrap")
     work = Path(tempfile.mkdtemp(prefix="jinn-box-"))
     try:
-        size = 0
-        for path in sorted(folder.rglob("*")):
-            if path.is_file() and not path.is_symlink() and not any(p.startswith(".") or p in tools._SKIP_FOLDERS for p in path.relative_to(folder).parts):
-                size += path.stat().st_size
-                if size > 20_000_000:
-                    raise ToolError("The folder of that program is too large to try it safely")
-                target = work / path.relative_to(folder)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(path, target)
+        _copy(folder, work)
         process = await asyncio.create_subprocess_exec(
             box, "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64", "--symlink", "usr/bin", "/bin", "--symlink", "usr/bin", "/sbin",
             "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--bind", str(work), "/work", "--chdir", "/work", "--unshare-all", "--die-with-parent", "--new-session",
@@ -221,6 +229,32 @@ async def boxed(command: list[str], folder: Path, given: str = "", seconds: floa
         return process.returncode or 0, out.decode("utf-8", "replace")
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+async def _with_limits(command: list[str], folder: Path, given: str, seconds: float) -> tuple[int, str]:
+    """Windows at home has no closed box for programs. So it runs in a copy of its folder and for a short
+    time only, and he is asked before (see _code_question): it could reach his files and the internet."""
+    work = Path(tempfile.mkdtemp(prefix="jinn-run-"))
+    try:
+        _copy(folder, work)
+        command = [sys.executable, "-I", *command[1:]] if command[0] == "python3" else command
+        process = await asyncio.create_subprocess_exec(
+            *command, cwd=work, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+            env={k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "PATH", "TEMP", "TMP", "COMSPEC", "PATHEXT")} | {"PYTHONIOENCODING": "utf-8"}, **machine.OWN_GROUP,
+        )  # fmt: skip
+        try:
+            out, _ = await asyncio.wait_for(process.communicate(given.encode()), seconds)
+        except asyncio.TimeoutError:
+            await asyncio.to_thread(machine.end_group, process.pid, True)
+            await process.wait()
+            return 124, f"It was still running after {seconds:.0f} seconds and was stopped."
+        return process.returncode or 0, out.decode("utf-8", "replace")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _code_question(files: Files, file: str, given: str = "") -> tuple[str, str]:
+    return ("Run this program?", f"{files.show(files.path(file))}\nWindows has no closed box, so it runs like any other program of yours.")
 
 
 _RUNNERS = {".py": ["python3"], ".js": ["node"], ".mjs": ["node"], ".cjs": ["node"], ".sh": ["bash"], ".bash": ["bash"]}
@@ -286,7 +320,7 @@ for tool in (
     Tool("open_app", "Start an installed program, or bring it to the front if it is open", {"name": "program name; add “new” for another window"}, open_app, "Opening the app"),
     Tool("window_control", "Bring a window to the front from the taskbar, hide, maximise, close it, put it on one half of the screen, or list all windows", {"action": "show, hide, maximise, close, left, right or list", "window": "words from its title or its program (optional: the one in front)"}, window_control, "Moving the window", _window_question),
     Tool("edit_file", "Add to a text file that exists, or change something in it. “Write this in the file” means add it. The old version is kept", {"file": tools._FILE, "text": "the new text", "instead_of": "the exact old text it replaces, or “everything” (optional: leave out to add at the end)"}, edit_file, "Changing the file", _edit_question),
-    Tool("run_code", "Try a Python, JavaScript or shell file in a closed box without internet and see its output", {"file": tools._FILE, "given": "what to type into it (optional)"}, run_code, "Trying the code"),
+    Tool("run_code", "Try a Python, JavaScript or shell file in a closed box without internet and see its output", {"file": tools._FILE, "given": "what to type into it (optional)"}, run_code, "Trying the code", _code_question if place.WINDOWS else None),
     Tool("search_in_browser", "Search in Jinn's browser window, where he sees the results: the web, youtube, github, wikipedia, maps, images or daraz", {"query": "what to search for", "site": "web, youtube, github, wikipedia, maps, images or daraz (optional)"}, search_in_browser, "Searching"),
     Tool("media_control", "Pause, play or skip the music or video that is playing. “again” opens a song once more that stopped with an error", {"action": "pause, play, next, previous or again"}, media_control, "Music"),
     Tool("set_volume", "Set the laptop's volume", {"level": "0 to 100, up, down, mute or unmute"}, set_volume, "Volume"),
@@ -322,6 +356,10 @@ async def power(files: Files, action: str) -> Result:
     """KDE does it, so that programs can still save. A moment later, so that he hears the answer."""
     wanted = _power(action)
     _, by_kde, by_system, does = _POWER[wanted]
+    if place.WINDOWS:
+        from .system import win_desk
+
+        by_kde, by_system = "", win_desk.POWER[wanted]
     kde = ["qdbus6", "org.kde.Shutdown", "/Shutdown", by_kde]
     command = kde if by_kde and shutil.which("qdbus6") else by_system
     if not command:

@@ -15,7 +15,9 @@ from pathlib import Path
 
 import numpy as np
 
-MODEL = Path(os.environ.get("JINN_SUPERTONIC", Path.home() / ".local/share/jinn/models/supertonic-3"))
+from ..system import place
+
+MODEL = Path(os.environ.get("JINN_SUPERTONIC", place.DATA / "models/supertonic-3"))
 VOICES = {"grace": "F1", "linda": "F3", "arthur": "M1", "henry": "M3"}
 STEPS = 6  # on 28 Dec 2026 it went down to 3 on a hot laptop, and that sounded hollow, like an echo. Never fewer than this
 _kept: OrderedDict[tuple[str, str], np.ndarray] = OrderedDict()

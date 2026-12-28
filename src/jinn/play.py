@@ -11,20 +11,20 @@ from __future__ import annotations
 import asyncio
 import os
 import re
-import shutil
 import time
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote_plus, urlsplit
 
+from .system import machine, place
 from . import media
 from .browser import BROWSER
 from .settings import SETTINGS
 from .tools import TOOLS, Files, Result, Tool, ToolError
 from .windows import DESKTOP
 
-PROFILE = Path(os.environ.get("JINN_FIREFOX", Path.home() / ".local/share/jinn/firefox"))
+PROFILE = Path(os.environ.get("JINN_FIREFOX", place.DATA / "firefox"))
 _PREFS = """user_pref("media.autoplay.default", 0);
 user_pref("browser.aboutwelcome.enabled", false);
 user_pref("browser.shell.checkDefaultBrowser", false);
@@ -49,20 +49,20 @@ def video_id(url: str) -> str:
 
 
 def in_firefox() -> bool:
-    return SETTINGS["youtube"] == "firefox" and shutil.which("firefox") is not None
+    return SETTINGS["youtube"] == "firefox" and place.program("firefox") is not None
 
 
 async def show(url: str) -> None:
     """Open one video where it can play to its end."""
     where = SETTINGS["youtube"]
     if where == "his":
-        command = ["xdg-open", url]
+        return machine.open_with_default(url)
     else:
         PROFILE.mkdir(parents=True, exist_ok=True, mode=0o700)
         (PROFILE / "user.js").write_text(_PREFS + os.environ.get("JINN_FIREFOX_PREFS", ""), "utf-8")  # the tests turn the sound off
         # The same profile twice is one window: a second call opens the new video in it.
-        command = ["firefox", "--profile", str(PROFILE), url]
-    await asyncio.create_subprocess_exec(*command, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+        command = [place.program("firefox") or "firefox", "--profile", str(PROFILE), url]
+    await asyncio.create_subprocess_exec(*command, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, **machine.OWN_GROUP)
 
 
 def _bare(title: str) -> str:

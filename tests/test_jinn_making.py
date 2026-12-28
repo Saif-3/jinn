@@ -1,3 +1,4 @@
+import shutil
 """Pages and programs that the small brain makes: the parts that need no model."""
 
 import asyncio
@@ -89,6 +90,7 @@ def test_program_place(tmp_path):
     assert program._place(files, "একটা স্নেক গেম বানাও")[0].suffix == ".html"
 
 
+@pytest.mark.skipif(not shutil.which("bwrap"), reason="needs bubblewrap")
 def test_small_brain_corrects_its_program(tmp_path, monkeypatch):
     answers = iter(["```python\nprint(1/0)\n```", "```python\nprint('works')\n```"])
 

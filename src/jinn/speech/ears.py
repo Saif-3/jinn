@@ -25,7 +25,9 @@ from pathlib import Path
 
 import numpy as np
 
-FOLDER = Path(os.environ.get("JINN_EARS", Path.home() / ".local/share/jinn/models/indic-flex-kv"))
+from ..system import place
+
+FOLDER = Path(os.environ.get("JINN_EARS", place.DATA / "models/indic-flex-kv"))
 RATE = 16000
 THREADS = 4
 _START, _CONTEXT, _EMOTION, _PUNCTUATION, _NUMBERS, _NO_ROMAN, _NO_TIMES, _NO_SPEAKERS = 4, 7, 18, 5, 8, 11, 13, 15

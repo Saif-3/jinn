@@ -19,10 +19,11 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .system import place
 from .tools import TOOLS, Files, Result, Tool, ToolError
 
 UI = Path(__file__).parent / "ui"
-KEPT = Path(os.environ.get("JINN_LOOKS", Path.home() / ".local/share/jinn/looks"))
+KEPT = Path(os.environ.get("JINN_LOOKS", place.DATA / "looks"))
 GUIDE = Path(__file__).parent / "skills" / "8-own-design.md"
 _CLOSED = {"three.js", "temml.js", "alive.js"}
 # What a change of the look never needs: other addresses, code out of text, and the question he answers with yes or no.

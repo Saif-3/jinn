@@ -18,14 +18,14 @@ import os
 import sys
 import time
 import numpy as np
-import soundfile as sf
 from pathlib import Path
-from typing import Optional
+
+from ..system import place
 
 # Add model path to sys.path so we can import the inference module
 _MODEL_DIR = Path(os.environ.get(
     "TINY_SWARA_MODEL_DIR",
-    str(Path.home() / ".local/share/jinn/models/tiny-swara")
+    str(place.DATA / "models/tiny-swara")
 ))
 
 sys.path.insert(0, str(_MODEL_DIR))
@@ -36,6 +36,7 @@ os.environ["TINY_VOCA_LEXICON"] = str(_MODEL_DIR / "lexicon.json")
 os.environ.setdefault("TINY_VOCA_FRONTEND", "espeak")
 
 from tiny_voca import text as frontend  # noqa: E402
+
 
 
 # ─── Model constants ──────────────────────────────────────────────────────
@@ -170,21 +171,6 @@ class TinySwara:
             return chunks[0]
         return np.concatenate(chunks)
 
-    def save(self, text: str, output_path: str | Path) -> Path:
-        """Save synthesized audio to a WAV file."""
-        output_path = Path(output_path)
-        if not output_path.is_absolute():
-            output_path = Path.cwd() / output_path
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        audio = self.synthesize(text)
-        pcm = np.clip(audio * 32767.0, -32768, 32767).astype("<i2")
-        with wave.open(str(output_path), "wb") as f:
-            f.setnchannels(1)
-            f.setsampwidth(2)
-            f.setframerate(SAMPLE_RATE)
-            f.writeframes(pcm.tobytes())
-        return output_path
-
 
 # ─── High-level API ─────────────────────────────────────────────────────
 
@@ -215,34 +201,3 @@ def synthesize(
         "voice": voice,
         "text": text,
     }
-
-
-def save_wav(
-    text: str,
-    output_path: str | Path,
-    voice: str = "BF",
-    speed: float = 1.0,
-    pitch_shift: float = 0.0,
-    pitch_range: float = 1.0,
-) -> Path:
-    """Synthesize Bengali text and save to WAV file."""
-    tts = TinySwara(voice=voice, speed=speed, pitch_shift=pitch_shift, pitch_range=pitch_range)
-    return tts.save(text, output_path)
-
-
-# ─── Voice selection ────────────────────────────────────────────────────
-
-def list_voices() -> list[str]:
-    """Return available voices: ['BF', 'BM']"""
-    return SPEAKERS.copy()
-
-
-# ─── Batch synthesis ───────────────────────────────────────────────────
-
-def synthesize_batch(texts: list[str], voice: str = "BF", speed: float = 1.0) -> list[dict]:
-    """Synthesize multiple texts and return results."""
-    results = []
-    for text in texts:
-        result = synthesize(text, voice=voice, speed=speed)
-        results.append(result)
-    return results

@@ -30,21 +30,20 @@ from __future__ import annotations
 import json
 import math
 import os
-import socket
 import subprocess
-import tempfile
 import threading
 import time
 from collections import deque
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from .system import door, place
 from .system.events import OSEvent
 from .tools import TOOLS, Files, Result, Tool, ToolError
 from .workbench import HANDS_HERE
 
-_HOME = Path.home() / ".local/share/jinn"
-PYTHON = Path(os.environ.get("JINN_HANDS_PYTHON", _HOME / "venvs/hands/bin/python"))
+_HOME = place.DATA
+PYTHON = Path(os.environ.get("JINN_HANDS_PYTHON") or place.python_of("hands"))
 MODEL = _HOME / "models/hands/hand_landmarker.task"
 CAMERA = os.environ.get("JINN_CAMERA", "0")
 ALONE = 300  # seconds without a hand, then the camera goes off by itself
@@ -552,13 +551,7 @@ HANDS = Hands()
 
 def call_jinn() -> None:
     """The telephone sign: Jinn's window comes forward, as with his key."""
-    try:
-        with socket.socket(socket.AF_UNIX) as door:
-            door.settimeout(0.5)
-            door.connect(str(Path(tempfile.gettempdir()) / f"jinn-window-{os.environ.get('JINN_PORT', '8786')}"))
-            door.sendall(b'{"what": "come"}\n')
-    except OSError:
-        pass  # Jinn runs in an ordinary browser
+    door.knock({"what": "come"})  # nothing happens where Jinn runs in an ordinary browser
 
 
 async def hand_control(files: Files, state: str = "on") -> Result:

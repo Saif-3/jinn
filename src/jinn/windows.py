@@ -1,4 +1,4 @@
-"""The windows on the desktop: which are open, and bringing one to the front.
+"""The windows on the desktop: which are open, and bringing one to the front. On Linux with KDE, and on Windows.
 
 On Wayland a program may not raise its own window, so a file that Jinn opens stays
 blinking in the taskbar. KWin itself may do it, so Jinn hands KWin a few lines of script
@@ -18,6 +18,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
+from .system import place
 from .tools import ToolError
 
 _KWIN = "org.kde.KWin"
@@ -105,7 +106,7 @@ class Desktop:
             await self._connect()
             token = uuid.uuid4().hex
             answer = self._answers[token] = asyncio.get_running_loop().create_future()
-            handle, name = tempfile.mkstemp(suffix=".js", prefix="jinn-", dir=os.environ.get("XDG_RUNTIME_DIR"))
+            handle, name = tempfile.mkstemp(suffix=".js", prefix="jinn-", dir=place.run_folder())
             os.write(handle, f"{script}\ncallDBus({json.dumps(_OURS)}, '/jinn', 'org.jinn.Inbox', 'Report', {json.dumps(token)}, typeof list === 'undefined' ? '' : JSON.stringify(list));".encode())
             os.close(handle)
             try:
@@ -173,4 +174,23 @@ class Desktop:
         return None
 
 
-DESKTOP = Desktop()
+class WindowsDesktop(Desktop):
+    """The same on Windows 10 and 11, where the system itself answers these questions."""
+
+    async def windows(self) -> list[Window]:
+        from .system import win_desk
+
+        return [Window(**w) for w in await asyncio.to_thread(win_desk.windows)]
+
+    async def pointer(self) -> tuple[float, float]:
+        from .system import win_desk
+
+        return win_desk.pointer()
+
+    async def do(self, action: str, window: Window) -> None:
+        from .system import win_desk
+
+        await asyncio.to_thread(win_desk.do, action, window.id)
+
+
+DESKTOP = WindowsDesktop() if place.WINDOWS else Desktop()

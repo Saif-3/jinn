@@ -15,12 +15,14 @@ import time
 import unicodedata
 from pathlib import Path
 
+from .system import place
+
 # "you gave me wrong information" says that something was wrong, not what would be right.
 _COMPLAINT = re.compile(
     r"(?i)\b(?:you|u|your|jinn)\b.{0,60}\b(?:wrong|not|n't|cant|dont|didnt|cannot|can't|don't|didn't|never|still|bad|worse|mistake|already|fail\w*|stupid|unable)\b"
     r"|^(?:wrong|bad|no|not good|incorrect)\b.{0,30}$|(?:তুমি|আপনি|তুই).{0,60}(?:ভুল|পারো না|পারেন না|বুঝ|করোনি|করেননি)|^ভুল.{0,25}$"
 )
-DEFAULT_FOLDER = Path(os.environ.get("JINN_LEARNING", Path.home() / ".local/share/jinn/learning"))
+DEFAULT_FOLDER = Path(os.environ.get("JINN_LEARNING", place.DATA / "learning"))
 
 
 # What he says to an answer that was no good, in his own words, and to one that was.

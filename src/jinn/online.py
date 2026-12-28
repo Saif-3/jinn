@@ -12,12 +12,12 @@ from __future__ import annotations
 import asyncio
 import os
 import re
-import shutil
 import time
 from pathlib import Path
 
 import aiohttp
 
+from .system import machine
 from . import brain
 from .tools import TOOLS, Files, Result, Tool
 
@@ -100,10 +100,7 @@ def shown() -> dict:
 
 
 async def _tell(title: str, text: str) -> None:
-    if os.environ.get("JINN_NOTIFY") == "no" or not shutil.which("notify-send"):
-        return
-    call = await asyncio.create_subprocess_exec("notify-send", "-a", "Jinn", "-i", "jinn", title, text, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-    await call.wait()
+    await asyncio.to_thread(machine.note, title, text)
 
 
 async def watch() -> None:

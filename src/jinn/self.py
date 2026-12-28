@@ -9,11 +9,10 @@ from __future__ import annotations
 import asyncio
 import functools
 import os
-import platform
 import re
 import time
-from pathlib import Path
 
+from .system import machine, place
 from . import media
 from .browser import BROWSER
 from .tools import ToolError, _applications
@@ -24,15 +23,10 @@ _now: dict = {"time": 0.0, "devices": {}, "programs": [], "front": "", "playing"
 
 @functools.lru_cache(maxsize=1)
 def _laptop() -> str:
-    cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines() if line.startswith("model name")), "")
-    memory = int(re.search(r"MemTotal:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) / 1048576
-    try:
-        system = platform.freedesktop_os_release().get("PRETTY_NAME", "Linux")
-    except OSError:
-        system = "Linux"
+    cpu, memory, system = machine.processor(), machine.memory()["total"] / 2**30, machine.system()
     apps = sorted({name for name in _applications() if len(name) < 28}, key=str.lower)
     cpu = re.sub(r"\(.\)|\(TM\)|CPU|with.*", "", cpu).strip()
-    return f"The laptop: {cpu}, {memory:.0f} GB memory, no separate graphics card, {system}, KDE Plasma. Programs installed: {', '.join(apps[:90])}."
+    return f"The laptop: {cpu}, {memory:.0f} GB memory, {system}{"" if place.WINDOWS else ", " + (os.environ.get("XDG_CURRENT_DESKTOP") or "desktop unknown")}. Programs installed: {', '.join(apps[:90])}."
 
 
 def about_jinn(online: bool) -> str:

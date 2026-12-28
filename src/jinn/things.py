@@ -20,9 +20,10 @@ from pathlib import Path
 
 import aiohttp
 
+from .system import place
 from .tools import ToolError
 
-FOLDER = Path(os.environ.get("JINN_THINGS", Path.home() / ".local/share/jinn/things")) / "models"
+FOLDER = Path(os.environ.get("JINN_THINGS", place.DATA / "things")) / "models"
 _FROM = "https://huggingface.co/datasets/allenai/objaverse/resolve/main/"
 _TIME = aiohttp.ClientTimeout(total=90, sock_connect=10)
 MOST = 40_000_000

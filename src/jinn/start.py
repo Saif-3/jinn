@@ -1,0 +1,183 @@
+"""Starts Jinn: its server, Ollama when it is there, and its window. Closing the window ends what was started.
+
+    python -m jinn                 the window
+    python -m jinn --browser       in the web browser; Ctrl+C ends it
+    python -m jinn --install       puts Jinn into the application menu (Linux) or the Start menu (Windows)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import webbrowser
+from pathlib import Path
+
+from .system import machine, place
+
+SOURCE = Path(__file__).resolve().parents[1]
+URL = f"http://127.0.0.1:{place.PORT}"
+OLLAMA = os.environ.get("JINN_OLLAMA", "http://127.0.0.1:11434")
+ICON = Path(__file__).with_name("jinn.svg")
+
+
+def _get(address: str, seconds: float) -> bytes:
+    try:
+        with urllib.request.urlopen(address, timeout=seconds) as reply:
+            return reply.read()
+    except OSError:
+        return b""
+
+
+def healthy() -> bool:
+    try:
+        return "model_ready" in json.loads(_get(f"{URL}/api/health", 4) or b"{}")
+    except ValueError:
+        return False
+
+
+def _environment() -> dict[str, str]:
+    return os.environ | {"PYTHONPATH": str(SOURCE), "PYTHONUTF8": "1", "JINN_PORT": place.PORT}
+
+
+def _window_python() -> str | None:
+    """The Python that has Qt: Jinn's own, or on Linux the system's."""
+    for python in dict.fromkeys((str(place.python_of("window")), sys.executable, "/usr/bin/python3")):
+        if Path(python).exists() and not subprocess.run([python, "-c", "import PySide6.QtWebEngineWidgets"], capture_output=True, **machine.NO_WINDOW).returncode:
+            return python
+    return None
+
+
+class Server:
+    """When memory runs out, the system may end the server to save the rest. It then comes back by itself,
+    but a server that cannot even start is not tried for ever."""
+
+    def __init__(self) -> None:
+        self.child: subprocess.Popen | None = None
+        self.ended = self.failed = False
+        threading.Thread(target=self._keep, daemon=True).start()
+
+    def _command(self) -> list[str]:
+        command = [sys.executable, "-m", "jinn.server"]
+        if place.WINDOWS:
+            return command
+        # Its ears and voices must not be moved to the disk when memory is full: then every word he says has to wait for them.
+        keep = ["systemd-run", "--user", "--scope", "-q", "-p", "MemorySwapMax=0", "-p", "CPUWeight=400"]
+        try:
+            return [*keep, "--", *command] if not subprocess.run([*keep, "true"], capture_output=True).returncode else command
+        except OSError:
+            return command
+
+    def _keep(self) -> None:
+        command = self._command()
+        log = None
+        if sys.stderr is None or place.WINDOWS and not sys.stderr.isatty():  # started from a menu: what goes wrong is written down
+            place.DATA.mkdir(parents=True, exist_ok=True)
+            log = open(place.DATA / "server.log", "w", encoding="utf-8", errors="replace")  # noqa: SIM115
+        while not self.ended:
+            started = time.monotonic()
+            self.child = subprocess.Popen(command, env=_environment(), stdin=subprocess.DEVNULL, stdout=log, stderr=log, **machine.NO_WINDOW)
+            self.child.wait()
+            if self.ended:
+                return
+            if time.monotonic() - started < 20:
+                self.failed = True
+                return
+            time.sleep(2)
+
+    def end(self) -> None:
+        self.ended = True
+        if self.child and self.child.poll() is None:
+            self.child.terminate()
+            try:
+                self.child.wait(8)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+
+
+def _ollama() -> subprocess.Popen | None:
+    program = place.program("ollama")
+    if _get(f"{OLLAMA}/api/tags", 3) or not program:
+        return None
+    child = subprocess.Popen([program, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **machine.NO_WINDOW)
+    for _ in range(20):
+        if _get(f"{OLLAMA}/api/tags", 1):
+            break
+        time.sleep(0.5)
+    return child
+
+
+def install() -> int:
+    if place.WINDOWS:
+        python = Path(sys.executable).with_name("pythonw.exe")
+        script = (
+            "$s=(New-Object -ComObject WScript.Shell);foreach($d in @([Environment]::GetFolderPath('Programs'),[Environment]::GetFolderPath('Desktop'))){"
+            "$l=$s.CreateShortcut((Join-Path $d 'Jinn.lnk'));$l.TargetPath=$env:JINN_PY;$l.Arguments='-m jinn';$l.WorkingDirectory=$env:JINN_SRC;"
+            "if(Test-Path $env:JINN_ICON){$l.IconLocation=$env:JINN_ICON};$l.Description='Personal assistant';$l.Save()}"
+        )
+        done = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", script],
+            env=os.environ | {"JINN_PY": str(python), "JINN_SRC": str(SOURCE), "JINN_ICON": str(ICON.with_suffix(".ico"))},
+        )
+        print("Jinn is in the Start menu and on the desktop." if not done.returncode else "The shortcut could not be made.")
+        return done.returncode
+    share = Path.home() / ".local/share"
+    icons, apps = share / "icons/hicolor/scalable/apps", share / "applications"
+    icons.mkdir(parents=True, exist_ok=True)
+    apps.mkdir(parents=True, exist_ok=True)
+    (icons / "jinn.svg").write_bytes(ICON.read_bytes())
+    (apps / "jinn.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Jinn\nComment=Personal AI assistant\n"
+        f'Exec="{SOURCE.parent / "scripts/jinn.sh"}"\nIcon=jinn\nCategories=Utility;\nStartupWMClass=jinn\n',
+        "utf-8",
+    )
+    print("Jinn is in the application menu.")
+    return 0
+
+
+def main() -> int:
+    if "--install" in sys.argv:
+        return install()
+    window = None if "--browser" in sys.argv or os.environ.get("JINN_NO_BROWSER") else _window_python()
+
+    def show() -> None:
+        if window:
+            subprocess.run([window, "-m", "jinn.desktop", f"{URL}/"], env=_environment(), **machine.NO_WINDOW)
+        elif not os.environ.get("JINN_NO_BROWSER"):
+            webbrowser.open(URL)
+
+    if healthy():
+        print(f"Jinn is already running: {URL}")
+        show()
+        return 0
+    ollama, server = _ollama(), Server()
+    try:
+        for _ in range(240):
+            if healthy():
+                break
+            if server.failed:
+                print(f"Jinn did not start. Is port {place.PORT} in use?", file=sys.stderr)
+                return 1
+            time.sleep(0.25)
+        else:
+            print("Jinn did not become ready.", file=sys.stderr)
+            return 1
+        print(f"Jinn is ready: {URL}", flush=True)
+        show()
+        while not window and not server.failed:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.end()
+        if ollama:
+            ollama.terminate()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

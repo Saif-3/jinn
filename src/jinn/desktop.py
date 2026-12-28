@@ -4,7 +4,7 @@ It has two shapes: the room with the Orb, an ordinary window, and the small bar,
 frame, lies over every other program and lets clicks beside it through. The bar's place and
 manner (top centre, grows downwards, one object) follow OpenSky's design, MIT licence, see
 LICENSES/opensky.txt. On Wayland a program may not place or raise its own window, so KWin is
-asked to do it with a few lines of script.
+asked to do it with a few lines of script. On Windows Qt does it alone.
 
 The window only shows Jinn's local page. It may use the microphone there and nowhere else,
 and links to other sites open in the normal browser.
@@ -20,7 +20,6 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
-from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QKeySequence, QRegion, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineSettings
@@ -29,7 +28,8 @@ from PySide6.QtWidgets import QApplication
 
 HOME = QUrl(sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8786/")
 ICON = Path(__file__).with_name("jinn.svg")
-TITLE = "Jinn · Beta 9"
+TITLE = "Jinn · Beta 10"
+WINDOWS = sys.platform == "win32"
 BAR = (420, 640)  # the small window; only the bar in it can be seen and touched
 DOOR = f"jinn-window-{HOME.port()}"  # where a second start, or Jinn's server, finds this window
 
@@ -39,7 +39,11 @@ def is_jinn(url: QUrl) -> bool:
 
 
 def kwin(script: str) -> None:
-    """Let KWin run a few lines."""
+    """Let KWin run a few lines. Other desktops (Windows, GNOME) let a program place its own window."""
+    if WINDOWS or "KDE" not in os.environ.get("XDG_CURRENT_DESKTOP", "KDE"):
+        return
+    from PySide6.QtDBus import QDBusConnection, QDBusInterface
+
     bus = QDBusConnection.sessionBus()
     handle, name = tempfile.mkstemp(suffix=".js", prefix="jinn-window-", dir=os.environ.get("XDG_RUNTIME_DIR"))
     os.write(handle, script.encode())
@@ -127,10 +131,13 @@ class Window(QWebEngineView):
         if shape == "small":
             self.setZoomFactor(1.0)
             self.page().setBackgroundColor(Qt.GlobalColor.transparent)
-            self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+            self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | (Qt.WindowType.Tool if WINDOWS else Qt.WindowType.Window))
             self.setWindowTitle("Jinn bar")
             self.setWindowState(Qt.WindowState.WindowNoState)
             self.setFixedSize(*BAR)
+            if WINDOWS and not self.placed:
+                area = self.screen().availableGeometry()
+                self.move(area.x() + (area.width() - BAR[0]) // 2, area.y() + 8)
             self.show()
             for wait in (120, 500):  # KWin knows the window a moment after it is shown
                 QTimer.singleShot(wait, lambda: kwin(_AS_BAR.replace("PLACE", "false" if self.placed else "true")))
@@ -154,7 +161,11 @@ class Window(QWebEngineView):
         if self.shape == "small" and self.isVisible() and self.isActiveWindow():
             self.hide()
             return
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
         self.show()
+        self.raise_()
+        self.activateWindow()
         kwin(_AS_BAR.replace("PLACE", "false") if self.shape == "small" else _IN_FRONT)
         self.page().runJavaScript("window.jinn.focus?.()")
 
@@ -238,6 +249,10 @@ def main() -> int:
     app.setApplicationName("Jinn")
     app.setDesktopFileName("jinn")
     app.setWindowIcon(QIcon(str(ICON)))
+    if WINDOWS:  # its own place in the taskbar, not Python's
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Jinn.Assistant")
     app.setQuitOnLastWindowClosed(False)  # the bar can be hidden
 
     knock = QLocalSocket()

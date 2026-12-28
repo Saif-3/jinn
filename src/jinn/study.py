@@ -26,13 +26,13 @@ import re
 import socket
 import tempfile
 import time
-import wave
 from pathlib import Path
 from typing import Any
 
 import aiohttp
 
-from .knowledge import FOLDER, NOTES, embed
+from .system import machine
+from .knowledge import FOLDER, NOTES
 from .learning import DEFAULT_FOLDER, Learning
 
 LAST_USED = [time.monotonic()]  # when Saif last asked something
@@ -97,13 +97,7 @@ async def think(prompt: str, words: int = 300, as_json: bool = False, system: st
 
 
 def heat() -> int:
-    for zone in Path("/sys/class/thermal").glob("thermal_zone*"):
-        try:
-            if (zone / "type").read_text().strip() in ("x86_pkg_temp", "TCPU"):
-                return int((zone / "temp").read_text()) // 1000
-        except (OSError, ValueError):
-            continue
-    return 0
+    return machine.heat() or 0
 
 
 async def _room() -> bool:
@@ -119,9 +113,8 @@ async def _room() -> bool:
 
 
 def on_mains() -> bool:
-    supplies = [p for p in Path("/sys/class/power_supply").glob("*") if (p / "online").exists() and not p.name.startswith("hid")]
     try:
-        return not supplies or any((p / "online").read_text().strip() == "1" for p in supplies)
+        return machine.on_mains()
     except OSError:
         return True
 

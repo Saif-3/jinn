@@ -22,6 +22,7 @@ import re
 import shutil
 import signal
 import subprocess
+import tempfile
 import time
 import unicodedata
 from collections import deque
@@ -32,6 +33,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
+from .system import machine, place
 from .settings import SETTINGS
 
 MAX_FILE_CHARS = 12000
@@ -100,7 +102,7 @@ class Files:
         return f"file {self.known.index(path) + 1}"
 
     def show(self, path: Path) -> str:
-        return "~" if path == self.home else f"~/{path.relative_to(self.home)}"
+        return "~" if path == self.home else f"~/{path.relative_to(self.home).as_posix()}"
 
     def path(self, reference: str, must_exist: bool = True) -> Path:
         reference = reference.strip().strip("\"'")
@@ -148,6 +150,8 @@ class Files:
         first, *rest = path.relative_to(self.home).parts
         if (self.home / first).exists():
             return path
+        if place.WINDOWS and (cloud := os.environ.get("OneDrive")) and (Path(cloud) / first).is_dir() and self.home in Path(cloud).parents:
+            return Path(cloud).joinpath(first, *rest)  # Windows 11 likes to keep Desktop, Documents and Pictures there
         heard = _FOLDER_WORDS.get(unicodedata.normalize("NFC", first).removesuffix("স"), first)
         for name in _FOLDER_WORDS.values():
             if heard.lower().rstrip("s") == name.lower().rstrip("s") and (self.home / name).is_dir():
@@ -159,7 +163,7 @@ class Files:
         if path != self.home and self.home not in path.parents:
             raise ToolError("Only files in the home folder are allowed")
         parts = path.relative_to(self.home).parts
-        if any(part.startswith(".") for part in parts) or any(_SECRET_NAME.search(part) for part in parts):
+        if any(part.startswith(".") or place.WINDOWS and part.lower() in ("appdata", "application data", "ntuser.dat") for part in parts) or any(_SECRET_NAME.search(part) for part in parts):
             raise ToolError("Hidden, password and key files are off limits")
 
 
@@ -223,29 +227,17 @@ def _size(count: float) -> str:
 
 
 def system_status(files: Files) -> Result:
-    memory = {}
-    for line in Path("/proc/meminfo").read_text().splitlines():
-        key, _, value = line.partition(":")
-        memory[key] = int(value.split()[0]) * 1024
-    disk = shutil.disk_usage(files.home)
-    uptime = float(Path("/proc/uptime").read_text().split()[0])
+    memory, disk, uptime = machine.memory(), shutil.disk_usage(files.home), machine.uptime()
     items = []
-    if battery := _first("sys/class/power_supply/BAT*"):
-        level = (battery / "capacity").read_text().strip()
-        items.append(f"Battery: {level}% ({(battery / 'status').read_text().strip().lower()})")
+    if battery := machine.battery():
+        items.append(f"Battery: {battery[0]}% ({battery[1]})")
     items += [
-        f"Processor load: {os.getloadavg()[0] / (os.cpu_count() or 1) * 100:.0f}%",
-        f"Memory: {_size(memory['MemTotal'] - memory['MemAvailable'])} used of {_size(memory['MemTotal'])}",
-        f"Swap: {_size(memory['SwapTotal'] - memory['SwapFree'])} used of {_size(memory['SwapTotal'])}",
+        f"Processor load: {machine.load()}%",
+        f"Memory: {_size(memory['total'] - memory['free'])} used of {_size(memory['total'])}",
+        f"Swap: {_size(memory['swap_used'])} used of {_size(memory['swap'])}",
         f"Disk: {_size(disk.free)} free of {_size(disk.total)}",
     ]
-    temperatures = {}
-    for zone in Path("/sys/class/thermal").glob("thermal_zone*"):
-        try:
-            temperatures[(zone / "type").read_text().strip()] = int((zone / "temp").read_text()) // 1000
-        except (OSError, ValueError):
-            continue
-    if heat := temperatures.get("x86_pkg_temp") or temperatures.get("TCPU"):
+    if heat := machine.heat():
         items.append(f"Processor temperature: {heat} °C")
     items.append(f"On for: {int(uptime // 3600)} h {int(uptime % 3600 // 60)} min")
     return Result("\n".join(items), title="Laptop status", items=items)
@@ -253,14 +245,12 @@ def system_status(files: Files) -> Result:
 
 def vitals() -> dict[str, Any]:
     """Battery, memory and processor as shares of 100, for the screen."""
-    memory = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
-    size = {key: int(memory[key].split()[0]) for key in ("MemTotal", "MemAvailable")}
-    battery = _first("sys/class/power_supply/BAT*")
+    memory, battery = machine.memory(), machine.battery()
     return {
-        "battery": int((battery / "capacity").read_text()) if battery else None,
-        "charging": bool(battery) and (battery / "status").read_text().strip().lower() != "discharging",
-        "memory": round(100 * (1 - size["MemAvailable"] / size["MemTotal"])),
-        "processor": min(100, round(100 * os.getloadavg()[0] / (os.cpu_count() or 1))),
+        "battery": battery[0] if battery else None,
+        "charging": bool(battery) and battery[1] != "discharging",
+        "memory": round(100 * (1 - memory["free"] / memory["total"])),
+        "processor": machine.load(),
     }
 
 
@@ -360,7 +350,7 @@ def card(files: Files, path: Path, info: os.stat_result | None = None) -> dict:
     info = info or path.stat()
     folder = path.parent
     return {
-        "n": int(files.handle(path).split()[1]), "name": path.name, "folder": "" if folder == files.home else str(folder.relative_to(files.home)), "kind": "folder" if path.is_dir() else path.suffix.lower().lstrip(".") or "file",
+        "n": int(files.handle(path).split()[1]), "name": path.name, "folder": "" if folder == files.home else folder.relative_to(files.home).as_posix(), "kind": "folder" if path.is_dir() else path.suffix.lower().lstrip(".") or "file",
         "size": "" if path.is_dir() else _size(info.st_size), "when": f"{datetime.fromtimestamp(info.st_mtime):%d %b %Y}", "face": _face(path),
     }  # fmt: skip
 
@@ -408,15 +398,26 @@ def list_folder(files: Files, folder: str = "home") -> Result:
     return _listing(files, files.show(path), entries[:60], len(entries) > 60)
 
 
+def pdf_words(path: Path) -> bytes:
+    if shutil.which("pdftotext"):
+        return subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, timeout=30).stdout
+    try:
+        import pypdfium2
+    except ImportError:
+        raise ToolError("Reading PDF files needs the poppler package") from None
+    paper = pypdfium2.PdfDocument(path)
+    try:
+        return "\n\n".join(paper[n].get_textpage().get_text_range() for n in range(min(60, len(paper)))).encode()
+    finally:
+        paper.close()
+
+
 def read_file(files: Files, file: str) -> Result:
     path = files.path(file)
     if path.is_dir():
         raise ToolError("That is a folder; list it instead")
     if path.suffix.lower() == ".pdf":
-        if not shutil.which("pdftotext"):
-            raise ToolError("Reading PDF files needs the poppler package")
-        done = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, timeout=30)
-        data = done.stdout
+        data = pdf_words(path)
     else:
         with path.open("rb") as handle:
             data = handle.read(MAX_FILE_CHARS * 4 + 40_000)
@@ -434,20 +435,23 @@ def read_file(files: Files, file: str) -> Result:
 
 
 def _launch(*command: str) -> None:
-    subprocess.Popen(
-        command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
-    )
+    machine.launch(*command)
 
 
 def open_file(files: Files, file: str) -> Result:
     path = files.path(file)
     if path.is_file() and (path.suffix.lower() in _RUNS_CODE or os.access(path, os.X_OK)):
         raise ToolError("That file is a program, so it is not opened this way")
-    _launch("xdg-open", str(path))
+    machine.open_with_default(str(path))
     return Result(f"Opened {files.show(path)}", f"Opened {files.handle(path)}", "Opened", [files.show(path)])
 
 
 def _applications() -> dict[str, tuple[str, str]]:
+    """Name: what starts it, and other words for it."""
+    if place.WINDOWS:
+        from .system import win_desk
+
+        return win_desk.applications()
     apps: dict[str, tuple[str, str]] = {}
     roots = [Path.home() / ".local/share/applications", Path("/usr/local/share/applications"), Path("/usr/share/applications")]
     for root in roots:
@@ -473,7 +477,7 @@ def open_app(files: Files, name: str) -> Result:
     if not best:
         raise ToolError(f"No application called {name} is installed")
     chosen = min(best, key=len)
-    _launch("gtk-launch", apps[chosen][0])
+    machine.open_with_default(apps[chosen][0]) if place.WINDOWS else _launch("gtk-launch", apps[chosen][0])
     return Result(f"Opened {chosen}", title="Opened", items=[chosen])
 
 
@@ -632,7 +636,7 @@ def check_code(path: Path) -> str:
             json.loads(text)
         elif kind in (".js", ".mjs", ".cjs") and shutil.which("node") or kind in (".sh", ".bash"):
             command = ["bash", "-n", str(path)] if kind in (".sh", ".bash") else ["node", "--check", str(path)]
-            done = subprocess.run(command, capture_output=True, text=True, timeout=15)
+            done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=15, **machine.NO_WINDOW)
             if done.returncode:
                 return re.sub(re.escape(str(path)), path.name, done.stderr.strip())[:400]
         elif kind in (".css", ".html") and text.count("{") != text.count("}"):
@@ -652,9 +656,10 @@ def trash_file(files: Files, file: str) -> Result:
     path = files.path(file)
     if path == files.home or path.parent == files.home and path.is_dir():
         raise ToolError("Main folders of the home folder are not deleted")
-    done = subprocess.run(["gio", "trash", str(path)], capture_output=True, text=True, timeout=30)
-    if done.returncode:
-        raise ToolError(f"Could not move it to Trash: {done.stderr.strip()[:200]}")
+    try:
+        machine.bin_it(path)
+    except machine.NotPossible as why:
+        raise ToolError(f"Could not move it to Trash: {why}") from None
     return Result(f"Moved {files.show(path)} to Trash", "Moved to Trash.", "In Trash", [files.show(path)])
 
 
@@ -671,7 +676,11 @@ def _check_url(url: str) -> str:
 
 
 async def shell(command: str, folder: Path, seconds: float = COMMAND_SECONDS):
-    """Run one bash command; yield ("out", text) pieces, then ("end", exit code, folder)."""
+    """Run one command; yield ("out", text) pieces, then ("end", exit code, folder)."""
+    if place.WINDOWS:
+        async for piece in _powershell(command, folder, seconds):
+            yield piece
+        return
     read_end, write_end = os.pipe()
     script = f"trap 'pwd -P >&{write_end}' EXIT\n{command}\n"
     try:
@@ -709,6 +718,42 @@ async def shell(command: str, folder: Path, seconds: float = COMMAND_SECONDS):
             ended_in = ""
         os.close(read_end)
     after = Path(ended_in.splitlines()[-1]) if ended_in else folder
+    yield "end", process.returncode, after if after.is_dir() else folder
+
+
+async def _powershell(command: str, folder: Path, seconds: float):
+    """The same on Windows. Where the command ended up is written into a file that is deleted at once."""
+    handle, name = tempfile.mkstemp(prefix="jinn-at-")
+    os.close(handle)
+    script = (
+        "$OutputEncoding=[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$ProgressPreference='SilentlyContinue';"
+        f"try {{\n{command}\n$c=if($?){{0}}elseif($LASTEXITCODE){{$LASTEXITCODE}}else{{1}} }} catch {{ Write-Output $_.ToString(); $c=1 }}\n"
+        "[IO.File]::WriteAllText($env:JINN_AT,(Get-Location).ProviderPath);exit $c"
+    )
+    process = await asyncio.create_subprocess_exec(
+        *machine.shell_words(script), cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "JINN_AT": name}, **machine.OWN_GROUP
+    )
+    deadline = time.monotonic() + seconds
+    try:
+        while True:
+            try:
+                piece = await asyncio.wait_for(process.stdout.read(4096), max(0.01, deadline - time.monotonic()))
+            except asyncio.TimeoutError:
+                yield "out", f"\n[stopped after {seconds:.0f} seconds]\n"
+                break
+            if not piece:
+                break
+            yield "out", piece.decode("utf-8", "replace").replace("\r\n", "\n")
+    finally:
+        if process.returncode is None:
+            try:
+                await asyncio.wait_for(process.wait(), 1)
+            except asyncio.TimeoutError:
+                await asyncio.to_thread(machine.end_group, process.pid, True)
+                await process.wait()
+        ended_in = Path(name).read_text("utf-8", "replace").strip()
+        Path(name).unlink(missing_ok=True)
+    after = Path(ended_in) if ended_in else folder
     yield "end", process.returncode, after if after.is_dir() else folder
 
 
@@ -760,7 +805,7 @@ TOOLS = {
         Tool("create_folder", "Create a folder", {"folder": "new folder path under home"}, create_folder, "Creating", _folder_question),
         Tool("write_file", "Save text as a new file. Makes the folders in its path too", {"file": "new file path under home, for example Downloads/New/sum.txt", "content": "the real, useful text for it (optional: leave out for an empty file)"}, write_file, "Saving", _write_question),
         Tool("trash_file", "Move a file or folder to Trash", {"file": _FILE}, trash_file, "Moving to Trash", _ask("Move this to Trash?", lambda files, file: files.show(files.path(file)))),
-        Tool("run_command", "Run a Linux shell command when no other tool fits. No sudo. Never for downloads or files: those have their own tools", {"command": "bash command"}, run_command, "Running the command", _ask("Run this command?", lambda files, command: command)),
+        Tool("run_command", f"Run a {'PowerShell' if place.WINDOWS else 'Linux shell'} command when no other tool fits. No sudo. Never for downloads or files: those have their own tools", {"command": "PowerShell command" if place.WINDOWS else "bash command"}, run_command, "Running the command", _ask("Run this command?", lambda files, command: command)),
     )
 }
 

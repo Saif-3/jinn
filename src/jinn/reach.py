@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import functools
 import hashlib
-import json
 import ipaddress
 import os
 import re
@@ -24,7 +23,7 @@ from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
 import aiohttp
 
-from .system import uinput
+from .system import door, machine, place
 from .system.events import OSEvent
 from .system.keys import parse_combo
 from .system.risk import risky as _risky
@@ -33,8 +32,8 @@ from .memory import MEMORY
 from .tools import TOOLS, Files, Result, Tool, ToolError, _check_url, _size
 from .windows import DESKTOP
 
-OBSCURA = Path.home() / ".local/share/jinn/tools/obscura/obscura"
-SEARCH_KEY = Path.home() / ".config/jinn/tavily.env"
+OBSCURA = place.DATA / "tools/obscura/obscura"
+SEARCH_KEY = place.CONFIG / "tavily.env"
 AGENT = {"User-Agent": "Jinn/0.1 (personal assistant; https://github.com/Saif-3/jinn)"}
 MAX_DOWNLOAD = 4 * 1024**3
 _RISKY_BENGALI = re.compile(r"পাঠান|পাঠাও|সেন্ড|মুছ|ডিলিট|পোস্ট|প্রকাশ|কিনুন|অর্ডার|পেমেন্ট|পরিশোধ|সাবমিট|জমা দিন|লগ ?ইন|সাইন ?ইন|বাতিল করুন")
@@ -229,7 +228,7 @@ async def open_website(files: Files, url: str, where: str = "yours") -> Result:
     from .desk import search_in_browser, show_browser
 
     if where.strip().lower() in ("his", "saif", "his browser", "own"):
-        subprocess.Popen(["xdg-open", _check_url(url)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        machine.open_with_default(_check_url(url))
         return Result("Opened in a new tab of his own browser. You cannot read that page.", title="Opened in your browser", items=[urlsplit(_check_url(url)).hostname or ""])
     parts = urlsplit(_check_url(url))
     if re.fullmatch(r"(?:www\.)?google\.[a-z.]+", parts.hostname or "") and (asked := parse_qs(parts.query).get("q")) and parts.path == "/search":
@@ -334,21 +333,35 @@ async def send_message(files: Files, app: str, to: str, text: str, subject: str 
 
 # ── The whole screen (Freefall's hands, and eyes that stay on this laptop) ─
 
-_hands: uinput.UinputBackend | None = None
+_hands: Any = None
 _screen: tuple[int, int] | None = None
 
 
-def hands() -> uinput.UinputBackend:
+def hands() -> Any:
+    """The mouse and keyboard of this computer, as programs may move them."""
     global _hands
-    if not uinput.available() or os.environ.get("JINN_HANDS") == "no":  # the tests never touch the real mouse and keyboard
+    if os.environ.get("JINN_HANDS") == "no":  # the tests never touch the real mouse and keyboard
         raise ToolError("The mouse and keyboard cannot be controlled on this computer")
-    _hands = _hands or uinput.UinputBackend(*_screen_size())
+    if _hands is None and place.WINDOWS:
+        from .system.win_input import WindowsBackend
+
+        _hands = WindowsBackend()
+    elif _hands is None:
+        from .system import uinput
+
+        if not uinput.available():
+            raise ToolError("The mouse and keyboard cannot be controlled on this computer")
+        _hands = uinput.UinputBackend(*_screen_size())
     return _hands
 
 
 def _screen_size() -> tuple[int, int]:
     if _screen:
         return _screen
+    if place.WINDOWS:
+        from .system import win_desk
+
+        return win_desk.screen_size()
     for mode in Path("/sys/class/drm").glob("card*-*/modes"):
         if sizes := re.match(r"(\d+)x(\d+)", mode.read_text()):
             return int(sizes[1]), int(sizes[2])
@@ -377,14 +390,7 @@ async def show_act(name: str, box: tuple[float, float, float, float] | None = No
     screen, or on a window. Only the drawing is there; it takes no clicks. over=True: the act has ended."""
     if window is not None:
         about |= {"window": [getattr(window, side, 0) for side in "xywh"]}
-    try:
-        _, door = await asyncio.open_unix_connection(str(Path(tempfile.gettempdir()) / f"jinn-window-{os.environ.get('JINN_PORT', '8786')}"))
-    except OSError:
-        return False  # Jinn runs in an ordinary browser
-    door.write(json.dumps({"what": "act", "name": name, "box": box, **about}).encode() + b"\n")
-    await door.drain()
-    door.close()
-    return True
+    return await asyncio.to_thread(door.knock, {"what": "act", "name": name, "box": box, **about})
 
 
 async def read_screen(only_front: bool = False) -> list[tuple[str, float, float]]:
@@ -393,19 +399,29 @@ async def read_screen(only_front: bool = False) -> list[tuple[str, float, float]
         return await _read(only_front)
 
 
+async def _picture(shot: Path, only_front: bool) -> None:
+    """A picture of the screen or of the window in front, by the desktop's own means."""
+    if place.WINDOWS:
+        from .system import win_desk
+
+        await asyncio.to_thread(win_desk.picture, shot, only_front)
+        return
+    process = await asyncio.create_subprocess_exec(
+        "spectacle", "-b", "-n", "-a" if only_front else "-f", "-o", str(shot), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
+    )
+    await asyncio.wait_for(process.wait(), 15)
+    for _ in range(20):
+        if shot.exists() and shot.stat().st_size:
+            break
+        await asyncio.sleep(0.1)
+
+
 async def _read(only_front: bool) -> list[tuple[str, float, float]]:
     global _screen
-    folder = Path(tempfile.mkdtemp(prefix="jinn-", dir=os.environ.get("XDG_RUNTIME_DIR")))
+    folder = Path(tempfile.mkdtemp(prefix="jinn-", dir=place.run_folder()))
     try:
         shot = folder / "screen.png"
-        process = await asyncio.create_subprocess_exec(
-            "spectacle", "-b", "-n", "-a" if only_front else "-f", "-o", str(shot), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
-        )
-        await asyncio.wait_for(process.wait(), 15)
-        for _ in range(20):
-            if shot.exists() and shot.stat().st_size:
-                break
-            await asyncio.sleep(0.1)
+        await _picture(shot, only_front)
         from PIL import Image
 
         with Image.open(shot) as image:

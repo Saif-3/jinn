@@ -11,15 +11,17 @@ import asyncio
 import json
 import os
 import re
-import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+import aiohttp
+
+from .system import place
 from .tools import ToolError
 
-PROFILE = Path(os.environ.get("JINN_BROWSER", Path.home() / ".local/share/jinn/browser"))
+PROFILE = Path(os.environ.get("JINN_BROWSER", place.DATA / "browser"))
 # Pages with somebody's messages, mail, files or money: their text stays on the laptop.
 _PRIVATE = re.compile(
     r"(^|\.)(whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|linkedin\.com|x\.com|"
@@ -72,6 +74,26 @@ class Page:
         return (urlsplit(self.url).hostname or self.url).removeprefix("www.")
 
 
+class _Line:
+    """The browser's door on Windows, with the two words that a pipe has: read until zero, and write."""
+
+    def __init__(self, line: aiohttp.ClientWebSocketResponse) -> None:
+        self.line = line
+        self.sending: set[asyncio.Task] = set()
+
+    async def readuntil(self, _: bytes) -> bytes:
+        said = await self.line.receive()
+        if said.type is not aiohttp.WSMsgType.TEXT:
+            raise OSError("the browser was closed")
+        return said.data.encode() + b"\0"
+
+    def write(self, message: bytes) -> None:
+        if self.line.closed:
+            raise OSError("the browser was closed")
+        self.sending.add(task := asyncio.create_task(self.line.send_str(message[:-1].decode())))
+        task.add_done_callback(self.sending.discard)
+
+
 class Browser:
     def __init__(self) -> None:
         self.process: asyncio.subprocess.Process | None = None
@@ -87,10 +109,13 @@ class Browser:
     async def _start(self) -> None:
         if self.process and self.process.returncode is None and self._tab:
             return
-        program = shutil.which("brave") or shutil.which("brave-browser") or shutil.which("chromium")
+        program = place.program("brave", "brave-browser", "chromium", "chrome", "google-chrome-stable", "msedge")
         if not program:
-            raise ToolError("Brave is not installed")
+            raise ToolError("Jinn needs Brave, Chromium, Chrome or Edge for this, and found none")
         PROFILE.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if place.WINDOWS:
+            await self._start_on_windows(program)
+            return
         in_read, in_write = os.pipe()
         out_read, out_write = os.pipe()
         # Chromium reads commands from descriptor 3 and answers on 4.
@@ -109,6 +134,31 @@ class Browser:
         self._out = os.fdopen(in_write, "wb", 0)
         self._waiting.clear()
         self._pumping = asyncio.create_task(self._pump(reader))
+        await self._first_page()
+
+    async def _start_on_windows(self, program: str) -> None:
+        """There the browser cannot be spoken to over two pipes, so it opens a door on this computer only,
+        with a number that is new each time and that it writes into its own folder."""
+        told = PROFILE / "DevToolsActivePort"
+        told.unlink(missing_ok=True)
+        self.process = await asyncio.create_subprocess_exec(
+            program, "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", f"--user-data-dir={PROFILE}", "--no-first-run", "--no-default-browser-check",
+            "--hide-crash-restore-bubble", "--disable-background-mode", *os.environ.get("JINN_BROWSER_FLAGS", "").split(), "about:blank",
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+        )  # fmt: skip
+        for _ in range(100):
+            if told.exists() and len(lines := told.read_text().split()) == 2:
+                break
+            await asyncio.sleep(0.15)
+        else:
+            raise ToolError("The browser window did not open")
+        self._http = aiohttp.ClientSession()
+        self._out = _Line(await self._http.ws_connect(f"ws://127.0.0.1:{lines[0]}{lines[1]}", max_msg_size=0))
+        self._waiting.clear()
+        self._pumping = asyncio.create_task(self._pump(self._out))
+        await self._first_page()
+
+    async def _first_page(self) -> None:
         self._session = self._tab = ""
         try:
             for _ in range(60):
@@ -128,7 +178,7 @@ class Browser:
         self._tab = tab
         await self._call("Page.enable")
 
-    async def _pump(self, reader: asyncio.StreamReader) -> None:
+    async def _pump(self, reader: Any) -> None:
         try:
             while True:
                 event = json.loads((await reader.readuntil(b"\0"))[:-1])

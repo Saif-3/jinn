@@ -7,10 +7,29 @@ import json
 import os
 import re
 
+from .system import place
 from .tools import ToolError
 
 _EARPHONES = re.compile(r"(?i)head|ear|bluez|airpod|buds")
-_lowered: dict[int, str] = {}  # what was turned down, and how loud it had been
+_lowered: dict = {}  # what was turned down, and how loud it had been
+
+
+async def _windows(ask, *given):
+    """On Windows the sound system is asked in a thread of its own; without its two small packages Jinn says so."""
+
+    def work():
+        import comtypes
+
+        comtypes.CoInitialize()
+        try:
+            return ask(*given)
+        finally:
+            comtypes.CoUninitialize()
+
+    try:
+        return await asyncio.to_thread(work)
+    except (ImportError, OSError) as exc:
+        raise ToolError(f"The sound of Windows cannot be controlled: {exc}") from None
 
 
 async def _pactl(*words: str) -> str:
@@ -27,7 +46,7 @@ async def _streams() -> list[dict]:
     """Everything that makes a sound now, except Jinn itself."""
     try:
         found = json.loads(await _pactl("-f", "json", "list", "sink-inputs") or "[]")
-    except (ValueError, FileNotFoundError):
+    except (ValueError, OSError):
         return []
     ours = ("jinn", "QtWebEngine", "desktop.py")
     return [
@@ -38,7 +57,14 @@ async def _streams() -> list[dict]:
 
 
 async def devices() -> dict[str, str]:
-    """The names of the microphone and the loudspeaker in use, as KDE shows them."""
+    """The names of the microphone and the loudspeaker in use, as the desktop shows them."""
+    if place.WINDOWS:
+        from .system import win_desk
+
+        try:
+            return await asyncio.to_thread(win_desk.devices)
+        except Exception:  # noqa: BLE001  (only names: never a reason to stop)
+            return {}
     names = {}
     for kind, default, listing in (("microphone", "get-default-source", "sources"), ("speaker", "get-default-sink", "sinks")):
         try:
@@ -47,19 +73,49 @@ async def devices() -> dict[str, str]:
                 if device["name"] == wanted:
                     port = next((p["description"] for p in device.get("ports", []) if p["name"] == device.get("active_port")), "")
                     names[kind] = device["description"] + (f" ({port})" if port and port not in device["description"] else "")
-        except (ValueError, KeyError, FileNotFoundError):
+        except (ValueError, KeyError, OSError):
             pass
     return names
 
 
 async def state() -> dict[str, bool]:
-    playing = bool(await _streams())
+    if place.WINDOWS:
+        from .system import win_desk
+
+        try:
+            playing = bool(await _windows(win_desk.sounds))
+        except ToolError:
+            playing = False
+    else:
+        playing = bool(await _streams())
     speaker = (await devices()).get("speaker", "") if playing else ""
     return {"playing": playing, "earphones": bool(_EARPHONES.search(speaker))}
 
 
 async def duck(on: bool) -> None:
     """Turn music down while Jinn talks or listens, and back up afterwards."""
+    if place.WINDOWS:
+        from .system import win_desk
+
+        def turn() -> None:
+            if on:
+                for name, own in win_desk.sounds():
+                    if name not in _lowered:
+                        _lowered[name] = own.GetMasterVolume()
+                        own.SetMasterVolume(max(0.08, _lowered[name] / 5), None)
+            elif _lowered:
+                from pycaw.pycaw import AudioUtilities
+
+                for session in AudioUtilities.GetAllSessions():
+                    if session.Process and (loud := _lowered.get(session.Process.name())) is not None:
+                        session.SimpleAudioVolume.SetMasterVolume(loud, None)
+                _lowered.clear()
+
+        try:
+            await _windows(turn)
+        except ToolError:
+            pass
+        return
     if on:
         for stream in await _streams():
             number = stream["index"]
@@ -75,6 +131,13 @@ async def duck(on: bool) -> None:
 
 async def volume(level: str) -> str:
     said = level.strip().lower().rstrip("%")
+    if place.WINDOWS:
+        from .system import win_desk
+
+        said = {"off": "mute", "on": "unmute"}.get(said, said)
+        if said not in ("up", "down", "mute", "unmute") and not said.isdigit():
+            raise ToolError("Give a number from 0 to 100, or up, down, mute, unmute")
+        return await _windows(win_desk.volume, said)
     if said in ("up", "down"):
         await _pactl("set-sink-volume", "@DEFAULT_SINK@", "+10%" if said == "up" else "-10%")
     elif said in ("mute", "off", "unmute", "on"):
@@ -99,9 +162,19 @@ _PLAYER = "org.mpris.MediaPlayer2.Player"
 
 async def players() -> list[dict]:
     """Every program that plays something, with its title, state and clock."""
-    from dbus_fast import Message
+    if place.WINDOWS:
+        from .system import win_desk
 
-    bus, found = await _bus(), []
+        try:
+            return await win_desk.players()
+        except (ImportError, OSError):
+            return []
+    try:
+        from dbus_fast import Message
+
+        bus, found = await _bus(), []
+    except (ImportError, OSError):  # this desktop cannot be asked
+        return []
     try:
         names = (await bus.call(Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus", interface="org.freedesktop.DBus", member="ListNames"))).body[0]
         for name in names:
@@ -119,6 +192,10 @@ async def players() -> list[dict]:
 
 
 async def tell(name: str, method: str) -> None:
+    if place.WINDOWS:
+        from .system import win_desk
+
+        return await win_desk.tell(name, method)
     from dbus_fast import Message
 
     bus = await _bus()

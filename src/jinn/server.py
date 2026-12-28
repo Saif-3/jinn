@@ -28,6 +28,7 @@ import aiohttp
 import numpy as np
 from aiohttp import web
 
+from jinn.system import place
 from jinn.speech import ears, english_voice, piper_bn
 from jinn import brain, commands, facts, heard, media, notices, play, redesign, review, say, school, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
 from jinn.knowledge import NOTES
@@ -46,7 +47,7 @@ PORT = int(os.environ.get("JINN_PORT", "8786"))
 # Whisper models: a name already in the local cache, or a folder. Never downloaded here.
 HEAR_EN = os.environ.get("JINN_HEAR_EN", "small")
 HEAR_BN = os.environ.get(
-    "JINN_HEAR_BN", str(Path.home() / ".local/share/jinn/models/bangla-asr-ct2")
+    "JINN_HEAR_BN", str(place.DATA / "models/bangla-asr-ct2")
 )
 
 _UI = Path(__file__).resolve().parent / "ui"
@@ -445,8 +446,8 @@ async def _file(request: web.Request) -> web.Response:
         body = await _read_object(request)
         files = brain_.session(_session_name(body)).files
         if folder := body.get("folder"):
-            place = files.path(str(folder))
-            inside = "" if place == files.home else str(place.relative_to(files.home))
+            at = files.path(str(folder))
+            inside = "" if at == files.home else at.relative_to(files.home).as_posix()
             return web.json_response({"cards": await space.lay_out(files, str(folder)), "path": inside, "places": [{"name": f["name"], "files": f["files"] + sum(d["files"] for d in f["folders"])} for f in await asyncio.to_thread(space.folders)]}, headers=_NO_STORE)
         what, name = body.get("do"), f"file {int(body.get('n', 0))}"
         if what == "open":
@@ -688,7 +689,7 @@ def _speech_wav(synthesize: Callable[..., dict] | None, text: str, voice: str = 
 
 def _other_voice(text: str) -> Callable[..., dict]:
     """Swara, where that voice is installed; otherwise it is said which voice is missing."""
-    if brain.detect_language(text) == "bn" and (Path.home() / ".local/share/jinn/models/tiny-swara/tiny_voca").is_dir():
+    if brain.detect_language(text) == "bn" and (place.DATA / "models/tiny-swara/tiny_voca").is_dir():
         from jinn.speech import swara
 
         return lambda chunk, **_: swara.synthesize(chunk)

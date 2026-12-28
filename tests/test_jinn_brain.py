@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+
 import asyncio
 import json
 import os
@@ -534,6 +536,7 @@ def test_a_file_that_exists_can_be_added_to_changed_and_undone(home, tmp_path, m
     assert "one" in next((tmp_path / "undo").iterdir()).read_text()
 
 
+@pytest.mark.skipif(not shutil.which("bwrap"), reason="needs bubblewrap")
 def test_code_is_checked_when_it_is_saved_and_runs_in_a_closed_box(home):
     files = Files(home)
     assert "mistake" in tools.write_file(files, "Documents/a.py", "def f(:\n  pass").text

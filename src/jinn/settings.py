@@ -6,7 +6,9 @@ import json
 import os
 from pathlib import Path
 
-FILE = Path(os.environ.get("JINN_SETTINGS", Path.home() / ".local/share/jinn/settings.json"))
+from .system import place
+
+FILE = Path(os.environ.get("JINN_SETTINGS", place.DATA / "settings.json"))
 CHOICES = {
     "ask": ("matters", "all"),  # before what costs something, or before every step that touches the laptop
     "own_folder": (False, True),  # new files in Documents/Jinn without a question

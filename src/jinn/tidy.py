@@ -79,7 +79,7 @@ def _question(files: Files, folder: str = "Downloads", by: str = "") -> tuple[st
 
 def sort_folder(files: Files, folder: str = "Downloads", by: str = "") -> Result:
     path, moves = _plan(files, folder, by)
-    inside = str(path.relative_to(files.home))
+    inside = path.relative_to(files.home).as_posix()
     if not moves:
         return Result(f"{files.show(path)} is sorted already: no loose files lie in it, only folders.", "It is sorted already: no loose files lie in it, only folders.", "Already sorted", [files.show(path)], show={"folder": inside})
     done: list[list[str]] = []
@@ -116,7 +116,7 @@ def undo_sorting(files: Files) -> Result:
             Path(folder).rmdir()  # only the empty ones that the sorting itself had made
     LOG.unlink()
     path = Path(last["folder"])
-    return Result(f"{back} files are back where they were.", f"{back} files are back where they were.", "Taken back", [files.show(path)], show={"folder": str(path.relative_to(files.home))} if files.home in path.parents else None)
+    return Result(f"{back} files are back where they were.", f"{back} files are back where they were.", "Taken back", [files.show(path)], show={"folder": path.relative_to(files.home).as_posix()} if files.home in path.parents else None)
 
 
 TOOLS["sort_folder"] = Tool("sort_folder", "Sort, tidy up or organise a whole folder at once: its loose files go into folders by kind (Images, Documents, Video …) or by month. Use this and never create_folder and move_file for it", {"folder": "the folder, for example Downloads", "by": "kind or month (optional: kind)"}, sort_folder, "Sorting the folder", _question)

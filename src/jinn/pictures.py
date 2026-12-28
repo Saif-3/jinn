@@ -72,7 +72,7 @@ async def download_picture(files: Files, about: str = "", folder: str = "Picture
         n += 1
         target = path / f"{name} ({n}){_ENDS[kind]}"
     await asyncio.to_thread(target.write_bytes, bytes(body))
-    inside = str(path.relative_to(files.home)) if files.home in path.parents else ""
+    inside = path.relative_to(files.home).as_posix() if files.home in path.parents else ""
     said = f"Downloaded “{name}” by {one.get('creator') or 'unknown'} ({str(one.get('license') or '').upper()}), {len(body) / 1e6:.1f} MB, to {files.show(target)} [{files.handle(target)}]"
     return Result(said, said, "Downloaded", [files.show(target)], show={"folder": inside} if inside else None)
 

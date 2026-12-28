@@ -25,6 +25,7 @@ from typing import Any
 
 import aiohttp
 
+from .system import machine, place
 from . import workbench
 from . import facts, skills
 from .learning import Learning
@@ -44,7 +45,7 @@ MODEL = os.environ.get("JINN_MODEL", "gemma4:e2b")
 NVIDIA = os.environ.get("JINN_NVIDIA", "https://integrate.api.nvidia.com/v1")
 ONLINE_MODEL = os.environ.get("JINN_ONLINE_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b")
 ONLINE_RESERVE = os.environ.get("JINN_ONLINE_RESERVE", "nvidia/nemotron-3.5-lightning-30b-a3b")
-KEY_FILE = Path.home() / ".config/nvidia/agent.env"
+KEY_FILE = place.KEYS / "agent.env"
 
 MAX_TURNS = 24
 LOCAL_TURNS = 5  # the laptop reads about 150 words a second, so it gets fewer
@@ -854,8 +855,7 @@ async def _just(call: Call) -> AsyncIterator[Call]:
 
 def free_memory() -> float:
     """Gigabytes that programs can still have."""
-    found = re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())
-    return int(found[1]) / 1048576 if found else 99.0
+    return machine.memory()["free"] / 2**30
 
 
 async def _loaded() -> set[str]:

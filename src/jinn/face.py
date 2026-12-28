@@ -20,14 +20,14 @@ import subprocess
 import time
 import unicodedata
 from pathlib import Path
-from typing import Any
 
+from .system import place
 from .hands import CAMERA, HANDS, MODEL, PYTHON
 from .settings import SETTINGS
 from .tools import ToolError
 
-FOLDER = Path(os.environ.get("JINN_FACE", Path.home() / ".local/share/jinn/face"))
-MODELS = Path(os.environ.get("JINN_FACES", Path.home() / ".local/share/jinn/models/face"))
+FOLDER = Path(os.environ.get("JINN_FACE", place.DATA / "face"))
+MODELS = Path(os.environ.get("JINN_FACES", place.DATA / "models/face"))
 HIM = 0.40  # as like as this in two pictures: it is he. Measured, see docs/jinn/DESIGN.md
 OTHER = 0.22  # less than this in every one of five good pictures: somebody else
 AGAIN = 90  # seconds until it looks again in a talk
