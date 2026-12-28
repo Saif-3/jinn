@@ -181,3 +181,16 @@ def test_the_first_thing_from_a_picture_is_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(sculpt, "FOLDER", tmp_path / "things/made")  # the folder is not there yet
     thing = sculpt.keep(b"glTF", "Biplane", "somebody", cut=True, tint=["#ffffff"])
     assert sculpt.made(thing["id"]).read_bytes() == b"glTF" and sculpt.lately()[0]["tint"] == ["#ffffff"]
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows has words of its own")
+def test_the_terminal_on_windows(tmp_path):
+    from jinn import tools
+
+    async def go(line):
+        return [e async for e in tools.shell(line, tmp_path, seconds=30)]
+
+    out = asyncio.run(go("Write-Output 'হ্যালো hi'; mkdir sub | Out-Null; cd sub"))
+    assert "হ্যালো hi" in "".join(e[1] for e in out if e[0] == "out")
+    assert out[-1][1] == 0 and out[-1][2].name == "sub"
+    assert asyncio.run(go("Get-Item nothing-here"))[-1][1] != 0

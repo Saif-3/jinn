@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import sys
 import wave
 
 import numpy as np
@@ -298,6 +299,7 @@ def test_listen_validates_and_reports(monkeypatch, tmp_path):
     asyncio.run(asyncio.wait_for(go(), 30))
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="these are words for bash")
 def test_terminal_runs_and_remembers_the_folder(monkeypatch):
     async def t(client, fake):
         async def run_line(line):

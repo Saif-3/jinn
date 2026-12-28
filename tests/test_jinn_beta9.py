@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import os
 import math
 import stat
 
@@ -80,7 +81,7 @@ def test_a_new_key_is_tried_first_and_then_kept(key, monkeypatch):
     assert good and NEW not in said
     assert key.read_text() == f"# mine\nNVIDIA_API_KEY={NEW}\nOTHER=1\n"
     assert OLD in key.with_name("agent.env.save").read_text()
-    assert stat.S_IMODE(key.stat().st_mode) == 0o600
+    assert stat.S_IMODE(key.stat().st_mode) == (0o600 if os.name != "nt" else 0o666)  # on Windows his own folder is closed to others, not the file
     assert not with_nvidia(monkeypatch, accepts, lambda: online.renew("hello"))[0]
     assert "nvapi" not in json.dumps(online.shown())
 
@@ -349,7 +350,7 @@ def test_it_never_looks_before_he_taught_it(tmp_path, monkeypatch):
     who.pictures = lambda seconds: pytest.fail("the camera stays off")
     assert asyncio.run(who.look(True)) == ""
     who.keep(HIM)
-    assert stat.S_IMODE((tmp_path / "face/him.json").stat().st_mode) == 0o600
+    assert stat.S_IMODE((tmp_path / "face/him.json").stat().st_mode) == (0o600 if os.name != "nt" else 0o666)  # on Windows his own folder is closed to others, not the file
     assert asyncio.run(who.look(True)) == ""  # taught, but the setting is off
 
 

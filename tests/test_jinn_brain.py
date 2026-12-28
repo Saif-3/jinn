@@ -124,10 +124,11 @@ def test_programs_are_not_opened_as_files(home, monkeypatch):
 
 
 def test_every_change_asks_first():
-    changing = {"click_on_page", "type_on_page", "click_on_screen", "use_keyboard", "download_file", "send_message", "run_workflow", "move_file", "rename_file", "create_folder", "write_file", "trash_file", "run_command", "edit_file", "window_control", "make_page", "write_program", "power", "change_own_design", "sort_folder", "download_picture"}
+    changing = {"click_on_page", "type_on_page", "click_on_screen", "use_keyboard", "download_file", "send_message", "run_workflow", "move_file", "rename_file", "create_folder", "write_file", "trash_file", "run_command", "edit_file", "window_control", "make_page", "write_program", "power", "change_own_design", "sort_folder", "download_picture"} | ({"run_code"} if os.name == "nt" else set())  # no closed box there
     assert {name for name, tool in TOOLS.items() if tool.confirm} == changing
 
 
+@pytest.mark.skipif(os.name == "nt", reason="these are words for bash")
 def test_shell_times_out_and_kills_children(tmp_path):
     async def go():
         events = [e async for e in tools.shell("sleep 60 & echo $!; sleep 60", tmp_path, seconds=1)]
@@ -284,7 +285,7 @@ def test_learning_uses_corrections_but_not_nvidia_answers(monkeypatch, tmp_path,
     again = Learning(tmp_path / "l")
     assert [x["answer"] for x in again.relevant("name the main rivers of Bangladesh")] == ["Padma, Meghna, Jamuna"]
     assert again.relevant("what is a cat") == []
-    assert (tmp_path / "l" / "lessons.jsonl").stat().st_mode & 0o077 == 0
+    assert (tmp_path / "l" / "lessons.jsonl").stat().st_mode & 0o077 == 0 or os.name == "nt"
 
 
 def test_lessons_reach_only_the_local_model(monkeypatch, tmp_path, home):

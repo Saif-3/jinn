@@ -296,5 +296,5 @@ def test_the_window_draws_its_own_background():
 
 def test_edit_videos_names_no_folder(tmp_path):
     files = tools.Files()
-    assert "Documents/Jinn" in str(page._place(files, "Make a portfolio website, I edit videos", "zz"))
-    assert "/Videos/" in str(page._place(files, "make a site in my Videos folder", "zz"))
+    assert "Documents/Jinn" in page._place(files, "Make a portfolio website, I edit videos", "zz").as_posix()
+    assert "/Videos/" in page._place(files, "make a site in my Videos folder", "zz").as_posix()

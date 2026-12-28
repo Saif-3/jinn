@@ -28,7 +28,9 @@ async def _windows(ask, *given):
 
     try:
         return await asyncio.to_thread(work)
-    except (ImportError, OSError) as exc:
+    except ToolError:
+        raise
+    except Exception as exc:  # comtypes has an error of its own, for example when no loudspeaker is there
         raise ToolError(f"The sound of Windows cannot be controlled: {exc}") from None
 
 
