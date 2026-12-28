@@ -13,3 +13,8 @@ os.environ.setdefault("JINN_NOTIFY", "no")
 os.environ.setdefault("JINN_HOME_DATA", tempfile.mkdtemp(prefix="jinn-test-"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# His own keys stay out of the tests: on 28 Dec 2026 a test reached the real Gemini, because the key lay there by then.
+from jinn import gemini  # noqa: E402
+
+gemini.FILE = Path(os.environ["JINN_HOME_DATA"]) / "no-gemini.env"

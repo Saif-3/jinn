@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..system import place
+from ..system import hardware, place
 
 FOLDER = Path(os.environ.get("JINN_EARS", place.DATA / "models/indic-flex-kv"))
 RATE = 16000
@@ -47,7 +47,7 @@ def _session(path: Path):
     import onnxruntime
 
     options = onnxruntime.SessionOptions()
-    options.intra_op_num_threads = 2  # the two fast cores; more only waits for the slow ones
+    options.intra_op_num_threads = hardware.threads("ears")  # the fast cores; more only waits for the slow ones
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     ready = PACKED / path.name
     if ready.is_file() and _made_for() == onnxruntime.__version__:
@@ -115,7 +115,7 @@ def _sherpa(folder: Path):
     ending = ".int8.onnx" if folder == ENGLISH else ".onnx"
     more = {"model_type": "nemo_transducer", "decoding_method": "greedy_search"} if folder == ENGLISH else {"decoding_method": "modified_beam_search", "max_active_paths": 4}
     files = {name: str(folder / f"{name}{ending}") for name in ("encoder", "decoder", "joiner")}
-    return sherpa_onnx.OfflineRecognizer.from_transducer(**files, tokens=str(folder / "tokens.txt"), num_threads=2, sample_rate=RATE, feature_dim=80, **more)
+    return sherpa_onnx.OfflineRecognizer.from_transducer(**files, tokens=str(folder / "tokens.txt"), num_threads=hardware.threads("ears"), sample_rate=RATE, feature_dim=80, **more)
 
 
 def _ask(folder: Path, audio: np.ndarray) -> str:

@@ -699,3 +699,12 @@ body[data-shape="full"][data-view="space"] #caption.on { background: #06132ae0; 
 #viewkeys { position: fixed; z-index: 12; top: 22px; right: 24px; display: none; gap: 6px; }
 body[data-view="mind"] #viewkeys { right: 434px; }
 body[data-shape="full"][data-view]:not([data-view=""]):not(:has(#shelf:not([hidden]), #gallery:not([hidden]), #web:not([hidden]))) #viewkeys { display: flex; }
+
+/* The computer itself, in the space: its system and its disks. */
+#machine { position: fixed; z-index: 9; left: 24px; top: 24px; display: none; gap: 8px; align-items: stretch; flex-wrap: wrap; max-width: min(760px, 60vw); }
+body[data-shape="full"][data-view="space"]:not(:has(#shelf:not([hidden]), #gallery:not([hidden]), #web:not([hidden]))) #machine { display: flex; }
+#machine > div { padding: 8px 14px 8px 0; } #machine b { display: block; font: 640 16px var(--ui); color: #f2f8ff; } #machine small { font: 500 13px var(--ui); color: #a9c4ea; }
+#machine button { position: relative; min-width: 132px; min-height: 48px; padding: 7px 13px 11px; border: 0; border-radius: 10px; background: #0a1c38d9; box-shadow: inset 0 0 0 1px #7cd8ff33; color: #e2efff; text-align: left; font: 560 14px var(--ui); cursor: pointer; }
+#machine button:hover { background: #17396acc; } #machine button > span { display: block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#machine button > i { position: absolute; left: 13px; right: 13px; bottom: 6px; height: 2px; border-radius: 2px; background: #7cd8ff2b; } #machine button > i > i { display: block; height: 100%; border-radius: 2px; background: var(--ice); }
+.fits { margin-left: 9px; padding: 2px 8px; border-radius: 6px; font: 600 12px var(--ui); background: #7cd8ff26; color: #bfeaff; } .fits.large { background: #ffffff12; color: #a9b8cf; }

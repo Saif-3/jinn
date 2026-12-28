@@ -17,6 +17,7 @@ import zlib
 from typing import Any
 
 from . import looks
+from .system import hardware
 
 COLOURS = {"red": (22, 50), "orange": (48, 20), "amber": (68, 35), "green": (150, 190), "teal": (190, 150), "sky": (225, 190), "blue": (258, 220), "violet": (295, 330), "pink": (350, 25)}
 SCENES = ("aurora", "steam", "flow", "waves", "grid", "stars", "rain")
@@ -450,7 +451,7 @@ async def _fill(messages: list[dict[str, str]]) -> dict[str, Any]:
             pass  # the brain on this laptop does it then
     model = await brain.fitting(brain.MODEL)
     payload = {
-        "model": model, "messages": messages, "format": FORM, "stream": False, "think": False, "keep_alive": brain.KEEP_ALIVE,
+        "model": model, "messages": messages, "format": FORM, "stream": False, "think": False, "keep_alive": hardware.keep(),
         "options": brain.how(brain.MODEL) | {"num_predict": 1900, "temperature": 0.6, "repeat_penalty": 1.08},
     }  # fmt: skip
     for _ in range(2):

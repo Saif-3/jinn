@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..system import place
+from ..system import hardware, place
 
 MODEL = Path(os.environ.get("JINN_PIPER_BN", place.DATA / "models/piper-bn/bn_BD-google-medium.onnx"))
 SPEAKERS = {"nodi": 12, "akash": 14, "rafi": 5, "tara": 15}  # chosen by how clearly two listening models understood them
@@ -34,7 +34,7 @@ def _load():
     from phonemizer.backend import EspeakBackend
 
     options = onnxruntime.SessionOptions()
-    options.intra_op_num_threads = 2
+    options.intra_op_num_threads = hardware.threads("ears")
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     session = onnxruntime.InferenceSession(str(MODEL), options, providers=["CPUExecutionProvider"])
     config = json.loads(Path(f"{MODEL}.json").read_text(encoding="utf-8"))

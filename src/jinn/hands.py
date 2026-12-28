@@ -37,7 +37,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from .system import door, place
+from .system import door, hardware, place
 from .system.events import OSEvent
 from .tools import TOOLS, Files, Result, Tool, ToolError
 from .workbench import HANDS_HERE
@@ -467,6 +467,7 @@ class Hands:
             self.camera = subprocess.Popen(
                 [str(PYTHON), str(Path(__file__).with_name("hand_camera.py")), str(MODEL), CAMERA],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                env=os.environ | {"JINN_HANDS_GPU": "yes" if hardware.hands_on_graphics() else "no"},
                 **({"creationflags": 0x08000000 | 0x00004000} if place.WINDOWS else {"preexec_fn": lambda: os.nice(4)}),
             )  # fmt: skip
             self._glide = _Glide(lambda x, y: self._post(OSEvent("mouse_move", x, y)))
@@ -495,7 +496,7 @@ class Hands:
 
     def _follow(self, camera: subprocess.Popen) -> None:
         gestures, last = Gestures(), time.monotonic()
-        held, shot, shots = False, "", 0
+        held, shot, shots, began = False, "", 0, False
         try:
             for line in camera.stdout or ():
                 told = json.loads(line)
@@ -506,6 +507,7 @@ class Hands:
                     break
                 if "hands" not in told:
                     continue
+                began = True
                 now = time.monotonic()
                 last = now if told["hands"] else last
                 if now - last > ALONE:
@@ -538,6 +540,9 @@ class Hands:
                 self.view = {}
                 if self._glide:
                     self._glide.running = False
+                if not began and not self.error and hardware.hands_on_graphics():
+                    hardware.hands_on_processor()  # these graphics cannot do it: from now on the processor does
+                    self.start()
 
     def _post(self, event: OSEvent) -> None:
         from . import reach

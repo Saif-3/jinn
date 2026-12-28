@@ -17,6 +17,7 @@ import aiohttp
 import numpy as np
 
 from .learning import DEFAULT_FOLDER
+from .system import hardware
 
 OLLAMA = os.environ.get("JINN_OLLAMA", "http://127.0.0.1:11434")
 EMBEDDER = "embeddinggemma:300m"
@@ -28,7 +29,7 @@ FOLDER = Path(os.environ.get("JINN_KNOWLEDGE", DEFAULT_FOLDER.parent / "knowledg
 async def embed(texts: list[str], question: bool = False) -> np.ndarray | None:
     """One row of numbers for each text, or None when the small model is not there."""
     start = "task: search result | query: " if question else "title: none | text: "
-    payload = {"model": EMBEDDER, "input": [start + t[:2500] for t in texts], "keep_alive": "30m", "options": {"num_gpu": 0, "num_thread": 2}}
+    payload = {"model": EMBEDDER, "input": [start + t[:2500] for t in texts], "keep_alive": "30m", "options": {"num_gpu": 0, "num_thread": hardware.threads("ears")}}
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60, sock_connect=3)) as http:
             async with http.post(f"{OLLAMA}/api/embed", json=payload) as reply:

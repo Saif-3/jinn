@@ -483,11 +483,17 @@ async def _space(request: web.Request) -> web.Response:
     """His folders and open windows, for the page; or one of those windows to the front."""
     if request.method == "POST":
         try:
-            await space.to_front(str((await _read_object(request)).get("window", "")))
+            asked = await _read_object(request)
+            if disk := asked.get("disk"):
+                if disk not in [d["path"] for d in await asyncio.to_thread(machine.disks)]:
+                    return _error(404, "That disk is not there any more")
+                machine.open_with_default(str(disk))
+                return web.Response(status=204)
+            await space.to_front(str(asked.get("window", "")))
         except ToolError as exc:
             return _error(404, str(exc))
         return web.Response(status=204)
-    return web.json_response({"folders": await asyncio.to_thread(space.folders), "windows": await space.windows()}, headers=_NO_STORE)
+    return web.json_response({"folders": await asyncio.to_thread(space.folders), "windows": await space.windows(), "disks": await asyncio.to_thread(machine.disks), "computer": {k: v for k, v in (await asyncio.to_thread(hardware.shown)).items() if k in ("system", "processor", "memory", "graphics")}}, headers=_NO_STORE)
 
 
 async def _file(request: web.Request) -> web.Response:
@@ -877,7 +883,7 @@ async def _speak(request: web.Request) -> web.Response:
 def _whisper(name: str) -> Any:
     from faster_whisper import WhisperModel  # heavy: only when the microphone is used
 
-    return WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=4, local_files_only=True)
+    return WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=hardware.threads("voice"), local_files_only=True)
 
 
 def voice_seconds(audio: np.ndarray) -> float:
@@ -1049,7 +1055,7 @@ def _turn_model() -> Any:
     import onnxruntime
 
     options = onnxruntime.SessionOptions()
-    options.intra_op_num_threads = 2
+    options.intra_op_num_threads = hardware.threads("small")
     from faster_whisper.feature_extractor import FeatureExtractor
 
     return onnxruntime.InferenceSession(str(path), options, providers=["CPUExecutionProvider"]), FeatureExtractor(feature_size=80, chunk_length=8)

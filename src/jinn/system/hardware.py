@@ -57,6 +57,49 @@ def cores() -> int:
     return psutil.cpu_count(logical=False) or 2
 
 
+@functools.lru_cache(maxsize=1)
+def fast() -> int:
+    """The quick cores. In a mixed processor only those carry two threads each, so the two counts tell them apart:
+    six cores with eight threads are two quick ones and four slow ones."""
+    import psutil
+
+    real, threads = cores(), psutil.cpu_count() or 2
+    return max(1, threads - real if real < threads < 2 * real else real)
+
+
+def threads(work: str) -> int:
+    """How many threads an ear, a voice or a small helper gets here. Few on a small laptop, where more of them only
+    wait for the slow cores and heat it; more on a large one, where they make the answer quicker."""
+    quick = fast()
+    return {"ears": max(1, min(4, quick)), "voice": max(2, min(6, quick + 1)), "small": max(1, min(2, quick))}.get(work, 2)
+
+
+def keep() -> str:
+    """How long a brain stays in memory after its last word: long where there is plenty, short where it is needed."""
+    now = machine.memory()
+    total, free = now["total"] / 2**30, now["free"] / 2**30
+    return "30m" if total > 30 and free > 8 else "75s" if total < 10 or free < 3 else "4m"
+
+
+def hands_on_graphics() -> bool:
+    """May the graphics look for his hands? Built-in ones do it as fast as the processor, for a quarter of its work
+    (28 Dec 2026: 5.4 instead of 20.5 ms of processor for each picture). Only where this failed before it may not."""
+    return not WINDOWS and any(Path("/dev/dri").glob("renderD*")) and _told().get("hands") != "processor"
+
+
+def hands_on_processor() -> None:
+    _keep({"hands": "processor"})
+
+
+def advice() -> dict[str, str]:
+    """What each brain is on this computer: "best" for it, "fits", or "large"."""
+    memory, card = machine.memory()["total"] / 2**30, graphics()[1]
+    room = max(card, memory * 0.55)
+    fits = {name: "fits" if need <= room else "large" for name, need in (("qwen", 3), ("gemma", 5.6), ("qwen4b", 5), ("qwen9b", 9))}
+    fits["qwen9b" if card >= 8 or memory >= 60 else "gemma" if fits["gemma"] == "fits" else "qwen"] = "best"
+    return fits
+
+
 def _told() -> dict:
     try:
         told = json.loads(FILE.read_text("utf-8"))
@@ -97,11 +140,15 @@ def tune(ollama: str, model: str) -> dict:
     if not tried:
         return {}
     best = max(tried, key=lambda w: w["speed"])
-    told = _told() or {"made_for": [machine.processor(), graphics()[0]], "tuned": {}}
-    told["tuned"][model] = {**best, "tried": tried, "time": int(time.time())}
+    found = {**best, "tried": tried, "time": int(time.time())}
+    _keep({"tuned": _told().get("tuned", {}) | {model: found}})
+    return found
+
+
+def _keep(new: dict) -> None:
+    told = (_told() or {"made_for": [machine.processor(), graphics()[0]], "tuned": {}}) | new
     FILE.parent.mkdir(parents=True, exist_ok=True)
     FILE.write_text(json.dumps(told, indent=1), "utf-8")
-    return told["tuned"][model]
 
 
 def tuned(model: str) -> bool:
@@ -110,4 +157,4 @@ def tuned(model: str) -> bool:
 
 def shown() -> dict:
     card, size = graphics()
-    return {"processor": machine.processor(), "cores": cores(), "memory": round(machine.memory()["total"] / 2**30), "graphics": card, "graphics_memory": round(size, 1), "tuned": {m: {k: v for k, v in t.items() if k != "tried"} for m, t in _told().get("tuned", {}).items()}}
+    return {"system": machine.system(), "processor": machine.processor(), "cores": cores(), "fast": fast(), "memory": round(machine.memory()["total"] / 2**30), "graphics": card, "graphics_memory": round(size, 1), "tuned": {m: {k: v for k, v in t.items() if k != "tried"} for m, t in _told().get("tuned", {}).items()}}

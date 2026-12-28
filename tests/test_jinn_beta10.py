@@ -311,3 +311,39 @@ def test_he_works_in_jinn_when_it_is_large_and_on_his_desktop_when_it_is_small()
             assert own.where_he_is() == ""
     finally:
         own.told_where(None)
+
+
+def test_every_computer_gets_what_suits_it(monkeypatch, tmp_path):
+    from jinn.system import hardware, machine
+
+    def computer(real, threads, memory, free, card=("", 0.0)):
+        import psutil
+
+        for f in (hardware.fast, hardware.graphics):
+            if hasattr(f, "cache_clear"):
+                f.cache_clear()
+        monkeypatch.setattr(psutil, "cpu_count", lambda logical=True: threads if logical else real)
+        monkeypatch.setattr(machine, "memory", lambda: {"total": memory * 2**30, "free": free * 2**30})
+        monkeypatch.setattr(hardware, "graphics", lambda: card)
+
+    monkeypatch.setattr(hardware, "FILE", tmp_path / "hardware.json")
+    computer(6, 8, 15.3, 6)  # his laptop: two quick cores
+    assert (hardware.fast(), hardware.threads("ears"), hardware.threads("voice")) == (2, 2, 3)
+    assert hardware.advice()["gemma"] == "best" and hardware.advice()["qwen9b"] == "large" and hardware.keep() == "4m"
+    computer(4, 4, 7.7, 2)  # a small old one
+    assert hardware.advice()["qwen"] == "best" and hardware.advice()["gemma"] == "large" and hardware.keep() == "75s"
+    computer(16, 32, 64, 40, ("NVIDIA GeForce", 16.0))
+    assert hardware.threads("ears") == 4 and hardware.threads("voice") == 6
+    assert hardware.advice()["qwen9b"] == "best" and hardware.keep() == "30m"
+    # What was measured stays when something else is noted.
+    hardware._keep({"tuned": {"a": {"num_thread": 2}}})
+    hardware.hands_on_processor()
+    assert hardware.tuned("a") and not hardware.hands_on_graphics()
+
+
+def test_the_space_knows_the_disks_of_this_computer():
+    from jinn.system import machine
+
+    found = machine.disks()
+    assert found and all(set(d) == {"path", "name", "free", "size", "home"} and 0 <= d["free"] <= d["size"] for d in found)
+    assert sum(d["home"] for d in found) <= 1

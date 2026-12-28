@@ -116,6 +116,30 @@ def system() -> str:
     return found[1] if found else "Linux"
 
 
+def disks() -> list[dict]:
+    """The disks and sticks that are in this computer now, with their room. The one with his home comes first."""
+    import psutil
+
+    found: dict[str, dict] = {}
+    home = Path.home()
+    for part in psutil.disk_partitions(all=False):
+        place = Path(part.mountpoint)
+        if part.fstype in ("squashfs", "overlay", "iso9660") or "cdrom" in part.opts or re.match(r"/(?:boot|efi|snap|var/lib)\b", part.mountpoint):
+            continue
+        try:
+            room = psutil.disk_usage(part.mountpoint)
+        except OSError:
+            continue
+        mine = home.is_relative_to(place)
+        one = {"path": str(place), "name": "This computer" if mine else part.mountpoint.rstrip("\\") if WINDOWS else place.name or "Disk", "free": room.free, "size": room.total, "home": mine}
+        known = found.get(part.device)
+        if room.total > 2**28 and (known is None or mine and len(one["path"]) > len(known["path"]) or not known["home"] and mine):
+            found[part.device] = one
+    disks_ = sorted(found.values(), key=lambda d: (not d["home"], d["name"]))
+    first = max((d for d in disks_ if d["home"]), key=lambda d: len(d["path"]), default=None)
+    return [d for d in disks_ if d is first or not d["home"] and d["path"] != "/"][:6]
+
+
 def launch(*command: str) -> None:
     subprocess.Popen(command, **_QUIET, **OWN_GROUP)
 

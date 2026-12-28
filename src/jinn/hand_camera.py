@@ -124,12 +124,18 @@ def main(model: str, source: str, only: str = "") -> int:
         faces = Faces(folder)
     except cv2.error:
         faces = None  # that part is not installed
-    options = vision.HandLandmarkerOptions(
-        base_options=BaseOptions(model_asset_path=model), running_mode=vision.RunningMode.VIDEO, num_hands=2,
+    make = lambda on: vision.HandLandmarkerOptions(  # noqa: E731
+        base_options=BaseOptions(model_asset_path=model, delegate=on), running_mode=vision.RunningMode.VIDEO, num_hands=2,
         min_hand_detection_confidence=0.6, min_hand_presence_confidence=0.6, min_tracking_confidence=0.6,
     )  # fmt: skip
-    with vision.HandLandmarker.create_from_options(options) as finder:
-        tell(ready=True)
+    finder, on = None, "processor"
+    if os.environ.get("JINN_HANDS_GPU") == "yes":  # the graphics do it for a quarter of the processor's work
+        try:
+            finder, on = vision.HandLandmarker.create_from_options(make(BaseOptions.Delegate.GPU)), "graphics"
+        except (RuntimeError, ValueError, NotImplementedError):
+            finder = None
+    with finder or vision.HandLandmarker.create_from_options(make(BaseOptions.Delegate.CPU)) as finder:
+        tell(ready=True, on=on)
         started, seen, count, dark = time.monotonic(), time.monotonic(), 0, 0
         while True:
             if not camera.grab():

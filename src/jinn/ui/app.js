@@ -705,6 +705,7 @@
   function sound(name) {
     if (!talk && name !== "off") return;
     ear ??= new AudioContext();
+    clearTimeout(ear.rest), (ear.rest = setTimeout(() => ear.suspend(), 2500)); // left open it kept the sound system working all day
     if (ear.state === "suspended") ear.resume();
     for (const [pitch, at] of SOUNDS[name]) {
       const start = ear.currentTime + at + 0.01;
@@ -1344,6 +1345,16 @@
     return { toggle: () => (box.hidden ? open() : close()), start, get timer() { return Boolean(timer); } };
   })();
   /** Three ways to look at his space. */
+  /** The computer itself: its system, and every disk and stick that is in it now. Pressing one opens it. */
+  function machineBar(space) {
+    let box = $("machine");
+    if (!box) document.body.insertBefore((box = h("div", { id: "machine", role: "group", "aria-label": "This computer" })), $("corner"));
+    const { computer, disks = [] } = space, size = (n) => (n > 9.95e11 ? `${(n / 1e12).toFixed(1)} TB` : `${Math.round(n / 1e9)} GB`);
+    if (!computer) return;
+    box.replaceChildren(h("div", null, h("b", null, computer.system), h("small", null, `${computer.processor.replace(/\((?:R|TM)\)|\d+th Gen |CPU.*$/g, "").replace(/\s+/g, " ").trim()}, ${computer.memory} GB${computer.graphics ? `, ${computer.graphics}` : ""}`)),
+      ...disks.map((d) => h("button", { "data-tip": `${d.name}|${size(d.free)} free of ${size(d.size)}. Press to open it`, onclick: () => post("/api/space", { disk: d.path }).then((r) => r.ok || note("That disk is not there any more.", true)) },
+        h("span", { dir: "auto" }, d.name), h("small", null, `${size(d.free)} free`), h("i", null, h("i", { style: `width:${Math.round(100 - (100 * d.free) / d.size)}%` })))));
+  }
   function compass() {
     const eye = () => window.jinn.city?.eye || {}, box = h("div", { id: "compass", role: "group", "aria-label": "How you look at your space" });
     const way = (path, name, tip, act, on) => { const node = h("button", { type: "button", "data-tip": tip, onclick: () => (act(), show()) }); node.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`; node.append(name); node.is = on; return node; };
@@ -1677,7 +1688,7 @@
     box.hidden = false;
   }
   async function survey() { // the city follows his real folders
-    if (!survey.now || !document.hidden) await fetch("/api/space").then((r) => r.json()).then((space) => String(survey.now) !== (survey.now = JSON.stringify(space.folders)) && stage.land(space)).catch(() => {});
+    if (!survey.now || !document.hidden) await fetch("/api/space").then((r) => r.json()).then((space) => { if (String(survey.now) !== (survey.now = JSON.stringify(space.folders))) stage.land(space); machineBar(space); }).catch(() => {});
     setTimeout(survey, survey.now ? 45000 : 1500);
   }
   function showEyes(on, sees = "") {
@@ -2012,7 +2023,7 @@
         // Automatic gain would turn up a television in the next room whenever Saif is quiet.
         audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
       });
-      mine.audio = new AudioContext({ sampleRate: RATE });
+      mine.audio = new AudioContext({ sampleRate: RATE, latencyHint: "playback" });
       const code = URL.createObjectURL(new Blob([TAP], { type: "text/javascript" }));
       await mine.audio.audioWorklet.addModule(code);
       URL.revokeObjectURL(code);
@@ -2556,9 +2567,10 @@
   function modelsPage(now) {
     const GROUPS = { brain: "Brains on this computer", ears: "Ears", voice: "Voices", hands: "Camera", more: "More" }, missing = now.parts.filter((p) => p.need && !p.there && !now.doing[p.id]);
     const send = async (what, do_) => { const response = await post("/api/store", { what, do: do_ }).catch(() => null), then = await response?.json().catch(() => null); if (!response?.ok) return note(then?.error || "That did not work.", true); again(then); };
-    const line = (id, name, about, size, there, page) => {
+    const FITS = { best: "Best for this computer", large: "Too large for this computer" };
+    const line = (id, name, about, size, there, page, fits) => {
       const doing = now.doing[id], busy = doing && !doing.error && doing.say !== "Ready";
-      const node = h(".ln.part", null, h(".", null, name, h("small", null, about), doing?.error ? h("small.bad", null, doing.error) : busy ? h("small", null, `${doing.say}, ${large(doing.done)}${doing.of ? ` of ${large(doing.of)}` : ""}`) : "", busy ? h(".line", null, h("i", { style: `width:${doing.of ? (100 * doing.done) / doing.of : 3}%` })) : ""),
+      const node = h(".ln.part", null, h(".", null, name, FITS[fits] && h(`span.fits.${fits}`, null, FITS[fits]), h("small", null, about), doing?.error ? h("small.bad", null, doing.error) : busy ? h("small", null, `${doing.say}, ${large(doing.done)}${doing.of ? ` of ${large(doing.of)}` : ""}`) : "", busy ? h(".line", null, h("i", { style: `width:${doing.of ? (100 * doing.done) / doing.of : 3}%` })) : ""),
         h("span.r", null, page && h("button.btn.sec.sm", { onclick: () => tools.outside(page) }, "Page"), busy ? h("button.btn.sec.sm", { onclick: () => send(id, "stop") }, "Stop") : there ? h("button.btn.sec.sm", { onclick: (event) => (event.currentTarget.dataset.sure ? send(id, "remove") : ((event.currentTarget.dataset.sure = "1"), (event.currentTarget.textContent = "Really?"))) }, "Remove") : h("button.btn.pri.sm", { onclick: () => send(id, "fetch") }, `Get ${size ? large(size) : ""}`)));
       if (there) node.classList.add("there");
       return node;
@@ -2572,7 +2584,7 @@
       missing.length ? h(".first", null, h("p", null, `${missing.length} ${missing.length === 1 ? "part is" : "parts are"} still missing, ${large(missing.reduce((sum, p) => sum + p.size, 0))} together. ${large(now.free)} are free.`), pill("pri", "Get all of them", async () => { for (const p of missing) await send(p.id, "fetch"); })) : tip(`Everything that Jinn needs is here. ${large(now.free)} are free on the disk.`),
       !now.ollama && h("p.tip.bad", null, now.ollama_program ? "Ollama is installed but does not run. Start it, then open this page again." : "The brains on this computer need Ollama, a free program.", now.ollama_program ? "" : pill("sec.sm", "Get Ollama", () => tools.outside("https://ollama.com/download"))),
       now.computer && tip(`This computer: ${now.computer.processor}, ${now.computer.memory} GB of memory, ${now.computer.graphics ? `${now.computer.graphics} with ${now.computer.graphics_memory} GB` : "no graphics card of its own"}. ${Object.entries(now.computer.tuned).map(([m, t]) => `${m.split(":")[0]} runs best ${t.num_gpu === 0 ? `on ${t.num_thread} processor threads` : "on the graphics card"}: ${t.speed} words a second`).join(". ") || "Jinn measures by itself, while you do not use it, how each brain runs fastest here"}.`),
-      ...Object.entries(GROUPS).flatMap(([group_, title]) => [lab(title), ...now.parts.filter((p) => p.group === group_).map((p) => line(p.id, p.name, `${p.about}. ${p.licence}`, p.size, p.there, p.page)), ...(group_ === "brain" ? [...now.others.map((m) => line(m.name, m.name, "Your own choice, from Ollama", m.size, true, "")), ...Object.keys(now.doing).filter((id) => !now.parts.some((p) => p.id === id) && !now.others.some((m) => m.name === id)).map((id) => line(id, id, "From Ollama", 0, false, "")), h(".pair", null, other, pill("sec.sm", "Add", () => other.value.trim() && send(other.value.trim(), "fetch"))), tip("Any free model from ollama.com/library. On 16 GB of memory take models up to about 5 GB. A new brain appears under “Your AI”.")] : [])]))];
+      ...Object.entries(GROUPS).flatMap(([group_, title]) => [lab(title), ...now.parts.filter((p) => p.group === group_).map((p) => line(p.id, p.name, `${p.about}. ${p.licence}`, p.size, p.there, p.page, p.fits)), ...(group_ === "brain" ? [...now.others.map((m) => line(m.name, m.name, "Your own choice, from Ollama", m.size, true, "")), ...Object.keys(now.doing).filter((id) => !now.parts.some((p) => p.id === id) && !now.others.some((m) => m.name === id)).map((id) => line(id, id, "From Ollama", 0, false, "")), h(".pair", null, other, pill("sec.sm", "Add", () => other.value.trim() && send(other.value.trim(), "fetch"))), tip("Any free model from ollama.com/library. On 16 GB of memory take models up to about 5 GB. A new brain appears under “Your AI”.")] : [])]))];
   }
 
   // ── Every place of Jinn by its name ───────────────────────────────────

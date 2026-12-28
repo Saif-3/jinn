@@ -300,7 +300,7 @@ void main() {
   canvas.className = "jinn-scene";
   canvas.setAttribute("aria-hidden", "true");
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: true, depth: false, stencil: false, powerPreference: "high-performance" });
-  const nothing = { active: false, fps: 0, turn() {}, zoom() {}, inside: () => false, size() {}, camera() {}, bare() {}, stand() {}, home() { return this.place(); }, place: () => ({ x: innerWidth / 2, y: innerHeight * 0.42, r: innerHeight * 0.3, left: 0, right: innerWidth, bottom: innerHeight - 90 }), state() {}, pulse() {}, rest() {}, learn() {}, recall() {}, mark() {}, free() {}, layers: [], levels: { voice: 0, mic: 0, bands: null } };
+  const nothing = { calls() {}, active: false, fps: 0, turn() {}, zoom() {}, inside: () => false, size() {}, camera() {}, bare() {}, stand() {}, home() { return this.place(); }, place: () => ({ x: innerWidth / 2, y: innerHeight * 0.42, r: innerHeight * 0.3, left: 0, right: innerWidth, bottom: innerHeight - 90 }), state() {}, pulse() {}, rest() {}, learn() {}, recall() {}, mark() {}, free() {}, layers: [], levels: { voice: 0, mic: 0, bands: null } };
   window.jinn = Object.assign(window.jinn || {}, { scene: nothing, gl });
   if (!gl) return;
 

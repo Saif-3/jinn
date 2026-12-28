@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..system import place
+from ..system import hardware, place
 
 MODEL = Path(os.environ.get("JINN_SUPERTONIC", place.DATA / "models/supertonic-3"))
 VOICES = {"grace": "F1", "linda": "F3", "arthur": "M1", "henry": "M3"}
@@ -49,7 +49,7 @@ def _load():
 
     onnxruntime.InferenceSession.__init__ = quiet
     try:
-        return TTS(model_dir=str(MODEL), auto_download=False, intra_op_num_threads=3)
+        return TTS(model_dir=str(MODEL), auto_download=False, intra_op_num_threads=hardware.threads("voice"))
     finally:
         onnxruntime.InferenceSession.__init__ = first
 
