@@ -336,3 +336,13 @@ def test_other_repairs_are_not_about_jinn(said):
     from jinn import commands
 
     assert not commands.MEND.search(brain._nfc(said))
+
+
+def test_a_repair_with_another_indentation_is_understood():
+    from jinn import repair
+
+    now = "def a():\n    if x:\n        return 1\n    return 2\n"
+    assert repair._meant(now, "if x:\n    return 1") == "    if x:\n        return 1"
+    assert repair._shifted("if x:\n    return 3", "if x:\n    return 1", "    if x:\n        return 1") == "    if x:\n        return 3"
+    assert repair._meant(now + now, "if x:\n    return 1") == "" and "return 2" in repair._nearest(now, "    return 22  # so")
+    assert "commands.match(said)" in repair.plain_check("When I say “volume full” nothing happens") and "volume full" in repair.plain_check("When I say “volume full” nothing happens")

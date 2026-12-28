@@ -139,6 +139,29 @@ def pieces(said: str) -> list[tuple[Path, int, int]]:
     return found
 
 
+def _meant(now: str, old: str) -> str:
+    """The same lines with another indentation, when they stand there exactly once."""
+    lines, wanted = now.splitlines(), [line.strip() for line in old.strip("\n").splitlines()]
+    found = [i for i in range(len(lines) - len(wanted) + 1) if [line.strip() for line in lines[i : i + len(wanted)]] == wanted]
+    return "\n".join(lines[found[0] : found[0] + len(wanted)]) if len(found) == 1 else ""
+
+
+def _shifted(text: str, old: str, real: str) -> str:
+    """The new lines, moved in or out as far as the old ones really stand."""
+    room = lambda part: len(line := next((x for x in part.splitlines() if x.strip()), "")) - len(line.lstrip())  # noqa: E731
+    by = room(real) - room(old)
+    return "\n".join((" " * by + line if by > 0 else line[min(-by, len(line) - len(line.lstrip())) :]) if line.strip() else line for line in text.splitlines())
+
+
+def _nearest(now: str, old: str) -> str:
+    """What really stands there: the brain had shortened a line or written it from memory."""
+    from difflib import get_close_matches
+
+    wanted, lines = [x for x in old.splitlines() if len(x.strip()) > 12][:4], now.splitlines()
+    near = [hit[0] for x in wanted if (hit := get_close_matches(x, lines, 1, 0.55))]
+    return "\nWhat really stands there, copy it exactly:\n" + "\n".join(dict.fromkeys(near)) if near else ""
+
+
 def parse(said: str) -> tuple[str, dict[Path, str], str]:
     """What it is, the new files, and the test. Every old text must stand exactly once in its file."""
     about, test = re.search(r"ABOUT:\s*(.+)", said), re.search(r"<<<TEST[ \t]*\n(.*?)\n<<<END", said, re.S)
@@ -149,8 +172,10 @@ def parse(said: str) -> tuple[str, dict[Path, str], str]:
     for name, old, text in changes[:12]:
         path = _path(name)
         now = new.get(path) or path.read_text("utf-8")
+        if old.strip() and now.count(old) == 0 and (real := _meant(now, old)):
+            text, old = _shifted(text, old, real), real
         if not old.strip() or now.count(old) != 1:
-            raise ToolError(f"{name}: this old text is there {now.count(old)} times, it must be exactly once: {old[:140]!r}")
+            raise ToolError(f"{name}: this old text is there {now.count(old)} times, it must be exactly once: {old[:140]!r}{_nearest(now, old)}")
         never = _NEVER if path.suffix == ".py" else _JS_NEVER
         if bad := {m for m in never.findall(text)} - {m for m in never.findall(old)}:
             raise ToolError(f"{name}: a repair never adds {', '.join(sorted(bad))}")

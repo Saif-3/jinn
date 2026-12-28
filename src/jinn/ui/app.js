@@ -2564,9 +2564,9 @@
       }),
       lab("Your hands"),
       toggle("Hand control", "The camera looks for hands only. No picture is kept or sent", following, useHands),
-      ...[["Open hand, half a second", "Wakes it. Later an open hand rests"], ["Index finger", "Moves the pointer"], ["Thumb and index together", "Click. Twice: double click. Hold: drag"], ["Thumb and middle finger", "Right click"], ["Two fingers, up or down", "Scrolls"], ["Three fingers, up or down", "Larger or smaller"], ["Both hands pinched", "Apart: larger. Moved together: turns it. Twisted: rolls it"], ["One holds, the other pinches too", "The part you hold grows, shrinks and turns"], ["One points, the other pinches", "A steady click. Hold: drag"], ["Both open, thrown apart or together", "On the workbench: takes it apart, puts it together"], ["A shaken head", "No, or stop talking"], ["Open hand, thrown sideways", "The window before. In Jinn’s room: sweeps the cards away"], ["Open hand, thrown up or down", "Next or previous page"], ["Thumb and little finger", "Calls Jinn, like a telephone"], ["Fist, one second", "Stops it"]].map(([sign, does]) => row(sign, does, "")),
-      h(".two", null, pill("sec", "Show the signs", () => (closeSheet(), signs())), pill("pri", "Teach me live", () => (closeSheet(), coach.open()))),
-      tip("Say “hand control on” or “hand control off”. A gesture can never answer Jinn’s own questions with yes."),
+      ...[["Open hand, half a second", "Wakes it. Later an open hand rests"], ["Index finger", "Moves the pointer"], ["Thumb and index together", "Click. Twice: double click. Hold: drag"], ["Thumb and middle finger", "Right click"], ["Two fingers, up or down", "Scrolls"], ["Three fingers, up or down", "Larger or smaller"], ["Both hands pinched", "A picture, a file, a model: apart makes it larger, together smaller"], ["One holds, the other pinches too", "The part you hold grows, shrinks and turns"], ["One points, the other pinches", "A steady click. Hold: drag"], ["Both open, thrown apart or together", "On the workbench: takes it apart, puts it together"], ["A shaken head", "No, or stop talking"], ["Open hand, thrown sideways", "The next picture or file. On your desktop: the window before"], ["Open hand, thrown down, thrown up", "Puts a picture or file down, brings it back. On your desktop: a page on, a page back"], ["Thumb and little finger", "Calls Jinn, like a telephone"], ["Fist, one second", "Stops it"]].map(([sign, does]) => row(sign, does, "")),
+      h(".two", null, pill("sec", "Show the signs", () => (closeSheet(), signs())), pill("pri", "Hand training", () => (closeSheet(), coach.open()))),
+      tip("In the training Jinn also learns how you make each sign, and uses that from then on. Say “hand control on” or “hand control off”. A gesture can never answer Jinn’s own questions with yes."),
       lab("Your face"),
       ...(!person.installed ? [tip("The part that knows faces is not installed.")] : [
         person.learned && toggle("Know who is here", "Looks for two seconds when a talk begins. Somebody else is asked who he is, and may talk, but nothing is opened or changed for him", person.on, async (on) => { if (await setting("face", on)) (person.on = on), on || post("/api/face", { do: "me" }).then((r) => r.json()).then((now) => ((person = { ...now, on }), page.classList.remove("guest"), guestSign())); }),
@@ -2658,7 +2658,7 @@
     input.onkeydown = (event) => event.key === "Enter" && go_.click();
     const step = (n, ...what) => h("li", null, h("b", null, n), h("div", null, ...what));
     openSheet("key", h(".head", null, h("span", { role: "heading", "aria-level": "2" }, "A free key for Gemini"), round("close", "Close", closeSheet)),
-      tip("With a free key Google may use what is sent to improve its products, and people there may read it. Files, the screen and messages never go online, with any brain."),
+      tip("With a free key Google may use what is sent to improve its products, and people there may read it. Banks, passwords, codes, chats and mail never go online, with any brain."),
       h("ol.steps", null, step("1", h("span", null, "Open Google AI Studio and sign in"), pill("sec.sm", "Open the page", () => tools.outside("https://aistudio.google.com/apikey"))), step("2", h("span", null, "Press “Create API key” and copy it")), step("3", h("span", null, "Paste it here"), h(".pair", null, input, pasteInto(input)))),
       h(".two", null, pill("sec", "Later", closeSheet), go_), said);
     setTimeout(() => input.focus(), 60);
@@ -3517,7 +3517,7 @@
       const on = $("eye").getAttribute("aria-pressed") !== "true";
       if (!(await setting("eyes", on))) return;
       showEyes(on);
-      note(on ? "Eyes on. Jinn reads the window you work in, on this laptop only. Ask “what is this?” or “explain this”." : "Eyes off. Jinn does not look at your screen.");
+      note(on ? "Eyes on. Jinn sees the window you work in. Ask “what is this?” or “explain this”." : "Eyes off. Jinn does not look at your screen.");
     });
     showEyes(false);
     sense("grasp", "hand", "Hands", () => useHands(!following));
