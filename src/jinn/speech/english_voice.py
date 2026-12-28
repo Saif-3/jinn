@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from ..system import hardware, place
+from .ears import WANTED
 
 MODEL = Path(os.environ.get("JINN_SUPERTONIC", place.DATA / "models/supertonic-3"))
 VOICES = {"grace": "F1", "linda": "F3", "arthur": "M1", "henry": "M3"}
@@ -26,6 +27,10 @@ STEPS = 6  # on 28 Dec 2026 it went down to 3 on a hot laptop, and that sounded 
 READY = place.DATA / "voice-ready"
 _kept: OrderedDict[tuple[str, str], np.ndarray] = OrderedDict()
 _lock = threading.Lock()
+
+
+class Unwanted(Exception):
+    pass
 
 
 def installed() -> bool:
@@ -50,6 +55,14 @@ def _load():
         options = sess_options or onnxruntime.SessionOptions()
         options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         first(self, path, options, *rest, **more)
+        run = self.run
+
+        def step(*args, **kw):  # the voice is made in many small steps: after "stop" the rest of them would only keep the ears waiting
+            if not WANTED.get()():
+                raise Unwanted("nobody waits for this sentence any more")
+            return run(*args, **kw)
+
+        self.run = step
 
     onnxruntime.InferenceSession.__init__ = quiet
     try:

@@ -950,8 +950,9 @@
     };
     const speak = (text, soft = false) => {
       // One after the other: side by side they took each other's processor, and the second sentence came before the first.
+      // And not while he talks into it: then his words need the processor, and the next sentence is perhaps never said.
       let began = 0;
-      const sound = making.catch(() => {}).then(() => ((began = performance.now()), post("/api/speak", { text, voice: voiceBn, english: voiceEn }, abort.signal))).then(async (response) => {
+      const sound = making.catch(() => {}).then(() => !soft && held?.over).then(() => ((began = performance.now()), post("/api/speak", { text, voice: voiceBn, english: voiceEn }, abort.signal))).then(async (response) => {
         if (!response.ok) throw await failure(response);
         const made = await loudness(await response.blob()), took = (performance.now() - began) / 1000, long = made.samples.length / made.rate;
         if (long > 1 && took > 0.25) (effort += (Math.min(1.5, took / long) - effort) * 0.4), remember("jinn.effort", effort.toFixed(2)); // quicker than that it was only kept from before
@@ -2325,7 +2326,7 @@
     setState("listen", "Listening");
   }
   /** Does he talk while Jinn talks or works, and does he say "stop"? Asked again and again while the words are being said. */
-  const NEARLY = wordSet("স্টাফ স্টপস স্টপ থামু থামোন ইথামোন থামব থামতো থামত tambo tamov thamo tamo thamu tamoto stopped stops stopping chup chupa"); // what these ears wrote for "stop", "থামো" and "চুপ" on 28 Dec 2026
+  const NEARLY = wordSet("স্টাফ স্টপস স্টপ থামু থামোন ইথামোন থামব থামতো থামত থামাতো থামোতো থামাত স্ট্যাম্প স্টপো স্তব্ধ tambo tamov thamo tamo thamu tamoto stopped stops stopping chup chupa"); // what these ears wrote for "stop", "থামো" and "চুপ" on 28 Dec 2026
   const nearlyStop = (words) => words.length < 4 && words.some((word) => NEARLY.has(word));
   async function overhear(mine, turn) {
     turn.asking = true, turn.asked = turn.heard.length;
@@ -2431,7 +2432,7 @@
   const FILLER = wordSet("হ্যাঁ হ্যা হুম হু আমি আহ ya yeah yep okay ok ওকে আচ্ছা uh um hmm mm mhm oh ah");
   // "Stop" also comes as "okay, stop", "stop it", "stop talking", "জিন থামো তো", and between words of Jinn's own
   // that the microphone caught as well. "Stop the music" is a wish and goes on to the brain.
-  const STOPS = wordSet("stop stopp stoop stopped wait enough quiet silence shush থামো থামুন থাম থামেন থামাও চুপ স্টপ দাঁড়াও দাঁড়ান বন্ধ"), BESIDE = wordSet("jinn jin gene জিন ok okay ওকে please now it that talking speaking just oh hey no no, be that's thats right করো কর করেন করুন হও তো একটু এখন এবার আচ্ছা না");
+  const STOPS = wordSet("stop stopp stoop stopped wait enough quiet silence shush থামো থামুন থাম থামেন থামাও চুপ স্টপ দাঁড়াও দাঁড়ান বন্ধ"), BESIDE = wordSet("jinn jin gene jean gin জিন ok okay ওকে please now it that talking speaking just oh hey no no, be that's thats right করো কর করেন করুন হও তো একটু এখন এবার আচ্ছা না");
   function stops(words) {
     if (!words.length || words.length > 14) return false;
     // "Stop", and then something the ears made of a noise ("Stop ব্যস্ত ছিলাম", 28 Dec 2026): still only stop. "Stop the music" is a wish.

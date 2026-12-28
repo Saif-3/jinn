@@ -901,6 +901,7 @@ async def _speak(request: web.Request) -> web.Response:
         async with state.speech_lock:
             if _gone(request):  # he said "stop" before it was its turn
                 return _error(410, "no longer wanted")
+            ears.WANTED.set(lambda: not _gone(request))
             wav, voice = await asyncio.to_thread(_speech_wav, state.synthesize, text, voice, english)
     except Exception as exc:  # any voice failure must reach the page, not kill the chat
         return _error(500, f"{type(exc).__name__}: {exc}")
