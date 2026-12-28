@@ -265,7 +265,7 @@ def proved(new: dict[Path, str], test: str, judge: str = "") -> str:
             (folder / "src" / "jinn" / path.relative_to(PACKAGE)).write_text(text, "utf-8")
         after, said = _tests(folder, "tests/test_the_repair.py")
         if not after:
-            return f"with your change your own test still fails:\n{said}"
+            return f"{OWN}:\n{said}"
         if judge:
             own.write_text(judge, "utf-8")
             after, said = _tests(folder, "tests/test_the_repair.py")
@@ -282,6 +282,7 @@ def proved(new: dict[Path, str], test: str, judge: str = "") -> str:
 
 
 JUDGED = "a second test"
+OWN = "with your change your own test still fails"
 
 
 def fails_now(test: str) -> bool:
@@ -357,10 +358,10 @@ def take_back(only_newer_than: float = 0) -> str:
 
 # ── The whole way ─────────────────────────────────────────────────────────
 
-_WHO = """You repair Jinn, the voice assistant on Saif's computer. Jinn is written in Python (aiohttp) with a page in plain JavaScript. commands.py turns short sentences into tool calls without a model: match(text) returns Quick(tool, values, done) or None. rooms.py knows the names of its own rooms. Tools are registered in TOOLS (tools.py)."""
+_WHO = """You repair Jinn, the voice assistant on Saif's computer. Jinn is written in Python (aiohttp) with a page in plain JavaScript. commands.py turns short sentences into tool calls without a model: match(text) returns Quick(tool, values, done) or None. rooms.py knows the names of its own rooms. Tools are registered in TOOLS (tools.py). A test of a spoken sentence looks like this: `found = commands.match("open the bench"); assert found and found.tool == "visit" and found.values["place"] == "bench"`. Quick is an object, not a tuple. Some rules hold only beside the small bar: `monkeypatch.setitem(jinn.self.INSIDE, "small", True)`."""
 
 
-async def _think(prompt: str, words: int, think: bool = True) -> str:
+async def _think(prompt: str, words: int, think: bool = True, free: float = 0.2) -> str:
     """The large online brain with time to think. A long answer is read as it comes, so that a slow one is not cut off."""
     import aiohttp
 
@@ -374,7 +375,7 @@ async def _think(prompt: str, words: int, think: bool = True) -> str:
         raise ToolError("For this the online brain is needed, and its key is not set")
     trouble = ""
     for model, deep in ways:
-        payload = {"model": model, "temperature": 0.2, "max_tokens": words, "stream": True, "chat_template_kwargs": {"enable_thinking": deep}, "messages": [{"role": "user", "content": prompt}]}
+        payload = {"model": model, "temperature": free, "max_tokens": words, "stream": True, "chat_template_kwargs": {"enable_thinking": deep}, "messages": [{"role": "user", "content": prompt}]}
         said = ""
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=200 if deep else 100, sock_connect=10, sock_read=60)) as http:
@@ -443,7 +444,7 @@ async def mend(problem: str, learning: Any, say: Any = lambda _: None) -> dict[s
     objections = 0
     for turn in range(6):  # quick tries first, a few seconds each; a long think only when they do not do it
         say(f"writing the change, attempt {turn + 1}")
-        said = await _think(ask + (f"\n\nYour last answer was:\n{said[-6000:]}\n\nIt could not be used: {wrong}\nGive the whole answer again, corrected." if wrong else ""), 14000, think=turn >= 4)
+        said = await _think(ask + (f"\n\nYour last answer was:\n{said[-6000:]}\n\nIt could not be used: {wrong}\nGive the whole answer again, corrected." if wrong else ""), 14000, think=turn >= 4, free=0.2 + 0.12 * turn)
         try:
             about, new, test = parse(said)
         except ToolError as exc:
@@ -453,6 +454,9 @@ async def mend(problem: str, learning: Any, say: Any = lambda _: None) -> dict[s
         say("trying it with all my tests")
         if wrong := await asyncio.to_thread(proved, new, test, judge):
             say(f"that was not it: {wrong[:300]}")
+            if checked and OWN in wrong and not await asyncio.to_thread(proved, new, checked, plain_check(problem)):
+                test, wrong = checked, ""  # its own test was badly written, but the one from his words failed before and passes now
+                return {"problem": problem, "about": about, "new": new, "test": test, "was": {path: path.read_text("utf-8") for path in new}, "attempts": turn + 1}
             if wrong.startswith(JUDGED) and checked and (objections := objections + 1) == 3:  # the judge can be the one who is wrong
                 checked = await _judge(problem, shown, wrong)
                 judge = plain_check(problem) + (f"\n\n{checked}" if checked else "")
