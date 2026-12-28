@@ -9,6 +9,7 @@
 - "Another model", every part turns by itself, the whole thing always fits into the picture.
 - A teacher for the hand signs, live, and a mirror for teaching the face.
 - The judge's card takes your own words. The tunnel to Claude.
+- Live: talking without waiting through Gemini Live, as a switch. Private results never go there.
 - Gemini as a second free brain. A page that downloads and removes models.
 - Eyes and hands: the buttons switch at once, and say what they see. As the small bar Jinn reads the whole screen.
 - Learning goes on with the online brain when the laptop is warm. The count of today is shown.

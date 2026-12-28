@@ -629,6 +629,12 @@ async def _school(request: web.Request) -> web.Response:
     return web.json_response(said, headers=_NO_STORE)
 
 
+async def _live(request: web.Request) -> web.StreamResponse:
+    from jinn import live
+
+    return await live.serve(request, request.app[_STATE].brain.learning)
+
+
 async def _tunnel(request: web.Request) -> web.Response:
     """What the Claude app may read here, and lay down (tunnel.py)."""
     from jinn import judge
@@ -1136,6 +1142,7 @@ def create_app(
     app.router.add_get("/api/judge", _judge)
     app.router.add_post("/api/judge", _judge)
     app.router.add_get("/api/tunnel", _tunnel)
+    app.router.add_get("/api/live", _live)
     app.router.add_post("/api/tunnel", _tunnel)
     app.router.add_get("/api/claude", _claude)
     app.router.add_post("/api/claude", _claude)

@@ -41,7 +41,7 @@
   let voiceEn = recall("jinn.voice.en", "grace"); // and which English one
   let choice = recall("jinn.model", "auto");
   let models = []; // what can answer, from the server
-  let settings = { ask: "matters", own_folder: false, youtube: "firefox", browser: "inside", eyes: true, english: "" };
+  let settings = { ask: "matters", own_folder: false, youtube: "firefox", browser: "inside", live: false, live_voice: "Charon", eyes: true, english: "" };
   let connected = false;
   const chosen = () => models.find((model) => model.id === choice) || models[0] || { id: "auto", name: "Auto", about: "", online: true };
 
@@ -1584,7 +1584,8 @@
   // ── Asking and answering ──────────────────────────────────────────────
   // He may mean the part in his hand. The server decides; this only says when its picture is worth drawing.
   const ABOUT_IT = new RegExp("\\b(?:this|that|it|part|piece|thing|holding|hold|pointed|pointing|selected|chosen|clicked)\\b|এটা|এইটা|ওটা|পার্ট|অংশ|জিনিস|পয়েন্ট|ধর|সিলেক্ট".normalize("NFC"), "i");
-  async function send(text, spoken = false) {
+  /** live: Gemini Live handed this wish on. What was answered online it says itself; the rest Jinn says. Gives the turn. */
+  async function send(text, spoken = false, live = false) {
     const current = { abort: new AbortController(), speaker: null, text, answered: false };
     run = current;
     chat.querySelector(".hello")?.remove();
@@ -1594,12 +1595,12 @@
     caption.give(text);
     if (stage.now === "") board.clear();
     scene.pulse("chat", true, 4);
-    const mine = addUser(text);
+    const mine = live ? h("i") : addUser(text);
     const reply = addReply();
     current.rows = [mine, reply.node];
     const steps = makeSteps(reply);
     setState(chosen().id === "deep" ? "hard" : "normal", "Thinking");
-    if (voiceOn) current.speaker = makeSpeaker(() => {
+    if (voiceOn && !live) current.speaker = makeSpeaker(() => {
       current.answered = true;
       if (run === current) setState("speak", "Speaking");
       if (waits) setTimeout(sendWaiting, 1200);
@@ -1608,7 +1609,7 @@
     let finished = false;
     let problem = null;
     let maybeMusic = false; // it opened something that may be playing now
-    if (person.who !== "guest" && ownWords(text, reply, current)) return;
+    if (person.who !== "guest" && !live && ownWords(text, reply, current)) return;
     // What goes through the gate on the map is this question itself, on its way to the large model.
     const goes = chosen().online ? setTimeout(() => run === current && window.jinn.city?.online("out"), 350) : 0;
     const home = () => (clearTimeout(goes), window.jinn.city?.online(""));
@@ -1629,6 +1630,8 @@
           current.speaker?.add(event.text);
         } else if (event.type === "done") {
           finished = true;
+          current.turn = event.turn;
+          if (live && voiceOn && !event.online && answer.trim() && !maybeMusic) (current.speaker = makeSpeaker(() => run === current && setState("speak", "Speaking"))), current.speaker.add(answer);
           if (!small() && !page.classList.contains("talking")) { // short answers stand under the Orb; a long one needs a page
             if (answer.length > 420 || /```|\$\$|\n\s*(?:[-*]|\d+[.)])\s/.test(answer)) converse(true);
             else if (!voiceOn) caption.write(answer.trim());
@@ -1704,9 +1707,85 @@
       refresh();
       sendWaiting();
     }
+    return current.turn;
+  }
+
+  // ── Live: talking through Gemini, without waiting ─────────────────────
+  // The page only carries sound: what he says goes out while he talks, what comes back is played at once.
+  // A question of Jinn before something serious is still heard by the ears of this computer.
+  function goLive(mine) {
+    const line = new WebSocket(`ws://${location.host}/api/live`), live = { line, ready: false, playing: [], ends: 0, his: null, own: null, asked: new Set(), tail: 0, open: false, noise: 0.01 };
+    line.binaryType = "arraybuffer";
+    mine.live = live;
+    const hush = () => { live.playing.splice(0).forEach((s) => { s.onended = null; try { s.stop(); } catch { /* over already */ } }), (live.ends = 0), (voiceLevels = null), music.room(false); };
+    live.hush = hush;
+    const over = (why) => {
+      if (talk !== mine || mine.live !== live) return;
+      hush(), (mine.live = null); // the ears of this computer go on
+      note(`${why}. Jinn listens on this computer now.`, true), setState("listen", "Listening");
+    };
+    line.onclose = () => over("Live has ended");
+    line.onmessage = async ({ data }) => {
+      if (talk !== mine) return line.close();
+      if (data instanceof ArrayBuffer) return sing(new Int16Array(data));
+      const now = JSON.parse(data);
+      if (now.type === "ready") (live.ready = true), setState("listen", "Live");
+      else if (now.type === "end") over(now.why.replace(/[.?]$/, "")), line.close();
+      else if (now.type === "hush") hush(), (live.own = null);
+      else if (now.type === "he") {
+        live.own = null;
+        live.his ||= { text: "", node: null };
+        live.his.text += now.text;
+        live.his.node ? (live.his.node.querySelector(".said, p, div")?.replaceChildren(live.his.text.trim())) : (chat.querySelector(".hello")?.remove(), (live.his.node = addUser(live.his.text.trim())));
+        caption.hear(live.his.text.trim());
+        if (/[\u0980-\u09ff]/.test(now.text)) lastLanguage = "-bn"; else if (/[a-z]{3}/i.test(now.text)) lastLanguage = "-en";
+      } else if (now.type === "you") {
+        live.his = null;
+        live.own ||= { text: "", reply: addReply() };
+        live.own.text += now.text, live.own.reply.write(live.own.text), live.own.reply.tell("Live");
+      } else if (now.type === "over") live.own = live.his = null;
+      else if (now.type === "wish") {
+        live.asked.add(now.id), (live.his = null);
+        if (run) stop();
+        const turn = await send(now.wish, true, true).catch(() => null);
+        if (live.asked.delete(now.id) && line.readyState === 1) line.send(JSON.stringify({ do: "done", id: now.id, turn }));
+      } else if (now.type === "never mind") now.ids.forEach((id) => live.asked.delete(id));
+    };
+    function sing(pcm) {
+      if (question || !voiceOn) return;
+      unlockSound();
+      const samples = Float32Array.from(pcm, (v) => v / 32768), buffer = out.ctx.createBuffer(1, samples.length, 24000), source = out.ctx.createBufferSource();
+      buffer.copyToChannel(samples, 0), (source.buffer = buffer), source.connect(out.gain);
+      const start = Math.max(out.ctx.currentTime + (live.playing.length ? 0.01 : 0.06), live.ends);
+      live.ends = start + buffer.duration, source.start(start);
+      const step = Math.floor(24000 / SOUND_FPS), loud = [], bands = [];
+      for (let i = 0; i + step <= samples.length; i += step) { let sum = 0; for (let j = i; j < i + step; j += 4) sum += samples[j] ** 2; loud.push(Math.min(1, Math.sqrt((sum * 4) / step) * 4.2)), bands.push(tones(samples, i, i + step, 24000).map((v) => Math.min(1, Math.sqrt(v) * 6))); }
+      const levels = { loud, bands, samples, rate: 24000, start, long: buffer.duration };
+      if (!live.playing.length) music.room(true), setState("speak", "Speaking"), hearVoice();
+      live.playing.push(source);
+      setTimeout(() => live.playing.includes(source) && ((voiceLevels = levels), hearVoice()), Math.max(0, (start - out.ctx.currentTime) * 1000));
+      source.onended = () => { live.playing.splice(live.playing.indexOf(source), 1); if (voiceLevels === levels) voiceLevels = null; if (!live.playing.length) music.room(false), run || setState("listen", "Live"); };
+    }
+  }
+  /** One piece of sound for Live: only while somebody talks, with a little before and after it. */
+  function liveFrame(mine, chunk, loudness) {
+    const live = mine.live, echo = live.playing.length || performance.now() - lastSpoke < 250; // without earphones Jinn hears itself
+    const limit = Math.max(0.008, Math.min(0.05, live.noise * 3)) * (echo ? 3 : 1);
+    if (loudness < live.noise) live.noise += (loudness - live.noise) * 0.1; else live.noise *= 1.002;
+    mine.loud = loudness > limit ? mine.loud + 1 : Math.max(0, mine.loud - 1);
+    mine.before.push(chunk);
+    if (mine.before.length > frames(0.4)) mine.before.shift();
+    const give = (part) => live.line.send(Int16Array.from(part, (v) => Math.max(-1, Math.min(1, v)) * 32767).buffer);
+    if (loudness > limit && mine.loud >= (echo ? 5 : 2)) live.tail = frames(0.9);
+    if (live.tail > 0) {
+      if (!live.open) (live.open = true), mine.before.slice(0, -1).forEach(give), run || setState("listen", "Listening");
+      give(chunk), live.tail--;
+      if (!live.tail) (live.open = false), live.line.send(JSON.stringify({ do: "pause" }));
+    }
   }
 
   function stop() {
+    talk?.live?.hush?.();
     if (!run) return;
     const current = run;
     run = null;
@@ -1834,6 +1913,7 @@
       tap.port.onmessage = (event) => talk === mine && hearFrame(mine, event.data);
       mine.audio.createMediaStreamSource(mine.stream).connect(tap);
       mine.ready = true;
+      if (settings.live && person.who !== "guest") goLive(mine);
       mine.stream.getAudioTracks()[0].onended = () => talk === mine && (stopTalk(), note("The microphone was disconnected.", true));
       requestAnimationFrame(drawWave);
       if (!run) rest();
@@ -1847,6 +1927,7 @@
   }
 
   function closeTalk(mine) {
+    if (mine.live) mine.live.hush(), mine.live.line.close(), (mine.live = null);
     mine.turn?.guess?.abort.abort();
     mine.stream?.getTracks().forEach((track) => track.stop());
     mine.audio?.close();
@@ -1897,6 +1978,7 @@
       return dropTurn(mine);
     }
 
+    if (mine.live && !question) return mine.live.ready ? liveFrame(mine, chunk, loudness) : undefined;
     const speaking = performance.now() - lastSpoke < 350; // also between two sentences
     // The room's own noise is what is left in the quietest moments of the last four seconds.
     mine.recent.push(loudness);
@@ -2166,6 +2248,14 @@
       await claudeRow(),
     ],
     voice: () => [
+      toggle("Live: talk without waiting", "Through Google’s Gemini Live. Quick and natural, but your voice goes to Google while this is on, and with a free key Google may use it to improve its products. Files, the screen and messages still stay here", settings.live, async (on) => {
+        if (on && !(await fetch("/api/health").then((r) => r.json()).catch(() => ({}))).gemini) return note("Live needs a free Gemini key first. The steps are here.", false), showGemini();
+        await setting("live", on);
+        if (talk) stopTalk(), setTimeout(startTalk, 500);
+        go("voice");
+      }),
+      settings.live && lab("The voice of Live"),
+      settings.live && choices("The voice of Live", [["Charon", "Charon", "Deep, calm", ""], ["Orus", "Orus", "Firm", ""], ["Puck", "Puck", "Lively", ""], ["Fenrir", "Fenrir", "Excited", ""], ["Kore", "Kore", "Clear, a woman", ""], ["Aoede", "Aoede", "Light, a woman", ""], ["Leda", "Leda", "Young, a woman", ""], ["Zephyr", "Zephyr", "Bright, a woman", ""]], settings.live_voice, (value) => setting("live_voice", value)),
       toggle("Speak answers", "", voiceOn, (on) => {
         voiceOn = on;
         remember("jinn.voice", on ? "on" : "off");

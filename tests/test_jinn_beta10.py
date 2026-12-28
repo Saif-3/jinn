@@ -194,3 +194,70 @@ def test_the_terminal_on_windows(tmp_path):
     assert "হ্যালো hi" in "".join(e[1] for e in out if e[0] == "out")
     assert out[-1][1] == 0 and out[-1][2].name == "sub"
     assert asyncio.run(go("Get-Item nothing-here"))[-1][1] != 0
+
+
+# ── Live: his voice to Gemini, and nothing private with it ────────────────
+def test_live_tells_gemini_only_what_was_online_already():
+    from jinn import live
+
+    assert live.answer({"brain": "nvidia", "answer": "Dhaka"}) == ("Dhaka", True)
+    for private in ("local", "instant", "gemma4:e2b", ""):
+        told, speak = live.answer({"brain": private, "answer": "your bank letter says 500"})
+        assert "bank" not in told and not speak
+    assert live.newest(["models/gemini-3.8-live", "gemini-3.8-live-extended-thinking", "gemini-3.5-live-translate-preview", "gemini-3.1-flash-live-preview", "gemini-3.8-flash"]) == "gemini-3.8-live"
+
+
+def test_a_talk_goes_through_live(tmp_path, monkeypatch):
+    import base64
+
+    from aiohttp import ClientSession, WSServerHandshakeError, web
+    from aiohttp.test_utils import TestServer
+
+    from jinn import gemini, live, server
+    from jinn.settings import SETTINGS, Settings
+
+    heard = []
+
+    async def google(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        heard.append((await ws.receive_json())["setup"])
+        await ws.send_json({"setupComplete": {}})
+        async for message in ws:
+            told = json.loads(message.data)
+            heard.append(told)
+            if "audio" in told.get("realtimeInput", {}):
+                await ws.send_json({"serverContent": {"inputTranscription": {"text": "show my letter"}}})
+                await ws.send_json({"toolCall": {"functionCalls": [{"id": "c1", "name": "do_on_computer", "args": {"wish": "show my letter"}}]}})
+            if "toolResponse" in told:
+                await ws.send_bytes(json.dumps({"serverContent": {"modelTurn": {"parts": [{"inlineData": {"data": base64.b64encode(b"\1\0" * 8).decode()}}]}, "turnComplete": True}}).encode())
+        return ws
+
+    async def go():
+        far = web.Application()
+        far.router.add_get("/live", google)
+        learning = Learning(tmp_path / "learned")
+        async with TestServer(far) as away, TestServer(server.create_app(learning=learning)) as house, ClientSession() as http:
+            monkeypatch.setattr(live, "URL", str(away.make_url("/live")).replace("http", "ws"))
+            monkeypatch.setattr(gemini, "key", lambda: "k")
+            monkeypatch.setitem(live.STATE, "model", "gemini-3.8-live")
+            here, own = house.make_url("/api/live"), {"Origin": f"http://127.0.0.1:{house.port}"}
+            monkeypatch.setattr(SETTINGS, "file", tmp_path / "settings.json")
+            with pytest.raises(WSServerHandshakeError):  # it is off
+                await http.ws_connect(here, headers=own)
+            Settings(tmp_path / "settings.json").set("live", True)
+            for origin in ({}, {"Origin": "https://evil.example"}):
+                with pytest.raises(WSServerHandshakeError):
+                    await http.ws_connect(here, headers=origin)
+            async with http.ws_connect(here, headers=own) as page:
+                assert (await page.receive_json(timeout=5))["type"] == "ready"
+                await page.send_bytes(b"\0\0" * 160)
+                assert (await page.receive_json(timeout=5)) == {"type": "he", "text": "show my letter"}
+                wish = await page.receive_json(timeout=5)
+                learning.record("t1", "show my letter", "The bank wants 500 taka", "local", [])
+                await page.send_json({"do": "done", "id": wish["id"], "turn": "t1"})
+                assert len(await page.receive_bytes(timeout=5)) == 16
+                assert (await page.receive_json(timeout=5))["type"] == "over"
+
+    asyncio.run(go())
+    assert "bank" not in json.dumps(heard) and heard[-1]["toolResponse"]["functionResponses"][0]["scheduling"] == "SILENT"

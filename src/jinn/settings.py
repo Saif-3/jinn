@@ -15,6 +15,8 @@ CHOICES = {
     "eyes": (True, False),  # always reads the window in front, on this laptop only
     "face": (False, True),  # looks for two seconds who is there when a talk begins
     "browser": ("inside", "brave"),  # where web pages open: in Jinn's own window, or in a Brave window of its own
+    "live": (False, True),  # talking through Google's Gemini Live: quick, but his voice leaves this computer
+    "live_voice": ("Charon", "Kore", "Puck", "Aoede", "Orus", "Leda", "Fenrir", "Zephyr"),
     "youtube": ("firefox", "jinn", "his"),  # where long videos play
 }
 
