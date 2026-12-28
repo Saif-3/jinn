@@ -466,7 +466,9 @@ class Brain:
         must_check = bool(_ABOUT_LAPTOP.search(text))
         may_need_tools = must_check or bool(_SUMS.search(text))
         reminded = False
-        offered = tools_for(text) if may_need_tools else []
+        in_a_file = bool(_IN_A_FILE.search(_nfc(text))) and not session.files.page and not bench
+        may_need_tools = may_need_tools or in_a_file
+        offered = ["find_files", "read_file"] if in_a_file else tools_for(text) if may_need_tools else []
         foreign = bool(_FOREIGN.search(text))
         extra = await self._extra(text, session, spoken, other, online)
         if bench:
@@ -482,7 +484,6 @@ class Brain:
         finished: dict[str, Result] = {}  # calls that worked, so a confused model cannot do them twice
         failed: list[str] = []
         repeats = 0
-        in_a_file = bool(_IN_A_FILE.search(text)) and not session.files.page and not bench
         claims_allowed = bool(_PAST.search(text))  # telling what was done before is no false claim
         nudge, force = "", bool(_ABOUT_FILES.search(text)) or bool(picks and picks[0][0] in TOOLS and picks[0][1] > (0.4 if len(picks) < 2 or picks[0][1] > 3 * picks[1][1] else 0.6) and picks[0][0] != "talk")  # force: it has to choose a tool now, or say that none fits
 
@@ -597,7 +598,10 @@ class Brain:
                 here = offered or [n for n in dict.fromkeys(used) if n in TOOLS] or (list(BASIC_TOOLS) if may_need_tools else [])
                 stream = _ollama(messages, here if may_need_tools or work else [], local_model, long=bool(extra.get("skill")))
             # The local model cannot be forced to use a tool, so its words wait until it is clear that it did.
-            hold = must_check and not online and not reminded
+            unread = in_a_file and not used  # what stands in his file is not told before a file was opened
+            hold = must_check and not online and not reminded or unread
+            if unread and reminded:
+                messages.append({"role": "user", "content": "(This stands in a file on his computer. You have not opened it. Call find_files or read_file now; do not answer from what you think.)"})
             said, calls, held, claimed = "", [], "", False
             try:
                 async for event in stream:
@@ -617,6 +621,9 @@ class Brain:
                     if not ends and len(held) > 90:  # a claim stands at the start of a sentence, so this one is safe
                         ends = [held.rfind(" ") + 1]
                     ready, held = (held[: ends[-1]], held[ends[-1] :]) if ends else ("", held)
+                    if online and "answer_on_laptop" in ready + held:  # it wrote down the mark instead of handing over
+                        calls, held = [Call(_HERE["function"]["name"], {})], ""
+                        break
                     if not ready:
                         await emit({"type": "writing"})
                         continue
@@ -672,6 +679,10 @@ class Brain:
                 nudge = nudge and "(No tool fits. Answer him honestly.)"
                 if not said and not calls:
                     continue
+            if hold and not calls and unread and reminded:
+                reply = "ফাইলটা খুলতে পারিনি, তাই আন্দাজে কিছু বলছি না। ফাইলের নামটা বলবেন?" if language == "bn" else "I could not open the file, so I will not guess. What is its name?"
+                await emit({"type": "delta", "text": reply})
+                break
             if hold and not calls:
                 reminded = True
                 continue
