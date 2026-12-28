@@ -60,6 +60,6 @@ def test_its_own_voice_is_taken_out_of_what_he_said():
         ("একটু আমি রাজি নাম", "একটু ভাবছি এক গ্রামে রাজু নামে এক ছেলে", ""),
         ("একটু ভাবছি ডাউনলোড ফোল্ডারটা খোলো", "একটু ভাবছি", "ডাউনলোড ফোল্ডারটা খোলো"),
     ]
-    script = _page_function("notOwn") + "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([a, b]) => { const w = a.split(' '), [x, y] = notOwn(w, b.split(' ')); return w.slice(x, y).join(' '); })))"
+    script = _page_function("like", "notOwn") + "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([a, b]) => { const w = a.split(' '), [x, y] = notOwn(w, b.split(' ')); return w.slice(x, y).join(' '); })))"
     out = subprocess.run(["node", "-e", script, json.dumps([c[:2] for c in cases])], capture_output=True, text=True, encoding="utf-8", check=True).stdout
     assert json.loads(out) == [c[2] for c in cases]
