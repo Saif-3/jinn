@@ -84,6 +84,9 @@ _POWER = {
 _PLACES = r"downloads?|documents?|desktop|pictures|videos|music"
 _FOLDER = re.compile(rf"(?:please )?(?:open|show|go to|go into|take me to|show me|bring me)(?: up)?(?: (?:my|the|all my))? ({_PLACES}|home)(?: (?:folders?|files|directory))?(?: (?:in|with|inside)(?: (jinn|dolphin|the file manager))?)?")
 _BENCH = re.compile(r"(?:please |can you |could you |i want to |i wanna |let me |let us |lets |now )*(?:(?:take|pull|open|tear|tare|tier|break|rip|cut) (?:a |an |the |my |one |e |uh )?(.{2,30}?) apart|(?:take|pull|tear|tare|tier|break|rip|cut) apart (?:a |an |the |my |one |e |uh )?(.{2,30}?)|(?:dismantle|disassemble|deconstruct) (?:a |an |the |my |one |e |uh )?(.{2,30}?)|(?:show|give|bring|get|open)(?: me)? (?:a |an |the |my |one |e |uh )?(.{2,30}?) (?:that |which |so |so that |and )?(?:i|we) (?:can|could|want to|may) (?:take|pull|tear|tare|break|open)(?: it)? (?:apart|up)|(?:see|look|show me)(?: what is| whats)? (?:the )?inside(?: of)? (?:a |an |the |my |one |e |uh )?(.{2,30}?)|(?:show|give|open|make|build|bring|get|lay)(?: me)? (?:a |an |the )?(?:3d|3 d|three d|three dimensional)(?: model| view| drawing)?(?: of)? (?:a |an |the |my |one |e |uh )?(.{2,30}?)|(?:show|open|give)(?: me)? (?:a |an |the |my |one |e |uh )?(.{2,30}?) (?:in|as) (?:3d|3 d|three d)|(?:show|tell) me how (?:a |an |the )?(.{2,30}?) is (?:built|made)(?: inside)?)(?: (?:on|in) (?:the |my )?(?:work ?)?bench)?")
+_A = r"(?:an? |the |my |one |some |new |another )*"
+_DRAW_3D = re.compile(rf"(?:please |can you |could you |i want you to |i want |i need |now )*(?:(?:draw|make|create|build|design|generate|give|show|bring|put|find|get|load)(?: me)? {_A}(?:3d|3 d|three d|tree d|3 the|three dimensional)(?: (?:model|picture|drawing|object|thing|version|shape))?(?: (?:of|for))? {_A}(.{{2,40}}?)|(?:draw|make|create|build|design|generate|give|show|bring|put|find|get|load)(?: me)? {_A}(.{{2,40}}?) (?:(?:in|as) (?:a )?)?(?:3d|3 d|three d|tree d)(?: (?:model|drawing|object))?|(?:put|bring|lay|place|get|show)(?: me)? {_A}(.{{2,40}}?) (?:on|onto|to|in) (?:the |my |your )?(?:work ?)?bench|{_A}3d (?:model|drawing) of {_A}(.{{2,40}}?))(?: (?:for me|please|on the (?:work ?)?bench))*")
+_FROM_PICTURE = re.compile(_nfc(r"\b(?:make|create|build|turn|convert|generate)\b.{0,40}\b(?:3d|3 d|three d)\b.{0,30}\b(?:from|out of|of) (?:a |an |this |that |my |the )?(?:picture|photo|image)|\b(?:turn|convert|make) (?:a |an |this |that |my |the )?(?:picture|photo|image)\b.{0,24}\b(?:3d|3 d|three d)\b|(?:ছবি|ফটো|পিকচার|photo|picture)(?:টা)?(?: থেকে|কে)? ?(?:একটা )?(?:থ্রিডি|থ্রি ডি|3d|৩ডি)"))
 # He asked for this on 28 Dec 2026, and the answer was the list of loaded kernel modules.
 _ONLINE = re.compile(
     _nfc(
@@ -94,7 +97,7 @@ _ONLINE = re.compile(
 _ONLINE_DEAD = re.compile(_nfc(r"\b(?:nvidia|nvda|n vidia)\b.{0,40}\b(?:expired?|expiring|ran out|run out|not working|dead|invalid)\b|(?:এনভিডিয়া|এনভিডিআ|nvidia|এনভিডিআর|এনভিডিয়ার).{0,40}(?:এক্সপায়ার|মেয়াদ|কাজ করছে না|শেষ হয়ে)"))
 _ONLINE_SURE = re.compile(_nfc(r"\b(?:api|key|brain|server|connection|a p i)\b|এপিআই|ব্রেই?ন|কী|key"), re.I)
 _THING_BN = {"car": "গাড়ি|কার", "laptop": "ল্যাপটপ", "phone": "ফোন|মোবাইল", "engine": "ইঞ্জিন", "watch": "ঘড়ি|হাতঘড়ি", "camera": "ক্যামেরা", "house": "বাড়ি|ঘর|বাসা", "airplane": "প্লেন|বিমান|উড়োজাহাজ", "motorcycle": "মোটরসাইকেল|বাইক", "bicycle": "সাইকেল", "guitar": "গিটার", "television": "টিভি", "truck": "ট্রাক", "helicopter": "হেলিকপ্টার", "drone": "ড্রোন", "computer": "কম্পিউটার", "heart": "হার্ট|হৃদপিণ্ড", "chair": "চেয়ার", "fan": "ফ্যান", "ship": "জাহাজ", "robot": "রোবট"}
-_BENCH_BN = re.compile(_nfc(rf"(?:একটা |আমাকে |একটি )*({'|'.join(_THING_BN.values())})(?:টা|টাকে|কে|র|ের|এর)? ?(?:একটা )?(?:পার্টস |অংশ |অংশগুলো |ভেতরটা |থ্রিডি |থ্রি ডি |3d |মডেল |আলাদা করে |খুলে )+(?:দেখাও|দাও|ফেলো|বানাও|করো)"))
+_BENCH_BN = re.compile(_nfc(rf"(?:একটা |আমাকে |একটি )*({'|'.join(_THING_BN.values())})(?:টা|টাকে|কে|র|ের|এর)? ?(?:একটা )?(?:পার্টস |অংশ |অংশগুলো |ভেতরটা |থ্রিডি |থ্রি ডি |3 ?d |মডেল |model |আলাদা করে |খুলে )+(?:দেখাও|দাও|ফেলো|বানাও|করো)"))
 _PLACE_BN = {"downloads": r"ডাউনলোডস?|downloads?", "documents": r"ডকুমেন্টস?|documents?", "desktop": r"ডেস্কটপ|desktop", "pictures": r"পিকচারস?|ছবির|pictures?", "videos": r"ভিডিওস?|ভিডিওর|videos?", "music": r"মিউজিক|গানের|music", "home": r"হোম|home"}
 _FOLDER_BN = re.compile(_nfc(rf"(?:আমার |আমাকে |চলো )*({'|'.join(_PLACE_BN.values())}) ?(?:ফোল্ডার|folder|ফোল্ডারস)?(?:টা|টাতে|টায়|তে|এ|ে|গুলো)? ?(?:এ |তে )?(?:যাও|চলো|খোলো|খুলো|খুলে দাও|দেখাও|ওপেন করো|ওপেন কর|open করো|নিয়ে যাও|নিয়ে চলো)"))
 _WHERE = re.compile(
@@ -162,6 +165,12 @@ def match(text: str, on_shorts: bool = False) -> Quick | None:
     said = plain(text)
     if not said:
         return None
+    from . import rooms
+
+    if found := rooms.match(said):
+        return Quick(*found)
+    if folder := rooms.pictures_wanted(said):
+        return Quick("show_pictures", {"folder": folder}, ("এই যে, একটা একটা করে দেখুন। হাত বা তীর চিহ্ন দিয়ে পরেরটায় যান।", "Here they are, one by one. Swipe, or say next."))
     if on_shorts:  # there, every way of moving on means the next short
         if any(_match(_SCROLL["down"], said)) or re.fullmatch(r"(?:s[lw]\w{1,3}|save|say) (?:up|pop)", said) or said in ("next", "next one", "skip", "পরেরটা", "next টা"):
             return Quick("browser_go", {"action": "next_short"}, _SAID["next_short"])
@@ -180,7 +189,11 @@ def match(text: str, on_shorts: bool = False) -> Quick | None:
         return Quick("click_on_screen", {"what": "Skip"}, ("বিজ্ঞাপনটা বাদ দিয়েছি।", "Skipped."))
     if (found := _CLICK.fullmatch(said)) and not _VAGUE.search(found[1] or found[2]):
         return Quick("click_on_screen", {"what": found[1] or found[2]}, ("ক্লিক করেছি।", "Clicked."))
+    if _FROM_PICTURE.search(said):
+        return Quick("picture_to_3d", {}, ("ছবিটা দিন, কীভাবে বানাব সেটা বেছে নিন।", "Give me the picture and choose how it is built."))
     if (found := _BENCH.fullmatch(said)) and not re.search(rf"\b(?:it|this|that|them|everything|all|files?|folders?|page|website|{_PLACES}|home)\b", thing := next(filter(None, found.groups()))):
+        return Quick("take_apart", {"thing": thing}, ("ওয়ার্কবেঞ্চে রেখেছি। হাত, মাউস বা কথা দিয়ে খুলে দেখুন।", "It is on the workbench. Take it apart with your hand, the mouse or your voice."))
+    if (found := _DRAW_3D.fullmatch(said)) and not re.search(r"\b(?:it|this|that|them|picture|photo|image|website|page|game|file)\b", thing := next(filter(None, found.groups()))):
         return Quick("take_apart", {"thing": thing}, ("ওয়ার্কবেঞ্চে রেখেছি। হাত, মাউস বা কথা দিয়ে খুলে দেখুন।", "It is on the workbench. Take it apart with your hand, the mouse or your voice."))
     if found := _BENCH_BN.search(said):
         return Quick("take_apart", {"thing": next(name for name, rule in _THING_BN.items() if re.fullmatch(_nfc(rule), found[1]))}, ("ওয়ার্কবেঞ্চে রেখেছি। হাত, মাউস বা কথা দিয়ে খুলে দেখুন।", "It is on the workbench."))

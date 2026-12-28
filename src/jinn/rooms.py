@@ -1,0 +1,141 @@
+"""Jinn knows its own rooms: every view, page and switch of its window by name, in three ways of speaking.
+
+"Go to the bench", "মাইন্ডে যাও", "space ta kholo", "go home", "turn your eyes off". What he says as a
+whole sentence is carried out at once, without a model; inside a longer request the brain has the same
+two tools. The page does what "show" tells it (ui/app.js, visit).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import unicodedata
+
+from .settings import SETTINGS
+from .space import _PICTURES
+from .tools import TOOLS, Files, Result, Tool, ToolError, card
+
+_nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
+
+# place: its names, what Jinn says when it is open (Bangla, English), what it is for (told to the brain)
+ROOMS: dict[str, tuple[str, str, str, str]] = {
+    "home": (r"home(?: ?screen| ?page)?|main (?:screen|page|room|view)|(?:the )?orb|start(?: screen| page)?|room|front page|হোম(?: ?স্ক্রি?ন| ?পেজ)?|হোমে|হোম ?পেজে|শুরুতে|আগের জায়গায়|মেইন (?:স্ক্রি?নে?|পেজে?)", "এই যে, হোমে ফিরলাম।", "Home again.", "the Orb alone, nothing else open"),
+    "space": (r"space|(?:my |your )?(?:folders?|files) (?:map|view|room)|city|স্পেস(?:টা|ে|-এ)?|আমার স্পেস(?:টা|ে|-এ)?", "এটা আপনার স্পেস। ফোল্ডার আর খোলা উইন্ডো।", "Your space: folders and open windows.", "his folders as houses on water, and his open windows"),
+    "mind": (r"(?:your )?(?:mind|brain|knowledge|notes|head|judge(?: page| room)?)|মাইন্ড(?:টা|ে|-এ)?|ব্রেই?ন(?:টা|ে|-এ)?|(?:তোমার )?(?:মাথা(?:টা|য়)?|মন(?:টা|ে)?)|জাজ(?:ের পেজে?)?", "এটা আমার মাইন্ড। বাঁয়ে আপনার বিচারের অপেক্ষায় থাকা প্রশ্নগুলো।", "My mind. On the left are the questions that wait for you.", "what Jinn knows, the questions he judges, what the models teach each other"),
+    "bench": (r"(?:work ?)?bench|work ?shop|(?:3d|three d) (?:view|room|table|place)|(?:ওয়ার্ক ?)?বেঞ্চ(?:টা|ে|-এ)?|ওয়ার্কশপ(?:ে|টা)?", "এই যে ওয়ার্কবেঞ্চ।", "The workbench.", "3D things that can be taken apart by hand"),
+    "talk": (r"(?:the |our )?(?:chat|conversation|talk|history|messages)(?: page| panel| window)?|চ্যাট(?:টা|ে)?|কথোপকথন(?:টা)?|আলাপ(?:টা)?", "কথাবার্তা বাঁয়ে খুলেছি।", "The conversation is on the left.", "everything that was said"),
+    "terminal": (r"(?:your |the )?(?:inner |own )?terminal(?: panel)?|command line|টার্মিনাল(?:টা|ে)?", "টার্মিনাল খুলেছি।", "The terminal.", "commands that he types himself"),
+    "report": (r"(?:the |your )?(?:learning |progress )?report|রিপোর্ট(?:টা|ে)?", "এই যে রিপোর্ট।", "Here is the report.", "what Jinn learned, day by day"),
+    "manual": (r"(?:the |your )?(?:manual|help(?: page)?|guide|instructions?)|ম্যানুয়াল(?:টা|ে)?|হেল্প(?:টা)?|গাইড(?:টা)?", "এই যে ম্যানুয়াল।", "Here is the manual.", "how everything is used"),
+    "settings": (r"(?:the |your )?settings?|options|preferences|সেটিংস?(?:টা|ে|-এ)?", "সেটিংস খুলেছি।", "The settings.", "all switches"),
+    "models": (r"(?:the )?(?:models?|downloads?) (?:page|set ?up|settings?|list)|model downloads?|মডেল(?:ের)? (?:পেজ|সেটিংস?|লিস্ট|ডাউনলোড)(?:ে|টা)?", "মডেলের পেজ খুলেছি।", "The models: what is there, and what can be downloaded.", "local models and parts, with download buttons"),
+    "voice": (r"voice settings?|ভয়েস সেটিংস?(?:টা|ে)?", "ভয়েসের সেটিংস।", "The voice settings.", "which voice speaks"),
+    "words": (r"(?:my |own )words(?: list| page)?|word list|(?:আমার )?শব্দের (?:লিস্ট|তালিকা|পেজ)(?:ে|টা)?", "আপনার শব্দগুলো।", "Your own words.", "words he taught: when he says this he means that"),
+    "hands": (r"(?:teach me |learn |practi[sc]e )?(?:the |my )?(?:hand )?(?:signs?|gestures?)(?: list| page| guide| lessons?| teacher| manual)?|hand (?:lessons?|teacher|guide|manual|training)|হাতের (?:ইশারার )?(?:লিস্ট|গাইড|ম্যানুয়াল|শিক্ষা|পাঠ|ট্রেনিং)(?:ে|টা)?|(?:ইশারা|জেসচার) (?:শেখাও|শিখাও|শিখব|শিখবো)", "হাতের ইশারা এক এক করে শেখাচ্ছি।", "I teach you the signs of the hand, one after the other.", "teaches hand signs live in front of the camera"),
+    "face": (r"(?:my )?face (?:teaching|lessons?|setup|set up|learning|page)|(?:learn|teach you) my face|আমার (?:ফেস|মুখ|চেহারা)(?:টা)? (?:শেখো|চেনো|চিনে নাও|চিনে রাখো|শিখে নাও)", "ক্যামেরায় নিজেকে দেখুন, আমি বলে দিচ্ছি।", "Look at yourself in the picture, I tell you what to do.", "learns his face, with a picture so that he can place himself"),
+    "web": (r"(?:the |your )?(?:web|internet|browser)(?: page| room| view| window)?|(?:ইন্টারনেট|ব্রাউজার|ওয়েব)(?:টা|ে)?", "ব্রাউজার আমার ভেতরেই খুলেছি।", "The web, here inside.", "a browser inside Jinn's own window"),
+    "calendar": (r"(?:the |my )?(?:calendar|timer|clock)|ক্যালেন্ডার(?:টা)?|টাইমার(?:টা)?|ঘড়ি(?:টা)?", "এই যে ক্যালেন্ডার।", "The calendar.", "days and a timer"),
+    "small": (r"(?:the )?(?:small|mini|little) (?:bar|window|mode|size)|small|minimi[sz]ed?(?: mode)?|ছোট (?:বার|উইন্ডো|মোড)(?:ে|টা)?", "", "", "only a small bar over his other programs"),
+}
+_IN = r"(?:(?:please|now|just|jinn|can you|could you) )*(?:(?:go|come|move|switch|jump|get|take me|bring me|let me go)(?: back)?(?: in)?(?: ?to)?|open(?: up)?|show(?: me)?|start|see|display|visit)(?: (?:your|my|the|our))? "
+_IN_BN = r"(?: ?(?:এ|তে|এর ভেতরে|এর মধ্যে))? ?(?:যাও|চলো|চল|খোলো|খুলো|খোল|খুলে দাও|দেখাও|দেখি|ওপেন করো|ওপেন কর|open করো|নিয়ে যাও|নিয়ে চলো|আসো|ফিরে (?:যাও|আসো|চলো)|ফিরো|চালু করো)"
+_OUT = r"(?:close|leave|hide|exit|quit|shut)(?: (?:your|my|the|this))? "
+_OUT_BN = r" ?(?:বন্ধ করো|বন্ধ কর|বন্ধ করে দাও|লুকাও|ক্লোজ করো|close করো|সরাও|থেকে বের হও)"
+_TEACH = re.compile(_nfc(r"(?:please |can you )*(?:teach|show|train|help) me (?:the |how to use |how to do |with )?(?:the |my )?(?:hands?|hand (?:signs?|gestures?|control)|gestures?|signs?)(?: gestures?| signs?)?(?: live)?"))
+_RULES = [
+    (name, re.compile(_nfc(rf"(?:{_IN}(?:{names})(?: (?:page|view|panel|screen|room))?(?: again| now| please)?|(?:আমাকে |আমার |তোমার |জিন |এখন |চলো )*(?:{names})(?:-?(?:টা|তে|এ|ে))?{_IN_BN}|(?:{names}))")), re.compile(_nfc(rf"(?:{_OUT}(?:{names})(?: (?:page|view|panel|screen))?|(?:{names})(?:-?(?:টা|এ|ে))?{_OUT_BN})")))
+    for name, (names, *_) in ROOMS.items()
+]
+_ALONE_NOT = {"small", "calendar", "web", "models", "face"}  # "small" or "clock" by itself says too little
+_BACK = re.compile(_nfc(r"(?:go )?back (?:to )?(?:home|the orb)|(?:close|hide|clear) everything|সব (?:বন্ধ|ক্লোজ) করো|(?:এখান থেকে )?বের হও"))
+_NOT_FOLDER = re.compile(_nfc(r"folder|ফোল্ডার|files|ফাইল"))
+
+_SENSES = {
+    "eyes": (r"(?:your |the |my )?(?:eyes?|screen (?:reading|eyes?|vision)|vision)|(?:তোমার )?(?:চোখ|আই|আইজ)(?:টা|গুলো|দুটো)?", ("চোখ খুলেছি। এখন আপনার স্ক্রিন পড়তে পারি।", "My eyes are open. I read the window you work in."), ("চোখ বন্ধ। স্ক্রিন আর দেখছি না।", "My eyes are closed. I do not look at your screen.")),
+}
+_ON = r"(?:turn|switch) on|open|start|enable|use"
+_OFF = r"(?:turn|switch) (?:off|of)|close|stop|disable|shut"
+_ON_BN, _OFF_BN = r"খোলো|খুলো|চালু করো|চালু কর|অন করো|অন কর|মেলো", r"বন্ধ করো|বন্ধ কর|অফ করো|অফ কর|বোজো"
+
+
+def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
+    """The plain sentence (commands.plain) as one of these two tools, or None."""
+    said = re.sub(r"[-–]", " ", said)
+    if _BACK.fullmatch(said):
+        return "visit", {"place": "home"}, ROOMS["home"][1:3]
+    for name, (names, on, off) in _SENSES.items():
+        for words, words_bn, state, done in ((_ON, _ON_BN, "on", on), (_OFF, _OFF_BN, "off", off)):
+            if re.fullmatch(_nfc(rf"(?:{words}) (?:{names})|(?:turn|switch) (?:{names}) {'off?' if state == 'off' else 'on'}|(?:{names}) (?:{state}|{words_bn})"), said):
+                return "eyes_control", {"state": state}, done
+    if _TEACH.fullmatch(said):
+        return "visit", {"place": "hands"}, ROOMS["hands"][1:3]
+    if _NOT_FOLDER.search(said) and not re.search(_nfc(r"space|স্পেস"), said):
+        return None
+    for name, goes, leaves in _RULES:
+        if leaves.fullmatch(said):
+            return "visit", {"place": f"close {name}"}, ("ঠিক আছে।", "Closed.")
+        if goes.fullmatch(said) and not (name in _ALONE_NOT and re.fullmatch(_nfc(ROOMS[name][0]), said)):
+            return "visit", {"place": name}, ROOMS[name][1:3]
+    return None
+
+
+def visit(files: Files, place: str) -> Result:
+    said = place.strip().lower()
+    closes = bool(re.match(r"close|leave|hide", said))
+    said = re.sub(r"^(?:close|leave|hide|open|go to|show)\s+", "", said)
+    name = said if said in ROOMS else next((n for n, (names, *_) in ROOMS.items() if re.fullmatch(_nfc(names), _nfc(said))), "")
+    if not name:
+        raise ToolError(f"There is no such place. Say one of: {', '.join(ROOMS)}")
+    return Result(f"{'Closed' if closes else 'Opened'} “{name}” in Jinn's own window: {ROOMS[name][3]}. He sees it.", title="Closed" if closes else "Here it is", items=[name], show={"visit": name, "close": closes})
+
+
+def eyes_control(files: Files, state: str = "on") -> Result:
+    from .eyes import EYES
+
+    on = state.strip().lower() not in ("off", "stop", "no", "close", "closed", "false")
+    SETTINGS.set("eyes", on)
+    EYES.follow()
+    return Result("Your eyes are on: you read the window he works in, on this computer only." if on else "Your eyes are off: you do not look at his screen.", title="Eyes on" if on else "Eyes off", show={"eyes": on})
+
+
+async def show_pictures(files: Files, folder: str = "Pictures") -> Result:
+    """The pictures and films of one folder, one after the other, large."""
+    path = files.path(folder or "Pictures")
+    if not path.is_dir() and folder and files.path("Pictures").is_dir():
+        path = files._nearly(files.path("Pictures") / folder)
+    if not path.is_dir():
+        raise ToolError("That is not a folder")
+
+    def look() -> list:
+        kinds = _PICTURES | {".mp4", ".webm", ".mkv", ".mov"}
+        return sorted((p for p in path.iterdir() if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in kinds), key=lambda p: -p.stat().st_mtime)[:400]
+
+    found = await asyncio.to_thread(look)
+    if not found:
+        raise ToolError(f"There are no pictures in {files.show(path)}")
+    text = f"{len(found)} pictures lie one after the other in front of him, the newest first. He goes on with “next”, a swipe of his open hand or the arrow keys. Do not describe or list them."
+    return Result(text, text, "Pictures", [files.show(path)], show={"gallery": [card(files, p) for p in found]})
+
+
+_ONE_BY_ONE = re.compile(_nfc(r"one by one|one after (?:the other|another)|one at a time|slide ?show|একটা একটা|এক এক|একটার পর একটা|একে একে|ওয়ান বাই ওয়ান|ekta ekta|ek ek"))
+_LOOKS = re.compile(_nfc(r"\b(?:show|play|go through|flip|browse|see|view|open|look)\b|দেখাও|দেখি|দেখব|দেখতে|চালাও|dekhao|dekhi"))
+_PICTURE_WORDS = [
+    ("Pictures/Screenshots", r"screen ?shots?|স্ক্রি?ন ?শট"), ("Pictures/Wallpapers", r"wall ?papers?|ওয়ালপেপার"), ("Downloads", r"downloads?\b.{0,20}(?:pictures?|photos?|images?)|ডাউনলোড.{0,20}(?:ছবি|ফটো)"),
+    ("Pictures", r"\b(?:pictures?|photos?|images?)\b|ছবি|ফটো|পিকচার|chobi"),
+]
+
+
+def pictures_wanted(said: str) -> str | None:
+    """“Go to pictures, screenshots, and show me them one by one”: the folder, or None."""
+    if len(said.split()) > 18 or not _ONE_BY_ONE.search(said) or not _LOOKS.search(said):
+        return None
+    return next((folder for folder, words in _PICTURE_WORDS if re.search(_nfc(words), said)), None)
+
+
+for tool in (
+    Tool("visit", "Go to, open or close a part of Jinn's own window: " + "; ".join(f"{name} ({about[3]})" for name, about in ROOMS.items()), {"place": f"one of {', '.join(ROOMS)}; with “close” before it to close that part"}, visit, "Going there"),
+    Tool("eyes_control", "Turn your own eyes on or off: whether you read his screen", {"state": "on or off"}, eyes_control, "Eyes"),
+    Tool("show_pictures", "Show the pictures of a folder one by one, large, in front of him", {"folder": "folder under home, for example Pictures/Screenshots"}, show_pictures, "Laying out the pictures"),
+    Tool("picture_to_3d", "He wants a 3D thing made from a picture or photo: opens the place where he picks the picture and how it is built", {"file": "the picture, for example file 2, if he named one (optional)"}, lambda files, file="": Result("The place for that is open on the workbench. He picks the picture and the way himself.", title="From a picture", show={"sculpt": card(files, files.path(file)) if file.strip() else True}), "From a picture to a thing"),
+):  # fmt: skip
+    TOOLS[tool.name] = tool

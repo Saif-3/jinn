@@ -1,4 +1,4 @@
-"""Jinn's own browser window: a real Brave with its own profile.
+"""Jinn's own browser: the web room inside Jinn's window, or a real Brave with its own profile.
 
 Saif's tabs, history and sign-ins in his normal browser are never touched. Jinn
 talks to the window over a private pipe, so no debugging port is open for other
@@ -18,7 +18,8 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
-from .system import place
+from .settings import SETTINGS
+from .system import door, place
 from .tools import ToolError
 
 PROFILE = Path(os.environ.get("JINN_BROWSER", place.DATA / "browser"))
@@ -101,13 +102,38 @@ class Browser:
         self._waiting: dict[int, asyncio.Future] = {}
         self._loaded = asyncio.Event()
         self._id = 0
+        self.inside = False  # in Jinn's own window, not in Brave
         self._session = self._tab = ""
         self._pumping: asyncio.Task | None = None
 
     # ── Connection ────────────────────────────────────────────────────────
 
-    async def _start(self) -> None:
-        if self.process and self.process.returncode is None and self._tab:
+    async def _enter(self) -> bool:
+        """The web room in Jinn's own window, when it is open and he wants it there."""
+        if not await self._leave():
+            return False
+        found = await door.walk_in({"what": "web"}) if SETTINGS["browser"] == "inside" else None
+        if found is None:
+            return False
+        reader, self._out = found
+        self.inside = True
+        self._waiting.clear()
+        self._pumping = asyncio.create_task(self._pump(reader))
+        await self._first_page()
+        return True
+
+    async def _leave(self) -> bool:
+        if self._pumping:
+            self._pumping.cancel()
+            await asyncio.gather(self._pumping, return_exceptions=True)
+        self._tab, self.inside = "", False
+        return True
+
+    async def _start(self, outside: bool = False) -> None:
+        """outside: a page that needs a real browser with his sign-in, such as WhatsApp or Gmail."""
+        if self._tab and (self.inside and not outside and SETTINGS["browser"] == "inside" or not self.inside and self.process and self.process.returncode is None):
+            return
+        if not outside and await self._enter():
             return
         program = place.program("brave", "brave-browser", "chromium", "chrome", "google-chrome-stable", "msedge")
         if not program:
@@ -232,7 +258,7 @@ class Browser:
         return None
 
     async def close(self) -> None:
-        if self.process and self.process.returncode is None:
+        if not self.inside and self.process and self.process.returncode is None:
             try:
                 await self._call("Browser.close", session=False, seconds=3)
                 await asyncio.wait_for(self.process.wait(), 5)
@@ -244,8 +270,8 @@ class Browser:
 
     # ── What Jinn does with it ────────────────────────────────────────────
 
-    async def open(self, url: str, front: bool = True) -> Page:
-        await self._start()
+    async def open(self, url: str, front: bool = True, outside: bool = False) -> Page:
+        await self._start(outside)
         self._loaded.clear()
         done = await self._call("Page.navigate", {"url": url}, seconds=40)
         if done.get("errorText"):
@@ -451,7 +477,7 @@ class Browser:
     async def draft_whatsapp(self, to: str, text: str) -> str:
         """Find the chat and write the text into it, unsent. Returns the chat's real name."""
         if self.page.site != "web.whatsapp.com" or not self._tab:
-            await self.open("https://web.whatsapp.com/")
+            await self.open("https://web.whatsapp.com/", outside=True)
         ready = await self.wait_for("document.querySelector('#pane-side')?'in':document.querySelector('canvas,[data-ref]')?'login':''", 45)
         if ready == "login":
             raise ToolError("WhatsApp is not connected yet. Scan the QR code in Jinn's browser window with your phone, then ask again")
@@ -484,7 +510,7 @@ class Browser:
 
         if not re.fullmatch(r"[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+", to):
             raise ToolError("An email needs the full address, for example name@gmail.com")
-        page = await self.open("https://mail.google.com/mail/?" + urlencode({"view": "cm", "fs": 1, "tf": 1, "to": to, "su": subject, "body": text}))
+        page = await self.open("https://mail.google.com/mail/?" + urlencode({"view": "cm", "fs": 1, "tf": 1, "to": to, "su": subject, "body": text}), outside=True)
         if page.site != "mail.google.com":
             raise ToolError("Gmail is not signed in yet. Sign in yourself in Jinn's browser window, then ask again")
         if not await self.wait_for("document.querySelector('[name=subjectbox]')&&document.querySelector('[role=textbox][contenteditable=true],[g_editable=true]')", 25):

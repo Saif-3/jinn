@@ -14,6 +14,7 @@ CHOICES = {
     "own_folder": (False, True),  # new files in Documents/Jinn without a question
     "eyes": (True, False),  # always reads the window in front, on this laptop only
     "face": (False, True),  # looks for two seconds who is there when a talk begins
+    "browser": ("inside", "brave"),  # where web pages open: in Jinn's own window, or in a Brave window of its own
     "youtube": ("firefox", "jinn", "his"),  # where long videos play
 }
 

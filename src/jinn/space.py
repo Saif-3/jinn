@@ -348,7 +348,7 @@ async def take_apart(files: Files, thing: str = "phone") -> Result:
         real = None
     if real:
         credit = f"By {real['by']}, {real['licence']}, from Objaverse"
-        return Result(f"A real 3D model lies on the workbench on his screen: “{real['name']}”, made by {real['by']}. He can take it apart, turn every part all the way round, move parts, and say things like “rotate it left”, “only the wheel”, “put it together”.", title="Workbench", items=[real["name"], credit], show={"view": "bench", "thing": {"model": f"/api/thing?id={real['id']}", "name": real["name"], "credit": credit}})
+        return Result(f"A real 3D model lies on the workbench on his screen: “{real['name']}”, made by {real['by']}. He can take it apart, turn every part all the way round, move parts, and say things like “rotate it left”, “only the wheel”, “put it together”.", title="Workbench", items=[real["name"], credit], show={"view": "bench", "thing": things.on_bench(real, thing)})
     name = re.sub(r"[^\w\u0980-\u09ff]+", "-", thing.casefold()).strip("-")
     kept = THINGS / f"{name}.json"
     try:

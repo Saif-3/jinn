@@ -48,10 +48,18 @@ async def _in_front(before: list[Window] | None, hint: str = "", act: str = "ope
     return " Its window is in front of him now." if window else " No new window appeared within six seconds, so say that you could not confirm it."
 
 
-async def open_file(files: Files, file: str) -> Result:
+_INSIDE = {".txt", ".md", ".csv", ".log", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".docx", ".odt", ".html", ".htm", ".mp3", ".wav", ".ogg", ".mp4", ".webm"}
+
+
+async def open_file(files: Files, file: str, where: str = "") -> Result:
+    """In front of him inside Jinn, where it looks good and he can go on talking about it. In its own
+    program when he says so, or for a kind that Jinn cannot show."""
     path = files.path(file)
     if path.is_dir():
         return await open_folder(files, file)
+    if not where.strip() and path.suffix.lower() in _INSIDE and os.environ.get("JINN_WINDOW") != "no":
+        text = "is open in front of him inside Jinn, large. He sees it, so do not read it out unless he asks. To change it in its own program he says “open it in its program”."
+        return Result(f"{files.show(path)} {text}", f"[{files.handle(path)}] {text}", "Opened", [files.show(path)], show={"look": tools.card(files, path)})
     before = await _before()
     if path.suffix.lower() in _TEXT and (editor := ("notepad.exe" if place.WINDOWS else shutil.which("kwrite") or shutil.which("kate"))):
         tools._launch(editor, str(path))  # to read or change it, never to run it
@@ -282,6 +290,8 @@ _SEARCH = {
 
 async def show_browser() -> None:
     """Jinn's own window comes to the front, told apart from his Brave by the page's title."""
+    if BROWSER.inside:
+        return  # it lies in front of him in Jinn already
     try:
         for window in reversed(await DESKTOP.windows()):
             if BROWSER.page.title and BROWSER.page.title[:40] in window.title:
@@ -315,7 +325,7 @@ async def set_volume(files: Files, level: str) -> Result:
 
 
 for tool in (
-    Tool("open_file", "Open a file on his screen, in front of everything", {"file": tools._FILE}, open_file, "Opening"),
+    Tool("open_file", "Open a file in front of him: inside Jinn, or in its own program", {"file": tools._FILE, "where": "“program” only if he wants it in its own program or wants to edit it himself (optional)"}, open_file, "Opening"),
     Tool("open_folder", "Show a folder and everything in it, inside Jinn, in front of him", {"folder": "folder under home, for example Downloads (optional)", "where": "“file manager” only if he says Dolphin or file manager (optional)"}, open_folder, "Opening the folder"),
     Tool("open_app", "Start an installed program, or bring it to the front if it is open", {"name": "program name; add “new” for another window"}, open_app, "Opening the app"),
     Tool("window_control", "Bring a window to the front from the taskbar, hide, maximise, close it, put it on one half of the screen, or list all windows", {"action": "show, hide, maximise, close, left, right or list", "window": "words from its title or its program (optional: the one in front)"}, window_control, "Moving the window", _window_question),

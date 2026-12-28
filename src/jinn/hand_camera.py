@@ -7,6 +7,7 @@ A face becomes 128 numbers from which no picture can be drawn; face.py compares 
 Models: MediaPipe Hand Landmarker by Google (Apache-2.0), YuNet (MIT) and SFace (Apache-2.0) from OpenCV Zoo.
 """
 
+import base64
 import json
 import os
 import sys
@@ -56,6 +57,25 @@ class Faces:
 
 
 LOOK = [0.0]  # until when faces are looked at closely
+SHOW = [0.0]  # until when he wants to see himself: small pictures go to Jinn's own page, as in a mirror, and nowhere else
+
+
+def mirror(picture) -> str:
+    """What he sees of himself while he learns: small, the other way round, never written down."""
+    import cv2
+
+    small = cv2.flip(cv2.resize(picture, (400, round(400 * picture.shape[0] / picture.shape[1])), interpolation=cv2.INTER_AREA), 1)
+    good, coded = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 62])
+    return base64.b64encode(coded.tobytes()).decode() if good else ""
+
+
+def opened(source: str):
+    import cv2
+
+    if not source.isdigit():
+        return cv2.VideoCapture(source)
+    # On Windows the older way to a camera opens in a second, the standard one needs up to twenty.
+    return cv2.VideoCapture(int(source), cv2.CAP_DSHOW) if sys.platform == "win32" else cv2.VideoCapture(int(source))
 
 
 def _listen() -> None:
@@ -63,6 +83,8 @@ def _listen() -> None:
         word, _, value = line.strip().partition(" ")
         if word == "look":
             LOOK[0] = time.monotonic() + min(20.0, float(value or 3))
+        elif word == "show":
+            SHOW[0] = time.monotonic() + min(600.0, float(value or 0))
     os._exit(0)  # Jinn is gone
 
 
@@ -73,7 +95,8 @@ def only_faces(camera, faces: Faces, seconds: float) -> int:
         if not good:
             tell(error="The camera stopped")
             return 1
-        tell(faces=faces.see(picture, True), dark=bool(picture.mean() < 22))
+        shot = {"shot": mirror(picture)} if time.monotonic() < SHOW[0] else {}
+        tell(faces=faces.see(picture, True), dark=bool(picture.mean() < 22), **shot)
     return 0
 
 
@@ -82,7 +105,7 @@ def main(model: str, source: str, only: str = "") -> int:
     import cv2
 
     folder = os.environ.get("JINN_FACES", os.path.join(os.path.dirname(os.path.dirname(model)), "face"))
-    camera = cv2.VideoCapture(int(source) if source.isdigit() else source)
+    camera = opened(source)
     if not camera.isOpened():
         tell(error="The camera could not be opened. Another program may be using it")
         return 1
@@ -114,7 +137,7 @@ def main(model: str, source: str, only: str = "") -> int:
                 return 1
             count += 1
             now = time.monotonic()
-            if now - seen > 4 and count % 4:  # nobody shows a hand: look less often and stay cool
+            if now - seen > 4 and count % 4 and now > SHOW[0]:  # nobody shows a hand: look less often and stay cool
                 continue
             good, picture = camera.retrieve()
             if not good:
@@ -122,6 +145,7 @@ def main(model: str, source: str, only: str = "") -> int:
             seen_faces = None
             if faces and (now < LOOK[0] and count % 2 == 0 or count % 4 == 0):
                 seen_faces = faces.see(picture, now < LOOK[0])
+            shot = {"shot": mirror(picture)} if now < SHOW[0] and count % 2 == 0 else {}
             picture = cv2.cvtColor(cv2.flip(picture, 1), cv2.COLOR_BGR2RGB)  # as in a mirror
             if count % 60 == 0:
                 dark = dark + 1 if picture.mean() < 18 else 0
@@ -130,7 +154,8 @@ def main(model: str, source: str, only: str = "") -> int:
             hands = [[[round(p.x, 4), round(p.y, 4)] for p in hand] for hand in found.hand_landmarks]
             if hands:
                 seen = now
-            tell(hands=hands, tall=round(tall, 3), ms=round((time.monotonic() - now) * 1000), **({"dark": True} if dark > 1 else {}), **({} if seen_faces is None else {"faces": seen_faces}))
+            sides = [one[0].category_name for one in found.handedness]  # his own left and right, because the picture is a mirror
+            tell(hands=hands, sides=sides, **shot, tall=round(tall, 3), ms=round((time.monotonic() - now) * 1000), **({"dark": True} if dark > 1 else {}), **({} if seen_faces is None else {"faces": seen_faces}))
 
 
 if __name__ == "__main__":

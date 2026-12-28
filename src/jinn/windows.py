@@ -130,6 +130,10 @@ class Desktop:
         x, y = json.loads(await self._run("const list = [workspace.cursorPos.x, workspace.cursorPos.y];"))
         return x, y
 
+    async def wide(self) -> float:
+        """How wide the desktop is in its own points; a picture of it can have more pixels."""
+        return float(json.loads(await self._run("const list = [workspace.virtualScreenSize.width];"))[0])
+
     async def do(self, action: str, window: Window) -> None:
         await self._run(f"const ID = {json.dumps(window.id)};\n{_DO[action]}")
 

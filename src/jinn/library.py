@@ -84,7 +84,7 @@ def search(thing: str, most: int = 24) -> list[dict]:
         ways = [" ".join(f'"{w}"' for w in words)] + ([" ".join([f'"{joined}"', *(f'"{w}"' for w in words[2:])])] if joined else [])
         rows = []
         for way in ways:
-            rows += base.execute("select name, tags, id, shelf, likes, faces, size, licence, maker from models where models match ? order by bm25(models, 8.0, 1.0) limit 160", (way,)).fetchall()
+            rows += base.execute("select name, tags, id, shelf, likes, faces, size, licence, maker from models where models match ? order by bm25(models, 8.0, 1.0) limit 400", (way,)).fetchall()
     except sqlite3.Error:
         return []
     finally:
@@ -94,7 +94,7 @@ def search(thing: str, most: int = 24) -> list[dict]:
         plain = re.findall(r"[a-z0-9]+", name.lower())
         hits = sum(any(p.startswith(w[:5]) for p in plain) for w in words) / len(words)
         extra = max(0, len(plain) - len(words))
-        found[id_] = {"name": name, "id": id_, "path": f"{shelf}/{id_}", "licence": licence, "maker": maker, "faces": faces, "size": size, "fit": 3 * hits - 0.12 * extra + min(1.2, 0.25 * likes**0.4) + (0.3 if 2000 < faces < 600_000 else -0.6)}
+        found[id_] = {"name": name, "id": id_, "path": f"{shelf}/{id_}", "licence": licence, "maker": maker, "faces": faces, "size": size, "fit": 3 * hits - 0.12 * extra + min(2.0, 0.25 * likes**0.4) + (0.3 if 2000 < faces < 600_000 else -0.6)}
     return sorted(found.values(), key=lambda one: -one["fit"])[:most]
 
 

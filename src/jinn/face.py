@@ -132,17 +132,24 @@ class Face:
         if faces and self.shake(faces[0]["turn"], time.monotonic()):
             HANDS.event = [HANDS.event[0] + 1, "shake", 0]
 
-    async def pictures(self, seconds: float):
-        """What the camera sees, one after the other; the camera goes off again behind it."""
+    async def pictures(self, seconds: float, mirror: bool = False):
+        """What the camera sees, one after the other; the camera goes off again behind it.
+        mirror: with a small picture of himself for the page, so that he can place himself."""
         if HANDS.on:
             self._took, until = [], time.monotonic() + seconds
             HANDS.tell(f"look {seconds}")
+            if mirror:
+                HANDS.tell(f"show {seconds}")
+            shots = -1
             try:
                 n = 0
                 while time.monotonic() < until + 0.3:
                     while n < len(self._took):
                         yield self._took[n]
                         n += 1
+                    if mirror and HANDS.view.get("shots", -1) != shots and HANDS.view.get("shot"):
+                        shots = HANDS.view["shots"]
+                        yield {"shot": HANDS.view["shot"]}
                     await asyncio.sleep(0.05)
             finally:
                 self._took = None
@@ -154,6 +161,9 @@ class Face:
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, limit=2**20, env=os.environ | {"JINN_FACES": str(MODELS)},
         )  # fmt: skip
         try:
+            if mirror:
+                program.stdin.write(f"show {seconds}\n".encode())
+                await program.stdin.drain()
             async for line in program.stdout:
                 told = json.loads(line)
                 if "error" in told:
@@ -192,7 +202,8 @@ class Face:
         self.who, self.name, self.asked, self.talk = "owner", "", False, []
 
     async def learn(self):
-        """Tells the page what he should do next, until every view is there."""
+        """Tells the page what he should do next, until every view is there. Meanwhile he sees himself and is
+        told at once what is wrong: too far, too dark, turned the wrong way."""
         prints: list[list[float]] = []
         sides: list[float] = []
         async with self._lock:
@@ -200,8 +211,13 @@ class Face:
                 yield {"type": "step", "n": number, "of": len(VIEWS), "say": english, "bn": bangla}
                 views: list[list[float]] = []
                 why = "I saw no face. Is there enough light?"
-                async for picture in self.pictures(9.0):
+                async for picture in self.pictures(14.0, mirror=True):
+                    if "faces" not in picture:
+                        yield {"type": "see", "shot": picture["shot"]}
+                        continue
                     faces = picture.get("faces") or []
+                    advice = _advice(picture, number, sides)
+                    yield {"type": "see", "shot": picture.get("shot"), "box": faces[0]["box"] if faces else None, "turn": faces[0]["turn"] if faces else 0, "good": not advice, "say": advice[0] if advice else english, "bn": advice[1] if advice else bangla, "have": len(views)}
                     if len(faces) > 1 and faces[1]["box"][2] > 0.5 * faces[0]["box"][2]:
                         why = "There is more than one face. Please be alone for a moment."
                         continue
@@ -268,6 +284,37 @@ class Face:
             said = "এটা শুধু সাইফ বললে করতে পারি।" if bengali else "I can only do that for Saif."
         await emit({"type": "delta", "text": said})
         return said
+
+
+def _advice(picture: dict, number: int, sides: list[float]) -> tuple[str, str] | None:
+    """One short word about what is wrong now, or None when this view is good."""
+    faces = picture.get("faces") or []
+    if picture.get("dark"):
+        return "It is too dark. Turn a light on", "খুব অন্ধকার। একটা আলো জ্বালান"
+    if not faces:
+        return "I do not see your face. Come into the middle", "মুখ দেখতে পাচ্ছি না। মাঝখানে আসুন"
+    if len(faces) > 1 and faces[1]["box"][2] > 0.5 * faces[0]["box"][2]:
+        return "There are two faces. Please be alone for a moment", "দুটো মুখ দেখছি। একটু একা থাকুন"
+    face = faces[0]
+    x, y, w, h = face["box"]
+    middle = x + w / 2
+    if w < 0.16:
+        return "Come closer", "আরেকটু কাছে আসুন"
+    if w > 0.62:
+        return "Move back a little", "একটু পেছনে যান"
+    if not 0.24 < middle < 0.76:
+        return "Move into the middle", "মাঝখানে আসুন"
+    if y < 0.02 or y + h > 1.02:
+        return "Your whole face should be in the picture", "পুরো মুখটা ছবিতে আনুন"
+    if face.get("light") is not None and not 40 < face["light"] < 230:
+        return ("Too little light on your face", "মুখে আলো কম") if face["light"] <= 40 else ("Too much light behind the camera", "আলো বেশি")
+    if number == 2 and sides and face["turn"] * sides[0] > 0:
+        return "Now the other side", "এবার অন্য পাশে"
+    if not VIEWS[number][2](face):
+        if number in (1, 2):
+            return ("Turn a little further", "আরেকটু ঘোরান") if abs(face["turn"]) < 0.3 else ("A little less", "একটু কম ঘোরান")
+        return "Look straight at the screen", "সোজা স্ক্রিনের দিকে তাকান"
+    return None
 
 
 _NAME = re.compile(_nfc(r"(?i)\b(?:i am|i'm|im|my name is|this is|call me|name's)\s+([a-z][a-z'-]{1,20}(?: [a-z][a-z'-]{1,20})?)|(?:আমি|আমার নাম)(?: হলো| হচ্ছে)? ([\u0980-\u09ff]{2,20}(?: [\u0980-\u09ff]{2,20})?)"))

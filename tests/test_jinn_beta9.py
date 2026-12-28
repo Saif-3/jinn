@@ -128,7 +128,7 @@ def test_only_what_is_expected_comes_from_the_page():
 def test_the_part_is_explained_and_his_own_model_stays_here(tmp_path, monkeypatch, own):
     asked = []
 
-    async def far(messages, key, deep, must, plain=False, large=False):
+    async def far(messages, key, deep, must, plain=False, large=False, **_):
         asked.append(("online", messages, plain))
         yield "That is the front suspension."
 
@@ -166,7 +166,7 @@ def test_the_online_eyes_are_closed(tmp_path, monkeypatch, name, asked):
     """With a name the words go online; without one the laptop looks at it, and says that this takes a while."""
     seen = []
 
-    async def far(messages, key, deep, must, plain=False, large=False):
+    async def far(messages, key, deep, must, plain=False, large=False, **_):
         seen.append("online with picture" if "image_url" in str(messages) else "online")
         if large:
             raise brain.BrainError("content safety screening is temporarily unavailable")
@@ -319,7 +319,7 @@ def test_a_guest_may_talk_and_nothing_more(tmp_path, monkeypatch):
     monkeypatch.setattr(face, "SETTINGS", Settings(tmp_path / "settings.json"))
     asked = []
 
-    async def far(messages, key, deep, must, plain=False, large=False):
+    async def far(messages, key, deep, must, plain=False, large=False, **_):
         asked.append((messages, plain))
         yield "Only Saif can ask for that."
 
@@ -359,7 +359,7 @@ def test_learning_and_then_knowing_him(tmp_path, monkeypatch):
     who = face.Face()
     views = iter([[seen(0.0)] * 8, [seen(0.1, turn=0.3)] * 8, [seen(0.1, turn=0.3)] * 3 + [seen(-0.1, turn=-0.3)] * 8, [seen(0.05)] * 8, [seen(0.1)] * 3, [seen(1.5)] * 8, [seen(0.0)] * 3])
 
-    async def pictures(seconds):
+    async def pictures(seconds, mirror=False):
         for p in next(views):
             yield p
 
@@ -367,7 +367,7 @@ def test_learning_and_then_knowing_him(tmp_path, monkeypatch):
 
     async def go():
         steps = [s async for s in who.learn()]
-        assert steps[-1]["good"] and [s["n"] for s in steps[:-1]] == [0, 1, 2, 3]
+        assert steps[-1]["good"] and [s["n"] for s in steps if s["type"] == "step"] == [0, 1, 2, 3]
         assert await who.look(True) == "owner"
         assert await who.look(True) == "other" and who.who == "guest"
         assert await who.look(True) == "owner" and who.who == "owner"

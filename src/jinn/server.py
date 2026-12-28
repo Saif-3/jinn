@@ -9,6 +9,8 @@ Run with:  python -m jinn.server
 from __future__ import annotations
 
 import asyncio
+import base64
+import contextlib
 import functools
 import io
 import json
@@ -28,18 +30,18 @@ import aiohttp
 import numpy as np
 from aiohttp import web
 
-from jinn.system import place
+from jinn.system import machine, place
 from jinn.speech import ears, english_voice, piper_bn
-from jinn import brain, commands, facts, heard, media, notices, play, redesign, review, say, school, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
+from jinn import brain, commands, facts, heard, media, notices, play, redesign, review, rooms, say, school, sculpt, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
 from jinn.knowledge import NOTES
 from jinn.brain import Brain
 from jinn.eyes import EYES
-from jinn import online, workbench
+from jinn import gemini, online, store, words, workbench
 from jinn.face import FACE
 from jinn.hands import HANDS
 from jinn.learning import Learning
 from jinn.settings import SETTINGS
-from jinn.tools import ToolError, shell, vitals
+from jinn.tools import ToolError, _check_url as check_url, shell, vitals
 from jinn.watch import WATCHER
 
 HOST = "127.0.0.1"
@@ -193,7 +195,7 @@ async def _health(request: web.Request) -> web.Response:
             "model": brain.MODEL,
             "model_ready": ready,
             "online_model": brain.ONLINE_MODEL.split("/")[-1] if brain.nvidia_key() else None,
-            "models": brain.choices(sorted(names), brain.nvidia_key() is not None),
+            "models": brain.choices(sorted(names), brain.nvidia_key() is not None), "gemini": bool(gemini.key()),
             "hears": ["en", "bn"] if ears.installed() or Path(HEAR_BN).is_dir() else ["en"],
         },
         headers=_NO_STORE,
@@ -319,6 +321,49 @@ async def _online(request: web.Request) -> web.Response:
     return web.json_response(online.shown() | {"said": online.SAYS.get(online.STATE["state"], ("", ""))[0]}, headers=_NO_STORE)
 
 
+async def _gemini(request: web.Request) -> web.Response:
+    """His free key for Google's Gemini: is there one, does it work (GET); a new one, look again, or away with it (POST)."""
+    body = await _read_object(request) if request.method == "POST" else {}
+    if isinstance(key := body.get("key"), str) and key.strip():
+        good, said = await gemini.renew(key[:400])
+        return web.json_response(gemini.shown() | {"good": good, "said": said}, headers=_NO_STORE)
+    if body.get("forget") is True:
+        gemini.forget()
+    elif gemini.key() and (request.method == "POST" or not gemini.STATE["state"]):
+        await gemini.check()
+    return web.json_response(gemini.shown(), headers=_NO_STORE)
+
+
+async def _store(request: web.Request) -> web.Response:
+    """Models and parts: what is there (GET); fetch, stop or remove one (POST)."""
+    if request.method == "POST":
+        body = await _read_object(request)
+        what = str(body.get("what", ""))[:120].strip()
+        try:
+            if body.get("do") == "fetch":
+                store.begin(what)
+            elif body.get("do") == "stop":
+                store.stop(what)
+            elif body.get("do") == "remove":
+                await store.remove(what)
+            else:
+                return _error(400, "'do' must be fetch, stop or remove")
+        except (ToolError, OSError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            return _error(503, str(exc) or "That did not work")
+    return web.json_response(await store.shown(), headers=_NO_STORE)
+
+
+async def _words(request: web.Request) -> web.Response:
+    """His own words: what he says, and what it means."""
+    if request.method == "POST":
+        body = await _read_object(request)
+        try:
+            words.drop(str(body["drop"])) if "drop" in body else words.learn(str(body.get("said", "")), str(body.get("means", "")))
+        except ValueError as exc:
+            return _error(400, str(exc))
+    return web.json_response({"words": words.rows()[::-1]}, headers=_NO_STORE)
+
+
 async def _face(request: web.Request) -> web.StreamResponse:
     """Who is there: what is known (GET); look, learn, forget, or "it is me" (POST)."""
     if request.method == "GET":
@@ -371,17 +416,22 @@ async def _watch(request: web.Request) -> web.Response:
     if request.method == "POST":
         body = await _read_object(request)
         WATCHER.start(str(body.get("language", "bn")), "") if body.get("on") is True else WATCHER.stop()
+    if "small" in request.query:
+        EYES.whole = request.query["small"] == "1"  # Jinn is only a bar over his work: then it reads all that he sees
     if request.query.get("here") == "1":
         study.LAST_USED[0] = time.monotonic()  # he moves in Jinn: the study steps aside
     tips, WATCHER.tips = WATCHER.tips, []
     news, play.NEWS[:] = play.NEWS[:], []
-    return web.json_response({"on": WATCHER.on, "tips": tips, "news": news, "hands": HANDS.on, "eyes": EYES.on}, headers=_NO_STORE)
+    return web.json_response({"on": WATCHER.on, "tips": tips, "news": news, "hands": HANDS.on, "eyes": EYES.on, "sees": EYES.seen.get("program", "") if EYES.on else ""}, headers=_NO_STORE)
 
 
 async def _hands(request: web.Request) -> web.StreamResponse:
     """Hand control: on, off, or (GET) where the joints are, about twenty times a second, for his eyes."""
     if request.method == "POST":
         body = await _read_object(request)
+        if "show" in body:  # he learns the signs and wants to see himself meanwhile
+            HANDS.tell(f"show {300 if body['show'] is True else 0}")
+            return web.json_response({"on": HANDS.on}, headers=_NO_STORE)
         if "page" in body:  # the room says whether throws are meant for it
             HANDS.page = body["page"] is True
             return web.json_response({"on": HANDS.on}, headers=_NO_STORE)
@@ -392,9 +442,14 @@ async def _hands(request: web.Request) -> web.StreamResponse:
         return web.json_response({"on": HANDS.on}, headers=_NO_STORE)
     out, emit = _event_stream(request)
     await out.prepare(request)
+    shown = -1
     try:
         while HANDS.on:
-            await emit({"type": "hands", **HANDS.view})
+            view = dict(HANDS.view)
+            if view.get("shots") == shown:  # every small picture goes out once
+                view.pop("shot", None)
+            shown = view.pop("shots", shown)
+            await emit({"type": "hands", **view})
             await asyncio.sleep(0.033)
         await emit({"type": "end", "error": HANDS.error})
     except _ClientGone:
@@ -451,7 +506,7 @@ async def _file(request: web.Request) -> web.Response:
             return web.json_response({"cards": await space.lay_out(files, str(folder)), "path": inside, "places": [{"name": f["name"], "files": f["files"] + sum(d["files"] for d in f["folders"])} for f in await asyncio.to_thread(space.folders)]}, headers=_NO_STORE)
         what, name = body.get("do"), f"file {int(body.get('n', 0))}"
         if what == "open":
-            await brain.desk.open_file(files, name)
+            await brain.desk.open_file(files, name, "program")
         elif what == "folder":
             await brain.desk.open_folder(files, files.show(files.path(name).parent))
         elif what == "outside":
@@ -474,11 +529,62 @@ async def _look(request: web.Request) -> web.Response:
 
 
 async def _thing(request: web.Request) -> web.StreamResponse:
-    """An open 3D model that lies on the laptop, for the workbench."""
+    """An open 3D model that lies on the laptop, for the workbench; or (POST) another one of the same thing."""
+    if request.method == "POST":
+        body = await _read_object(request)
+        thing = str(body.get("thing", ""))[:90]
+        try:
+            real = await things.another(thing, str(body.get("after", ""))[:40])
+        except (ToolError, OSError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            return _error(503, str(exc) or "The library could not be reached")
+        if real is None:
+            return _error(404, "There is no other model of this in the library")
+        return web.json_response(things.on_bench(real, thing), headers=_NO_STORE)
     try:
+        if number := request.query.get("made"):
+            return web.FileResponse(sculpt.made(str(number)), headers={"Content-Type": "model/gltf-binary", "Cache-Control": "max-age=86400"})
         return web.FileResponse(things.model(str(request.query.get("id", ""))), headers={"Content-Type": "model/gltf-binary", "Cache-Control": "max-age=86400"})
     except ToolError as exc:
         return _error(404, str(exc))
+
+
+async def _sculpt(request: web.Request) -> web.StreamResponse:
+    """From a picture to a thing on the workbench. He chose the way, and with it whether the picture leaves the laptop."""
+    if request.method == "GET":
+        return web.json_response({"made": await asyncio.to_thread(sculpt.lately), "token": bool(sculpt.token())}, headers=_NO_STORE)
+    body = await _read_object(request)
+    out, emit = _event_stream(request)
+    try:
+        if number := body.get("n"):
+            files = request.app[_STATE].brain.session(_session_name(body)).files
+            path = files.path(f"file {int(number)}")
+            picture, name = await asyncio.to_thread(path.read_bytes), path.stem
+        else:
+            picture, name = base64.b64decode(str(body.get("picture", "")).partition(",")[2], validate=True), str(body.get("name", ""))[:60]
+        if not picture:
+            raise ToolError("There is no picture")
+    except (ToolError, OSError, ValueError) as exc:
+        return _error(400, str(exc))
+    await out.prepare(request)
+    try:
+        async for step in sculpt.work(str(body.get("way", "")), picture, name, online=body.get("online") is True):
+            await emit(step)
+    except (ToolError, aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
+        with contextlib.suppress(_ClientGone):
+            await emit({"error": str(exc) or "The line was cut. Try it again"})
+    except _ClientGone:
+        return out
+    await out.write_eof()
+    return out
+
+
+async def _outside(request: web.Request) -> web.Response:
+    """A link that he wants in the browser he uses otherwise."""
+    try:
+        machine.open_with_default(check_url(str((await _read_object(request)).get("url", ""))))
+    except (ToolError, OSError) as exc:
+        return _error(400, str(exc))
+    return web.Response(status=204)
 
 
 async def _report(request: web.Request) -> web.Response:
@@ -525,7 +631,7 @@ async def _judge(request: web.Request) -> web.Response:
             if brain.nvidia_key():
                 count += await judge.think_up(3)
             return web.json_response({"count": count}, headers=_NO_STORE)
-        said = await judge.decide(str(asked.get("id", "")), learning, tool=asked.get("tool"), who=str(asked.get("who", "")), ok=asked.get("ok") if isinstance(asked.get("ok"), bool) else None, right=str(asked.get("right", "")), share=asked.get("share") is True, skip=asked.get("skip") is True)
+        said = await judge.decide(str(asked.get("id", "")), learning, tool=asked.get("tool"), who=str(asked.get("who", "")), ok=asked.get("ok") if isinstance(asked.get("ok"), bool) else None, right=str(asked.get("right", "")), share=asked.get("share") is True, skip=asked.get("skip") is True, own=str(asked.get("own", "")))
     except KeyError:
         return _error(404, "This card is not there any more")
     except (ValueError, brain.BrainError) as exc:
@@ -571,6 +677,8 @@ async def _settings(request: web.Request) -> web.Response:
         body = await _read_object(request)
         try:
             SETTINGS.set(str(body.get("name")), body.get("value"))
+            if body.get("name") == "eyes":
+                EYES.follow()  # at once: on 28 Dec 2026 the button only changed the setting, and the eyes stayed as they were
         except (ValueError, TypeError) as exc:
             return _error(400, str(exc))
     return web.json_response(SETTINGS.all(), headers=_NO_STORE)
@@ -578,7 +686,7 @@ async def _settings(request: web.Request) -> web.Response:
 
 async def _keys(request: web.Request) -> web.Response:
     """KDE's own page for shortcuts. He sets the key there himself."""
-    await asyncio.create_subprocess_exec("systemsettings", "kcm_keys", stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+    machine.open_with_default("ms-settings:easeofaccess-keyboard") if place.WINDOWS else machine.launch("systemsettings", "kcm_keys")
     return web.Response(status=204)
 
 
@@ -801,6 +909,7 @@ def _hear_long(audio: np.ndarray, language: str) -> str:
     text = " ".join(filter(None, texts))
     for pattern, meant in _MEANT:
         text = pattern.sub(meant, text)
+    text = words.mend(text)
     if text and not re.search(r"[\u0980-\u09ff]", text):
         text = heard.mend(text, known=commands.match(text) is not None)
     return text
@@ -963,6 +1072,9 @@ def create_app(
     app.router.add_post("/api/settings", _settings)
     app.router.add_post("/api/keys", _keys)
     app.router.add_get("/api/online", _online)
+    for path, handler in (("/api/gemini", _gemini), ("/api/store", _store), ("/api/words", _words)):
+        app.router.add_get(path, handler)
+        app.router.add_post(path, handler)
     app.router.add_get("/api/face", _face)
     app.router.add_post("/api/face", _face)
     app.router.add_post("/api/online", _online)
@@ -987,7 +1099,11 @@ def create_app(
     app.router.add_post("/api/space", _space)
     app.router.add_post("/api/look", _look)
     app.router.add_get("/api/report", _report)
+    app.router.add_post("/api/outside", _outside)
     app.router.add_get("/api/thing", _thing)
+    app.router.add_post("/api/thing", _thing)
+    app.router.add_get("/api/sculpt", _sculpt)
+    app.router.add_post("/api/sculpt", _sculpt)
     app.router.add_get("/api/manual", _manual)
     app.router.add_get("/api/file", _file)
     app.router.add_post("/api/file", _file)

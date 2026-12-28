@@ -26,6 +26,7 @@ from typing import Any
 import aiohttp
 
 from .system import machine, place
+from . import gemini, words
 from . import workbench
 from . import facts, skills
 from .learning import Learning
@@ -95,6 +96,8 @@ Act
 - For a song or a long video: play_video at once, with every word he said about it, then say almost nothing, because he is listening. Shorts: open_website https://www.youtube.com/shorts, then browser_go next_short.
 - Restart, turn off, lock or sleep: power. It asks him by itself. Never say that you cannot, and never send him to a menu.
 - Refresh, back, next short, full screen, new tab: browser_go.
+- He speaks Bangla, English and Bangla in Latin letters (“gaan ta bondho koro”, “eta ki”), often mixed in one sentence. All three are the same to you: understand the meaning and answer in {language} without remarking on it.
+- When he explains a word of his (“by X I mean Y”, “আমি X বললে Y বুঝবা”), call learn_word.
 - What he says was written down by a machine that mishears him: he mixes Bangla and English and has a Bangladeshi accent. Read it as a friend would, by what makes sense here: the last sentences, what lies on the screen, and words that sound alike (“download folder toe” is “download folder-এ”, “gene” or “জিনের” is Jinn, “beta six”, “end ever os” is EndeavourOS, “hand jester” is hand gesture). When one meaning is clearly likely, act on it and do not mention the mistake. Only when two meanings are equally likely ask one short question that names both.
 - A name that he spells letter by letter: the letters decide, but a machine heard them, and b/c/d/e/g/p/t/v, m/n, h/a/8, r/l, o/w and s/f sound alike. If nothing is called exactly that, take the closest real name you know or find, and say which one you took.
 - A result that says it could not be confirmed is no success. Say what really happened.
@@ -302,11 +305,19 @@ def choices(installed: list[str], online: bool) -> list[dict[str, Any]]:
         {"id": f"local:{name}", "name": LOCAL_MODELS[name][0], "about": f"On this laptop, nothing leaves it. {LOCAL_MODELS[name][1]}", "online": False}
         for name in local
     ]
-    return [*(_ONLINE_CHOICES if online else ()), *here]
+    also = [{"id": "gemini", "name": "Gemini", "about": f"Google's {gemini.model()}, with your free key. Google may use what is sent there. Private things still stay here.", "online": True}] if gemini.key() else []
+    return [*(_ONLINE_CHOICES if online else (_ONLINE_CHOICES[0],) if also else ()), *also, *here]
+
+
+def online_ready() -> bool:
+    """Is there any brain online that may be asked?"""
+    return nvidia_key() is not None or gemini.usable()
 
 
 def choose(choice: str, text: str) -> dict[str, Any]:
     """What a choice in the list means for one message."""
+    if choice == "gemini":
+        return {"prefer": "gemini"}
     if choice.startswith("local"):
         name = choice.partition(":")[2]
         return {"offline": True, "local_model": name if name in LOCAL_MODELS else ""}
@@ -371,7 +382,7 @@ class Brain:
         return session
 
     async def answer(
-        self, name: str, text: str, emit: Emit, ask: Ask, offline: bool = False, deep: bool = False, spoken: bool = False, local_model: str = "", other: str = "", bench: dict | None = None
+        self, name: str, text: str, emit: Emit, ask: Ask, offline: bool = False, deep: bool = False, spoken: bool = False, local_model: str = "", other: str = "", bench: dict | None = None, prefer: str = ""
     ) -> None:
         """Answer one message, using tools as needed. Raises BrainError if no model can.
 
@@ -379,15 +390,16 @@ class Brain:
         """
         local_model = local_model or MODEL
         started = time.monotonic()
-        text = _nfc(text)
+        text = words.mend(_nfc(text))  # his own words, and Bangla in Latin letters read as Bangla
+        in_bangla = words.banglish(text)
         session = self.session(name)
         if settled := asked_language(text):
             session.language = settled
         language = reply_language(text, session.language)
         session.files.asked = text
         session.files.said = "\n".join([*(t.user for t in session.turns), text])
-        key = None if offline else nvidia_key()
-        online = key is not None
+        key = None if offline else nvidia_key() or ""
+        online = key is not None and online_ready()
         work: list[tuple[str, list[Call], list[tuple[Call, Result]]]] = []  # model text, its calls, their results
         reply, used, went_private = "", [], False
         must_check = bool(_ABOUT_LAPTOP.search(text))
@@ -412,7 +424,11 @@ class Brain:
         claims_allowed = bool(_PAST.search(text))  # telling what was done before is no false claim
         nudge, force = "", bool(_ABOUT_FILES.search(text)) or bool(picks and picks[0][0] in TOOLS and picks[0][1] > (0.4 if len(picks) < 2 or picks[0][1] > 3 * picks[1][1] else 0.6) and picks[0][0] != "talk")  # force: it has to choose a tool now, or say that none fits
 
-        if quick := commands.match(text, BROWSER.on_shorts) or (commands.match(other, BROWSER.on_shorts) if spoken and other else None):  # one good ear is enough
+        if lesson := words.taught(text):
+            quick = commands.Quick("learn_word", {"said": lesson[0], "means": lesson[1]}, ("শিখে নিলাম। এখন থেকে ওটাই বুঝব।", "Learned. From now on I understand it that way."))
+        else:
+            quick = commands.match(text, BROWSER.on_shorts) or (commands.match(in_bangla, BROWSER.on_shorts) if in_bangla else None)
+        if quick := quick or (commands.match(other, BROWSER.on_shorts) if spoken and other else None):  # one good ear is enough
             call = Call(quick.tool, quick.values)
             result = await self._use(call, session.files, emit, ask, language == "bn")
             used.append(call.name)
@@ -436,7 +452,7 @@ class Brain:
             for where, told in [*ways, ("here", bench)]:
                 online = where == "online"
                 if online:
-                    stream = _nvidia(workbench.question(told, text, language, True), key, False, False, plain=True, large="picture" in told)
+                    stream = _nvidia(workbench.question(told, text, language, True), key or "", False, False, plain=True, large="picture" in told, prefer=prefer)
                 else:
                     await emit({"type": "private"})
                     local_model = await fitting(local_model)
@@ -502,7 +518,7 @@ class Brain:
             elif looks_up:
                 stream = _just(Call(tool, {}))  # nothing to choose, so save the model's time
             elif online:
-                stream = _nvidia(messages, key, deep, force)
+                stream = _nvidia(messages, key, deep, force, prefer=prefer)
             else:
                 if reminded:
                     messages.append({"role": "user", "content": "Do not describe it. Call the right tool now."})
@@ -796,6 +812,8 @@ class Brain:
             )  # fmt: skip
         else:
             prompt = f"{LOCAL_PROMPT}\n{about_jinn(online=False)}{memory}{more}"
+        if mine := words.rows():
+            prompt += "\n\nWords of his own: " + "; ".join(f"“{r['said']}” means “{r['means']}”" for r in mine[-30:])
         messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}]
         for turn in session.turns if online else session.turns[-LOCAL_TURNS:]:
             hidden = online and turn.stays_here
@@ -948,17 +966,23 @@ _BUSY = {"until": 0.0, "answered": ONLINE_MODEL}
 _FULL = (429, 500, 502, 503, 504)
 
 
-async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str, deep: bool, large: bool = False) -> aiohttp.ClientResponse:
+async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str, deep: bool, large: bool = False, prefer: str = "") -> aiohttp.ClientResponse:
     """The first online brain that has room for this question."""
     order = [ONLINE_MODEL, ONLINE_RESERVE, ONLINE_MODEL, ONLINE_RESERVE] if time.monotonic() > _BUSY["until"] else [ONLINE_RESERVE, ONLINE_MODEL, ONLINE_RESERVE]
     if large:
-        order = [ONLINE_MODEL] * 3  # no other can see; whoever asked has another way
+        order = [ONLINE_MODEL] * 3  # of these two only the large one can see; whoever asked has another way
+    order = order if key else []
+    if gemini.usable():  # his second free brain: first when he chose it, otherwise when NVIDIA has no room
+        order = ["gemini", *order[:2]] if prefer == "gemini" or not order else [*order[:2], "gemini", *order[2:3]]
     resp = None
     for turn, model in enumerate(order):
         last = turn == len(order) - 1
         if turn > (0 if large else 1):
             await asyncio.sleep(0.8)
-        ask = http.post(f"{NVIDIA}/chat/completions", json=payload | {"model": model}, headers={"Authorization": f"Bearer {key}"})
+        if model == "gemini":
+            ask = http.post(f"{gemini.URL}/chat/completions", json=gemini.fitted(payload), headers={"Authorization": f"Bearer {gemini.key()}"})
+        else:
+            ask = http.post(f"{NVIDIA}/chat/completions", json=payload | {"model": model}, headers={"Authorization": f"Bearer {key}"})
         try:
             resp = await (ask if last or deep else asyncio.wait_for(ask, 6))
         except asyncio.TimeoutError:
@@ -966,16 +990,18 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
                 raise
             resp = None
         if resp is not None and (resp.status not in _FULL or last):
-            _BUSY["answered"] = model
+            _BUSY["answered"] = gemini.model() if model == "gemini" else model
             break
         if resp is not None:
             resp.release()
         if model == ONLINE_MODEL:
             _BUSY["until"] = time.monotonic() + 15
+        if model == "gemini":
+            gemini.STATE["until"] = time.monotonic() + 60
     return resp
 
 
-async def _nvidia(messages: list[dict[str, Any]], key: str, deep: bool, must_check: bool, plain: bool = False, large: bool = False) -> AsyncIterator[str | Call | None]:
+async def _nvidia(messages: list[dict[str, Any]], key: str, deep: bool, must_check: bool, plain: bool = False, large: bool = False, length: int = 400, prefer: str = "") -> AsyncIterator[str | Call | None]:
     """plain: only words, no tools. large: the question holds a picture, which the large model alone can see."""
     payload = {
         "model": ONLINE_MODEL,
@@ -989,14 +1015,14 @@ async def _nvidia(messages: list[dict[str, Any]], key: str, deep: bool, must_che
     }
     if plain:
         del payload["tools"], payload["tool_choice"]
-        payload["max_tokens"] = 400
+        payload["max_tokens"] = length
     timeout = aiohttp.ClientTimeout(total=420, sock_connect=6, sock_read=60 if deep else 20)
     calls: dict[int, dict[str, str]] = {}
     thinking = False
     useful = time.monotonic()
     try:
         async with aiohttp.ClientSession(timeout=timeout) as http:
-            async with await _knock(http, payload, key, deep, large) as resp:
+            async with await _knock(http, payload, key, deep, large, prefer) as resp:
                 if resp.status != 200:
                     from . import online as keys
 

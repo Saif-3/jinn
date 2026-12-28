@@ -68,8 +68,8 @@ def record() -> dict:
 # ── Asking a model ────────────────────────────────────────────────────────
 
 
-async def ask_teacher(prompt: str, words: int = 1500, system: str = "", think: bool = False) -> str:
-    """The large open model online (its licence allows learning from it). Waits when the free limit is reached."""
+async def ask_teacher(prompt: str, words: int = 1500, system: str = "", think: bool = False, quick: bool = False) -> str:
+    """quick: when the large one is full, the smaller one answers instead of waiting. The large open model online (its licence allows learning from it). Waits when the free limit is reached."""
     key = brain.nvidia_key()
     if not key:
         raise brain.BrainError("There is no key for the online teacher")
@@ -78,6 +78,8 @@ async def ask_teacher(prompt: str, words: int = 1500, system: str = "", think: b
         "messages": [*([{"role": "system", "content": system}] if system else []), {"role": "user", "content": prompt}],
     }  # fmt: skip
     for wait in (3, 12, 30, 0):
+        if quick:
+            payload["model"] = brain.ONLINE_MODEL if wait == 3 else brain.ONLINE_RESERVE
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=180)) as http:
             async with http.post(f"{brain.NVIDIA}/chat/completions", json=payload, headers={"Authorization": f"Bearer {key}"}) as reply:
                 if reply.status == 200:
@@ -270,6 +272,10 @@ async def tool_lesson(rows: list[dict], book: dict) -> None:
                 kind="teach", to=who, field="tools", ok=passed, kept=bool(kept), ask=row["wish"], right=TOOLS[row["tool"]].label, by="two separate readings", rule=text.split(". ", 1)[-1][:200], second=row["second"],
                 answers={w: {"said": TOOLS[took[w][row["wish"]]].label if took[w][row["wish"]] in TOOLS else "no tool", "ok": took[w][row["wish"]] == row["tool"]} for w in took}, **{"from": teacher},
             )  # fmt: skip
+            if not passed:
+                from . import judge
+
+                judge.put_wish(row["wish"], [row["tool"], *(t for t in (took[w][row["wish"]] for w in took) if t in TOOLS)], why="The brains did not agree what this means")
 
 
 async def sum_lesson(rows: list[dict], book: dict) -> None:

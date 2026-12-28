@@ -733,6 +733,31 @@
       for (const s of [-1, 1]) g.line([[s * 52, -46 * c], [s * 52, 46 * c]], MIST, 1.3, 0.5 * c);
       plate(48 * c, 52, SKY, 1), plate(16 * c, 52, ICE, 0.9), g.box(-9, 16 * c - 7, 18, 14, 3, { fill: SUN, stroke: SUN, inside: 0.5, wide: 1.8 }), plate(-16 * c, 52, LILAC, 0.9), plate(-48 * c, 52, SNOW, 1);
     },
+    visit(g, t, e) { // one step through a door of light into the next room
+      const c = e ? 1 : (t * 0.7) % 1;
+      for (let i = 0; i < 4; i++) { const k = (i + c) / 4, w = 16 + k * 60, h = 24 + k * 62; g.box(-w / 2, -h / 2, w, h, 4 + k * 8, { stroke: i % 2 ? ICE : LILAC, wide: 1.2 + k * 2, inside: 0.03, fill: ICE }); }
+      g.node(0, 0, 5 + (e ? 4 : 0), SNOW);
+    },
+    eyes_control(g, t, e) { // a lid that rises or falls
+      const c = e ? 1 : 0.5 + 0.5 * sin(t * 2.4), h = 6 + 34 * c;
+      g.pen.beginPath(), g.ink(ICE, 3), g.pen.moveTo(-70, 0), g.pen.quadraticCurveTo(0, -h * 1.6, 70, 0), g.pen.quadraticCurveTo(0, h * 1.6, -70, 0), g.pen.stroke();
+      g.ring(0, 0, 21 * c + 2, ICE, 2.6), g.dot(0, 0, 9 * c + 1, SNOW), g.glow(0, 0, 60, ICE, 0.2 + 0.4 * c);
+    },
+    show_pictures(g, t, e) { // pictures pass by in a row, the middle one large
+      const c = e ? 0 : (t * 0.55) % 1;
+      for (let i = -2; i <= 2; i++) { const d = i - smooth(c), k = 1 - min(1, abs(d)) * 0.36, x = d * 56, w = 58 * k, h = 44 * k; g.box(x - w / 2, -h / 2, w, h, 4, { stroke: abs(d) < 0.5 ? SNOW : ICE, wide: 2.2 * k, inside: 0.12 * k, fill: ICE }), g.line([[x - w * 0.4, h * 0.28], [x - w * 0.1, -h * 0.02], [x + w * 0.12, h * 0.2], [x + w * 0.24, h * 0.06], [x + w * 0.4, h * 0.28]], MINT, 1.8 * k, 0.8 * k), g.dot(x + w * 0.24, -h * 0.22, 3 * k, SUN); }
+    },
+    picture_to_3d(g, t, e) { // a flat picture gets a body
+      const c = e ? 1 : 0.5 - 0.5 * cos(t * 1.8), d = 30 * c;
+      const front = [[-44, -34], [32, -34], [32, 40], [-44, 40]], far = front.map(([x, y]) => [x + d, y - d * 0.7]);
+      g.line(far, LILAC, 1.8, 0.3 + 0.6 * c, true), front.forEach((p, i) => g.line([p, far[i]], LILAC, 1.6, 0.3 + 0.6 * c)), g.box(-44, -34, 76, 74, 3, { stroke: ICE, wide: 2.8, inside: 0.1, fill: ICE });
+      g.line([[-34, 26], [-14, 0], [2, 18], [10, 8], [24, 26]], MINT, 2), g.dot(12, -14, 6, SUN);
+    },
+    learn_word(g, t, e) { // two words find each other, and a thread stays between them
+      const c = e ? 1 : smooth(0.5 + 0.5 * sin(t * 1.9)), far = 74 - 22 * c;
+      g.box(-far - 26, -34, 52, 30, 8, { stroke: SNOW, wide: 2.4, inside: 0.08, fill: SNOW }), g.say("ক", -far, -18, 17, SNOW, 1, 640), g.box(far - 26, 6, 52, 30, 8, { stroke: ICE, wide: 2.4, inside: 0.08, fill: ICE }), g.say("A", far, 22, 17, ICE, 1, 700);
+      const way = g.strand([-far + 24, -16], [far - 24, 18], 0.24, MINT, 2, 0.35 + 0.5 * c); if (!e) for (const o of [0, 0.5]) g.node(...way((t * 0.6 + o) % 1), 3, MINT);
+    },
     // ── What is no tool, but is done too ────────────────────────────────
     think(g, t, e) {
       const layers = [3, 4, 4, 2], place = (l, i) => [-66 + l * 44, (i - (layers[l] - 1) / 2) * 34]; // one thought runs through the net

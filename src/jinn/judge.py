@@ -36,13 +36,37 @@ def _save(cards: list[dict]) -> None:
     school._save(FILE, [c for c in cards if not c.get("done")] + done[-200:])
 
 
+MOST = 40  # so many may wait for him; the oldest that he never looked at make room
+
+
+def _add(card: dict) -> bool:
+    cards = _cards()
+    if any(c["question"] == card["question"] for c in cards):
+        return False
+    cards.append({"id": uuid.uuid4().hex[:10], "time": int(time.time()), **card})
+    waiting = [c for c in cards if not c.get("done")]
+    old = {c["id"] for c in waiting[:-MOST]}
+    _save([c for c in cards if c["id"] not in old])
+    return True
+
+
+def put(question: str, answers: dict[str, str], why: str = "", source: str = "", book: str = "") -> bool:
+    """Something the machine could not settle by itself. book: what the page says is right."""
+    said = [{"who": who, "said": " ".join(text.split())[:700]} for who, text in answers.items()]
+    return _add({"kind": "answer", "question": " ".join(question.split())[:400], "answers": said, "why": why[:160], "source": source[:300], "book": book[:300]})
+
+
+def put_wish(wish: str, tools: list[str], why: str = "") -> bool:
+    return _add({"kind": "wish", "question": " ".join(wish.split())[:300], "choices": list(dict.fromkeys(t for t in tools if t in TOOLS))[:4], "why": why[:160]})
+
+
 async def _answer(who: str, question: str, hint: str = "") -> str:
     ask = f"{question}\n\n{hint}\nAnswer in at most three short sentences, in the language of the question." if hint else f"{question}\nAnswer in at most three short sentences, in the language of the question."
     said = await (school.ask_teacher(ask, 400) if who == school.TEACHER else school.ask_pupil(who, ask, 260))
     return " ".join(said.split())[:700]
 
 
-async def think_up(many: int = 3) -> int:
+async def think_up(many: int = 3, light: bool = False) -> int:
     """New questions, answered by every brain that has room now."""
     cards = _cards()
     seen = "; ".join(c["question"][:70] for c in cards if c["kind"] == "answer")[-1500:] or "none"
@@ -52,7 +76,7 @@ async def think_up(many: int = 3) -> int:
     except ValueError:
         return 0
     new = [{"id": uuid.uuid4().hex[:10], "kind": "answer", "time": int(time.time()), "question": q, "answers": []} for q in questions]
-    for who in (school.TEACHER, *school.PUPILS):
+    for who in (school.TEACHER, *(() if light else school.PUPILS)):
         if who != school.TEACHER and not await school.pupil_ready(who):
             continue
         for card in new:
@@ -87,8 +111,8 @@ def shown() -> dict:
     cards = _cards()
     waiting = [c for c in cards if not c.get("done")]
     out = [
-        {**{k: c[k] for k in ("id", "kind", "question", "time")}, "answers": [{**a, "name": school.NAMES.get(a["who"], a["who"])} for a in c.get("answers", [])], "choices": [{"tool": t, "label": TOOLS[t].label} for t in c.get("choices", []) if t in TOOLS]}
-        for c in waiting[-12:]
+        {**{k: c[k] for k in ("id", "kind", "question", "time")}, **{k: c[k] for k in ("why", "source", "book") if c.get(k)}, "answers": [{**a, "name": school.NAMES.get(a["who"], a["who"])} for a in c.get("answers", [])], "choices": [{"tool": t, "label": TOOLS[t].label} for t in c.get("choices", []) if t in TOOLS]}
+        for c in waiting[::-1]
     ]
     marks: dict[str, list[int]] = {}
     for card in cards:
@@ -100,8 +124,14 @@ def shown() -> dict:
     return {"cards": out, "waiting": len(waiting), "judged": len(cards) - len(waiting), "marks": marks, "his": len(chooser._rows("judged.jsonl"))}
 
 
-async def decide(id_: str, learning: Any, tool: str | None = None, who: str = "", ok: bool | None = None, right: str = "", share: bool = False, skip: bool = False) -> dict:
-    """His verdict. With a correction, the brain that was wrong gets the task again."""
+def _judged(text: str, tool: str) -> None:
+    """One row for the training of Jinn's own layer."""
+    with (FOLDER / "judged.jsonl").open("a", encoding="utf-8") as out:
+        out.write(json.dumps({"text": text, "tool": tool, "time": int(time.time())}, ensure_ascii=False) + "\n")
+
+
+async def decide(id_: str, learning: Any, tool: str | None = None, who: str = "", ok: bool | None = None, right: str = "", share: bool = False, skip: bool = False, own: str = "") -> dict:
+    """His verdict, or his own answer in his own words. With a correction, the brain that was wrong gets the task again."""
     cards = _cards()
     card = next((c for c in cards if c["id"] == id_), None)
     if card is None:
@@ -111,11 +141,20 @@ async def decide(id_: str, learning: Any, tool: str | None = None, who: str = ""
         card["skipped"] = True
         _save(cards)
         return {"done": True}
+    if own := " ".join(own.split())[:1200]:  # what he says himself counts most: it is kept as a lesson of his
+        learning.teach(card["question"], f"Saif himself explained: {own}", public=share)
+        meant = ""
+        if card["kind"] == "wish" and (picks := await chooser.pick(own, 2)) and picks[0][1] > 0.55 and picks[0][0] in TOOLS:
+            meant = picks[0][0]
+            _judged(card["question"], meant)
+        card |= {"done": True, "own": own}
+        _save([card if c["id"] == id_ else c for c in _cards()])
+        school.tell("You explained something to Jinn in your own words", kind="judge", to="jinn", by="Saif", ok=True, ask=card["question"][:200], rule=own[:200] if share else "")
+        return {"done": True, "meant": TOOLS[meant].label if meant else ""}
     if card["kind"] == "wish":
         if tool not in TOOLS and tool != chooser.TALK:
             raise ValueError("There is no such tool")
-        with (FOLDER / "judged.jsonl").open("a", encoding="utf-8") as out:
-            out.write(json.dumps({"text": card["question"], "tool": tool, "time": int(time.time())}, ensure_ascii=False) + "\n")
+        _judged(card["question"], tool)
         card["done"] = True
         _save(cards)
         school.tell("You showed Jinn what a wish of yours means", kind="judge", to="jinn", by="Saif", ok=True)
@@ -143,10 +182,10 @@ async def decide(id_: str, learning: Any, tool: str | None = None, who: str = ""
     return {"done": card["done"], "again": again}
 
 
-async def step(learning: Any) -> str:
-    """One quiet step: fill up what waits for him, but never pile it up."""
+async def step(learning: Any, light: bool = False) -> str:
+    """One quiet step: fill up what waits for him, but never pile it up. light: only the online brain answers."""
     waiting = sum(not c.get("done") for c in _cards())
-    if waiting >= 8:
+    if waiting >= 24:
         return "enough waits for Saif"
     wishes = await unsure(learning, 3)
-    return f"{wishes} wishes and {await think_up(3) if brain.nvidia_key() else 0} questions for Saif"
+    return f"{wishes} wishes and {await think_up(3, light) if brain.nvidia_key() else 0} questions for Saif"

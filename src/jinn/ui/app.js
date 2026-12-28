@@ -14,7 +14,7 @@
   const sheet = $("sheet");
   const session = crypto.randomUUID();
   const inWindow = new URLSearchParams(location.search).has("window"); // Jinn's own window, not a browser tab
-  const VERSION = "Beta 9";
+  const VERSION = "Beta 10";
 
   let run = null; // the reply in progress
   let talk = null; // hands-free voice mode
@@ -41,7 +41,7 @@
   let voiceEn = recall("jinn.voice.en", "grace"); // and which English one
   let choice = recall("jinn.model", "auto");
   let models = []; // what can answer, from the server
-  let settings = { ask: "matters", own_folder: false, youtube: "firefox", eyes: true, english: "" };
+  let settings = { ask: "matters", own_folder: false, youtube: "firefox", browser: "inside", eyes: true, english: "" };
   let connected = false;
   const chosen = () => models.find((model) => model.id === choice) || models[0] || { id: "auto", name: "Auto", about: "", online: true };
 
@@ -73,6 +73,8 @@
     dockbottom: "M4 5.500h16v13H4ZM4 13.500h16",
     float: "M4 5.500h16v13H4ZM8 9h8v6H8Z",
     trash: "M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7",
+    refresh: "M19 8.500A7.500 7.500 0 1 0 19.500 12M19.500 4.500v4.500H15",
+    globe: "M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17ZM3.500 12h17M12 3.500c2.500 2.300 3.700 5.200 3.700 8.500s-1.200 6.200-3.700 8.500c-2.500-2.300-3.700-5.200-3.700-8.500s1.200-6.200 3.700-8.500Z",
     find: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.5 15.5 20.5 20.5",
   };
   function icon(name) {
@@ -137,7 +139,7 @@
     const [nodes, props] = group(name, ([, title]) => h("button", null, title), list, now, change);
     return h(".seg", props, ...nodes);
   }
-  const { scene, stage, dial, city, forms } = window.jinn;
+  const { scene, stage, dial, city, forms, rooms, coach } = window.jinn;
 
   // ── The Orb in the bar: a small one that costs nothing while it rests ──
   const MINI = { idle: ["#5fa8ff", 0.25], wake: ["#a9d4ff", 1], listen: ["#66e6f2", 0.5], easy: ["#7dbbff", 1], normal: ["#8fa6ff", 1.2], hard: ["#c08bff", 1], tool: ["#4fe0b0", 1.8], speak: ["#a6cbff", 0.6], success: ["#4fe0b0", 0.3], error: ["#ff9d78", 0.2] };
@@ -502,6 +504,11 @@
         if (lie?.file) lie.model = `/api/file?session=${session}&n=${lie.file}&large=1`;
         if (event.show?.key) setTimeout(() => showKey(event.show.key), 500);
         if (event.show?.view) setTimeout(() => look(event.show.view, lie || true), 700);
+        if (event.show?.visit) visit(event.show.visit, event.show.close);
+        if (event.show?.eyes !== undefined) showEyes(event.show.eyes);
+        if (event.show?.gallery) setTimeout(() => rooms.gallery.open(event.show.gallery), 350);
+        if (event.show?.look) setTimeout(() => board.show(event.show.look), 350);
+        if (event.show?.sculpt) look("bench", true).then(() => rooms.sculpt.open(event.show.sculpt));
         const line = rows[event.id];
         const near = atEnd();
         line.firstChild.className = `st ${event.ok ? "ok" : "no"}`;
@@ -1031,12 +1038,6 @@
     return bangla ? `ঠিক আছে, এখন থেকে ${chosenOne[3]}র গলায় কথা বলব।`.replace("আকাশর", "আকাশের") : `All right. My Bangla voice is ${chosenOne[1]} now.`;
   }
 
-  const VIEWS = [
-    ["", /\b(?:close|leave|hide)\b.{0,12}\b(?:space|mind|brain|work ?bench)\b|\bback to the (?:room|orb)\b|(?:স্পেস|মাইন্ড|ব্রেইন|ওয়ার্কবেঞ্চ|ওয়ার্ক বেঞ্চ).{0,8}বন্ধ/i, "Here is the room again.", "আবার আগের জায়গায় ফিরলাম।"],
-    ["space", /\b(?:open|show|go to)\b.{0,12}\b(?:my |your )?space\b|(?:আমার|মাই) স্পেস|স্পেস.{0,6}(?:দেখাও|খোলো|খুলো|ওপেন)/i, "This is your space: your folders, and the windows that are open. Press one.", "এটা আপনার স্পেস। আপনার ফোল্ডার আর খোলা উইন্ডোগুলো। যেটা চান সেটায় চাপ দিন।"],
-    ["mind", /\b(?:open|show)\b.{0,12}\byour (?:mind|brain|knowledge|notes)\b|(?:তোমার|আপনার) (?:মাইন্ড|ব্রেইন|ব্রেন|মাথা|মন|জ্ঞান|নোট)\S*.{0,10}(?:দেখাও|দেখি|খোলো)/i, "This is what I know. Every light is a note, and I can show you who taught whom.", "এটা আমার জানা সবকিছু। প্রতিটা আলো একটা নোট।"],
-    ["bench", /\bwork ?bench\b|\btake (?:a |the |this )?(?:phone|mobile) apart\b|(?:ফোন|মোবাইল)\S*.{0,14}(?:ডায়াগ্রাম|পার্টস|খুলে দেখাও|পার্ট)|ওয়ার্ক ?বেঞ্চ/i, "Here is a phone. Take it apart with the mouse or with your hand.", "এই নিন একটা ফোন। মাউস বা হাত দিয়ে খুলে দেখুন।"],
-  ];
   // Where he was last: the thing an act touched, or the card he kept.
   let last_ = JSON.parse(recall("jinn.here", "null"));
   const been = (one) => one?.kind && remember("jinn.here", JSON.stringify((last_ = { at: one.at || "", kind: one.kind, file: one.file || "" })));
@@ -1061,7 +1062,8 @@
     if (aboutVoice) return sayMyself(aboutVoice, reply, current);
     const bn = /[\u0980-\u09ff]/.test(said);
     if (said.length < 60 && /\b(?:open|show)\b.{0,14}\bmanual\b|ম্যানুয়াল.{0,8}(?:দেখাও|খোলো|খুলো|দাও)/i.test(said)) return showManual(), sayMyself(bn ? "এই যে ম্যানুয়াল।" : "Here is the manual.", reply, current);
-    if (said.length < 130 && /\b(?:show|open)\b.{0,20}\breport\b|what (?:did|have) you learn|(?:কী|কি) (?:কী |কি )?শিখ(?:লে|েছো|ছো|লা)|(?:শেখার|লার্নিং|প্রোগ্রেস) রিপোর্ট/i.test(said)) return showReport(-0.5), sayMyself(learnedWords(bn), reply, current);
+    if (said.length < 130 && /\b(?:show|open)\b.{0,20}\b(?:learning|progress) report\b|what (?:did|have) you learn|(?:কী|কি) (?:কী |কি )?শিখ(?:লে|েছো|ছো|লা)|(?:শেখার|লার্নিং|প্রোগ্রেস) রিপোর্ট/i.test(said)) return showReport(-0.5), sayMyself(learnedWords(bn), reply, current);
+    if (rooms.gallery.hear(said.toLowerCase().replace(/[.,!?।]/g, "").trim())) return sayMyself("", reply, current);
     if (board.hear(said)) return sayMyself(bn ? "ঠিক আছে।" : "Okay.", reply, current);
     if (said.length < 50 && /\b(?:hide|show) (?:the |my )?hand\b|হাত(?:টা)? (?:লুকাও|দেখাও|দেখিও না)/i.test(said)) {
       const on = /show|দেখাও/i.test(said);
@@ -1077,18 +1079,12 @@
       stage.aside(side[1]);
       return sayMyself(side[1] ? (bn ? "আমি নিচের ছোট আলোটায় আছি।" : "I am in the small light below.") : bn ? "এই যে আমি।" : "Here I am.", reply, current);
     }
-    const wanted = VIEWS.find(([, rule]) => said.length < 70 && rule.test(said));
-    if (wanted) {
-      const [name, , english, bangla] = wanted;
-      if (name ? stage.now !== name : stage.now) look(name || stage.now);
-      return sayMyself(/[\u0980-\u09ff]/.test(said) ? bangla : english, reply, current);
-    }
     return false;
   }
   function sayMyself(answer, reply, current) {
-    reply.write(answer);
+    reply.write(answer || "✓");
     reply.tell("On this PC");
-    const done = current.speaker ? current.speaker.say(answer) : Promise.resolve();
+    const done = current.speaker && answer ? current.speaker.say(answer) : Promise.resolve();
     done.then(() => run === current && ((run = null), rest(), refresh()));
     return true;
   }
@@ -1118,7 +1114,7 @@
     if (!grown) return;
     const school = grown.school || {}, now_ = grown.studying, tell = learns.said || "";
     lesson.classList.toggle("now", Boolean(now_));
-    lesson.replaceChildren(h("i"), h("b", null, now_ ? "Learning now" : `Knows ${grown.notes.toLocaleString("en")} things`), h("span", null, tell || grown.waits || (now_ ? `${now_}. ${grown.notes.toLocaleString("en")} notes so far` : school.taught ? `${school.taught} lessons between its models, ${school.passed} passed the test` : "")));
+    lesson.replaceChildren(h("i"), h("b", null, `${grown.notes.toLocaleString("en")} notes${grown.today?.notes ? `, ${grown.today.notes} new today` : ""}`), h("span", null, now_ ? `Learning now: ${now_}` : grown.waits || tell || (now_ ? `${now_}. ${grown.notes.toLocaleString("en")} notes so far` : school.taught ? `${school.taught} lessons between its models, ${school.passed} passed the test` : "")));
   }
   async function hearLessons() {
     setTimeout(hearLessons, grown?.studying ? 5000 : 20000);
@@ -1266,7 +1262,7 @@
     looking = setTimeout(lookAlong, along ? 4000 : 6000);
     let now;
     try {
-      now = await (await fetch(`/api/watch?here=${performance.now() - moved < 6500 && !document.hidden ? 1 : 0}`)).json();
+      now = await (await fetch(`/api/watch?here=${performance.now() - moved < 6500 && !document.hidden ? 1 : 0}&small=${small() ? 1 : 0}`)).json();
     } catch {
       if (connected && ++away === 2) setState("error", "Starting again"); // its server ended; the starter brings it back
       return;
@@ -1275,7 +1271,7 @@
     away = 0;
     along = now.on;
     scene.mark("look", along);
-    showEyes(now.eyes);
+    showEyes(now.eyes, now.sees);
     if (now.hands) followHands();
     for (const text of [...now.tips.map((tip) => tip.text), ...now.news.map((one) => one[lastLanguage === "-bn" ? "bn" : "en"])]) {
       if (run) break; // never into another answer
@@ -1319,26 +1315,20 @@
   let gone = 0;
   addEventListener("blur", () => (gone = performance.now()));
   addEventListener("focus", () => gone && performance.now() - gone > 300000 && lookWho());
-  /** He teaches Jinn his face: four short looks, each said in one line. */
-  async function teachFace() {
-    const say = h("h3", { "aria-live": "polite" }, "The camera starts"), dots = h(".dots", null, ...[0, 1, 2, 3].map(() => h("i")));
-    const card = h(".face", null, h("div.oval", null, h("i")), say, dots, tip("Only numbers are kept, on this laptop. No picture is stored or sent."));
-    openSheet("face", h(".head", null, h("span", { role: "heading", "aria-level": "2" }, "Learning your face"), round("close", "Close", closeSheet)), card);
-    const bn = lastLanguage === "-bn", stopped = new AbortController();
-    try {
-      const response = await post("/api/face", { do: "learn" }, stopped.signal);
-      for await (const event of events(response)) {
-        if (sheetKind !== "face") return stopped.abort();
-        say.textContent = (bn && event.bn) || event.say;
-        card.dataset.step = event.type === "step" ? event.n : event.good ? "done" : "no";
-        [...dots.children].forEach((dot, i) => dot.classList.toggle("on", event.type === "end" ? event.good : i < event.n));
-        if (event.type === "end") {
-          sound(event.good ? "yes" : "no");
-          if (event.good) person = { ...person, learned: true, on: true, who: "owner" };
-          card.append(h(".two", null, pill("sec", "Close", closeSheet), !event.good && pill("pri", "Try again", teachFace)));
-        }
-      }
-    } catch { if (sheetKind === "face") say.textContent = "The camera could not be started."; }
+  /** One sentence by itself, also outside a conversation: the teacher's words. Never into an answer. */
+  async function speakAlone(text) {
+    if (!voiceOn || (run && !run.alone) || !text) return;
+    run?.speaker.stop();
+    unlockSound();
+    const mine = (run = { abort: new AbortController(), text: "", answered: true, rows: [], alone: true });
+    mine.speaker = makeSpeaker(() => run === mine && setState("speak", "Speaking"));
+    refresh();
+    await mine.speaker.say(text);
+    if (run === mine) (run = null), rest(), refresh();
+  }
+  /** He teaches Jinn his face, and sees himself meanwhile (coach.js). */
+  function teachFace() {
+    closeSheet(), coach.face();
   }
 
   // ── The key to the online brain ───────────────────────────────────────
@@ -1465,13 +1455,16 @@
     what.turn(d.x * 820, d.y * 620);
     if (d.grow) stage.now ? stage.closer(Math.exp(d.grow * 1.2)) : scene.zoom(Math.exp(d.grow * 1.2));
   }
-  function drawHand({ hands = [], awake = false, shows = "", did = "", dark = false, event = [0], other = "", both = null }) {
+  function drawHand(all) {
+    const { hands = [], awake = false, shows = "", did = "", dark = false, event = [0], other = "", both = null } = all;
+    coach.see(all);
     together(both);
     if (hands.length) scene.hand = performance.now() + 1500;
     if (event[0] !== thrown) {
       const first = !thrown && event[0] > 1;
       thrown = event[0];
-      if (!first && event[1] === "swipe") board.any ? board.sweep(event[2]) : stage.now && look(stage.now);
+      if (!first && event[1] === "swipe" && rooms.gallery.on) rooms.gallery.step(event[2] > 0 ? -1 : 1);
+      else if (!first && event[1] === "swipe" && !coach.on) board.any ? board.sweep(event[2]) : stage.now && look(stage.now);
       if (!first && event[1] === "spread") stage.now === "bench" ? window.jinn.bench.spread(event[2]) : stage.now && stage.closer(event[2] > 0 ? 1.5 : 0.62);
       if (!first && event[1] === "shake") sheetKind === "ask" ? sheet.querySelector(".ask .btn.sec")?.click() : run && (stop(), caption.write("Stopped")); // a shaken head: no, or enough
     }
@@ -1488,15 +1481,17 @@
     }
     // An open hand moves the ball a little with it, as if there were air between them.
     const now = awake && hands[0] ? hands[0][9] : null;
-    if (now && palm && shows === "open" && !small()) ({ bench: window.jinn.bench, mind: stage, space: stage }[stage.now] || scene).turn((now[0] - palm[0]) * 420, (now[1] - palm[1]) * 300);
+    if (rooms.gallery.on) now && palm && shows === "open" ? rooms.gallery.drag(now[0] - palm[0]) : rooms.gallery.drag(0, false);
+    else if (now && palm && shows === "open" && !small()) ({ bench: window.jinn.bench, mind: stage, space: stage }[stage.now] || scene).turn((now[0] - palm[0]) * 420, (now[1] - palm[1]) * 300);
     else if (palm) scene.turn(0, 0, false), stage.turn(0, 0, false);
     palm = shows === "open" ? now : null;
-    $("hand-says").textContent = !awake ? "Open your hand" : both?.kind === "whole" ? "Both hands: turn, twist, stretch" : both?.kind === "part" ? "The other hand: larger, or turn it" : shows === "point" && other === "pinch" ? "Click with the other hand" : SHOWN[shows] || "";
+    $("hand-says").textContent = small() ? SHOWN[shows] || "" : coach.line(all); // what is understood, or what to change
     if ($("grasp")) $("grasp").querySelector("em").textContent = dark ? "too dark" : hands.length ? (hands[1] ? "both" : "on") : "show your hand";
   }
   // Drawn hands that show each sign, beside what it does. They come by themselves the first times.
   const SIGNS = [["11111", "Open hand", "Half a second wakes it. Then it rests"], ["01000", "Index finger", "Moves"], ["pinch", "Thumb to index", "Click. Hold to drag"], ["pinch2", "Thumb to middle", "Right click"], ["01100", "Two fingers", "Scroll"], ["01110", "Three fingers", "Larger, smaller"], ["throw", "Throw your open hand", "Sideways: window before, or cards away. Up: next"], ["10001", "Telephone", "Calls Jinn"], ["00000", "Fist, one second", "Stops"]];
   const BOTH = [["pinch pinch", "Both pinched", "Move: turns it. Twist: rolls it. Apart: larger"], ["pinch 11111 hold", "One holds, the other pinches too", "The part grows, shrinks and turns"], ["01000 pinch", "One points, the other pinches", "A steady click. Hold to drag"], ["11111 11111 throw", "Both open, thrown apart", "Takes it apart. Together: puts it together"]];
+  function signPicture(kind) { signs.only = kind; const made = signs(); signs.only = ""; return made; }
   function signs() {
     const pairs = (kind) => { // two small hands beside each other, the second one as in a mirror
       const [left, right, more] = kind.split(" "), canvas = h("canvas", { width: "104", height: "104" }), pen = canvas.getContext("2d");
@@ -1520,19 +1515,22 @@
       if (kind === "throw") for (const y of [14, 24, 34]) pen.strokeStyle = "#f6e7c890", pen.beginPath(), pen.moveTo(-5, y), pen.lineTo(3, y), pen.stroke();
       return canvas;
     };
-    const box = h("aside.surface", { "aria-label": "Signs of the hand" }, h("header", null, h("b", null, "Your hand does this"), round("close", "Close", () => box.remove())), h("section", null, ...SIGNS.map(([kind, sign, does]) => h(".", null, draw(kind), h("span", null, h("b", null, sign), h("small", null, does))))), h("section", null, h("b.of", null, "Both hands together"), ...BOTH.map(([kind, sign, does]) => h(".", null, pairs(kind), h("span", null, h("b", null, sign), h("small", null, does)))), h("b.of", null, "Your head"), h("p.tip", null, "Shake it: no, or stop talking. Nodding never means yes: that you press or say.")));
+    if (signs.only) return signs.only.includes(" ") ? pairs(signs.only) : draw(signs.only);
+    const box = h("aside.surface", { "aria-label": "Signs of the hand" }, h("header", null, h("b", null, "Your hand does this"), pill("pri.sm", "Teach me live", () => (box.remove(), coach.open())), round("close", "Close", () => box.remove())), h("section", null, ...SIGNS.map(([kind, sign, does]) => h(".", null, draw(kind), h("span", null, h("b", null, sign), h("small", null, does))))), h("section", null, h("b.of", null, "Both hands together"), ...BOTH.map(([kind, sign, does]) => h(".", null, pairs(kind), h("span", null, h("b", null, sign), h("small", null, does)))), h("b.of", null, "Your head"), h("p.tip", null, "Shake it: no, or stop talking. Nodding never means yes: that you press or say.")));
     box.id = "signs";
     $("signs")?.remove();
     page.append(box);
   }
-  async function useHands(on) {
+  async function useHands(on, quietly = false) {
     const response = await post("/api/hands", { on }).catch(() => null);
     if (!response?.ok) return note((await response?.json().catch(() => null))?.error || "The camera could not be started.", true), false;
     if (on) {
       followHands();
       const times = Number(recall("jinn.signs", "0"));
-      if (times < 3 && !small()) signs(), remember("jinn.signs", String(times + 1));
-    } else $("signs")?.remove();
+      if (!times && !small() && !quietly) setTimeout(() => following && coach.open(), 900); // the first time he is taught, finger by finger
+      else if (times < 3 && !small() && !quietly) signs();
+      if (times < 3) remember("jinn.signs", String(times + 1));
+    } else $("signs")?.remove(), coach.close();
     return true;
   }
   /** Eyes and hands say in a word whether they are on. */
@@ -1577,8 +1575,9 @@
     if (!survey.now || !document.hidden) await fetch("/api/space").then((r) => r.json()).then((space) => String(survey.now) !== (survey.now = JSON.stringify(space.folders)) && stage.land(space)).catch(() => {});
     setTimeout(survey, survey.now ? 45000 : 1500);
   }
-  function showEyes(on) {
-    tellSense("eye", on ? "eye" : "eyeoff", on, on ? "Jinn sees your screen|Press to turn it off. Nothing leaves this laptop" : "Jinn sees your screen|Press to turn it on, then ask “what is this?”");
+  function showEyes(on, sees = "") {
+    tellSense("eye", on ? "eye" : "eyeoff", on, on ? "Jinn’s eyes are open|It reads the window you work in, on this computer only. Press to close them" : "Jinn’s eyes are closed|It does not look at your screen. Press to open them, then ask “what is this?”");
+    if ($("eye")) $("eye").querySelector("em").textContent = !on ? "closed" : sees ? `on ${sees.slice(0, 14)}` : "open"; // what it reads now, so that he can see that it works
     settings.eyes = on;
   }
 
@@ -2141,6 +2140,8 @@
         opens("Ask before", ASK[settings.ask], () => go("ask")),
         opens("What Jinn learned", `${learned.lessons.length} ${learned.lessons.length === 1 ? "lesson" : "lessons"} from you, ${grown?.notes ?? 0} notes from its own study`, () => go("learned")),
         opens("Memory", `${memory.facts.length} things about you`, () => go("memory")),
+        opens("Your words", "When you say this, you mean that", () => go("words")),
+        opens("Models and set-up", "Brains, ears, voices, hands: what is here, and what can be added", () => go("models")),
         opens("Screen and hands", `${settings.eyes ? "Sees your screen" : "Does not look at your screen"}, hand control ${following ? "on" : "off"}`, () => go("body")),
         opens("This laptop", "Battery, memory, videos", () => go("laptop")),
         opens("What you can say", "Commands that run at once", () => go("say")),
@@ -2160,6 +2161,7 @@
         const now = await fetch("/api/online").then((r) => r.json()).catch(() => ({ state: "offline" })), state = h("small", null, KEY_SAYS[now.state] || "");
         return h(".ln", null, h(".", null, "NVIDIA", state), h("span.r", null, h("button.btn.sec.sm", { onclick: async () => { state.textContent = "Asking…"; const then = await post("/api/online", {}).then((r) => r.json()).catch(() => ({ state: "offline" })); state.textContent = KEY_SAYS[then.state] || ""; } }, "Check now"), h("button.btn.sec.sm", { onclick: () => showKey(now.state) }, "New key")));
       })(),
+      await geminiRow(),
     ],
     voice: () => [
       toggle("Speak answers", "", voiceOn, (on) => {
@@ -2217,12 +2219,12 @@
       lab("Your hands"),
       toggle("Hand control", "The camera looks for hands only. No picture is kept or sent", following, useHands),
       ...[["Open hand, half a second", "Wakes it. Later an open hand rests"], ["Index finger", "Moves the pointer"], ["Thumb and index together", "Click. Twice: double click. Hold: drag"], ["Thumb and middle finger", "Right click"], ["Two fingers, up or down", "Scrolls"], ["Three fingers, up or down", "Larger or smaller"], ["Both hands pinched", "Apart: larger. Moved together: turns it. Twisted: rolls it"], ["One holds, the other pinches too", "The part you hold grows, shrinks and turns"], ["One points, the other pinches", "A steady click. Hold: drag"], ["Both open, thrown apart or together", "On the workbench: takes it apart, puts it together"], ["A shaken head", "No, or stop talking"], ["Open hand, thrown sideways", "The window before. In Jinn’s room: sweeps the cards away"], ["Open hand, thrown up or down", "Next or previous page"], ["Thumb and little finger", "Calls Jinn, like a telephone"], ["Fist, one second", "Stops it"]].map(([sign, does]) => row(sign, does, "")),
-      pill("sec.sm", "Show the signs", () => (closeSheet(), signs())),
+      h(".two", null, pill("sec", "Show the signs", () => (closeSheet(), signs())), pill("pri", "Teach me live", () => (closeSheet(), coach.open()))),
       tip("Say “hand control on” or “hand control off”. A gesture can never answer Jinn’s own questions with yes."),
       lab("Your face"),
       ...(!person.installed ? [tip("The part that knows faces is not installed.")] : [
         person.learned && toggle("Know who is here", "Looks for two seconds when a talk begins. Somebody else is asked who he is, and may talk, but nothing is opened or changed for him", person.on, async (on) => { if (await setting("face", on)) (person.on = on), on || post("/api/face", { do: "me" }).then((r) => r.json()).then((now) => ((person = { ...now, on }), page.classList.remove("guest"), guestSign())); }),
-        opens(person.learned ? "Learn my face again" : "Teach Jinn my face", "Half a minute in front of the camera", teachFace),
+        opens(person.learned ? "Learn my face again" : "Teach Jinn my face", "You see yourself, and Jinn says what to do", teachFace),
         person.learned && opens("Forget my face", "Deletes the numbers", () => post("/api/face", { do: "forget" }).then((r) => r.json()).then((now) => ((person = now), go("body")))),
         tip("Good manners, not a lock: a good photo of you could fool it. When Jinn is not sure, it treats whoever is there as you."),
       ]),
@@ -2234,13 +2236,27 @@
         row("Battery", now.charging ? "Plugged in" : "", has(now.battery)),
         row("Memory in use", now.memory > 85 ? "Nearly full. Close a program you do not need" : "", has(now.memory)),
         row("Processor", "", has(now.processor)),
+        lab("Web pages open"),
+        choices("Web pages", [["inside", "Inside Jinn", "In Jinn’s own window, moved with the mouse or your hands.", "Suggested"], ["brave", "In a Brave window", "A window of its own beside Jinn. WhatsApp and Gmail always open there."]], settings.browser, (value) => setting("browser", value)),
         lab("Songs and long videos play in"),
         choices("Songs and long videos", [["firefox", "Firefox", "Plays to the end. Brave stops YouTube after about a minute now.", "Suggested"], ["his", "Your own browser", "In a new tab, signed in as you."], ["jinn", "Jinn’s Brave window", "Good again once Brave has corrected its error."]], settings.youtube, (value) => setting("youtube", value)),
       ];
     },
+    async words() {
+      const { words: mine } = await (await fetch("/api/words")).json();
+      const said = h("input.find", { placeholder: "When I say…", "aria-label": "What you say", dir: "auto" }), means = h("input.find", { placeholder: "I mean…", "aria-label": "What you mean", dir: "auto" });
+      const keep = async () => { const response = await post("/api/words", { said: said.value, means: means.value }).catch(() => null); if (!response?.ok) return note((await response?.json().catch(() => null))?.error || "That could not be saved.", true), sheetKind === "settings" || go("words"); go("words"); };
+      means.onkeydown = (event) => event.key === "Enter" && keep();
+      return [
+        tip("Bangla, English and Bangla in English letters (“gaan ta bondho koro”) are understood by themselves. Here you add names and words of your own, or what Jinn’s ears keep writing wrongly."),
+        h(".pair", null, said, means, pill("pri.sm", "Add", keep)),
+        ...(mine.length ? mine.map((one) => h(".ln", null, words(one.means, `When you say “${one.said}”`), h("span.r", null, h("button.btn.sec.sm", { onclick: () => post("/api/words", { drop: one.said }).then(() => go("words")) }, "Forget")))) : [tip("Nothing yet. You can also say it: “when I say laptob I mean laptop”, or “আমি কেরাইট বললে KWrite বুঝবা”.")]),
+      ];
+    },
+    models: async () => modelsPage(await (await fetch("/api/store")).json()),
     say: () => [
       tip("These need no AI, so they happen at once. English or Bangla, typed or spoken."),
-      ...[["Next short · swipe up", "পরের শর্ট"], ["Scroll down · scroll up", "নিচে স্ক্রল করো"], ["Refresh the page · go back", "পেজটা রিফ্রেশ করো"], ["Full screen · new tab", "ফুল স্ক্রিন"], ["Pause · play · next song", "গান থামাও"], ["Volume up · mute", "ভলিউম কমাও"], ["Open downloads", ""], ["Click Save · skip the ad", "Save-এ ক্লিক করো"], ["Hand control on · off", "হাতের ইশারা চালু করো"], ["Show my space · your mind · the workbench", "আমার স্পেস দেখাও"], ["Lock the screen", "স্ক্রিন লক করো"], ["Restart my laptop", "ল্যাপটপ রিস্টার্ট দাও"]].map(([english, bangla]) => row(english, bangla, "")),
+      ...[["Next short · swipe up", "পরের শর্ট"], ["Scroll down · scroll up", "নিচে স্ক্রল করো"], ["Refresh the page · go back", "পেজটা রিফ্রেশ করো"], ["Full screen · new tab", "ফুল স্ক্রিন"], ["Pause · play · next song", "গান থামাও"], ["Volume up · mute", "ভলিউম কমাও"], ["Open downloads", ""], ["Click Save · skip the ad", "Save-এ ক্লিক করো"], ["Hand control on · off", "হাতের ইশারা চালু করো"], ["Go home · space · mind · bench · web · settings", "হোমে যাও, মাইন্ডে যাও, বেঞ্চে যাও"], ["Show my screenshots one by one", "স্ক্রিনশটগুলো একটা একটা করে দেখাও"], ["Draw a 3D model of a house", "একটা গাড়ির থ্রিডি মডেল বানাও"], ["Open your eyes · close your eyes", "চোখ খোলো, চোখ বন্ধ করো"], ["Teach me the hand signs", "হাতের ইশারা শেখাও"], ["When I say X I mean Y", "আমি X বললে Y বুঝবা"], ["Lock the screen", "স্ক্রিন লক করো"], ["Restart my laptop", "ল্যাপটপ রিস্টার্ট দাও"]].map(([english, bangla]) => row(english, bangla, "")),
       inWindow && lab("Call Jinn from anywhere"),
       inWindow && opens("Set a key", "In KDE’s shortcuts, give “Jinn” a key. It then shows and hides this bar.", () => post("/api/keys", {})),
     ],
@@ -2255,11 +2271,88 @@
       opens("Workflows", "n8n on this laptop", () => open("http://127.0.0.1:5678/")),
     ],
   };
-  const TITLES = { main: "Settings", ai: "Your AI", voice: "Voice", ask: "Ask before", learned: "What Jinn learned", memory: "Memory", body: "Screen and hands", laptop: "This laptop", say: "What you can say", about: "About" };
+  const TITLES = { main: "Settings", ai: "Your AI", voice: "Voice", ask: "Ask before", learned: "What Jinn learned", memory: "Memory", words: "Your words", models: "Models and set-up", body: "Screen and hands", laptop: "This laptop", say: "What you can say", about: "About" };
   async function go(name) {
     const nodes = await pages[name]();
     if (sheetKind === "ask") return; // a question goes first
     openSheet("settings", h(".head", null, name !== "main" && round("back", "Back", () => go("main")), h("span", { role: "heading", "aria-level": "2" }, TITLES[name]), round("close", "Close", closeSheet)), ...nodes);
+  }
+
+  /** Google's Gemini, a second free brain online. */
+  async function geminiRow() {
+    const now = await fetch("/api/gemini").then((r) => r.json()).catch(() => ({ state: "offline" })), state = h("small", null, now.has ? now.said || now.model : "A second free brain, for when NVIDIA is full");
+    const ask = async (body) => { state.textContent = "Asking…"; const then = await post("/api/gemini", body).then((r) => r.json()).catch(() => ({ said: "Jinn could not be reached." })); state.textContent = then.said || then.model; const health = await fetch("/api/health").then((r) => r.json()).catch(() => null); if (health?.models) models = health.models; };
+    return h(".ln", null, h(".", null, "Google Gemini", state), h("span.r", null, now.has && h("button.btn.sec.sm", { onclick: () => ask({}) }, "Check now"), now.has && h("button.btn.sec.sm", { onclick: () => ask({ forget: true }).then(() => go("ai")) }, "Remove"), h("button.btn.sec.sm", { onclick: () => showGemini() }, now.has ? "New key" : "Add a key")));
+  }
+  function showGemini() {
+    const said = h("p.tip", { role: "status" }), input = h("input.find", { type: "password", placeholder: "The key", "aria-label": "Gemini key", autocomplete: "off", spellcheck: "false" });
+    const go_ = pill("pri", "Try it and keep it", async () => {
+      if (!input.value.trim()) return input.focus();
+      go_.disabled = true, said.textContent = "Asking Google…";
+      const now = await post("/api/gemini", { key: input.value }).then((r) => r.json()).catch(() => ({ said: "Jinn could not be reached." }));
+      go_.disabled = false, said.textContent = now.said;
+      if (!now.good) return sound("no");
+      input.value = "", sound("yes");
+      const health = await fetch("/api/health").then((r) => r.json()).catch(() => null);
+      if (health?.models) (models = health.models), refresh();
+      setTimeout(() => sheetKind === "key" && go("ai"), 1800);
+    });
+    input.onkeydown = (event) => event.key === "Enter" && go_.click();
+    const step = (n, ...what) => h("li", null, h("b", null, n), h("div", null, ...what));
+    openSheet("key", h(".head", null, h("span", { role: "heading", "aria-level": "2" }, "A free key for Gemini"), round("close", "Close", closeSheet)),
+      tip("With a free key Google may use what is sent to improve its products, and people there may read it. Files, the screen and messages never go online, with any brain."),
+      h("ol.steps", null, step("1", h("span", null, "Open Google AI Studio and sign in"), pill("sec.sm", "Open the page", () => tools.outside("https://aistudio.google.com/apikey"))), step("2", h("span", null, "Press “Create API key” and copy it")), step("3", h("span", null, "Paste it here"), input)),
+      h(".two", null, pill("sec", "Later", closeSheet), go_), said);
+    setTimeout(() => input.focus(), 60);
+  }
+  /** What Jinn is made of on this computer: every part with its size, where it comes from, and one button. */
+  const large = (bytes) => (bytes > 9e8 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
+  function modelsPage(now) {
+    const GROUPS = { brain: "Brains on this computer", ears: "Ears", voice: "Voices", hands: "Camera", more: "More" }, missing = now.parts.filter((p) => p.need && !p.there && !now.doing[p.id]);
+    const send = async (what, do_) => { const response = await post("/api/store", { what, do: do_ }).catch(() => null), then = await response?.json().catch(() => null); if (!response?.ok) return note(then?.error || "That did not work.", true); again(then); };
+    const line = (id, name, about, size, there, page) => {
+      const doing = now.doing[id], busy = doing && !doing.error && doing.say !== "Ready";
+      const node = h(".ln.part", null, h(".", null, name, h("small", null, about), doing?.error ? h("small.bad", null, doing.error) : busy ? h("small", null, `${doing.say}, ${large(doing.done)}${doing.of ? ` of ${large(doing.of)}` : ""}`) : "", busy ? h(".line", null, h("i", { style: `width:${doing.of ? (100 * doing.done) / doing.of : 3}%` })) : ""),
+        h("span.r", null, page && h("button.btn.sec.sm", { onclick: () => tools.outside(page) }, "Page"), busy ? h("button.btn.sec.sm", { onclick: () => send(id, "stop") }, "Stop") : there ? h("button.btn.sec.sm", { onclick: (event) => (event.currentTarget.dataset.sure ? send(id, "remove") : ((event.currentTarget.dataset.sure = "1"), (event.currentTarget.textContent = "Really?"))) }, "Remove") : h("button.btn.pri.sm", { onclick: () => send(id, "fetch") }, `Get ${size ? large(size) : ""}`)));
+      if (there) node.classList.add("there");
+      return node;
+    };
+    const other = h("input.find", { placeholder: "Name of a model, for example llama3.2:3b", "aria-label": "Name of a model of Ollama", spellcheck: "false" });
+    other.onkeydown = (event) => event.key === "Enter" && other.value.trim() && send(other.value.trim(), "fetch");
+    clearTimeout(modelsPage.soon);
+    const again = (then) => { if (sheetKind === "settings" && sheet.querySelector(".store")) { const at = sheet.scrollTop; sheet.querySelector(".store").replaceWith(h(".store", null, ...modelsPage(then)[0].childNodes)), (sheet.scrollTop = at); } };
+    if (Object.values(now.doing).some((d) => !d.error && d.say !== "Ready")) modelsPage.soon = setTimeout(() => document.activeElement === other || fetch("/api/store").then((r) => r.json()).then(again).catch(() => {}), 1200);
+    return [h(".store", null,
+      missing.length ? h(".first", null, h("p", null, `${missing.length} ${missing.length === 1 ? "part is" : "parts are"} still missing, ${large(missing.reduce((sum, p) => sum + p.size, 0))} together. ${large(now.free)} are free.`), pill("pri", "Get all of them", async () => { for (const p of missing) await send(p.id, "fetch"); })) : tip(`Everything that Jinn needs is here. ${large(now.free)} are free on the disk.`),
+      !now.ollama && h("p.tip.bad", null, now.ollama_program ? "Ollama is installed but does not run. Start it, then open this page again." : "The brains on this computer need Ollama, a free program.", now.ollama_program ? "" : pill("sec.sm", "Get Ollama", () => tools.outside("https://ollama.com/download"))),
+      ...Object.entries(GROUPS).flatMap(([group_, title]) => [lab(title), ...now.parts.filter((p) => p.group === group_).map((p) => line(p.id, p.name, `${p.about}. ${p.licence}`, p.size, p.there, p.page)), ...(group_ === "brain" ? [...now.others.map((m) => line(m.name, m.name, "Your own choice, from Ollama", m.size, true, "")), ...Object.keys(now.doing).filter((id) => !now.parts.some((p) => p.id === id) && !now.others.some((m) => m.name === id)).map((id) => line(id, id, "From Ollama", 0, false, "")), h(".pair", null, other, pill("sec.sm", "Add", () => other.value.trim() && send(other.value.trim(), "fetch"))), tip("Any free model from ollama.com/library. On 16 GB of memory take models up to about 5 GB. A new brain appears under “Your AI”.")] : [])]))];
+  }
+
+  // ── Every place of Jinn by its name ───────────────────────────────────
+  const PAPERS = ["report", "manual"], SHEETS = { settings: "main", models: "models", voice: "voice", words: "words" };
+  function goHome() {
+    rooms.gallery.close(), rooms.web.close(), rooms.sculpt.close(), coach.close();
+    if (stage.now) look(stage.now);
+    board.clear(), (paper.hidden = true);
+    if (sheetKind === "settings") closeSheet();
+    $("signs")?.remove();
+    if (!$("terminal").hidden) showTerminal();
+    if (page.classList.contains("talking")) converse(false);
+    stage.aside(false);
+  }
+  function visit(name, close = false) {
+    if (small() && name !== "small") setShape("full");
+    if (name === "home") return goHome();
+    if (["space", "mind", "bench"].includes(name)) return close ? stage.now === name && look(name) : (rooms.gallery.close(), rooms.web.close(), stage.now !== name && look(name));
+    if (name === "talk") return converse(!close);
+    if (name === "terminal") return $("terminal").hidden === close ? undefined : showTerminal();
+    if (PAPERS.includes(name)) return close ? void (paper.hidden = true) : ((paper.hidden = true), name === "manual" ? showManual() : showReport(-0.5));
+    if (SHEETS[name]) return close ? closeSheet() : go(SHEETS[name]);
+    if (name === "hands") return close ? coach.close() : coach.open();
+    if (name === "face") return close ? undefined : coach.face();
+    if (name === "web") return close ? rooms.web.close() : rooms.web.open();
+    if (name === "calendar") return almanac.toggle();
+    if (name === "small") return setTimeout(() => setShape(close ? "full" : "small"), 300);
   }
 
   // ── Views of the room: his space, Jinn's mind, the workbench ──────────
@@ -2275,7 +2368,7 @@
     showMind(next === "mind");
     if (next === "bench") {
       for (const file of window.jinn.bench ? [] : ["three.js", "bench.js"]) await new Promise((ok, no) => page.append(h("script", { src: `/ui/${file}`, onload: ok, onerror: no })));
-      window.jinn.bench.open({ h, round, note }, typeof what === "object" ? what : undefined);
+      window.jinn.bench.open({ h, round, note, post, picture: () => rooms.sculpt.open() }, typeof what === "object" ? what : undefined);
     }
     refresh();
   }
@@ -2346,14 +2439,25 @@
     const told = await fetch("/api/judge").then((r) => r.json()).catch(() => null), box = $("yours").querySelector(".verdicts");
     if (!told) return box.replaceChildren(h("p", null, "The questions could not be loaded."));
     const one = told.cards[0], head = h("header", null, h("h3", null, "You are the judge"), h("small", null, told.waiting ? `${told.waiting} waiting, ${told.judged} done` : `${told.judged} done`));
+    /** In his own words: what he writes counts more than any choice. */
+    const own = (hint) => {
+      const text = h("textarea", { rows: "3", dir: "auto", maxlength: "1200", placeholder: hint, "aria-label": "Your own answer" }), keep = h("button.btn.pri.sm", { onclick: async () => {
+        if (!text.value.trim()) return text.focus();
+        const said = await keepVerdict({ id: one.id, own: text.value }, box);
+        if (said) sound("yes"), note(said.meant ? `Learned. I take it as: ${said.meant.toLowerCase()}.` : "Learned, in your words."), nextCard();
+      } }, "Teach it this");
+      text.onkeydown = (event) => event.key === "Enter" && (event.ctrlKey || event.metaKey) && keep.click();
+      return h(".own", null, h("small", null, "Or tell it yourself, in Bangla or English"), text, keep);
+    };
+    const about = one && (one.why || one.book) && h("p.why", { dir: "auto" }, [one.why, one.book && `The page says: ${one.book}`].filter(Boolean).join(". "));
     if (!one) {
       const more = h("button.btn.sec", { onclick: async () => { more.disabled = true, more.textContent = "They are thinking. This can take a minute"; await keepVerdict({ more: true }, box); nextCard(); } }, "Ask them something new");
       return box.replaceChildren(head, h("p", null, "Nothing waits for you. New questions come by themselves while Jinn learns."), more);
     }
     if (one.kind === "wish") {
       const pick = async (tool) => { if (await keepVerdict({ id: one.id, tool }, box)) nextCard(); };
-      return box.replaceChildren(head, h("small", null, "You once said this. What should Jinn do?"), h("p.q", { dir: "auto" }, one.question),
-        ...one.choices.map((c) => h("button.choice", { onclick: () => pick(c.tool) }, c.label)), h("button.choice", { onclick: () => pick("talk") }, "Only answer me"), h("button.skip", { onclick: () => keepVerdict({ id: one.id, skip: true }, box).then(nextCard) }, "None of these, next"));
+      return box.replaceChildren(head, h("small", null, "You once said this. What should Jinn do?"), h("p.q", { dir: "auto" }, one.question), about || "",
+        ...one.choices.map((c) => h("button.choice", { onclick: () => pick(c.tool) }, c.label)), h("button.choice", { onclick: () => pick("talk") }, "Only answer me"), own("What did you mean? For example: open my Downloads folder and show the newest file"), h("button.skip", { onclick: () => keepVerdict({ id: one.id, skip: true }, box).then(nextCard) }, "None of these, next"));
     }
     const answer = (a) => {
       const row = h(".answer", { "data-ok": String(a.ok) }, h("small", null, a.name), h("p", { dir: "auto" }, a.said || "It said nothing."));
@@ -2368,7 +2472,7 @@
       return row;
     };
     const done = () => (box.querySelector(".skip")?.remove(), box.append(h("button.btn", { onclick: nextCard }, "Next question")));
-    box.replaceChildren(head, h("p.q", { dir: "auto" }, one.question), ...one.answers.map(answer), h("button.skip", { onclick: () => keepVerdict({ id: one.id, skip: true }, box).then(nextCard) }, "Skip this one"));
+    box.replaceChildren(head, h("p.q", { dir: "auto" }, one.question), about || "", ...one.answers.map(answer), own("What is right, in your own words?"), h("button.skip", { onclick: () => keepVerdict({ id: one.id, skip: true }, box).then(nextCard) }, "Skip this one"));
   }
   async function learnNow() {
     const response = await post("/api/school", { on: !grown.studying }).catch(() => null);
@@ -2826,6 +2930,11 @@
     }
     return {
       deal, clear, space, hear, shelf,
+      /** One file, opened large in front of him inside Jinn: a report, a picture, a page. */
+      show(card) {
+        if (small()) setShape("full");
+        deal([card]), setTimeout(() => cards[0] && lens.open(cards[0]), 420);
+      },
       /** An open hand thrown to one side: every card that was not kept flies that way. */
       sweep(by) {
         if (lens.card) return lens.next(by > 0 ? -1 : 1); // one lies large: the next one comes
@@ -2875,6 +2984,7 @@
     field.style.height = `${Math.min(field.scrollHeight, 132)}px`;
   }
   function refresh() {
+    rooms.web.cover(Boolean(sheetKind)); // a question or a page of the settings lies over the web for a moment
     const typed = Boolean(field.value.trim());
     const ready = Boolean(talk?.ready);
     const open = Boolean(sheetKind) || (small() && showing);
@@ -2896,7 +3006,7 @@
     $("stop").hidden = !run;
     $("end").hidden = !talk;
     if ($("grasp")) tellSense("grasp", "hand", following, "Hand control|Work with your hand in front of the camera. No picture is kept or sent");
-    $("corner").querySelectorAll("[data-for]").forEach((node) => node.setAttribute("aria-pressed", String({ talk: page.classList.contains("talking"), terminal: !$("terminal").hidden, }[node.dataset.for] ?? stage.now === node.dataset.for)));
+    $("corner").querySelectorAll("[data-for]").forEach((node) => node.setAttribute("aria-pressed", String({ talk: page.classList.contains("talking"), terminal: !$("terminal").hidden, web: rooms.web.on }[node.dataset.for] ?? stage.now === node.dataset.for)));
     tellRegion();
   }
 
@@ -3056,7 +3166,8 @@
     corner("talk", "Talk", "Conversation|Everything that was said", () => converse(!page.classList.contains("talking")), "talk");
     corner("space", "Space", "Your space|Folders and open windows. Say “show my space”", () => look("space"), "space");
     corner("mind", "Mind", "Jinn’s mind|What it knows, and who teaches whom. Say “show your mind”", () => look("mind"), "mind");
-    corner("bench", "Bench", "Workbench|Take a phone apart with your hands. Say “workbench”", () => look("bench"), "bench");
+    corner("bench", "Bench", "Workbench|Any thing in 3D, taken apart with your hands. Say “draw a 3D car”", () => look("bench"), "bench");
+    corner("globe", "Web", "The web|Inside Jinn. Say “open the web” or “search for …”", () => (rooms.web.on ? rooms.web.close() : rooms.web.open()), "web");
     corner("report", "Report", "What Jinn has learned|Day by day, with the marks of every exam", () => showReport(), "report");
     corner("book", "Manual", "Manual|How everything is used and tested", showManual, "manual");
     corner("terminal", "Terminal", "Terminal|Type commands yourself", showTerminal, "terminal");
@@ -3125,6 +3236,7 @@
       if (!down) return; // it was moved, not pressed
       down = null;
       if (small()) return setShape("full");
+      if (rooms.web.on || rooms.gallery.on) return void goHome();
       if (stage.now || board.any) { // out of whatever is open, back to him
         if (stage.now) look(stage.now);
         board.clear();
@@ -3153,8 +3265,11 @@
       else if (run) stop();
       else if (talk) stopTalk();
       else if (small() && showing) unfold(false);
+      else if (coach.on) coach.close();
+      else if (rooms.sculpt.on) rooms.sculpt.close();
+      else if (rooms.gallery.on) rooms.gallery.close();
+      else if (rooms.web.on) rooms.web.close();
       else if (board.any) board.clear();
-      else if (!$("model").hidden) $("model").hidden = true;
       else if (stage.now) look(stage.now);
     });
     addEventListener("blur", () => small() && sheetKind === "settings" && closeSheet());
@@ -3238,6 +3353,14 @@
 
   window.jinn.shape = (next) => setShape(next, false); // called by the window
   window.jinn.focus = () => field.focus();
+  window.jinn.visit = visit;
+  const tools = {
+    h, round, pill, icon, note, post, events, session, small, inWindow, tellWindow, setShape, sound, openSheet, closeSheet, useHands, visit, sign: signPicture,
+    act: (card, what) => post("/api/file", { session, n: card.n, do: what }).then((r) => r.ok || note("That did not work.", true)).catch(() => {}),
+    outside: (url) => (inWindow ? post("/api/outside", { url }).catch(() => {}) : open(url, "_blank", "noreferrer")),
+    bn: () => lastLanguage === "-bn", known: () => (person = { ...person, learned: true, on: true, who: "owner" }), say: speakAlone,
+  };
+  rooms.give(tools), coach.give(tools);
   build();
   if (recall("jinn.panel", "")) page.classList.add("talking");
   scene.bare(); // its body are the rings now; the glass is gone

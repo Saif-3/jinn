@@ -423,8 +423,8 @@ class Hands:
             self.error, self.view = "", {}
             self.camera = subprocess.Popen(
                 [str(PYTHON), str(Path(__file__).with_name("hand_camera.py")), str(MODEL), CAMERA],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                preexec_fn=lambda: os.nice(4),
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                **({"creationflags": 0x08000000 | 0x00004000} if place.WINDOWS else {"preexec_fn": lambda: os.nice(4)}),
             )  # fmt: skip
             self._glide = _Glide(lambda x, y: self._post(OSEvent("mouse_move", x, y)))
             threading.Thread(target=self._glide.run, daemon=True).start()
@@ -452,7 +452,7 @@ class Hands:
 
     def _follow(self, camera: subprocess.Popen) -> None:
         gestures, last = Gestures(), time.monotonic()
-        held = False
+        held, shot, shots = False, "", 0
         try:
             for line in camera.stdout or ():
                 told = json.loads(line)
@@ -472,7 +472,10 @@ class Hands:
                     self.faces(told["faces"])
                 gestures.room = self.page
                 acts = gestures.see(told["hands"], now, told["tall"])
-                self.view = {"hands": told["hands"], "awake": gestures.awake, "shows": gestures.shows, "ms": told["ms"], "dark": told.get("dark", False), "did": acts[-1].kind if acts else "", "event": self.event, "other": gestures.other, "both": {k: v if isinstance(v, (int, str)) else round(v, 4) for k, v in gestures.both.items()}}
+                if "shot" in told:
+                    shots += 1
+                    shot = told["shot"]
+                self.view = {"hands": told["hands"], "sides": told.get("sides", []), "shot": shot, "shots": shots, "awake": gestures.awake, "shows": gestures.shows, "ms": told["ms"], "dark": told.get("dark", False), "did": acts[-1].kind if acts else "", "event": self.event, "other": gestures.other, "both": {k: v if isinstance(v, (int, str)) else round(v, 4) for k, v in gestures.both.items()}}
                 for act in acts:
                     held = {"down": True, "up": False}.get(act.kind, held)
                     self._do(act)

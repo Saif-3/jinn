@@ -1,0 +1,104 @@
+"""Google's Gemini as one more brain online, with a free key of his own.
+
+It speaks the same protocol as NVIDIA (https://ai.google.dev/api/compatibility), so nothing else
+changes: it gets the same words and the same tools, and private things never go there either. With a
+free key Google may use what is sent to make its products better, and people there may read it. That
+stands beside the field for the key, and nothing is sent before he has put one in.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+import time
+
+import aiohttp
+
+from .system import place
+
+URL = os.environ.get("JINN_GEMINI", "https://generativelanguage.googleapis.com/v1beta/openai")
+FILE = place.CONFIG / "gemini.env"
+PAGE = "https://aistudio.google.com/apikey"
+_USUAL = "gemini-flash-latest"
+STATE: dict = {"model": "", "state": "", "at": 0.0, "until": 0.0}  # until: today's or this minute's limit is reached, not asked before
+SAYS = {
+    "works": "Gemini answers. Jinn takes it when NVIDIA is full, or always, as you choose.", "full": "The key is fine, but its free limit is reached for now. It comes back by itself.",
+    "refused": "Google does not accept this key. Was all of it copied?", "missing": "No key yet", "offline": "Google cannot be reached now.",
+}
+
+
+def key() -> str:
+    if found := os.environ.get("GEMINI_API_KEY"):
+        return found
+    try:
+        said = re.search(r"GEMINI_API_KEY=[\"']?([\w.-]+)", FILE.read_text("utf-8"))
+    except OSError:
+        return ""
+    return said[1] if said else ""
+
+
+def model() -> str:
+    return os.environ.get("JINN_GEMINI_MODEL") or STATE["model"] or _USUAL
+
+
+def newest(names: list[str]) -> str:
+    """The latest finished Flash model: quick, sees pictures, and it is the one that free keys get."""
+    found = [(tuple(int(n) for n in m[1].split(".")), name) for name in names if (m := re.fullmatch(r"(?:models/)?gemini-(\d+(?:\.\d+)?)-flash", name))]
+    return max(found)[1].removeprefix("models/") if found else _USUAL
+
+
+async def check(try_: str = "") -> str:
+    """Asks for the list of models, which costs nothing, then for one word."""
+    trying = try_ or key()
+    if not trying:
+        return "missing"
+    head = {"Authorization": f"Bearer {trying}"}
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20, sock_connect=8), headers=head) as http:
+            async with http.get(f"{URL}/models") as reply:
+                if reply.status in (400, 401, 403):
+                    return _note("refused")
+                if reply.status == 200:
+                    STATE["model"] = newest([str(one.get("id")) for one in (await reply.json()).get("data", [])])
+            async with http.post(f"{URL}/chat/completions", json={"model": model(), "messages": [{"role": "user", "content": "Say yes."}], "max_tokens": 20}) as reply:
+                return _note("works" if reply.status == 200 else "refused" if reply.status in (400, 401, 403) else "full" if reply.status in (429, 500, 503) else "offline")
+    except (aiohttp.ClientError, asyncio.TimeoutError):
+        return _note("offline")
+
+
+def _note(state: str) -> str:
+    STATE.update(state=state, at=time.time())
+    return state
+
+
+async def renew(new: str) -> tuple[bool, str]:
+    new = new.strip().strip("\"'").removeprefix("GEMINI_API_KEY=").strip("\"'")
+    if not re.fullmatch(r"[\w.-]{30,200}", new):
+        return False, "That does not look like a key from Google AI Studio."
+    state = await check(new)
+    if state not in ("works", "full"):
+        return False, SAYS[state]
+    FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with os.fdopen(os.open(FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:
+        out.write(f"GEMINI_API_KEY={new}\n")
+    return True, SAYS[state]
+
+
+def forget() -> None:
+    FILE.unlink(missing_ok=True)
+    STATE.update(model="", state="missing")
+
+
+def usable() -> bool:
+    return bool(key()) and time.monotonic() > STATE["until"]
+
+
+def fitted(payload: dict) -> dict:
+    """The same question without the words that only NVIDIA's servers know."""
+    body = {k: v for k, v in payload.items() if k != "chat_template_kwargs"} | {"model": model()}
+    return body | {"reasoning_effort": "high" if (payload.get("chat_template_kwargs") or {}).get("enable_thinking") else "low"}
+
+
+def shown() -> dict:
+    return {"state": STATE["state"] or ("" if key() else "missing"), "has": bool(key()), "model": model(), "page": PAGE, "said": SAYS.get(STATE["state"], "")}

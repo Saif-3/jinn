@@ -13,6 +13,7 @@
   // Millimetres. z points to him: the screen of the phone is in front. apart: how far a part goes when it is opened.
   const PHONE = {
     name: "Phone",
+    asked: "smartphone",
     about: "How a phone is built, in general. Not one real model.",
     parts: [
       { name: "Front glass", about: "Hard glass. It protects the display and lets the light through.", shape: "slab", size: [72, 150, 0.7], round: 10, at: [0, 0, 4.2], apart: [0, 0, 128], color: "#0d1626", glass: 0.35, screen: true },
@@ -307,6 +308,11 @@
     });
     if (!bodies.length) throw new Error("there is nothing solid in it");
     if (bodies.length < 4) bodies = bodies.flatMap(pieces);
+    if (bodies.length < 4) {
+      const points = bodies.reduce((sum, one) => sum + one.g.attributes.position.count, 0);
+      bodies = bodies.filter((one) => one.g.attributes.position.count > points * 0.004).flatMap((one) => cut(one, Math.round(((what.pieces || 13) * one.g.attributes.position.count) / points)));
+    } // welded into one: it is cut where it narrows and bends
+    if (what.tint?.length) bodies.forEach((one, i) => (one.mat = new T.MeshStandardMaterial({ color: what.tint[i % what.tint.length], metalness: 0.15, roughness: 0.55, side: T.DoubleSide })));
     const whole = new T.Box3();
     for (const one of bodies) one.g.computeBoundingBox(), (one.box = one.g.boundingBox.clone()), (one.middle = one.box.getCenter(new T.Vector3())), (one.long = one.box.getSize(new T.Vector3()).length()), whole.union(one.box);
     const size = whole.getSize(new T.Vector3()), middle = whole.getCenter(new T.Vector3()), k = 150 / Math.max(size.x, size.y, size.z);
@@ -318,7 +324,7 @@
       const at = one.middle.clone().sub(middle).multiplyScalar(k), way = at.clone();
       if (way.length() < 6) way.set(0, 0, i % 2 ? 1 : -1).multiplyScalar(8);
       way.setLength(way.length() * 0.95 + 26 + (i % 5) * 5);
-      let name = (one.named || "Part").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_.-]+/g, " ").replace(/\b(?:lambert|phong|sg|mat|material|mesh|geo|low|high|poly|\d{3,})\b/gi, "").replace(/\s+/g, " ").trim().slice(0, 34) || "Part";
+      let name = (one.named || "Part").replace(/^(?:geometry|node|root|scene|object|world|group|default)[\s_.-]*\d*$/i, "Part").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_.-]+/g, " ").replace(/\b(?:lambert|phong|sg|mat|material|mesh|geo|low|high|poly|\d{3,})\b/gi, "").replace(/\s+/g, " ").trim().slice(0, 34) || "Part";
       name = name[0].toUpperCase() + name.slice(1).toLowerCase();
       seen_[name] = (seen_[name] || 0) + 1;
       if (seen_[name] > 1 || name === "Part") name = `${name} ${seen_[name]}`;
@@ -326,7 +332,7 @@
       const s = one.box.getSize(new T.Vector3()).multiplyScalar(k);
       return { name, about: "", shape: "model", body, size: [s.x, s.y, s.z], at: at.toArray(), apart: way.toArray() };
     });
-    return { ...what, model: "", parts: list, about: [`${list.length} parts`, what.credit].filter(Boolean).join(". ") };
+    return { ...what, from: what.model, model: "", parts: list, about: [`${list.length} parts`, what.credit].filter(Boolean).join(". ") };
   }
   /** One body that is really several: everything that does not touch becomes a part of its own. */
   function pieces({ g, mat, named }) {
@@ -350,6 +356,54 @@
     });
   }
 
+  /** One closed body cut into pieces, as one would with a saw: where it is thin and where its skin bends inwards.
+      A walk over the skin is long across such places, so pieces that are far apart by that walk grow until they meet. */
+  function cut({ g, mat, named }, many) {
+    const at = g.attributes.position, index = g.index ? g.index.array : Uint32Array.from({ length: at.count }, (_, i) => i), count = index.length / 3;
+    if (count < 200 || count > 400000 || many < 2) return [{ g, mat, named }];
+    g.computeBoundingBox();
+    const size = g.boundingBox.getSize(new T.Vector3()).length() || 1, fine = 2e4 / size, spots = new Map(), same = new Uint32Array(at.count);
+    for (let i = 0; i < at.count; i++) { const key = `${Math.round(at.getX(i) * fine)},${Math.round(at.getY(i) * fine)},${Math.round(at.getZ(i) * fine)}`; let id = spots.get(key); if (id === undefined) spots.set(key, (id = spots.size)); same[i] = id; }
+    const middle = new Float32Array(count * 3), way = new Float32Array(count * 3), area = new Float32Array(count), a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), n = new T.Vector3();
+    for (let f = 0; f < count; f++) {
+      a.fromBufferAttribute(at, index[f * 3]), b.fromBufferAttribute(at, index[f * 3 + 1]), c.fromBufferAttribute(at, index[f * 3 + 2]);
+      middle.set([(a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3], f * 3);
+      n.copy(b).sub(a).cross(c.sub(a)), (area[f] = n.length() / 2), n.normalize(), way.set([n.x, n.y, n.z], f * 3);
+    }
+    const edges = new Map(), near = new Int32Array(count * 3).fill(-1), cost = new Float32Array(count * 3), points = spots.size;
+    for (let f = 0; f < count; f++) for (let k = 0; k < 3; k++) {
+      const p = same[index[f * 3 + k]], q = same[index[f * 3 + ((k + 1) % 3)]], key = Math.min(p, q) * points + Math.max(p, q), other = edges.get(key);
+      if (other === undefined) { edges.set(key, f * 3 + k); continue; }
+      const o = Math.floor(other / 3), d = [0, 1, 2].map((i) => middle[o * 3 + i] - middle[f * 3 + i]), long = Math.hypot(...d) || 1e-6;
+      const turn = 1 - (way[f * 3] * way[o * 3] + way[f * 3 + 1] * way[o * 3 + 1] + way[f * 3 + 2] * way[o * 3 + 2]), inward = way[f * 3] * d[0] + way[f * 3 + 1] * d[1] + way[f * 3 + 2] * d[2] > 1e-9;
+      const price = long / size + (inward ? 0.22 * Math.min(1, turn * 1.6) : 0.004 * Math.min(1, turn));
+      (near[f * 3 + k] = o), (near[other] = f), (cost[f * 3 + k] = cost[other] = price);
+    }
+    const far = new Float64Array(count).fill(Infinity), whose = new Int32Array(count).fill(-1);
+    const heap = []; // smallest first
+    const push = (v, f) => { let i = heap.length; heap.push([v, f]); while (i) { const up = (i - 1) >> 1; if (heap[up][0] <= heap[i][0]) break; [heap[up], heap[i]] = [heap[i], heap[up]], (i = up); } };
+    const pop = () => { const top = heap[0], end = heap.pop(); if (heap.length) { heap[0] = end; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]], (i = m); } } return top; };
+    const grow = (f, name) => { (far[f] = 0), (whose[f] = name), push(0, f); while (heap.length) { const [v, x] = pop(); if (v > far[x]) continue; for (let k = 0; k < 3; k++) { const y = near[x * 3 + k]; if (y < 0) continue; const w = v + cost[x * 3 + k]; if (w < far[y]) (far[y] = w), (whose[y] = whose[x]), push(w, y); } } };
+    let first = 0; for (let f = 1; f < count; f++) if (middle[f * 3 + 1] > middle[first * 3 + 1]) first = f;
+    grow(first, 0), far.fill(Infinity), whose.fill(-1); // the first walk only finds an end to begin with
+    grow(first, 0);
+    for (let name = 1; name < many; name++) { let best = -1, most = 0; for (let f = 0; f < count; f++) if (far[f] !== Infinity && far[f] > most) (most = far[f]), (best = f); if (best < 0 || most < 0.03) break; grow(best, name); }
+    const whole = area.reduce((s, v) => s + v, 0), lists = new Map();
+    for (let f = 0; f < count; f++) { const id = Math.max(0, whose[f]); let one = lists.get(id); if (!one) lists.set(id, (one = { faces: [], area: 0 })); one.faces.push(f), (one.area += area[f]); }
+    for (const [id, one] of [...lists]) if (one.area < whole * 0.006 && lists.size > 2) { // a crumb goes to the neighbour it touches most
+      const touch = new Map(); for (const f of one.faces) for (let k = 0; k < 3; k++) { const y = near[f * 3 + k]; if (y >= 0 && whose[y] !== id) touch.set(whose[y], (touch.get(whose[y]) || 0) + 1); }
+      const to = [...touch].sort((x, y) => y[1] - x[1])[0]?.[0]; if (to === undefined || !lists.has(to)) continue;
+      lists.get(to).faces.push(...one.faces), (lists.get(to).area += one.area), one.faces.forEach((f) => (whose[f] = to)), lists.delete(id);
+    }
+    return [...lists.values()].map(({ faces }) => {
+      const own = new T.BufferGeometry(), old = new Map(), order = [], idx = [];
+      for (const f of faces) for (let k = 0; k < 3; k++) { const i = index[f * 3 + k]; let m = old.get(i); if (m === undefined) old.set(i, (m = order.length)), order.push(i); idx.push(m); }
+      for (const [name, from] of Object.entries(g.attributes)) { const w = from.itemSize, data = new Float32Array(order.length * w); order.forEach((i, m) => { for (let q = 0; q < w; q++) data[m * w + q] = from.getComponent(i, q); }); own.setAttribute(name, new T.Float32BufferAttribute(data, w)); }
+      own.setIndex(idx);
+      return { g: own, mat: mat.clone(), named };
+    });
+  }
+
   // ── What he says to it ────────────────────────────────────────────────
   function hear(text) {
     const said = text.normalize("NFC").toLowerCase().replace(/[.,!?।]/g, " ").replace(/\s+/g, " ").trim(), bn = /[\u0980-\u09ff]/.test(said);
@@ -365,6 +419,9 @@
       [/only|closely|focus|শুধু|কাছ থেকে/, () => part && (choose(part), closely(true), bn ? "শুধু এটা দেখাচ্ছি।" : `Only the ${part.spec.name}.`)],
       [/bigger|larger|enlarge|zoom in|বড় কর/, () => (part ? (choose(part), larger(part, 1.6)) : ((turn.to *= 0.7), go()), bn ? "বড় করলাম।" : "Larger.")],
       [/smaller|zoom out|ছোট কর/, () => (part ? larger(part, 1 / 1.6) : ((turn.to *= 1.4), go()), bn ? "ছোট করলাম।" : "Smaller.")],
+      [/another (?:one|model)|different (?:one|model)|(?:better|next) model|আরেকটা মডেল|অন্য (?:মডেল|একটা)|আরেকটা দেখাও/, () => thing.asked && (another(), bn ? "আরেকটা আনছি।" : "I am getting another one.")],
+      [/(?:keep|start) (?:it )?(?:turning|spinning)|(?:turn|spin|rotate) (?:it )?(?:by itself|all the time|forever)|ঘুরতে থাক/, () => part && ((part.turns = true), choose(part), go(), bn ? "ঘুরতে থাকবে।" : "It keeps turning.")],
+      [/stop (?:turning|spinning)|ঘোরা (?:বন্ধ|থামাও)/, () => (parts.forEach((p) => (p.turns = false)), choose(chosen), bn ? "থামালাম।" : "Stopped.")],
       [/turn|rotate|spin|ঘোরাও|ঘুরাও/, () => (part ? (choose(part), spin(part, ...way)) : ((turn.ty += way[0]), (turn.tx += way[1]), go()), bn ? "ঘোরালাম।" : "Turned.")],
       [/particles|কণা/, () => (seen("dust"), bn ? "কণায় দেখাচ্ছি।" : "As particles.")], [/\blines?\b|লাইন/, () => (seen("lines"), bn ? "লাইনে দেখাচ্ছি।" : "As lines.")], [/as it is|normal|আগের মতো/, () => (seen("solid"), closely(false), bn ? "আগের মতো।" : "As it is.")],
       [/what is|what's|which|show|কী|কি|দেখাও/, () => named && (choose(named), named.spec.about)], // without a text of its own, the brain looks at it and explains
@@ -372,11 +429,23 @@
     return (does && does[1]()) || "";
   }
 
+  /** The library has many of the same thing. He looks through them until one is good. */
+  async function another() {
+    const asked = thing.asked;
+    if (!asked) return;
+    ui.other.disabled = true, ui.other.textContent = "Looking…";
+    const next = await app.post("/api/thing", { thing: asked, after: thing.id }).then((r) => r.json()).catch(() => null);
+    ui.other.disabled = false, ui.other.textContent = "Another model";
+    if (!next?.model) return app.note(next?.error || "The library could not be reached.", true);
+    await lay(next);
+    setTimeout(() => opened(0.72), calm ? 0 : 2300);
+  }
+
   // ── The table ─────────────────────────────────────────────────────────
   async function lay(what) {
     if (what.model) {
       ui.name.textContent = what.name, ui.about.textContent = "Loading the model…";
-      try { what = await fromModel(what); } catch (error) { console.warn("Bench:", error.message); app.note(`That model could not be read: ${error.message}`, true); what = thing.model ? PHONE : thing; }
+      try { what = await fromModel(what); } catch (error) { console.warn("Bench:", error.message); app.note(`That model could not be read: ${error.message}`, true); what = thing.parts ? thing : PHONE; }
     }
     for (const p of parts) view.table.remove(p.group);
     thing = what;
@@ -384,6 +453,7 @@
     parts.forEach((p) => (p.pos.copy(p.home), view.table.add(p.group)));
     const box = new T.Box3().setFromObject(view.table), size = box.getSize(new T.Vector3());
     view.size = Math.max(size.x, size.y, size.z) || 150;
+    measure();
     turn.to = turn.far = view.size * 2.3;
     turn.tz = 0;
     held = over = null;
@@ -396,8 +466,34 @@
     view.plate.position.y = -view.size * 0.62;
     ui.name.textContent = what.name;
     ui.about.textContent = what.about || "";
-    tray();
+    ui.other.hidden = !what.asked;
+    names(), tray();
     opened(what === PHONE ? 0 : 0.0);
+  }
+  // How much room it needs, together and opened, whichever way it is turned. A suit of armour stands
+  // taller than a phone lies, and opened it is twice as large: on 28 Dec 2026 its head was cut off.
+  function measure() {
+    view.need = [0, 1].map((open) => {
+      let wide = 1, high = 1;
+      for (const p of parts) {
+        if (p.free || p.out) continue;
+        const at = p.home.clone().addScaledVector(p.way, open), s = p.spec.size, r = Math.hypot(s[0], s[2]) / 2;
+        wide = Math.max(wide, Math.hypot(at.x, at.z) + r), high = Math.max(high, Math.abs(at.y) + s[1] / 2);
+      }
+      return { wide, high };
+    });
+  }
+  /** The free part of the picture: between the head line, the tray and the card of a part. */
+  function room_() {
+    const W = view.wide || 1000, H = view.tall || 700, top = 84, bottom = 104, right = chosen && W > 900 ? 300 : 24, left = ui.list && !ui.list.hidden && W > 1100 ? 226 : 24;
+    return { x: ((left + W - right) / 2 / W) * 2 - 1, y: 1 - ((top + H - bottom) / 2 / H) * 2, w: Math.max(0.3, (W - left - right) / W), h: Math.max(0.3, (H - top - bottom) / H) };
+  }
+  /** From how far the camera sees all of it inside that room. */
+  function away(open) {
+    if (!view.need) return view.size * 2.3;
+    const tan = Math.tan((view.camera.fov * Math.PI) / 360), free = room_(), [a, b] = view.need, wide = a.wide + (b.wide - a.wide) * open, high = a.high + (b.high - a.high) * open;
+    const lean = Math.abs(Math.sin(turn.x)), tall = high * Math.abs(Math.cos(turn.x)) + wide * lean;
+    return Math.max(tall / (tan * free.h), wide / (tan * view.camera.aspect * free.w)) * 1.04 + wide * 0.55;
   }
   const target = (p) => (p.free ? p.away : new T.Vector3().copy(p.home).addScaledVector(p.way, apart).add(p.away));
   function opened(x) {
@@ -414,7 +510,9 @@
       ui.title.textContent = part.spec.name;
       ui.text.textContent = part.spec.about || "";
       ui.large.textContent = `${Math.round(part.bigTo * 100)}%`;
+      ui.selfturn.setAttribute("aria-pressed", String(Boolean(part.turns)));
     }
+    names();
     tray();
     go();
   }
@@ -429,6 +527,12 @@
     const q = new T.Quaternion().setFromAxisAngle(up, dx).multiply(new T.Quaternion().setFromAxisAngle(side, dy));
     part.spinTo.premultiply(world_.clone().invert().multiply(q).multiply(world_)).normalize();
     go();
+  }
+  /** The same round its own axis, x 1: over the top, y 1: like a globe, z 1: like a wheel. */
+  const AXES = [new T.Vector3(1, 0, 0), new T.Vector3(0, 1, 0), new T.Vector3(0, 0, 1)];
+  function spinBy(part, x, y, z = 0) {
+    [x, y, z].forEach((by, i) => by && part.spinTo.premultiply(new T.Quaternion().setFromAxisAngle(AXES[i], by)));
+    part.spinTo.normalize(), go();
   }
   /** What two hands do together. whole: they carry everything; part: one holds a part, the other shapes it. */
   function two(d, kind) {
@@ -523,7 +627,7 @@
     ui.hint.textContent = on ? "Pull a part: it turns by itself, all the way round. Pull beside it: the whole thing turns" : HINT;
   }
   function aside(part) { // onto the tray, out of the phone
-    part.out = true;
+    part.out = true, part.turns = false;
     if (chosen === part) choose(null);
     tray();
     go();
@@ -545,6 +649,15 @@
     parts.push(part);
     view.table.add(part.group);
     choose(part);
+  }
+  /** Every part by its name: pressed, it is chosen; its small wheel lets it turn. */
+  function names() {
+    const { h } = app, shown = parts.filter((p) => !p.out);
+    if (ui.list.count !== shown.length + thing.name) {
+      ui.list.count = shown.length + thing.name;
+      ui.list.replaceChildren(h("b", null, "Parts"), h(".all", null, ...shown.map((p) => (p.line = h(".one", null, h("button", { onclick: () => choose(chosen === p ? null : p), onpointerenter: () => ((over = p), go()), onpointerleave: () => over === p && ((over = null), go()) }, p.spec.name), h("button.wheel", { "aria-label": `Turn ${p.spec.name}`, "data-tip": "Turns by itself", onclick: () => ((p.turns = !p.turns), choose(p)) }, "⟳"))))));
+    }
+    for (const p of shown) p.line?.classList.toggle("on", p === chosen), p.line?.lastChild.setAttribute("aria-pressed", String(Boolean(p.turns)));
   }
   function tray() {
     const { h } = app;
@@ -673,7 +786,12 @@
       view.camera.aspect = box.width / box.height;
       view.camera.updateProjectionMatrix();
     }
-    view.camera.position.set(0, -view.size * 0.07, turn.far * (view.camera.aspect < 1 ? 1.4 : 1) * (1 + apart * 0.42));
+    { const free = room_(), d = (away(apart) * turn.far) / (view.size * 2.3), tan = Math.tan((view.camera.fov * Math.PI) / 360), k = ease(5);
+      view.eye ||= new T.Vector3(0, 0, d);
+      const to = [-free.x * d * tan * view.camera.aspect, -free.y * d * tan, d];
+      moving += Math.abs(to[0] - view.eye.x) / 60 + Math.abs(to[1] - view.eye.y) / 60 + Math.abs(d - view.eye.z) / 200;
+      view.eye.set(view.eye.x + (to[0] - view.eye.x) * k, view.eye.y + (to[1] - view.eye.y) * k, view.eye.z + (d - view.eye.z) * k);
+      view.camera.position.copy(view.eye); }
     parts.forEach((p) => {
       const to = p.goal && p === held ? p.goal : target(p), k = p === held ? 620 : 120, d = p === held ? 46 : 19;
       if (p.out) { p.bigTo = 0.01; if (p.big < 0.03) p.group.visible = false; }
@@ -684,6 +802,7 @@
       p.group.scale.setScalar(Math.max(0.001, p.big));
       const off = p.group.quaternion.angleTo(p.spinTo);
       calm ? p.group.quaternion.copy(p.spinTo) : p.group.quaternion.slerp(p.spinTo, ease(14));
+      if (p.turns && !calm) (spinBy(p, 0, dt * 0.9)), (moving += 1); // one that he lets turn by itself
       const ghost = ui.only && ui.only !== p ? 0.07 : 1;
       p.ghost += (ghost - p.ghost) * ease(7), (moving += off + Math.abs(ghost - p.ghost));
       const glow = p === held ? 0.3 : p === chosen ? 0.2 : p === over ? 0.12 : 0;
@@ -732,12 +851,18 @@
     ui.title = h("h3"), ui.text = h("p"), ui.large = h("span.num", null, "100%");
     ui.card = h("aside.surface", { "aria-live": "polite" }, ui.title, ui.text, h(".tools", null,
       h("button.rnd", { "data-tip": "Smaller|Or turn the wheel over the part", onclick: () => larger(chosen, 1 / 1.25) }, "−"), ui.large, h("button.rnd", { "data-tip": "Larger|Three fingers up do the same", onclick: () => larger(chosen, 1.25) }, "+"),
-      h("button.btn.sec.sm", { onclick: () => aside(chosen) }, "Take out"), (ui.close = h("button.btn.sec.sm", { "aria-pressed": "false", "data-tip": "Only this one|Turn it all the way round", onclick: () => closely(!ui.only) }, "Look closely")), round("close", "Let go of it", () => choose(null))));
+      h("button.btn.sec.sm", { onclick: () => aside(chosen) }, "Take out"), h(".turner", { role: "group", "aria-label": "Turn this part" }, h("span", null, "Turn it"),
+        ...[["↶", "To the left", 0, -1], ["↷", "To the right", 0, 1], ["⤒", "Over the top", -1, 0], ["⤓", "Downwards", 1, 0], ["⟳", "Like a wheel", 0, 0, -1]].map(([sign, tip, x, y, z = 0]) => h("button.rnd", { "data-tip": tip, "aria-label": tip, onclick: () => spinBy(chosen, x * 0.3927, y * 0.3927, z * 0.3927) }, sign)),
+        (ui.selfturn = h("button.btn.sec.sm", { "aria-pressed": "false", "data-tip": "By itself|This part turns slowly all the way round until you press again", onclick: () => ((chosen.turns = !chosen.turns), choose(chosen)) }, "Keep turning")), h("button.btn.sec.sm", { "data-tip": "As it was", onclick: () => ((chosen.turns = false), chosen.spinTo.identity(), choose(chosen), go()) }, "Upright")),
+      (ui.close = h("button.btn.sec.sm", { "aria-pressed": "false", "data-tip": "Only this one|Turn it all the way round", onclick: () => closely(!ui.only) }, "Look closely")), round("close", "Let go of it", () => choose(null))));
     ui.tray = h(".tray");
     ui.ways = h(".seg", { role: "radiogroup", "aria-label": "How it is shown" }, ...[["solid", "As it is"], ["lines", "Lines"], ["dust", "Particles"]].map(([kind, word]) => h("button", { role: "radio", "data-kind": kind, onclick: () => seen(kind) }, word)));
     ui.top = h("header", null, h("div", null, ui.name, ui.about), h("label", null, h("span", null, "Together"), ui.range, h("span", null, "Apart")), ui.open, ui.ways, (ui.turnkey = h("button.btn.sec.sm", { "aria-pressed": "false", "data-tip": "Turn parts|Then pulling a part turns it. The right mouse button does the same", onclick: () => turning() }, "Turn parts")), h("button.btn.sec.sm", { onclick: () => lay(thing) }, "Start again"));
     ui.hint = h("p.hint", null, HINT);
-    ui.box.append(canvas, ui.lines, ui.top, ui.card, ui.hint, ui.tray);
+    ui.list = h("nav.parts", { "aria-label": "Parts" });
+    ui.other = h("button.btn.sec.sm", { "data-tip": "Another model|The next best one of the same thing", onclick: another }, "Another model");
+    ui.top.append(ui.other, h("button.btn.sec.sm", { "data-tip": "From a picture|A photo or drawing of one thing becomes something to take apart", onclick: () => app.picture?.() }, "From a picture"));
+    ui.box.append(canvas, ui.lines, ui.top, ui.list, ui.card, ui.hint, ui.tray);
     document.body.insertBefore(ui.box, document.getElementById("bar"));
     const pen = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     pen.toneMapping = T.ACESFilmicToneMapping;

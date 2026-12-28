@@ -176,7 +176,11 @@ def exams() -> dict[str, list[tuple[str, str]]]:
     from . import school
 
     second = school._load("wishes-second.json", [])
-    return {"first": [(w["wish"], w["tool"]) for w in school.wishes(exam=True)], "second": [(w["wish"], w["tool"]) for w in second]}
+    from .words import latin
+
+    first = [(w["wish"], w["tool"]) for w in school.wishes(exam=True)] + [(w["wish"], w["tool"]) for w in second]
+    typed = [(latin(text), tool) for text, tool in first if re.search(r"[\u0980-\u09ff]", text)]  # the same Bangla wishes as people type them
+    return {"latin": typed, "first": [(w["wish"], w["tool"]) for w in school.wishes(exam=True)], "second": [(w["wish"], w["tool"]) for w in second]}
 
 
 # ── Training ──────────────────────────────────────────────────────────────
@@ -207,11 +211,13 @@ def fit(x: np.ndarray, y: np.ndarray, kinds: int, weight: np.ndarray, turns: int
 async def train(say=print) -> dict:
     """Learn from everything that is there; keep it only when it is not worse than what is in use."""
     from . import school
+    from .words import latin
 
     tests = exams()
     asked = [text for rows in tests.values() for text, _ in rows]
     rows = _rows("chooser.jsonl") + await public() + [{"text": w[k], "tool": w["tool"], "from": "Nemotron"} for w in school.wishes(exam=False) for k in ("wish", "second")]
     rows += [r | {"from": "Saif"} for r in _rows("judged.jsonl") if r.get("tool")]
+    rows += [r | {"text": latin(r["text"]), "from": "in Latin letters"} for i, r in enumerate(rows) if i % 2 == 0 and re.search(r"[\u0980-\u09ff]", r["text"]) and r["from"] != "Saif"]
     rows = list({r["text"]: r for r in rows if r["text"] not in set(asked)}.values())
     x = _together(await _meanings([r["text"] for r in rows]), [r["text"] for r in rows])
     if asked:  # what is nearly an exam question is thrown out too
@@ -301,10 +307,13 @@ async def pick(text: str, count: int = 3) -> list[tuple[str, float]]:
     """The tools this wish most likely needs, best first, each with how sure it is. “talk” means none."""
     if not load():
         return []
-    at = await embed([text], question=True)
+    from .words import banglish
+
+    texts = [text, bangla] if (bangla := banglish(text)) else [text]  # “gaan ta chalao” is read in both scripts
+    at = await embed(texts, question=True)
     if at is None:
         return []
-    p = _soft(_together(at, [text]) @ _net["w"] + _net["b"])[0]
+    p = _soft(_together(at, texts) @ _net["w"] + _net["b"]).mean(axis=0)
     return [(str(_net["names"][i]), round(float(p[i]), 3)) for i in p.argsort()[::-1][:count]]
 
 

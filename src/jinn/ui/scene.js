@@ -594,13 +594,14 @@ void main() {
       Object.assign(seen, { x: goal.x, y: goal.y, r: goal.r, left: goal.left, right: goal.right });
       started = true;
     }
-    const pull = 7.5;
-    for (let part = 0; part < 2; part++) {
-      spring("x", "vx", dt / 2, pull);
-      spring("y", "vy", dt / 2, pull);
-      spring("r", "vr", dt / 2, pull);
-      spring("left", "vl", dt / 2, pull);
-      spring("right", "vs", dt / 2, pull);
+    // It gives way as something heavy does: it starts softly, and the page beside it moves in the same time.
+    const pull = 5.2;
+    for (let part = 0; part < 3; part++) {
+      spring("x", "vx", dt / 3, pull);
+      spring("y", "vy", dt / 3, pull);
+      spring("r", "vr", dt / 3, pull);
+      spring("left", "vl", dt / 3, pull);
+      spring("right", "vs", dt / 3, pull);
     }
 
     const target = STATES[state];

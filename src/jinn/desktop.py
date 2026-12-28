@@ -103,6 +103,7 @@ class Window(QWebEngineView):
         super().__init__()
         self.settings_ = QSettings("Jinn", "Jinn")
         self.shape = ""
+        self.web = None
         self.placed = False  # did he drag the bar somewhere himself?
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
@@ -117,13 +118,30 @@ class Window(QWebEngineView):
         elif what == "region" and self.shape == "small":
             left, top, width, height = wish["region"]
             self.setMask(QRegion(left, top, width, height))  # clicks beside the bar go to what lies under it
+        elif what == "web" and self.shape == "full":
+            self.room().obey(wish)
         elif what == "drag" and self.shape == "small" and self.windowHandle():
             self.placed = True
             self.windowHandle().startSystemMove()
 
+    def room(self):
+        """The web inside this window. Made when it is needed the first time."""
+        if self.web is None:
+            from jinn.web_room import Room
+
+            self.web = Room(self, lambda told: self.page().runJavaScript(f"window.jinn.web?.told({json.dumps(told)})"))
+        return self.web
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.web:
+            self.web.lay()
+
     def take(self, shape: str) -> None:
         if shape == self.shape:
             return
+        if shape == "small" and self.web:
+            self.web.obey({"do": "quiet"})
         if self.shape == "full":
             self.settings_.setValue("window", self.saveGeometry())
         self.shape = shape
@@ -278,13 +296,43 @@ def main() -> int:
     def answer() -> None:
         guest = door.nextPendingConnection()
 
+        def speak(told: dict) -> None:
+            if guest.isOpen():
+                guest.write(json.dumps(told).encode() + b"\0")
+                guest.flush()
+
+        def left() -> None:
+            if view.web and view.web.talks is speak:
+                view.web.talks = None
+            guest.deleteLater()
+
+        guest.disconnected.connect(left)
+
         def read() -> None:
+            if guest.property("web"):  # Jinn's brain works in the web room: its sentences end with a zero
+                waiting = bytes(guest.property("rest") or b"") + bytes(guest.readAll())
+                *whole, rest = waiting.split(b"\0")
+                guest.setProperty("rest", rest)
+                for one in whole:
+                    try:
+                        view.room().command(json.loads(one))
+                    except (ValueError, KeyError, TypeError) as exc:
+                        print(f"web room: {exc}", file=sys.stderr, flush=True)
+                return
             while guest.canReadLine():
                 try:
                     wish = json.loads(bytes(guest.readLine()).decode())
                 except ValueError:
                     continue
-                if wish.get("what") == "come":
+                if wish.get("what") == "web":
+                    ready = view.shape == "full"
+                    guest.write(b"yes\n" if ready else b"no\n")
+                    guest.flush()
+                    if ready:
+                        guest.setProperty("web", True)
+                        view.room().talks = speak
+                        return
+                elif wish.get("what") == "come":
                     view.called()
                 elif wish.get("what") == "act":
                     acts.show(wish)
@@ -333,6 +381,8 @@ def main() -> int:
     code = app.exec()
     door.close()
     acts.end()
+    if view.web:
+        view.web.end()
     view.setPage(None)
     page.deleteLater()
     return code

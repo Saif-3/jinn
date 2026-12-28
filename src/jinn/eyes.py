@@ -42,6 +42,7 @@ class Eyes:
     def __init__(self) -> None:
         self.task: asyncio.Task | None = None
         self.seen: dict = {}  # window, title, program, words, at
+        self.whole = False  # Jinn is the small bar: the whole screen is read, not one window
 
     @property
     def on(self) -> bool:
@@ -69,7 +70,10 @@ class Eyes:
         while True:
             await asyncio.sleep(EVERY)
             try:
-                front = next((w for w in await DESKTOP.windows() if w.front), None)
+                windows = await DESKTOP.windows()
+                front = next((w for w in windows if w.front), None)
+                if self.whole and (front is None or front.app == "jinn"):  # he looks at what lies under the bar
+                    front = next((w for w in reversed(windows) if w.app != "jinn" and not w.small), None)
                 if front is None or front.app == "jinn":
                     continue
                 if _NOT.search(f"{front.title} {front.app}"):
@@ -78,7 +82,9 @@ class Eyes:
                 known = self.seen.get("window") == front.id and self.seen.get("title") == front.title
                 if known and time.monotonic() - self.seen["at"] < AGAIN:
                     continue
-                words = await reach.read_screen(only_front=True)
+                words = await reach.read_screen(only_front=not self.whole)
+                if self.whole:
+                    words = await reach.of_window(front, words)
                 self.seen = {"window": front.id, "title": front.title, "program": front.program, "words": words, "at": time.monotonic()}
             except (ToolError, OSError):
                 await asyncio.sleep(10)

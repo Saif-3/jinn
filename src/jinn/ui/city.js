@@ -386,12 +386,15 @@
     const to = VIEWS[view], ease = calm ? 1 : 1 - Math.exp(-dt * 2.6);
     for (const key of ["up", "far", "low", "show"]) eye[key] += (to[key] - eye[key]) * ease;
     if (!eye.held && !calm && !eye.lock) (eye.turnTo += dt * ((eye.round && view === "table" ? 0.24 : 0.03 * live) + eye.spin)), (eye.spin *= Math.exp(-dt * 1.8));
-    eye.lift += (eye.liftTo - eye.lift) * (calm ? 1 : 1 - Math.exp(-dt * 9));
-    eye.turn += (eye.turnTo - eye.turn) * (calm ? 1 : 1 - Math.exp(-dt * 10));
-    eye.near += (eye.nearTo - eye.near) * (calm ? 1 : 1 - Math.exp(-dt * 6));
+    eye.lift += (eye.liftTo - eye.lift) * (calm ? 1 : 1 - Math.exp(-dt * 9 * (0.16 + 0.84 * (eye.haste ?? 1) ** 3)));
+    // Back to the beginning he is carried slowly, in about two seconds; under his own hand it follows at once.
+    eye.haste = min(1, (eye.haste ?? 1) + dt / 2.4);
+    const lazy = 0.16 + 0.84 * eye.haste ** 3;
+    eye.turn += (eye.turnTo - eye.turn) * (calm ? 1 : 1 - Math.exp(-dt * 10 * lazy));
+    eye.near += (eye.nearTo - eye.near) * (calm ? 1 : 1 - Math.exp(-dt * 6 * lazy));
     live += (liveTo - live) * (1 - Math.exp(-dt * 2.2));
     if (!calm) swim(min(dt, 0.033));
-    const to_ = entered && places[entered * 4 + 2] ? [places[entered * 4] * 0.94, places[entered * 4 + 1] * 0.94] : [eye.toX, eye.toZ], glide = calm ? 1 : 1 - Math.exp(-dt * 3.4);
+    const to_ = entered && places[entered * 4 + 2] ? [places[entered * 4] * 0.94, places[entered * 4 + 1] * 0.94] : [eye.toX, eye.toZ], glide = calm ? 1 : 1 - Math.exp(-dt * 3.4 * (0.4 + 0.6 * (eye.haste ?? 1)));
     eye.fx += (to_[0] - eye.fx) * glide, eye.fz += (to_[1] - eye.fz) * glide;
     for (let i = 1; i < MOST; i++) opens[i * 2] += ((entered === i ? 1 : 0) - opens[i * 2]) * (calm ? 1 : 1 - Math.exp(-dt * 3)), opens[i * 2 + 1] += ((entered && entered !== i ? 0.16 : 1) - opens[i * 2 + 1]) * (calm ? 1 : 1 - Math.exp(-dt * 4));
     look(area);
@@ -461,6 +464,7 @@
     },
     turn(dx, dy, held) {
       eye.held = held;
+      if (held) eye.haste = 1;
       if (held && !eye.lock) (eye.turnTo -= dx * 0.0052), (eye.spin = eye.spin * 0.8 - dx * 0.022), (eye.liftTo = min(0.95, max(-0.55, eye.liftTo + dy * 0.0034)));
     },
     /** Along the water, in the direction of the hand. */
@@ -476,7 +480,7 @@
     whole() { // back to how it was at the beginning, and a short breath of the camera, so that he sees it answer
       (eye.lock = eye.round = false), (eye.spin = 0), (eye.liftTo = eye.toX = eye.toZ = 0), (eye.nearTo = 1), (entered = 0);
       const round_ = Math.round((eye.turnTo - 0.5) / TAU) * TAU;
-      eye.turnTo = 0.5 + round_, eye.near *= 0.86;
+      eye.turnTo = 0.5 + round_, (eye.haste = 0);
     },
     get eye() { return { round: eye.round, lock: eye.lock, moved: Math.abs(eye.liftTo) + hypot(eye.toX, eye.toZ) + Math.abs(eye.nearTo - 1) > 0.1 }; },
     /** What the sky says: "" is calm, amber waits, red is trouble. */

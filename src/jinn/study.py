@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import fcntl
 import html
 import json
 import os
@@ -26,17 +25,19 @@ import re
 import socket
 import tempfile
 import time
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
 import aiohttp
 
-from .system import machine
+from .system import machine, place
 from .knowledge import FOLDER, NOTES
 from .learning import DEFAULT_FOLDER, Learning
 
 LAST_USED = [time.monotonic()]  # when Saif last asked something
 QUIET = 240  # seconds without him before studying starts
+QUIET_ONLINE = 50  # reading together with the online brain warms nothing and needs no memory, so a short pause is enough
 GOAL = 1000  # checked notes until the glass around the Orb is full
 HOTTEST = 76  # above this the processor soon slows down, and with it everything he does
 VOICES = DEFAULT_FOLDER.parent / "voice"
@@ -81,9 +82,16 @@ COURSE: dict[str, list[str]] = {  # field: where to read, in order
 # ── The laptop's model and the laptop's state ─────────────────────────────
 
 
+_ONLINE: ContextVar[bool] = ContextVar("jinn-study-online", default=False)  # only for public books, never for anything of his
+
+
 async def think(prompt: str, words: int = 300, as_json: bool = False, system: str = "") -> str:
     from . import brain
 
+    if _ONLINE.get():
+        from . import school
+
+        return re.sub(r"\A```(?:json)?\s*|\s*```\Z", "", (await school.ask_teacher(prompt, words + 200, system, quick=True)).strip())
     payload: dict[str, Any] = {
         "model": brain.MODEL, "stream": False, "think": False, "keep_alive": "6m", "options": brain.OPTIONS | {"num_predict": words, "temperature": 0.2, "num_ctx": 6144},
         "messages": [*([{"role": "system", "content": system}] if system else []), {"role": "user", "content": prompt}],
@@ -150,8 +158,18 @@ def growth() -> dict[str, Any]:
     return {
         "notes": len(NOTES.notes), "links": sum(len(note.get("links", [])) for note in NOTES.notes), "nodes": [n.get("field", "other") for n in newest], "pairs": pairs, "times": [n.get("time", 0) // 60 for n in newest], "goal": GOAL, "level": min(1.0, len(NOTES.notes) / GOAL), "fields": fields, "answers": record["answers"], "dropped": record["dropped"],
         "exams": record["exams"][-12:], "studying": _busy[0], "waits": waits(), "latest": [n["text"][:110] for n in NOTES.notes[-3:]][::-1],
-        "school": school.shown(set()), "voices": sum(1 for _ in VOICES.glob("*.wav")) if VOICES.is_dir() else 0,
+        "today": today(), "school": school.shown(set()), "voices": sum(1 for _ in VOICES.glob("*.wav")) if VOICES.is_dir() else 0,
     }  # fmt: skip
+
+
+def today() -> dict[str, int]:
+    """What came in since midnight: notes, and lessons from him."""
+    start = time.mktime((*time.localtime()[:3], 0, 0, 0, 0, 0, -1))
+    try:
+        his = sum(json.loads(line).get("time", 0) >= start for line in (DEFAULT_FOLDER / "lessons.jsonl").read_text("utf-8").splitlines() if line.strip())
+    except (OSError, ValueError):
+        his = 0
+    return {"notes": sum(note.get("time", 0) >= start for note in NOTES.notes), "his": his}
 
 
 def report(days: int = 14) -> dict[str, Any]:
@@ -193,8 +211,15 @@ def report(days: int = 14) -> dict[str, Any]:
 
 def waits() -> str:
     """Why it is not studying at this moment, in plain words."""
+    from . import brain, online
+
     if _busy[0]:
         return ""
+    if brain.nvidia_key():
+        left = QUIET_ONLINE - (time.monotonic() - LAST_USED[0])
+        if left > 0:
+            return "It reads on a moment after you stop talking with Jinn"
+        return "NVIDIA is full, it tries again in a minute" if online.STATE["state"] == "full" else "It reads the next page in a moment"
     if not on_mains():
         return "It waits for the charger"
     if heat() > HOTTEST:
@@ -322,15 +347,19 @@ async def study_piece(field: str, title: str, text: str, url: str, record: dict)
     alone = await think(f"{question}\nAnswer in one short sentence. If you do not know, say so.", 60)
     helped = await think(f"Note: {note}\n\n{question}\nAnswer in one short sentence, from the note.", 60)
     knew, knows = await _same(alone, answer), await _same(helped, answer)
+    reader = "nemotron" if _ONLINE.get() else "gemma"
     record["answers"]["asked"] += 1
     record["answers"]["before"] += knew
     record["answers"]["after"] += knows
     from . import school
 
-    story = {"kind": "study", "to": "gemma", "field": field, "title": title, "ask": question[:240], "answers": {"gemma": {"said": alone[:160], "ok": bool(knew)}}, "second": helped[:160], "right": answer[:160], "by": "the source"}
+    story = {"kind": "study", "to": reader, "field": field, "title": title, "ask": question[:240], "answers": {reader: {"said": alone[:160], "ok": bool(knew)}}, "second": helped[:160], "right": answer[:160], "by": "the source"}
     if not knows:
         record["dropped"] += 1
         school.tell(f"Read {title}. The note did not help with the question, so it was thrown away", ok=False, kept=False, **story)
+        from . import judge
+
+        judge.put(question, {reader: helped}, why=f"From {title}. The machine was not sure whether this is right", source=url, book=answer)
         return "dropped: it did not help"
     kept = await NOTES.add(f"{title}: {note}", field=field, source=url, question=question, answer=answer, knew=knew)
     if kept:
@@ -537,6 +566,54 @@ async def lesson(record: dict) -> str:
     return f"{field} · {title} {at + 1}/{len(parts)}: {said}"
 
 
+async def reading(record: dict) -> str:
+    """One step with the online brain, from public books only. It needs no memory and makes no heat."""
+    from . import judge
+
+    steps = record["read_steps"] = record.get("read_steps", 0) + 1
+    token = _ONLINE.set(True)
+    try:
+        if steps % 9 == 4:
+            _busy[0] = "questions for you to judge"
+            return f"judge: {await judge.step(Learning(), light=True)}"
+        found = _on_github(record) if steps % 3 == 0 else _next_source(record)
+        if found is None and (found := _on_github(record)) is None:
+            _busy[0] = "what to read next"
+            await _wish(record)
+            return "chose a new subject"
+        field, source, at = found
+        _busy[0] = "a new page"
+        try:
+            title, text, url = await read_source(source)
+        except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, StopIteration, RuntimeError) as exc:
+            if getattr(exc, "status", 0) in (403, 429) or isinstance(exc, (aiohttp.ClientConnectionError, asyncio.TimeoutError)):
+                return f"{source}: not now ({type(exc).__name__})"
+            record["read"][source] = -1
+            return f"{source}: cannot be read ({type(exc).__name__})"
+        parts = pieces(text)[:7]
+        if at >= len(parts):
+            record["read"][source] = -1
+            return f"{title}: finished"
+        _busy[0] = title
+        said = await study_piece(field, title, parts[at], url, record)
+        record["read"][source] = at + 1 if at + 1 < len(parts) else -1
+        return f"{field} · {title} {at + 1}/{len(parts)}: {said}"
+    finally:
+        _ONLINE.reset(token)
+
+
+def _hold(lock: Any) -> None:
+    """Only one study at a time on this computer. Raises OSError when another one runs."""
+    if place.WINDOWS:
+        import msvcrt
+
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 def _jinn_runs() -> bool:
     try:
         with socket.create_connection(("127.0.0.1", int(os.environ.get("JINN_PORT", "8786"))), timeout=0.3):
@@ -564,37 +641,44 @@ async def _unless_he_comes(step: Any, quiet: bool) -> str:
 
 
 async def run(minutes: float = 1e9, quiet: bool = True, tell: Any = None) -> None:
-    """Study until the time is over. Steps aside when Saif needs the laptop, on battery and when it is hot."""
+    """Study until the time is over. The laptop's own model works only when Saif is away, on mains and when
+    it is cool. Reading with the online brain goes on beside his work."""
+    from . import brain
+
     FOLDER.mkdir(parents=True, exist_ok=True, mode=0o700)
     with open(FOLDER / "study.lock", "w") as lock:
         while True:
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _hold(lock)
                 break
             except OSError:  # another one is studying already
                 if not quiet:
                     return
                 await asyncio.sleep(30)
-        end = time.monotonic() + minutes * 60
+        end, turn = time.monotonic() + minutes * 60, 0
         record = _record()
         while time.monotonic() < end:
             if not quiet and _jinn_runs():
                 break  # Saif has opened Jinn: it goes on by itself there, and steps aside when he talks
-            if quiet and time.monotonic() - LAST_USED[0] < QUIET or not on_mains() or heat() > HOTTEST or not await _room():
+            away = time.monotonic() - LAST_USED[0]
+            here = on_mains() and heat() <= HOTTEST and not (quiet and away < QUIET) and await _room()
+            if not here and not (brain.nvidia_key() and (away > QUIET_ONLINE or not quiet) and brain.free_memory() > 1.3):
                 _busy[0] = ""
-                await asyncio.sleep(20 if quiet else 8)
+                await asyncio.sleep(12 if quiet else 8)
                 continue
             try:
-                cool = heat()
-                if not record["exams"] or len(NOTES.notes) - record["exams"][-1]["notes"] >= 100:
+                if here and (not record["exams"] or len(NOTES.notes) - record["exams"][-1]["notes"] >= 100):
                     _busy[0] = "its own exam"
                     said = f"exam: {await exam(record)}"
                 else:
-                    said = await _unless_he_comes(lesson(record), quiet)
+                    turn += 1
+                    # When both ways are open they take turns: reading online costs the laptop nothing.
+                    said = await _unless_he_comes(lesson(record) if here and (turn % 3 == 0 or not brain.nvidia_key()) else reading(record), quiet)
             except _HeIsHere:
                 _busy[0] = ""
                 continue
-            except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
+            except (aiohttp.ClientError, asyncio.TimeoutError, OSError, brain.BrainError) as exc:
+                _busy[0] = ""
                 said = f"{type(exc).__name__}: {exc}"
                 await asyncio.sleep(30)
             _save(record)

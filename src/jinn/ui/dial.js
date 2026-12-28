@@ -1,4 +1,6 @@
-/* Jinn's body: rings round the core, like the dial of an instrument that is alive. Nothing on it is
+/* Jinn's body: rings round the core, like the dial of an instrument that is alive. Each ring hangs by itself:
+   while he speaks, or while Jinn works, every one turns over its own axis, in a direction and at a pace that
+   changes by chance, as in a gyroscope. At rest they come back into one plane, one after the other. Nothing on it is
    decoration: the outer ring is the time, then battery, memory and processor, then what it knows,
    field by field, then the voice. At rest they lie in one plane and can be read. When he speaks they
    part along their axis, like the barrel of a lens through which his words go; while Jinn works the
@@ -20,16 +22,20 @@
   let clock = 0, open = 0, loud = 0, waves = [], sinceWave = 0;
   const bars = new Float32Array(72);
   // All rings share one axis. d is where a ring sits on it, z how it is turned in itself.
-  const RINGS = [1, 0.905, 0.815, 0.7, 0.6].map((r) => ({ r, d: 0, z: 0, vz: 0 }));
+  const RINGS = [1, 0.905, 0.815, 0.7, 0.6].map((r, i) => ({ r, d: 0, z: 0, vz: 0, a: 0, b: 0, va: 0, vb: 0, wa: 0, wb: 0, until: 0, slow: 5 - i * 0.6 }));
+  const wander = (ring, lively) => { // a new direction, never the one of its neighbour
+    const way = Math.random() * TAU, pace = lively * (0.55 + Math.random() * 0.75);
+    ring.wa = Math.cos(way) * pace, ring.wb = Math.sin(way) * pace, ring.until = clock + 1.6 + Math.random() * 2.6;
+  };
+  const LIVELY = { idle: 0, ask: 0, error: 0, listen: 1.25, work: 1.5, hard: 2.1, speak: 0.9 };
   const axis = { x: 0, y: 0 };
-  let whirl = 0;
   // How the axis leans (x up and down, y to the side), how far the rings part, and how fast each turns.
   const LOOKS = {
     idle: () => [0, 0, 0, [0, 0, 0.03, -0.02, 0.05]],
-    listen: (t) => [0.2 + Math.sin(t * 0.5) * 0.05, -0.98 + Math.sin(t * 0.37) * 0.08, 0.3, [0.05, -0.08, 0.1, -0.05, 0.3]],
-    work: (t) => [0.42 + Math.sin(t * 0.43) * 0.18, Math.sin(t * 0.31) * 0.95, 0.2, [0.16, -0.32, 0.4, -0.55, 0.9]],
-    hard: (t) => [0.5 + Math.sin(t * 0.6) * 0.35, Math.sin(t * 0.47) * 1.15, 0.34, [0.3, -0.6, 0.75, -1, 1.6]],
-    speak: (t) => [0.12 + Math.sin(t * 0.5) * 0.05, 0.62 + Math.sin(t * 0.4) * 0.08, 0.13, [0.03, -0.05, 0.07, 0.04, -0.2]],
+    listen: (t) => [0.16 + Math.sin(t * 0.5) * 0.05, Math.sin(t * 0.37) * 0.12, 0.05, [0.05, -0.08, 0.1, -0.05, 0.3]],
+    work: (t) => [0.14 + Math.sin(t * 0.43) * 0.1, Math.sin(t * 0.31) * 0.2, 0.04, [0.16, -0.32, 0.4, -0.55, 0.9]],
+    hard: (t) => [0.18 + Math.sin(t * 0.6) * 0.15, Math.sin(t * 0.47) * 0.25, 0.05, [0.3, -0.6, 0.75, -1, 1.6]],
+    speak: (t) => [0.08 + Math.sin(t * 0.5) * 0.05, Math.sin(t * 0.4) * 0.12, 0.05, [0.03, -0.05, 0.07, 0.04, -0.2]],
     ask: () => [0, 0, 0, [0, 0, 0, 0, 0]],
     error: () => [0.25, -0.4, 0.1, [0, 0, 0, 0, 0]],
   };
@@ -48,20 +54,38 @@
     const warm = state === "listen" ? SNOW : ICE, edge = about.asks ? SUN : state === "error" ? ROSE : warm, flat = 1 - Math.min(1, open * 1.4);
     const [lean, side, part, spins] = LOOKS[look](calm ? 0 : clock);
     axis.x += (lean - axis.x) * soft;
-    // While it listens the rings go all the way round with the ball, like a globe in its stand.
-    if (look === "listen" && !calm) (whirl += (0.72 - whirl) * soft), (axis.y -= whirl * dt);
-    else (whirl = 0), (axis.y -= Math.round((axis.y - side) / TAU) * TAU), (axis.y += (side - axis.y) * soft);
+    axis.y += (side - axis.y) * soft;
     RINGS.forEach((ring, i) => {
       const to = part * (2 - i) * (1 + loud * (state === "speak" ? 1.5 : 0.35) * Math.sin(clock * 11 - i * 0.9) * 0.4);
       ring.d += (to - ring.d) * (calm ? 1 : 1 - Math.exp(-dt * (5 - i * 0.55))); // one after the other, the outermost first
       ring.vz += (spins[i] - ring.vz) * soft;
       ring.z += ring.vz * dt * (calm ? 0 : 1);
+      const lively = calm ? 0 : LIVELY[look] || 0;
+      if (lively) {
+        if (clock > ring.until || !ring.free) wander(ring, lively), (ring.free = true);
+        const k = 1 - Math.exp(-dt * 1.7); // it leans into a new direction, it never jerks
+        ring.va += (ring.wa - ring.va) * k, ring.vb += (ring.wb - ring.vb) * k;
+        ring.a += ring.va * dt * (1 + loud * 0.8), ring.b += ring.vb * dt * (1 + loud * 0.8);
+      } else if (ring.a || ring.b) { // home the shorter way, softly, with what it still has of its swing
+        ring.free = false;
+        for (const [at, v] of [["a", "va"], ["b", "vb"]]) {
+          const to = Math.round(ring[at] / TAU) * TAU, pull = 2.6 + i * 0.35;
+          ring[v] += ((to - ring[at]) * pull * pull - 2 * pull * ring[v]) * dt, ring[at] += ring[v] * dt;
+          if (Math.abs(to - ring[at]) < 0.0015 && Math.abs(ring[v]) < 0.003) ring[at] = ring[v] = 0;
+        }
+      }
+      ring.ca = Math.cos(ring.a), ring.sa = Math.sin(ring.a), ring.cb = Math.cos(ring.b), ring.sb = Math.sin(ring.b);
       if (look === "idle" && i < 2) ring.z += (Math.round(ring.z / TAU) * TAU - ring.z) * soft; // time and gauges come to stand upright
     });
     const cx = Math.cos(axis.x), sx = Math.sin(axis.x), cy = Math.cos(axis.y), sy = Math.sin(axis.y);
     /** A point of a ring on the screen, and whether it is behind. */
     const at = (ring, turn, far = 1, deep = 0) => {
-      const a = turn + ring.z - Math.PI / 2, x = Math.cos(a) * ring.r * far, y = Math.sin(a) * ring.r * far, z = ring.d + deep;
+      const a = turn + ring.z - Math.PI / 2;
+      let x = Math.cos(a) * ring.r * far, y = Math.sin(a) * ring.r * far, z = ring.d + deep;
+      if (ring.ca !== undefined && (ring.a || ring.b)) { // over its own axis first
+        const y0 = y * ring.ca - z * ring.sa, z0 = z * ring.ca + y * ring.sa;
+        (y = y0), ([x, z] = [x * ring.cb + z0 * ring.sb, z0 * ring.cb - x * ring.sb]);
+      }
       const x1 = x * cy + z * sy, z1 = z * cy - x * sy, y1 = y * cx - z1 * sx, z2 = z1 * cx + y * sx, near = 3.6 / (3.6 - z2);
       return [ox + x1 * near * r, oy + y1 * near * r, z2 - ring.d * cy * cx];
     };
@@ -117,10 +141,6 @@
     ticks(RINGS[3], 72, (i) => (inward ? 1 : -1) * (0.012 + bars[i] * 0.3), inward && loud > 0.03 ? SNOW : ICE, 2, 0.4 + loud * 0.6);
 
     { const glow = r * (0.42 + loud * 0.34 + open * 0.08); g.glow(ox, oy, glow, about.asks ? SUN : { listen: SNOW, tool: MINT, hard: LILAC, error: ROSE }[state] || ICE, 0.75), g.dot(ox, oy, r * (0.022 + loud * 0.03), "#ffffff", 0.95); }
-    if (open > 0.05) { // the axis itself: the way of the words
-      const p = at({ r: 0, d: 0.95, z: 0 }, 0), q = at({ r: 0, d: -0.95, z: 0 }, 0);
-      g.way([p, q], warm, 1.3, 0.4 * open, 9, 7, (inward ? -1 : 1) * clock * 60);
-    }
     const parts = look === "hard" ? 9 : 6;
     for (let i = 0; i < parts; i++) arc(RINGS[4], (i / parts) * TAU, ((i + 0.55) / parts) * TAU, state === "tool" ? MINT : state === "hard" ? LILAC : edge, 2, 0.25 + open * 0.55);
 

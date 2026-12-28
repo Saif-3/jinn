@@ -126,7 +126,7 @@ def _server(work):
 def test_a_card_laid_on_the_orb_is_this_file(home, monkeypatch):
     opened = []
 
-    async def open_file(files, file):
+    async def open_file(files, file, where=""):
         opened.append(files.path(file).name)
 
     monkeypatch.setattr(brain.desk, "open_file", open_file)
