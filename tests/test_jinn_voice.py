@@ -57,6 +57,7 @@ def test_its_own_voice_is_taken_out_of_what_he_said():
         ("the main story today is about the election", "here is the news the main story today is about the election", ""),
         ("open my downloads folder", "here is the news the main story today", "open my downloads folder"),
         ("stop", "here is the news", "stop"),
+        ("একটু আমি রাজি নাম", "একটু ভাবছি এক গ্রামে রাজু নামে এক ছেলে", ""),
         ("একটু ভাবছি ডাউনলোড ফোল্ডারটা খোলো", "একটু ভাবছি", "ডাউনলোড ফোল্ডারটা খোলো"),
     ]
     script = _page_function("notOwn") + "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([a, b]) => { const w = a.split(' '), [x, y] = notOwn(w, b.split(' ')); return w.slice(x, y).join(' '); })))"
