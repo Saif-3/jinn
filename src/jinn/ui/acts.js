@@ -795,6 +795,10 @@
       g.box(-62 + 44 * c, -44 + 84 * c, 36, 30, 4, { stroke: SNOW, wide: 2.4, inside: 0.35, fill: SUN });
       g.line([[-40, 66], [-40, 76], [40, 76], [40, 66]], e ? MINT : ICE, 3);
     },
+    live_talk(g, t, e) { // two voices, one line, no gap between them
+      for (const [y, hue, k] of [[-16, ICE, 0], [16, SUN, PI]]) { const pts = []; for (let x = -76; x <= 76; x += 4) pts.push([x, y + sin(x * 0.13 + t * 5 + k) * (4 + 13 * Math.abs(sin(t * 1.6 + k + x * 0.02)))]); g.line(pts, hue, 2.6); }
+      g.glow(0, 0, 60, e ? MINT : ICE, 0.35);
+    },
     fix_myself(g, t, e) { // a light goes through its own rings and finds the one that is broken
       const a = -PI / 2 + (e ? 5.1 : t * 1.7);
       for (const [r, w] of [[70, 3], [50, 2.4], [30, 2]]) g.ring(0, 0, r, ICE, w, 0.6, r === 50 ? 0.5 : 0, r === 50 ? TAU - 0.1 : TAU);

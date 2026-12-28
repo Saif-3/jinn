@@ -222,3 +222,6 @@ urllib3==2.8.1
     # via requests
 yarl==1.25.1
     # via aiohttp
+iniconfig==2.3.0
+pluggy==1.6.0
+pytest==9.0.2

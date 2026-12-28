@@ -37,10 +37,11 @@ if (-not (Test-Path $python)) { & $uv venv --python 3.12 (Join-Path $data 'venvs
 # Jinn runs from its own folder, so the downloaded one may be deleted afterwards.
 if ((Resolve-Path $root).Path -ne (Resolve-Path $app).Path) {
     Say 'Copying Jinn'
-    foreach ($part in 'src', 'scripts', 'requirements') {
+    foreach ($part in 'src', 'scripts', 'requirements', 'tests', 'docs', '.github') {
         robocopy (Join-Path $root $part) (Join-Path $app $part) /MIR /NFL /NDL /NJH /NJS /NP /XD __pycache__ | Out-Null
         if ($LASTEXITCODE -ge 8) { throw 'Copying did not work. Close Jinn and try again.' }
     }
+    Copy-Item (Join-Path $root '*.md') $app -Force  # with its tests Jinn can mend itself
     $global:LASTEXITCODE = 0
 }
 $env:PYTHONPATH = Join-Path $app 'src'

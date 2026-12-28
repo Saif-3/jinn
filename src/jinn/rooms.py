@@ -70,6 +70,9 @@ def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
             # "Screen on", "see on", "স্ক্রিন অন": his short words for the same eyes (28 Dec 2026).
             if re.fullmatch(_nfc(rf"(?:(?:turn|switch) )?(?:the |my |your )?(?:screen|see|sea|sight|look|স্ক্রি?ন|স্ক্রীন|সি|দেখা)(?:টা)? (?:{state}{'|of' if state == 'off' else ''}|{'অন|চালু' if state == 'on' else 'অফ|বন্ধ'})(?: ?(?:করো|কর|দাও))?|(?:turn|switch) {state} (?:the |my )?(?:screen|sight)|(?:চোখ|আই) {'অন|চোখ চালু' if state == 'on' else 'অফ'}"), said):
                 return "eyes_control", {"state": state}, done
+    if found := _LIVE.fullmatch(said):
+        off = any(x and x.startswith(("of", "stop", "close", _nfc("অফ"), _nfc("বন্ধ"))) for x in found.groups())
+        return "live_talk", {"state": "off" if off else "on"}, ("লাইভ বন্ধ। আপনার গলা এখন ল্যাপটপেই থাকে।", "Live is off.") if off else ("লাইভ চালু। এখন সাথে সাথে কথা বলব। আপনার গলা এতে Google-এ যায়।", "Live is on. Your voice goes to Google while it is on.")
     if _TEACH.fullmatch(said):
         return "visit", {"place": "hands"}, ROOMS["hands"][1:3]
     if _NOT_FOLDER.search(said) and not re.search(_nfc(r"space|স্পেস"), said):
@@ -99,6 +102,22 @@ def eyes_control(files: Files, state: str = "on") -> Result:
     SETTINGS.set("eyes", on)
     EYES.follow()
     return Result("Your eyes are on: you read the window he works in, on this computer only." if on else "Your eyes are off: you do not look at his screen.", title="Eyes on" if on else "Eyes off", show={"eyes": on})
+
+
+def live_talk(files: Files, state: str = "on") -> Result:
+    """Talking through Gemini Live: said aloud, because it is what makes a talk quick."""
+    on = state.strip().lower() not in ("off", "stop", "no", "close", "false")
+    if on:
+        from . import gemini
+
+        if not gemini.key():
+            raise ToolError("Live needs a free Gemini key first: Settings, Your AI, Google Gemini")
+    SETTINGS.set("live", on)
+    said = "Live is on: from now on you talk through Google's Gemini Live, his voice goes there while it is on." if on else "Live is off: his voice stays on this computer."
+    return Result(said, title="Live on" if on else "Live off", show={"live": on})
+
+
+_LIVE = re.compile(_nfc(r"(?:(?:turn|switch) (on|off|of) (?:the )?live(?: (?:mode|talk|voice))?|(?:turn |switch )?live(?: (?:mode|talk|voice))? (on|off|of)|(?:start|open) live(?: (?:mode|talk))?|(stop|close) live(?: (?:mode|talk))?|(?:লাইভ|live)(?: ?মোড)?(?:টা)? (?:(অন|চালু|on)|(অফ|বন্ধ|off))(?: ?(?:করো|কর|দাও|হও))?)"))
 
 
 async def show_pictures(files: Files, folder: str = "Pictures") -> Result:
@@ -138,6 +157,7 @@ def pictures_wanted(said: str) -> str | None:
 for tool in (
     Tool("visit", "Go to, open or close a part of Jinn's own window: " + "; ".join(f"{name} ({about[3]})" for name, about in ROOMS.items()), {"place": f"one of {', '.join(ROOMS)}; with “close” before it to close that part"}, visit, "Going there"),
     Tool("eyes_control", "Turn your own eyes on or off: whether you read his screen", {"state": "on or off"}, eyes_control, "Eyes"),
+    Tool("live_talk", "Turn talking through Gemini Live on or off: quick talk, but his voice goes to Google", {"state": "on or off"}, live_talk, "Live"),
     Tool("show_pictures", "Show the pictures of a folder one by one, large, in front of him", {"folder": "folder under home, for example Pictures/Screenshots"}, show_pictures, "Laying out the pictures"),
     Tool("picture_to_3d", "He wants a 3D thing made from a picture or photo: opens the place where he picks the picture and how it is built", {"file": "the picture, for example file 2, if he named one (optional)"}, lambda files, file="": Result("The place for that is open on the workbench. He picks the picture and the way himself.", title="From a picture", show={"sculpt": card(files, files.path(file)) if file.strip() else True}), "From a picture to a thing"),
 ):  # fmt: skip

@@ -276,43 +276,69 @@ def take_back(only_newer_than: float = 0) -> str:
 _WHO = """You repair Jinn, the voice assistant on Saif's computer. Jinn is written in Python (aiohttp) with a page in plain JavaScript. commands.py turns short sentences into tool calls without a model: match(text) returns Quick(tool, values, done) or None. rooms.py knows the names of its own rooms. Tools are registered in TOOLS (tools.py)."""
 
 
+async def _think(prompt: str, words: int, think: bool = True) -> str:
+    """The large online brain with time to think. A long answer is read as it comes, so that a slow one is not cut off."""
+    import aiohttp
+
+    from . import brain
+
+    key = brain.nvidia_key()
+    if not key:
+        raise ToolError("For this the online brain is needed, and its key is not set")
+    trouble = ""
+    for model, deep in ((brain.ONLINE_MODEL, think), (brain.ONLINE_MODEL, False), (brain.ONLINE_RESERVE, think)):
+        payload = {"model": model, "temperature": 0.2, "max_tokens": words, "stream": True, "chat_template_kwargs": {"enable_thinking": deep}, "messages": [{"role": "user", "content": prompt}]}
+        said = ""
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600, sock_connect=10, sock_read=90)) as http:
+                async with http.post(f"{brain.NVIDIA}/chat/completions", json=payload, headers={"Authorization": f"Bearer {key}"}) as reply:
+                    if reply.status != 200:
+                        trouble = f"error {reply.status}"
+                        await asyncio.sleep(4)
+                        continue
+                    async for line in reply.content:
+                        if line.startswith(b"data: {"):
+                            one = json.loads(line[6:])
+                            said += (one.get("choices") or [{}])[0].get("delta", {}).get("content") or ""
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
+            trouble = type(exc).__name__
+        if said.strip():
+            return said
+    raise ToolError(f"The online brain did not answer ({trouble or 'nothing came'})")
+
+
 async def mend(problem: str, learning: Any, say: Any = lambda _: None) -> dict[str, Any]:
     """Finds, writes and proves a repair. Nothing of Jinn itself is changed here."""
-    from . import brain, school
-
     record, wrong, said = happened(learning), "", ""
-    try:
-        say("looking for the place")
-        for again in range(3):
-            first = await school.ask_teacher(
-                f"{_WHO}\n\nIts functions, with their lines:\n{index()}\n\nSaif says that this is wrong:\n{problem}\n\nWhat happened in the last minutes:\n{record}\n\n"
-                'Which pieces of code must be read to find the cause and repair it? Think of the way from what he said to what was done. Answer only with JSON: {"pieces": [{"file": "commands.py", "from": 100, "to": 160}]}. At most 6 pieces, together at most 700 lines.', 6000, think=True)  # fmt: skip
-            try:
-                parts = pieces(first)
-                break
-            except ToolError:
-                if again == 2:
-                    raise
-        shown = "\n\n".join(f"=== {path.relative_to(PACKAGE).as_posix()} lines {a}-{b} ===\n" + "\n".join(path.read_text("utf-8").splitlines()[a - 1 : b]) for path, a, b in parts)
-        ask = (
-            f"{_WHO}\n\n{shown}\n\nSaif says that this is wrong:\n{problem}\n\nWhat happened in the last minutes:\n{record}\n\n"
-            "Repair the cause, as small as possible, in the same style of code, and write one test with pytest that shows it: it must fail with the code above and pass with your change. The test runs without internet, screen, microphone and models, so test the function itself, and import from jinn inside the test. "
-            "Think also of other ways in which he could say or meet the same thing, in Bangla and English.\nAnswer in exactly this form, without code fences:\n\nABOUT: one short sentence for Saif on what works now\n<<<FILE commands.py\n<<<OLD\ntext copied exactly from above, unique in the file\n<<<NEW\nwhat stands there instead\n<<<END\n<<<TEST\ndef test_short_name():\n    from jinn import commands\n    ...\n<<<END"
-        )
-        for turn in range(4):
-            say(f"writing the change, attempt {turn + 1}")
-            said = await school.ask_teacher(ask + (f"\n\nYour last answer was:\n{said[-6000:]}\n\nIt could not be used: {wrong}\nGive the whole answer again, corrected." if wrong else ""), 14000, think=True)
-            try:
-                about, new, test = parse(said)
-            except ToolError as exc:
-                wrong = str(exc)
-                continue
-            say("trying it with all my tests")
-            if wrong := await asyncio.to_thread(proved, new, test):
-                continue
-            return {"problem": problem, "about": about, "new": new, "test": test, "was": {path: path.read_text("utf-8") for path in new}, "attempts": turn + 1}
-    except brain.BrainError as exc:
-        raise ToolError(f"The online brain did not answer: {exc}") from None
+    say("looking for the place")
+    for again in range(3):
+        first = await _think(
+            f"{_WHO}\n\nIts functions, with their lines:\n{index()}\n\nSaif says that this is wrong:\n{problem}\n\nWhat happened in the last minutes:\n{record}\n\n"
+            'Which pieces of code must be read to find the cause and repair it? Think of the way from what he said to what was done. Answer only with JSON: {"pieces": [{"file": "commands.py", "from": 100, "to": 160}]}. At most 6 pieces, together at most 700 lines.', 6000, think=True)  # fmt: skip
+        try:
+            parts = pieces(first)
+            break
+        except ToolError:
+            if again == 2:
+                raise
+    shown = "\n\n".join(f"=== {path.relative_to(PACKAGE).as_posix()} lines {a}-{b} ===\n" + "\n".join(path.read_text("utf-8").splitlines()[a - 1 : b]) for path, a, b in parts)
+    ask = (
+        f"{_WHO}\n\n{shown}\n\nSaif says that this is wrong:\n{problem}\n\nWhat happened in the last minutes:\n{record}\n\n"
+        "Repair the cause, as small as possible, in the same style of code, and write one test with pytest that shows it: it must fail with the code above and pass with your change. The test runs without internet, screen, microphone and models, so test the function itself, and import from jinn inside the test. "
+        "Think also of other ways in which he could say or meet the same thing, in Bangla and English.\nAnswer in exactly this form, without code fences:\n\nABOUT: one short sentence for Saif on what works now\n<<<FILE commands.py\n<<<OLD\ntext copied exactly from above, unique in the file\n<<<NEW\nwhat stands there instead\n<<<END\n<<<TEST\ndef test_short_name():\n    from jinn import commands\n    ...\n<<<END"
+    )
+    for turn in range(4):
+        say(f"writing the change, attempt {turn + 1}")
+        said = await _think(ask + (f"\n\nYour last answer was:\n{said[-6000:]}\n\nIt could not be used: {wrong}\nGive the whole answer again, corrected." if wrong else ""), 14000, think=True)
+        try:
+            about, new, test = parse(said)
+        except ToolError as exc:
+            wrong = str(exc)
+            continue
+        say("trying it with all my tests")
+        if wrong := await asyncio.to_thread(proved, new, test):
+            continue
+        return {"problem": problem, "about": about, "new": new, "test": test, "was": {path: path.read_text("utf-8") for path in new}, "attempts": turn + 1}
     raise ToolError(f"I tried four times and could not prove a repair, so nothing was changed. The last trouble: {wrong[:220]}")
 
 

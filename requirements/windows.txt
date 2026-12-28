@@ -256,3 +256,6 @@ winrt-windows-storage-streams==4!10.0.28000.3231
     # via winrt-windows-media-control
 yarl==1.25.1
     # via aiohttp
+iniconfig==2.3.0
+pluggy==1.6.0
+pytest==9.0.2

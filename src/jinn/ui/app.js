@@ -507,6 +507,7 @@
         if (event.show?.key) setTimeout(() => showKey(event.show.key), 500);
         if (event.show?.view) setTimeout(() => look(event.show.view, lie || true), 700);
         if (event.show?.visit) visit(event.show.visit, event.show.close);
+        if (event.show?.live !== undefined) (settings.live = event.show.live), talk && setTimeout(() => (stopTalk(), setTimeout(startTalk, 500)), 4200);
         if (event.show?.eyes !== undefined) showEyes(event.show.eyes);
         if (event.show?.gallery) setTimeout(() => rooms.gallery.open(event.show.gallery), 350);
         if (event.show?.look) setTimeout(() => board.show(event.show.look), 350);
