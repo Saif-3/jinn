@@ -679,6 +679,12 @@
     });
   }
   let voiceLevels = null;
+  // What Jinn has really said aloud, and when: only this can come back into the microphone, not what merely stands on the screen.
+  const mouth = [];
+  function mouthed(text, from, long) {
+    mouth.push({ text, from, to: from + long * 1000 });
+    if (mouth.length > 40) mouth.shift();
+  }
   let levelTimer = 0;
   let lastSpoke = -1e9; // when Jinn's own voice was last in the room
   function hearVoice() {
@@ -880,6 +886,7 @@
     try {
       source.start(start);
       const mine = (voiceLevels = { ...levels, start, long: buffer.duration });
+      mouthed(text, performance.now() + (start - out.ctx.currentTime) * 1000, buffer.duration);
       music.room(true);
       hearVoice();
       setTimeout(() => talk && voiceLevels === mine && caption.say(text), Math.max(0, (start - out.ctx.currentTime) * 1000));
@@ -888,6 +895,8 @@
       if (voiceLevels === mine) voiceLevels = null;
     } finally {
       if (speaker.signal.aborted) {
+        const now = performance.now();
+        mouth.forEach((one) => (one.to = Math.min(one.to, now)));
         out.gain.gain.cancelScheduledValues(0), volume(0, 0.05);
         source.stop(out.ctx.currentTime + 0.06);
         out.ends = 0, voiceLevels = null;
@@ -1919,13 +1928,15 @@
         live.his.text += now.text;
         live.his.node ? (live.his.node.querySelector(".said, p, div")?.replaceChildren(live.his.text.trim())) : (chat.querySelector(".hello")?.remove(), (live.his.node = addUser(live.his.text.trim())));
         caption.hear(live.his.text.trim());
-        if (stops(wordsOf(live.his.text))) hush(), stop(); // also what Jinn itself is saying or doing
+        live.mute = stops(wordsOf(live.his.text)); // also what Jinn itself is saying or doing, and no "okay, I stop" after it
+        if (live.mute) hush(), stop();
         if (/[\u0980-\u09ff]/.test(now.text)) lastLanguage = "-bn"; else if (/[a-z]{3}/i.test(now.text)) lastLanguage = "-en";
       } else if (now.type === "you") {
+        if (live.mute) return;
         live.his = null;
         live.own ||= { text: "", reply: addReply() };
         live.own.text += now.text, live.own.reply.write(live.own.text), live.own.reply.tell("Live");
-      } else if (now.type === "over") live.own = live.his = null;
+      } else if (now.type === "over") (live.own = live.his = null), (live.mute = false);
       else if (now.type === "wish") {
         live.asked.add(now.id), (live.his = null);
         if (run) stop();
@@ -1935,7 +1946,7 @@
       } else if (now.type === "never mind") now.ids.forEach((id) => live.asked.delete(id));
     };
     function sing(pcm) {
-      if (question || !voiceOn) return;
+      if (question || !voiceOn || live.mute) return;
       unlockSound();
       const samples = Float32Array.from(pcm, (v) => v / 32768), buffer = out.ctx.createBuffer(1, samples.length, 24000), source = out.ctx.createBufferSource();
       buffer.copyToChannel(samples, 0), (source.buffer = buffer), source.connect(out.gain);
@@ -2225,10 +2236,10 @@
       if (mine.loud < (speaking ? 5 : 4)) return;
       turn = mine.turn = newTurn();
       turn.over = speaking;
+      turn.began = performance.now() - mine.before.length * (FRAME / RATE) * 1000;
       if (speaking) {
-        turn.checks = 3; // asked at once whether it is a person
         hold(); // Jinn gives way at the first sound of him, and goes on when it was nothing
-        setTimeout(() => held && !turn.sure && goOn(), 1000);
+        setTimeout(() => held && !turn.sure && goOn(), 1400);
       }
       turn.heard = mine.before.splice(0);
       turn.tail = turn.heard.slice();
@@ -2240,7 +2251,7 @@
     turn.tail.push(chunk);
     if (turn.tail.length > frames(8)) turn.tail.shift();
     if (!turn.sure && turn.heard.length > frames(2)) turn.heard.shift(); // only noise so far
-    if (!turn.sure && ++turn.checks % 4 === 0) isVoice(mine, turn);
+    if (!turn.sure && ++turn.checks % 4 === 0 && !turn.asking) isVoice(mine, turn);
     if (loud) {
       turn.voiced++;
       turn.fresh++;
@@ -2248,20 +2259,19 @@
       turn.wait = frames(2);
       turn.guess?.abort.abort();
       turn.guess = turn.last = null;
-      // While he goes on talking his words appear too, as long as the ears are quick enough for it.
-      if (turn.sure && !turn.peeks && turn.fresh > (turn.peeked || 0) + frames(1.6) && peekTook < 1100) {
-        turn.peeks = true, turn.peeked = turn.fresh;
-        const began = performance.now(), so = turn.parts.length;
-        recognise(turn.heard.slice(), new AbortController().signal).then(async (text) => {
-          peekTook = performance.now() - began;
-          if (text && run && !question && talk === mine && (held || stops(wordsOf(text))) && firm(text)) return;
-          if (!text || talk !== mine || run && !held || turn.parts.length !== so || question) return;
-          caption.hear(`${(await Promise.all(turn.parts)).join(" ")} ${text}`.trim());
-        }, () => {}).finally(() => (turn.peeks = false));
-      } else if (peekTook >= 1100) peekTook -= 4;
+      // While he goes on talking his words appear too. Only the small ears are asked: until 29 Dec 2026 it was the large one,
+      // and then the finished sentence had to wait up to four seconds behind these glimpses of it.
+      if (turn.sure && !turn.over && !question && turn.fresh > (turn.peeked || 0) + frames(1.2)) {
+        turn.peeked = turn.fresh;
+        const so = turn.parts.length;
+        quickly(mine, turn.heard.slice(), lastLanguage === "-bn" ? "bn" : "en").then(async (found) => {
+          if (!found?.heard || talk !== mine || mine.turn !== turn || run || turn.parts.length !== so || question || turn.said) return;
+          caption.hear(`${(await Promise.all(turn.parts)).join(" ")} ${found.heard}`.trim());
+        }, () => {});
+      }
     } else turn.quiet++;
 
-    if (turn.over && run && !question && turn.listens < 5 && turn.fresh >= frames(0.26 + 0.22 * turn.listens)) hearStop(mine, turn);
+    if (run && !question && turn.fresh >= frames(0.26) && !turn.asking && turn.heard.length > (turn.asked || 0) + frames(0.16) && turn.quiet < frames(0.5)) overhear(mine, turn);
     if (turn.quiet === frames(0.3) && turn.fresh >= frames(0.2)) {
       guessWords(mine, turn);
       judgeTurn(mine, turn);
@@ -2271,29 +2281,51 @@
     if (turn.quiet >= (turn.sure ? turn.wait : frames(0.8))) finishTurn(mine, turn);
   }
 
-  /** Real words, and not Jinn's own: it falls silent at once and listens. */
-  function firm(text) {
-    const words = wordsOf(text).filter((word) => !FILLER.has(word));
-    if (stops(wordsOf(text))) { // no waiting for the end of his sentence
+  /** One small ear, one question at a time: many at once made each of them five times slower, and "stop" came last. */
+  let waiting_ = 0;
+  function quickly(mine, chunks, which) {
+    if (waiting_) return Promise.resolve(null); // the next moment asks again, with newer sound
+    waiting_++;
+    const asked = fetch(`/api/listen?language=quick-${which}`, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(chunks) });
+    return asked.then((response) => response.ok && talk === mine ? response.json() : null, () => null).finally(() => waiting_--);
+  }
+  /** His own words silence Jinn at once; it listens then. "Stop" ends everything. Gives whether it is over. */
+  function firm(text, turn) {
+    const all = wordsOf(text);
+    if (stops(all)) { // no waiting for the end of his sentence
       if (talk) dropTurn(talk);
       stop();
       return true;
     }
-    if (words.length < 2 || isEcho(wordsOf(text))) return;
-    volume(0, 0.1);
-    clearTimeout(held?.back);
+    if (his(all, turn).filter((word) => !FILLER.has(word)).length < 2) return false;
+    give();
+    return false;
+  }
+  function give() {
+    if (!run) return;
+    hold();
+    clearTimeout(held.back); // it stays quiet until he has finished
+    if (held.silent) return;
+    held.silent = true;
+    volume(0, 0.08);
     setState("listen", "Listening");
   }
-  /** Is it "stop"? Asked while the word is still being said, not after it: two small ears need a moment only. */
-  const NEARLY = wordSet("স্টাফ স্টপস থামু থামোন ইথামোন থামব tambo tamov thamo tamo thamu stopped stops stopping chup chupa"); // what these ears wrote for "stop", "থামো" and "চুপ" on 28 Dec 2026
-  async function hearStop(mine, turn) {
-    turn.listens++;
-    const response = await fetch("/api/listen?language=stop", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(turn.tail.slice(-frames(1.6))) }).catch(() => null);
-    if (!response?.ok) return;
-    const { heard } = await response.json();
-    if (run && !question && talk === mine && heard.some((text) => { const words = wordsOf(text); return words.length < 6 && stops(words) || words.length < 4 && words.some((word) => NEARLY.has(word)); })) dropTurn(mine), stop();
+  /** Does he talk while Jinn talks or works, and does he say "stop"? Asked again and again while the words are being said. */
+  const NEARLY = wordSet("স্টাফ স্টপস স্টপ থামু থামোন ইথামোন থামব tambo tamov thamo tamo thamu tamoto stopped stops stopping chup chupa"); // what these ears wrote for "stop", "থামো" and "চুপ" on 28 Dec 2026
+  async function overhear(mine, turn) {
+    turn.asking = true, turn.asked = turn.heard.length;
+    const jinns = /[\u0980-\u09ff]/.test(mouth.at(-1)?.text || "") ? "bn" : "en";
+    // The Bengali ear is the quickest and knows both words for stop. The other turns tell what else he says.
+    const which = (turn.listens = (turn.listens || 0) + 1) % 2 ? "bn" : "en";
+    const found = await quickly(mine, turn.tail.slice(-frames(which === "bn" ? 1.6 : 2.4)), which);
+    turn.asking = false;
+    if (!found?.voice || !run || question || talk !== mine || mine.turn !== turn) return;
+    const words = wordsOf(found.heard);
+    if (words.length < 6 && stops(words) || words.length < 4 && words.some((word) => NEARLY.has(word))) return void (dropTurn(mine), stop());
+    if (music.loud) return; // the singer is not Saif
+    // An ear of the other language writes nonsense for Jinn's own echo, so only the ear of Jinn's language may say "that is somebody else".
+    if (which === jinns && his(words, turn).length > 1) turn.sure = true, give();
   }
-  let peekTook = 0; // how long the ears needed the last time
   function guessWords(mine, turn) {
     const abort = new AbortController();
     const guess = (turn.guess = turn.last = { abort, text: recognise(turn.heard.slice(), abort.signal) });
@@ -2303,7 +2335,7 @@
           turn.said = text.normalize("NFC");
           setWait(turn);
         }
-        if (run && !question && talk === mine && text && (held || stops(wordsOf(text))) && firm(text)) return;
+        if (run && !question && talk === mine && text && firm(text, turn)) return;
         if (!turn.sure || question || talk !== mine || !text) return;
         const before = (await Promise.all(turn.parts.filter((part) => part !== guess.text))).join(" ");
         if (!run || held) caption.hear(`${before} ${text}`.trim());
@@ -2359,11 +2391,15 @@
 
   // A knock or the laptop being moved is loud too, so the server checks that it is a person.
   async function isVoice(mine, turn) {
+    if (turn.asks) return;
+    turn.asks = true;
     try {
       const response = await fetch("/api/voice", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(turn.heard.slice(-frames(3))) });
       if (!response.ok || (await response.json()).voice < 0.15) return;
     } catch {
       return; // the words themselves are still checked when he stops
+    } finally {
+      turn.asks = false;
     }
     if (talk !== mine || mine.turn !== turn || turn.sure) return;
     if (music.loud && run && !question) return; // the singer is not Saif; only his "Jinn" counts, see finishTurn
@@ -2385,19 +2421,33 @@
     if (!words.length || words.length > 14) return false;
     // "Stop", and then something the ears made of a noise ("Stop ব্যস্ত ছিলাম", 28 Dec 2026): still only stop. "Stop the music" is a wish.
     if (/^(?:stop|থামো|থামুন|চুপ)$/.test(words[0]) && words.length < 9 && (/[a-z]/.test(words[0]) ? words.slice(1).some((w) => /[\u0980-\u09ff]/.test(w)) && !words.slice(1).some((w) => /[a-z]/.test(w)) : false) && !words.some((w) => /^(?:গান|মিউজিক|টাইমার|অ্যালার্ম|ট্রেনিং|হাত|ক্যামেরা|ভিডিও)/.test(w))) return true;
-    const own = run ? new Set(wordsOf(chat.lastElementChild?.textContent || "")) : new Set();
-    const his = words.filter((word) => STOPS.has(word) || !own.has(word)); // without Jinn's own words
-    return his.length < 7 && his.some((word) => STOPS.has(word)) && his.every((word) => STOPS.has(word) || BESIDE.has(word)) && (his.length === words.length || !own.has(his.find((word) => STOPS.has(word))));
+    const own = new Set(spoken(2500)), rest = words.filter((word) => STOPS.has(word) || !own.has(word)); // without Jinn's own words
+    return rest.length < 7 && rest.some((word) => STOPS.has(word)) && rest.every((word) => STOPS.has(word) || BESIDE.has(word)) && (rest.length === words.length || !own.has(rest.find((word) => STOPS.has(word))));
   }
   const wordsOf = (text) => text.normalize("NFC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
-  /** Jinn's own words, coming back from the speakers. */
-  function isEcho(words) {
-    const said = new Set(wordsOf(chat.lastElementChild?.textContent || ""));
-    return words.length > 1 && words.filter((word) => said.has(word)).length / words.length >= 0.75;
+  /** The words Jinn said aloud since that moment. An echo cannot hold any others. */
+  const spoken = (ago) => mouth.filter((one) => one.to > performance.now() - ago && one.from < performance.now()).flatMap((one) => wordsOf(one.text));
+  const heardFrom = (turn) => performance.now() - (turn?.began || performance.now() - 2000) + 700;
+  /** What is left of these words without a piece of Jinn's own voice at the beginning and at the end. [from, to] */
+  function notOwn(words, own) {
+    const line = ` ${own.join(" ")} `, known = new Set(own), said = (from, to) => line.includes(` ${words.slice(from, to).join(" ")} `);
+    let a = 0, b = words.length;
+    for (let n = words.length; n > 1; n--) if (said(0, n)) { a = n; break; }
+    for (let n = words.length - a; n > 1; n--) if (said(b - n, b)) { b -= n; break; }
+    // An echo is heard badly, so its words need not be in the same order: most of them being Jinn's is enough.
+    const left = words.slice(a, b);
+    if (left.length && left.filter((word) => known.has(word)).length / left.length >= 0.7 && left.length > 1) return [0, 0, true];
+    return left.length ? [a, b] : [0, 0];
+  }
+  /** His words among those heard while Jinn talked. */
+  function his(words, turn) {
+    const own = spoken(heardFrom(turn));
+    return own.length ? words.slice(...notOwn(words, own).slice(0, 2)) : words;
   }
 
+  let lastEnd = -1e9; // when his last question was over
   async function finishTurn(mine, turn) {
-    const { sure, over, parts } = turn, ended = performance.now() - turn.quiet * (FRAME / RATE) * 1000; // when his last word was over
+    const { sure, parts } = turn, ended = performance.now() - turn.quiet * (FRAME / RATE) * 1000; // when his last word was over
     if (turn.fresh >= frames(0.2) || (sure && !parts.length)) parts.push(turn.guess?.text || recognise(turn.heard));
     turn.guess = null;
     dropTurn(mine);
@@ -2411,11 +2461,16 @@
     }
     if (talk !== mine) return; // turned off meanwhile
     let heard = wordsOf(text);
-    if (over && heard.length > 4) { // the end of Jinn's own sentence got into the beginning of his: "My mind on the left of okay, open terminal"
-      const own = new Set(wordsOf(chat.lastElementChild?.textContent || ""));
-      let n = 0;
-      while (n < heard.length && own.has(heard[n])) n++;
-      if (n > 2 && heard.length - n > 1) (text = text.split(/\s+/).slice(n).join(" ")), (heard = wordsOf(text));
+    const own = spoken(heardFrom(turn));
+    let echo = false;
+    if (own.length && heard.length > 1 && !question) { // a piece of Jinn's own sentence got into his: "It is 11.55 p.m. Tell me a story Let me see"
+      const [from, to, loose] = notOwn(heard, own);
+      echo = to === 0 && !(loose && orders.has(text.normalize("NFC"))); // "open downloads" is a wish also while Jinn talks about them
+      // Cut in the text itself, so that its commas and capitals stay.
+      if (!echo && to && (from || to < heard.length)) {
+        const places = [...text.normalize("NFC").matchAll(/[\p{L}\p{M}\p{N}]+/gu)];
+        text = text.normalize("NFC").slice(places[from].index, to < places.length ? places[to].index : undefined).trim(), (heard = wordsOf(text));
+      }
     }
     if (question) return heard.length && question.ready ? decide(heard) : undefined;
     // Music from the loudspeakers is in the microphone too, so then he starts with "Jinn".
@@ -2425,7 +2480,7 @@
     // One or two letters are the rest of a breath, not a request.
     const filler = heard.every((word) => FILLER.has(word)) && !awaiting; // breath and hum become "হ্যাঁ" and "yeah"
     const nothing = filler || !heard.length || (heard.length === 1 && heard[0].length < 3 && !YES.has(heard[0]) && !NO.has(heard[0]));
-    if (nothing || (over && isEcho(heard))) {
+    if (nothing || echo) {
       if (mine.turn?.sure) return; // he is already saying something else
       return run ? goOn() : rest();
     }
@@ -2434,8 +2489,10 @@
       stop();
       if (enough) return;
       if (music.loud) learnPatience(false);
-      if (!answered) {
-        text = `${before} ${text}`; // he only paused in the middle of his question
+      // Only a pause in the middle of his question? Then it goes on soon. A command of its own, or something said much later, is new.
+      const AND = /^(?:and|or|but|because|which|that|with|also|then|আর|এবং|কিন্তু|কারণ|তারপর|মানে|যে|সাথে)$/;
+      if (!answered && !orders.has(text.normalize("NFC")) && (AND.test(heard[0]) || turn.began - lastEnd < 2600)) {
+        text = `${before} ${text}`;
         rows.forEach((row) => row.remove());
         learnPatience(true);
       }
@@ -2445,6 +2502,7 @@
     } else learnPatience(false);
     if (!run && stops(heard) && (heard.length < 4 || heard[0] === "stop")) return rest(); // he only made sure that it is quiet
     caption.hear(text);
+    lastEnd = ended;
     pace = { ended, heard: performance.now() };
     send(text, true);
   }

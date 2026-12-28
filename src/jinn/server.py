@@ -301,12 +301,10 @@ async def _second_opinion(state: _State, text: str) -> str:
         return ""  # clear enough, so no time is spent on it
 
     def listen() -> str:
-        from faster_whisper.audio import decode_audio
-
         latin = len(re.findall(r"[A-Za-z]+", text)) / max(1, len(re.findall(r"[A-Za-z]+|[\u0980-\u09ff]+", text)))
         said = []
         for _, sound, _ in parts:
-            audio = decode_audio(io.BytesIO(sound), sampling_rate=16000)[: 28 * 16000]
+            audio = decoded(sound)[: 28 * 16000]
             if latin < 0.6:
                 said.append(ears.second_opinion(audio))
                 continue
@@ -901,6 +899,8 @@ async def _speak(request: web.Request) -> web.Response:
     state = request.app[_STATE]
     try:
         async with state.speech_lock:
+            if _gone(request):  # he said "stop" before it was its turn
+                return _error(410, "no longer wanted")
             wav, voice = await asyncio.to_thread(_speech_wav, state.synthesize, text, voice, english)
     except Exception as exc:  # any voice failure must reach the page, not kill the chat
         return _error(500, f"{type(exc).__name__}: {exc}")
@@ -944,10 +944,27 @@ def near(audio: np.ndarray) -> np.ndarray:
     return np.clip(audio * min(14.0, max(1.0, 0.5 / max(loud, 1e-4))), -1, 1)
 
 
-def _transcribe(recording: bytes, language: str) -> str:
-    from faster_whisper.audio import decode_audio
+def decoded(recording: bytes) -> np.ndarray:
+    """Any recording as 16 kHz mono. Not with faster_whisper's own reader: it calls PyAV with a word that PyAV 19 no longer
+    knows. On the laptop Jinn was made on that library had been mended by hand, so nobody saw it, and on Windows Jinn
+    heard nothing at all (28 Dec 2026)."""
+    try:
+        return _sound(recording)  # what the page sends: nothing to convert
+    except ValueError:
+        pass
+    import av
 
-    audio = decode_audio(io.BytesIO(recording), sampling_rate=16000)
+    pieces = []
+    with av.open(io.BytesIO(recording), mode="r") as film:
+        turner = av.AudioResampler(format="s16", layout="mono", rate=16000)
+        for frame in film.decode(audio=0):
+            pieces += [part.to_ndarray().reshape(-1) for part in turner.resample(frame)]
+        pieces += [part.to_ndarray().reshape(-1) for part in turner.resample(None)]
+    return np.concatenate(pieces).astype(np.float32) / 32768 if pieces else np.zeros(0, np.float32)
+
+
+def _transcribe(recording: bytes, language: str) -> str:
+    audio = decoded(recording)
     if audio.size > MAX_AUDIO_SECONDS * 16000:
         raise ValueError(f"the recording is longer than {MAX_AUDIO_SECONDS} seconds")
     # Whisper invents words for silence and noise, so do not ask it about a recording without a voice.
@@ -991,6 +1008,10 @@ def _hear_long(audio: np.ndarray, language: str) -> str:
             loud = np.abs(piece[14 * 16000 :]).reshape(-1, 1600).mean(1)
             piece = piece[: 14 * 16000 + int(loud.argmin()) * 1600 + 800]
         audio = audio[piece.size :]
+        # A whole command in Bengali: the small ear needs a fifth of a second for it, the large one three.
+        if language.startswith("auto") and piece.size < 16000 * 6 and re.search(r"[\u0980-\u09ff]", text := ears.second_opinion(piece)) and commands.match(text) is not None:
+            texts.append(text)
+            continue
         if language.startswith("auto") and (text := ears.surely_english(piece, voice_seconds(piece), language[5:])) and not ears.phantom(text, piece, voice_seconds(piece)):
             texts.append(text)
             continue
@@ -1055,13 +1076,24 @@ def _transcribe_short(whisper: Any, audio: np.ndarray, language: str) -> str:
     return re.sub(r"^(.{8,}?|\D+?)(?:\s+\1)+$", r"\1", text, flags=re.S)
 
 
+def _gone(request: web.Request) -> bool:
+    """The page has given up this question. aiohttp does not tell; the work would be done for nobody, and what he says next would wait for it."""
+    return request.transport is None or request.transport.is_closing()
+
+
 async def _listen(request: web.Request) -> web.Response:
     """Turn a recording into text."""
     language = request.query.get("language", "auto")
-    if language == "stop":  # he talks while Jinn talks: only the two small ears, at once and beside everything else
+    if language.startswith("quick-"):  # he talks while Jinn talks: one small ear, at once and beside everything else
+        study.LAST_USED[0] = time.monotonic()
         audio = _sound(await request.read())
-        said = await asyncio.gather(*(asyncio.to_thread(ear, audio) for ear in (ears.only_words, ears.second_opinion)), return_exceptions=True)
-        return web.json_response({"heard": [t for t in said if isinstance(t, str) and t]}, headers=_NO_STORE)
+
+        def quick() -> dict:
+            if not _voice_parts(audio):
+                return {"voice": 0, "heard": ""}
+            return {"voice": 1, "heard": (ears.second_opinion if language == "quick-bn" else ears.only_words)(near(audio))}
+
+        return web.json_response(await asyncio.to_thread(quick), headers=_NO_STORE)
     if language not in ("auto", "auto-bn", "auto-en", "both", "bn", "en"):
         return _error(400, "'language' must be auto, both, bn or en")
     state = request.app[_STATE]
@@ -1073,9 +1105,15 @@ async def _listen(request: web.Request) -> web.Response:
     started = time.monotonic()
     try:
         async with state.hearing_lock:
+            if _gone(request):  # he went on talking, so nobody waits for these words any more
+                return _error(410, "no longer wanted")
+            study.LAST_USED[0] = time.monotonic()
+            ears.WANTED.set(lambda: not _gone(request))
             text = await asyncio.to_thread(state.transcribe, recording, language)
     except Exception as exc:  # any hearing failure must reach the page
         return _error(500, f"{type(exc).__name__}: {exc}")
+    if _gone(request):
+        return _error(410, "no longer wanted")
     if text and language != "both":
         state.heard[text] = (recording, language)
         while len(state.heard) > 12:

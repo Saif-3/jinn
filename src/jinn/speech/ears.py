@@ -16,6 +16,7 @@ brain can compare two versions of a word that was heard badly.
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import json
 import os
@@ -86,6 +87,9 @@ def pack() -> None:
             options.add_session_config_entry(key, value)
         onnxruntime.InferenceSession(str(FOLDER / name), options, providers=["CPUExecutionProvider"])
     (PACKED / "made-for.txt").write_text(onnxruntime.__version__, "utf-8")
+
+
+WANTED: contextvars.ContextVar = contextvars.ContextVar("wanted", default=lambda: True)  # does anybody still wait for these words?
 
 
 @functools.lru_cache(maxsize=1)
@@ -303,7 +307,7 @@ def hear(audio: np.ndarray, language: str = "auto") -> tuple[str, str, float]:
     token = int((writer.next([code, code, _PUNCTUATION, _NUMBERS, _NO_ROMAN, _NO_TIMES, _NO_SPEAKERS])[: allowed.size] + allowed).argmax())
     written: list[int] = []
     limit = 12 + int(audio.size / RATE * 9)
-    while token not in _END and len(written) < limit:
+    while token not in _END and len(written) < limit and WANTED.get()():
         written.append(token)
         if written[-8:] == [token] * 8:  # stuck
             break

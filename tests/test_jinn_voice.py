@@ -1,0 +1,64 @@
+"""Hearing, on every system: the recording has to be readable with the libraries that the installer brings."""
+
+from __future__ import annotations
+
+import io
+import json
+import shutil
+import subprocess
+import wave
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import jinn
+from jinn import server
+
+
+def _wav(rate: int, channels: int = 1) -> bytes:
+    t = np.arange(rate) / rate
+    one = (np.sin(2 * np.pi * 220 * t) * 9000).astype("<i2")
+    out = io.BytesIO()
+    with wave.open(out, "wb") as file:
+        file.setparams((channels, 2, rate, 0, "NONE", ""))
+        file.writeframes(np.repeat(one, channels).tobytes())
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("rate, channels", [(16000, 1), (48000, 1), (44100, 2)])
+def test_every_recording_becomes_the_same_kind_of_sound(rate, channels):
+    audio = server.decoded(_wav(rate, channels))
+    assert audio.dtype == np.float32 and abs(audio.size - 16000) < 400 and 0.2 < np.abs(audio).max() < 0.35
+
+
+def test_nothing_uses_the_reader_that_breaks():
+    from pathlib import Path
+
+    for file in Path(server.__file__).parent.rglob("*.py"):
+        text = file.read_text("utf-8")
+        assert "import decode_audio" not in text and "faster_whisper.audio" not in text, file.name
+
+
+def _page_function(*names: str) -> str:
+    page = (Path(jinn.__file__).parent / "ui/app.js").read_text("utf-8")
+    found = []
+    for name in names:
+        start = page.index(f"  function {name}(")
+        found.append(page[start : page.index("\n  }\n", start) + 5])
+    return "".join(found)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_its_own_voice_is_taken_out_of_what_he_said():
+    cases = [
+        ("it is 11 55 p m tell me a long story about a boy and his dog let me see", "it is 11 55 p m let me see", "tell me a long story about a boy and his dog"),
+        ("let me see", "one moment let me see", ""),
+        ("the main story today is about the election", "here is the news the main story today is about the election", ""),
+        ("open my downloads folder", "here is the news the main story today", "open my downloads folder"),
+        ("stop", "here is the news", "stop"),
+        ("একটু ভাবছি ডাউনলোড ফোল্ডারটা খোলো", "একটু ভাবছি", "ডাউনলোড ফোল্ডারটা খোলো"),
+    ]
+    script = _page_function("notOwn") + "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([a, b]) => { const w = a.split(' '), [x, y] = notOwn(w, b.split(' ')); return w.slice(x, y).join(' '); })))"
+    out = subprocess.run(["node", "-e", script, json.dumps([c[:2] for c in cases])], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    assert json.loads(out) == [c[2] for c in cases]
