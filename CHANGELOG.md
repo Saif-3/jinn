@@ -5,6 +5,7 @@
 - Hearing works on Windows: the newest PyAV no longer knew a word that faster-whisper used, so every recording failed there.
 - "Stop" ends Jinn while the word is still being said, and a new wish may be spoken into its sentence. One small ear listens at a time; before, a dozen questions at once made each of them slow.
 - Jinn knows what it said aloud and when, so its own voice is no longer taken for his words.
+- Live: what he says before the line stands is heard too, and after "stop" it stays quiet.
 - A whole Bengali command is understood by the small ear, without waiting for the large one.
 
 ## 28 December 2026, night
