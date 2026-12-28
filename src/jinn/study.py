@@ -93,7 +93,7 @@ async def think(prompt: str, words: int = 300, as_json: bool = False, system: st
 
         return re.sub(r"\A```(?:json)?\s*|\s*```\Z", "", (await school.ask_teacher(prompt, words + 200, system, quick=True)).strip())
     payload: dict[str, Any] = {
-        "model": brain.MODEL, "stream": False, "think": False, "keep_alive": "6m", "options": brain.OPTIONS | {"num_predict": words, "temperature": 0.2, "num_ctx": 6144},
+        "model": brain.MODEL, "stream": False, "think": False, "keep_alive": "6m", "options": brain.how(brain.MODEL) | {"num_predict": words, "temperature": 0.2, "num_ctx": 6144},
         "messages": [*([{"role": "system", "content": system}] if system else []), {"role": "user", "content": prompt}],
     }  # fmt: skip
     if as_json:

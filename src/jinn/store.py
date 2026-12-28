@@ -21,7 +21,7 @@ from typing import Any
 
 import aiohttp
 
-from .system import place
+from .system import hardware, place
 from .tools import ToolError
 
 MODELS = place.DATA / "models"
@@ -54,6 +54,7 @@ def _hf(repo: str, *names: str) -> dict[str, str]:
 PARTS = [
     Part("gemma", "brain", "Gemma 4 E2B", "The brain on this computer: private things, and everything when the internet is away. Good Bangla. Needs 6 GB of free memory", 4_600_000_000, "Gemma terms", "https://ollama.com/library/gemma4", ollama="gemma4:e2b", need=True),
     Part("qwen", "brain", "Qwen 3.5 2B", "The lighter brain, when memory is short", 1_900_000_000, "Apache 2.0", "https://ollama.com/library/qwen3.5", ollama="qwen3.5:2b-q4_K_M"),
+    Part("qwen4b", "brain", "Qwen 3.5 4B", "Reasons better than the other two and answers slower. For figures and longer texts. Needs 5 GB of free memory", 3_400_000_000, "Apache 2.0", "https://ollama.com/library/qwen3.5", ollama="qwen3.5:4b-q4_K_M"),
     Part("meaning", "brain", "EmbeddingGemma", "Finds what belongs together: its notes, and which tool a wish needs", 621_000_000, "Gemma terms", "https://ollama.com/library/embeddinggemma", ollama="embeddinggemma:300m", need=True),
     Part("bangla-ear", "ears", "Bangla and mixed speech", "Indic-Transcribe-Flex: Bangla with English words in it, as people really talk", 1_705_748_480, "Indic Open Model Licence", "https://huggingface.co/Mvkd2k06/indic-transcribe-flex-onnx", "indic-flex-kv", archive=_HF.format("Mvkd2k06/indic-transcribe-flex-onnx", "variants/int8/indic-transcribe-flex-int8.tar"), proof="encoder.int8.onnx.data", need=True),
     Part("turn", "ears", "Has he finished?", "Smart Turn hears from the melody whether a sentence is over", 8_679_182, "BSD 2-Clause", "https://huggingface.co/pipecat-ai/smart-turn-v3", "indic-flex-kv", _hf("pipecat-ai/smart-turn-v3", "smart-turn.onnx=smart-turn-v3.2-cpu.onnx"), need=True),
@@ -103,6 +104,7 @@ async def shown() -> dict:
     return {
         "parts": [{"id": p.id, "group": p.group, "name": p.name, "about": p.about, "size": p.size, "licence": p.licence, "page": p.page, "need": p.need, "there": there(p, names), "model": p.ollama} for p in PARTS],
         "others": [m for m in models if m["name"] not in known], "ollama": runs, "ollama_program": place.program("ollama") is not None, "doing": doing,
+        "computer": hardware.shown(),
         "free": shutil.disk_usage(place.DATA if place.DATA.exists() else Path.home()).free,
     }
 

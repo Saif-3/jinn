@@ -30,7 +30,7 @@ import aiohttp
 import numpy as np
 from aiohttp import web
 
-from jinn.system import machine, place
+from jinn.system import hardware, machine, place
 from jinn.speech import ears, english_voice, piper_bn
 from jinn import brain, commands, facts, heard, media, notices, play, redesign, review, rooms, say, school, sculpt, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
 from jinn.knowledge import NOTES
@@ -84,6 +84,7 @@ class _State:
         self.heard: OrderedDict[str, tuple[bytes, str]] = OrderedDict()  # the last recordings, by the words found in them
 
 
+_MEASURING: web.AppKey[asyncio.Task] = web.AppKey("measuring", asyncio.Task)
 _STATE: web.AppKey[_State] = web.AppKey("jinn_state", _State)
 _WARM: web.AppKey[asyncio.Task] = web.AppKey("jinn_warm_up", asyncio.Task)
 _KEY_WATCH: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_watch", asyncio.Task)
@@ -1162,6 +1163,30 @@ def create_app(
     return app
 
 
+async def _know_the_computer(app: web.Application) -> None:
+    """Once for each brain on this computer: which way does it run fastest here? Only while he does not use it."""
+
+    async def measure() -> None:
+        while True:
+            await asyncio.sleep(45)
+            try:
+                installed = await brain.installed()
+            except Exception:  # noqa: BLE001 - Ollama is not there yet
+                continue
+            left = [m for m in brain.LOCAL_MODELS if m in installed and not await asyncio.to_thread(hardware.tuned, m)]
+            if installed and not left:
+                return
+            if left and time.monotonic() - study.LAST_USED[0] > 90 and not school.running() and brain.free_memory() > brain.ROOM.get(left[0], brain.NEEDS) and (machine.heat() or 0) < 80:
+                told = await asyncio.to_thread(hardware.tune, brain.OLLAMA, left[0])
+                print(f"Jinn measured {left[0]} on this computer: {told}", flush=True)
+
+    app[_MEASURING] = asyncio.create_task(measure())  # type: ignore[misc]
+
+
+async def _stop_measuring(app: web.Application) -> None:
+    app[_MEASURING].cancel()
+
+
 async def _warm_up(app: web.Application) -> None:
     """Load the voice and the ears before they are needed, so the first use is not slow."""
 
@@ -1197,6 +1222,8 @@ def main() -> None:
     app = create_app()
     app.on_startup.append(_warm_up)
     app.on_startup.append(study.start)
+    app.on_startup.append(_know_the_computer)
+    app.on_cleanup.append(_stop_measuring)
     app.on_startup.append(notices.start)
     app.on_cleanup.append(notices.stop)
     app.on_startup.append(_open_eyes)

@@ -141,7 +141,7 @@ async def _write(messages: list[dict[str, str]]) -> str:
         except (aiohttp.ClientError, TimeoutError, KeyError, ValueError, TypeError):
             pass  # the brain on this laptop does it then
     model = await brain.fitting(brain.MODEL)
-    payload = {"model": model, "messages": messages, "stream": False, "think": False, "keep_alive": brain.KEEP_ALIVE, "options": brain.OPTIONS | {"num_predict": 3600, "num_ctx": 8192, "temperature": 0.2}}
+    payload = {"model": model, "messages": messages, "stream": False, "think": False, "keep_alive": brain.KEEP_ALIVE, "options": brain.how(brain.MODEL) | {"num_predict": 3600, "num_ctx": 8192, "temperature": 0.2}}
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600, sock_connect=5)) as http:
             async with http.post(f"{brain.OLLAMA}/api/chat", json=payload) as resp:

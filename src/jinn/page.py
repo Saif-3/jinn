@@ -451,7 +451,7 @@ async def _fill(messages: list[dict[str, str]]) -> dict[str, Any]:
     model = await brain.fitting(brain.MODEL)
     payload = {
         "model": model, "messages": messages, "format": FORM, "stream": False, "think": False, "keep_alive": brain.KEEP_ALIVE,
-        "options": brain.OPTIONS | {"num_predict": 1900, "temperature": 0.6, "repeat_penalty": 1.08},
+        "options": brain.how(brain.MODEL) | {"num_predict": 1900, "temperature": 0.6, "repeat_penalty": 1.08},
     }  # fmt: skip
     for _ in range(2):
         try:

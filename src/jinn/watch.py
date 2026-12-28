@@ -74,7 +74,7 @@ class Watcher:
 
         language = "everyday Bengali in Bengali script, calling him আপনি" if self.language == "bn" else "English"
         payload = {
-            "model": await brain.fitting(self.model or brain.MODEL), "stream": False, "think": False, "keep_alive": "10m", "options": brain.OPTIONS | {"num_predict": 90, "temperature": 0.1},
+            "model": await brain.fitting(self.model or brain.MODEL), "stream": False, "think": False, "keep_alive": "10m", "options": brain.how(brain.MODEL) | {"num_predict": 90, "temperature": 0.1},
             "messages": [{"role": "system", "content": _JUDGE.format(language=language)}, {"role": "user", "content": f"Program: {program}\nWords:\n{words}"}],
         }  # fmt: skip
         try:

@@ -49,7 +49,7 @@ READING = [
 
 
 async def _say(model: str, prompt: str, think: bool = False, words: int = 300) -> str:
-    payload = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False, "think": think, "keep_alive": "5m", "options": brain.OPTIONS | {"num_predict": words, "num_thread": 4, "temperature": 0}}
+    payload = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False, "think": think, "keep_alive": "5m", "options": brain.how(model, num_predict=words, temperature=0)}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=420, sock_connect=5)) as http:
         async with http.post(f"{brain.OLLAMA}/api/chat", json=payload) as reply:
             said = await reply.json()

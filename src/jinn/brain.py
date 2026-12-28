@@ -24,7 +24,7 @@ from typing import Any
 
 import aiohttp
 
-from .system import machine, place
+from .system import hardware, machine, place
 from . import gemini, words
 from . import workbench
 from . import facts, skills
@@ -55,10 +55,41 @@ _MAY_REPEAT = {"take_apart", "browser_go", "run_code", "window_control", "search
 # built-in graphics 3-6, and more threads only add the slow cores and make it worse.
 LOCAL_MODELS = {  # best first; what is installed is offered
     MODEL: ("Gemma 4", "Good at Bangla and at tasks."),
+    "qwen3.5:4b-q4_K_M": ("Qwen 3.5 4B", "Reasons best, answers slower."),
     "qwen3.5:2b-q4_K_M": ("Qwen 3.5", "Lighter on memory."),
 }
-OPTIONS = {"num_ctx": 8192, "num_predict": 400, "temperature": 0.3, "num_gpu": 0, "num_thread": 2}
+OPTIONS = {"num_ctx": 8192, "num_predict": 400, "temperature": 0.3}  # and what this computer does best: how()
 NEEDS = 5.6  # gigabytes free before the larger local model is loaded
+ROOM = {"qwen3.5:4b-q4_K_M": 5.0, "qwen3.5:2b-q4_K_M": 3.0}  # what others need
+
+
+def how(model: str, **more: Any) -> dict[str, Any]:
+    """The options for this brain on this computer: threads and graphics card as they were measured here."""
+    return OPTIONS | hardware.options(model) | more
+
+
+def best(work: str) -> str:
+    """The brain on this computer that was best at this work, measured here by compare.py. Of two that are nearly
+    equal the quicker one, because he waits for every answer."""
+    marks = {m: t[work] for m, t in _compared().items() if m in LOCAL_MODELS and work in t and t[work].get("of")}
+    if not marks:
+        return MODEL
+    top = max(m["right"] / m["of"] for m in marks.values())
+    return min((m for m in marks if marks[m]["right"] / marks[m]["of"] >= top - 0.07), key=lambda m: marks[m]["seconds"])
+
+
+def _compared() -> dict:
+    file = place.DATA / "knowledge/compare.json"
+    try:
+        stamp = file.stat().st_mtime
+        if _COMPARED[0] != stamp:
+            _COMPARED[:] = [stamp, json.loads(file.read_text("utf-8"))]
+        return _COMPARED[1]
+    except (OSError, ValueError):
+        return {}
+
+
+_COMPARED: list = [0.0, {}]
 LIGHT = "qwen3.5:2b-q4_K_M"
 KEEP_ALIVE = "5m"  # the local model takes up to 4.5 GB of 15
 
@@ -137,6 +168,8 @@ _BANGLISH = frozenset(
     "parba parbe parben bolo bolen bolte chai chacchi dao diye theke jonno ekta eta ota ekhon akhon "
     "bhalo valo khub kintu tahole jodi shathe sathe kaj bujhlam bujhi janao jano koto khuje".split()
 )
+if place.WINDOWS:
+    SYSTEM_PROMPT, LOCAL_PROMPT = (p.replace("Linux laptop", "Windows laptop") for p in (SYSTEM_PROMPT, LOCAL_PROMPT))
 
 
 
@@ -289,6 +322,8 @@ _HARD = re.compile(
         r"|প্রমাণ কর|সমাধান কর|সমীকরণ|ধাপে ধাপে|ভেবে|চিন্তা করে|অ্যালগরিদম|তুলনা কর"
     )
 )
+# What needs a brain that reasons over what it read, more than one that is quick with tools.
+_THINKS = re.compile(_nfc(r"(?i)\b(?:how (?:much|many)|total|sum|why|compare|difference|summar|explain|left|remaining|which one|most|least)\b|কত|কয়টা|মোট|হিসাব|কেন|তুলনা|পার্থক্য|সারাংশ|বুঝিয়ে|বাকি|সবচেয়ে|কোনটা"))
 _ONLINE_CHOICES = (
     {"id": "auto", "name": "Auto", "about": "Jinn picks: instant facts here, talk on Nemotron, hard questions with deep thinking, private things on this laptop.", "online": True},
     {"id": "online", "name": "Nemotron", "about": "Nemotron 120B online. Smart and quick.", "online": True},
@@ -299,9 +334,10 @@ _ONLINE_CHOICES = (
 def choices(installed: list[str], online: bool) -> list[dict[str, Any]]:
     """Who can answer now. The first one is the standard."""
     local = [name for name in LOCAL_MODELS if name in installed] or [MODEL]
+    own = [name for name in installed if name not in LOCAL_MODELS and not re.search(r"embed|-opencode|:cloud|-cloud", name)]  # what he added himself
     here = [
-        {"id": f"local:{name}", "name": LOCAL_MODELS[name][0], "about": f"On this laptop, nothing leaves it. {LOCAL_MODELS[name][1]}", "online": False}
-        for name in local
+        {"id": f"local:{name}", "name": LOCAL_MODELS.get(name, (name,))[0], "about": f"On this laptop, nothing leaves it. {LOCAL_MODELS.get(name, ('', 'Added by you.'))[1]}", "online": False}
+        for name in [*local, *own]
     ]
     also = [{"id": "gemini", "name": "Gemini", "about": f"Google's {gemini.model()}, with your free key. Google may use what is sent there. Private things still stay here.", "online": True}] if gemini.key() else []
     return [*(_ONLINE_CHOICES if online else (_ONLINE_CHOICES[0],) if also else ()), *also, *here]
@@ -318,7 +354,7 @@ def choose(choice: str, text: str) -> dict[str, Any]:
         return {"prefer": "gemini"}
     if choice.startswith("local"):
         name = choice.partition(":")[2]
-        return {"offline": True, "local_model": name if name in LOCAL_MODELS else ""}
+        return {"offline": True, "local_model": name if re.fullmatch(r"\w(?:[\w:-]|\.(?!\.)|/(?=\w)){1,80}", name) else ""}
     return {"deep": choice == "deep" or choice == "auto" and bool(_HARD.search(text)) and not _ABOUT_LAPTOP.search(text)}
 
 
@@ -386,7 +422,7 @@ class Brain:
 
         other: the same words as a second listening model heard them.
         """
-        local_model = local_model or MODEL
+        local_model = local_model or best("reading" if _THINKS.search(text) else "tools")
         started = time.monotonic()
         text = words.mend(_nfc(text))  # his own words, and Bangla in Latin letters read as Bangla
         in_bangla = words.banglish(text)
@@ -883,15 +919,23 @@ async def _loaded() -> set[str]:
         return set()
 
 
+async def installed() -> set[str]:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3)) as http:
+        async with http.get(f"{OLLAMA}/api/tags") as reply:
+            return {m.get("name", "") for m in (await reply.json()).get("models", [])}
+
+
 async def fitting(model: str) -> str:
     """The model he wants, or the lighter one when the laptop's memory is nearly full.
     Loading 4.5 GB into a full memory makes Linux close his programs."""
     loaded = await _loaded()
     if model in loaded:
         return model
-    for other in loaded & set(LOCAL_MODELS):  # one brain at a time: two together filled the memory and closed his browser
+    for other in {m for m in loaded if "embed" not in m}:  # one brain at a time: two together filled the memory and closed his browser
         await unload(other)
-    return model if model != MODEL or free_memory() > NEEDS else LIGHT
+    if model == LIGHT or hardware.graphics()[1] >= 5 or free_memory() > ROOM.get(model, NEEDS):
+        return model
+    return LIGHT
 
 
 async def unload(model: str) -> None:
@@ -913,7 +957,7 @@ async def wake(model: str) -> bool:
     model = await fitting(model)
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60, sock_connect=5)) as http:
-            async with http.post(f"{OLLAMA}/api/chat", json={"model": model, "messages": [], "keep_alive": KEEP_ALIVE, "options": OPTIONS}) as resp:
+            async with http.post(f"{OLLAMA}/api/chat", json={"model": model, "messages": [], "keep_alive": KEEP_ALIVE, "options": how(model)}) as resp:
                 return resp.status == 200
     except (aiohttp.ClientError, asyncio.TimeoutError):
         return False
@@ -927,7 +971,7 @@ async def _ollama(messages: list[dict[str, Any]], offered: list[str], model: str
         "stream": True,
         "think": False,
         "keep_alive": KEEP_ALIVE,
-        "options": OPTIONS | ({"num_predict": 1800} if long else {"num_predict": 170, "num_thread": 4} if quick else {}),
+        "options": how(model) | ({"num_predict": 1800} if long else {"num_predict": 170} if quick else {}),
     }
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=300, sock_connect=5)) as http:

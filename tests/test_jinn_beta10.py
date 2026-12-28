@@ -145,3 +145,31 @@ def test_stop_ends_a_long_task_at_once(tmp_path):
             assert ended and ended[0] - began < 1.5
 
     asyncio.run(go())
+
+
+# ── The computer it runs on, and the best brain for each work ─────────────
+def test_it_finds_the_fastest_way_for_this_computer(tmp_path, monkeypatch):
+    from jinn.system import hardware
+
+    monkeypatch.setattr(hardware, "FILE", tmp_path / "hardware.json")
+    monkeypatch.setattr(hardware, "cores", lambda: 6)
+    monkeypatch.setattr(hardware, "graphics", lambda: ("", 0.0))
+    assert hardware.options("a") == {"num_gpu": 0, "num_thread": 2}  # a careful guess first
+    monkeypatch.setattr(hardware, "_speed", lambda ollama, model, how: {2: 9.0, 3: 14.0, 6: 7.0}[how["num_thread"]])
+    assert hardware.tune("", "a")["num_thread"] == 3 and hardware.tuned("a")
+    assert hardware.options("a") == {"num_gpu": 0, "num_thread": 3}
+    monkeypatch.setattr(hardware, "graphics", lambda: ("RTX 4060", 8.0))  # another computer: nothing measured counts there
+    assert not hardware.tuned("a") and hardware.options("a") == {}
+
+
+def test_the_best_brain_is_taken_for_each_work(tmp_path, monkeypatch):
+    from jinn import brain
+
+    small, big = brain.LIGHT, "qwen3.5:4b-q4_K_M"
+    monkeypatch.setattr(brain.place, "DATA", tmp_path)
+    assert brain.best("reading") == brain.MODEL  # nothing measured yet
+    (tmp_path / "knowledge").mkdir()
+    marks = {brain.MODEL: {"tools": [34, 36, 4.0], "reading": [7, 14, 4.0]}, small: {"tools": [35, 36, 10.0], "reading": [8, 14, 6.0]}, big: {"tools": [35, 36, 19.0], "reading": [13, 14, 9.0]}}
+    (tmp_path / "knowledge/compare.json").write_text(json.dumps({m: {w: dict(zip(("right", "of", "seconds"), v)) for w, v in t.items()} for m, t in marks.items()}))
+    assert brain.best("tools") == brain.MODEL  # nearly as good and much quicker
+    assert brain.best("reading") == big

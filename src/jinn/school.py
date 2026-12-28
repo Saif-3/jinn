@@ -105,7 +105,7 @@ async def pupil_ready(who: str) -> bool:
         return brain.free_memory() > 1.6
     for other in loaded & set(PUPILS.values()):
         await brain.unload(other)
-    return brain.free_memory() > (brain.NEEDS if who == "gemma" else 3.4)
+    return brain.free_memory() > (brain.ROOM.get(PUPILS[who], brain.NEEDS))
 
 
 async def choose(who: str, wish: str, help_: bool = True) -> tuple[str, dict]:
