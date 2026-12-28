@@ -1011,6 +1011,10 @@ def _transcribe_short(whisper: Any, audio: np.ndarray, language: str) -> str:
 async def _listen(request: web.Request) -> web.Response:
     """Turn a recording into text."""
     language = request.query.get("language", "auto")
+    if language == "stop":  # he talks while Jinn talks: only the two small ears, at once and beside everything else
+        audio = _sound(await request.read())
+        said = await asyncio.gather(*(asyncio.to_thread(ear, audio) for ear in (ears.only_words, ears.second_opinion)), return_exceptions=True)
+        return web.json_response({"heard": [t for t in said if isinstance(t, str) and t]}, headers=_NO_STORE)
     if language not in ("auto", "auto-bn", "auto-en", "both", "bn", "en"):
         return _error(400, "'language' must be auto, both, bn or en")
     state = request.app[_STATE]

@@ -1714,7 +1714,7 @@
   // The page only carries sound: what he says goes out while he talks, what comes back is played at once.
   // A question of Jinn before something serious is still heard by the ears of this computer.
   function goLive(mine) {
-    const line = new WebSocket(`ws://${location.host}/api/live`), live = { line, ready: false, playing: [], ends: 0, his: null, own: null, asked: new Set(), tail: 0, open: false, noise: 0.01 };
+    const line = new WebSocket(`ws://${location.host}/api/live`), live = { line, ready: false, playing: [], ends: 0, his: null, own: null, asked: new Set(), tail: 0, open: false };
     line.binaryType = "arraybuffer";
     mine.live = live;
     const hush = () => { live.playing.splice(0).forEach((s) => { s.onended = null; try { s.stop(); } catch { /* over already */ } }), (live.ends = 0), (voiceLevels = null), music.room(false); };
@@ -1738,6 +1738,7 @@
         live.his.text += now.text;
         live.his.node ? (live.his.node.querySelector(".said, p, div")?.replaceChildren(live.his.text.trim())) : (chat.querySelector(".hello")?.remove(), (live.his.node = addUser(live.his.text.trim())));
         caption.hear(live.his.text.trim());
+        if (stops(wordsOf(live.his.text))) hush(), stop(); // also what Jinn itself is saying or doing
         if (/[\u0980-\u09ff]/.test(now.text)) lastLanguage = "-bn"; else if (/[a-z]{3}/i.test(now.text)) lastLanguage = "-en";
       } else if (now.type === "you") {
         live.his = null;
@@ -1768,15 +1769,13 @@
     }
   }
   /** One piece of sound for Live: only while somebody talks, with a little before and after it. */
-  function liveFrame(mine, chunk, loudness) {
-    const live = mine.live, echo = live.playing.length || performance.now() - lastSpoke < 250; // without earphones Jinn hears itself
-    const limit = Math.max(0.008, Math.min(0.05, live.noise * 3)) * (echo ? 3 : 1);
-    if (loudness < live.noise) live.noise += (loudness - live.noise) * 0.1; else live.noise *= 1.002;
+  function liveFrame(mine, chunk, loudness, limit, echo) {
+    const live = mine.live; // without earphones Jinn hears itself, so he has to be louder than that
     mine.loud = loudness > limit ? mine.loud + 1 : Math.max(0, mine.loud - 1);
     mine.before.push(chunk);
     if (mine.before.length > frames(0.4)) mine.before.shift();
     const give = (part) => live.line.send(Int16Array.from(part, (v) => Math.max(-1, Math.min(1, v)) * 32767).buffer);
-    if (loudness > limit && mine.loud >= (echo ? 5 : 2)) live.tail = frames(0.9);
+    if (loudness > limit && mine.loud >= (echo ? 4 : 2)) live.tail = frames(0.9);
     if (live.tail > 0) {
       if (!live.open) (live.open = true), mine.before.slice(0, -1).forEach(give), run || setState("listen", "Listening");
       give(chunk), live.tail--;
@@ -1888,7 +1887,7 @@
 
   async function startTalk() {
     if (talk) return stopTalk();
-    const mine = { stream: null, audio: null, level: 0, recent: [], before: [], loud: 0, peak: 0.01, bands: null, turn: null };
+    const mine = { stream: null, audio: null, level: 0, recent: [], echo: 0.01, before: [], loud: 0, peak: 0.01, bands: null, turn: null };
     talk = mine;
     if (sheetKind && sheetKind !== "ask") closeSheet();
     unlockSound();
@@ -1960,6 +1959,7 @@
     said: null, // the words so far, once known
     melody: null, // 0 to 1: does it sound finished?
     checks: 0,
+    listens: 0,
     sure: false, // it is a person, not a knock
     over: false, // he started while Jinn was speaking
   });
@@ -1978,14 +1978,18 @@
       return dropTurn(mine);
     }
 
-    if (mine.live && !question) return mine.live.ready ? liveFrame(mine, chunk, loudness) : undefined;
     const speaking = performance.now() - lastSpoke < 350; // also between two sentences
-    // The room's own noise is what is left in the quietest moments of the last four seconds.
-    mine.recent.push(loudness);
+    // The room's own noise is what is left in the quietest moments of the last four seconds. Jinn's own voice out of
+    // the loudspeakers is no noise of the room: counted as one it raised the limit so far that "stop" was never heard
+    // (28 Dec 2026). It has a measure of its own, and he only has to be louder than that.
+    if (speaking) mine.echo += (loudness - mine.echo) * 0.02;
+    else mine.recent.push(loudness);
     if (mine.recent.length > frames(4)) mine.recent.shift();
-    const floor = [...mine.recent].sort((a, b) => a - b)[mine.recent.length >> 3];
+    const floor = [...mine.recent].sort((a, b) => a - b)[mine.recent.length >> 3] ?? 0.003;
+    const base = Math.max(0.009, Math.min(0.06, floor * 3.2)), over = Math.max(base, Math.min(0.09, mine.echo * 1.7));
+    if (mine.live && !question) return mine.live.ready ? liveFrame(mine, chunk, loudness, speaking || mine.live.playing.length ? over : base, speaking) : undefined;
     let turn = mine.turn;
-    const limit = Math.max(0.009, Math.min(0.06, floor * 3.2)) * (speaking && !turn ? 2 : 1) * (turn ? 0.7 : 1);
+    const limit = turn ? base * 0.7 : speaking ? over : base;
     // One hit on a key can be louder than a vowel. Until speech has begun its peak is cut down.
     let calm = 0;
     if (!turn) for (const x of chunk) calm += Math.min(x * x, limit * limit * 16);
@@ -1994,9 +1998,14 @@
       mine.before.push(chunk);
       if (mine.before.length > frames(0.7)) mine.before.shift();
       mine.loud = loud ? mine.loud + 1 : Math.max(0, mine.loud - 1);
-      if (mine.loud < (speaking ? 6 : 4)) return;
+      if (mine.loud < (speaking ? 5 : 4)) return;
       turn = mine.turn = newTurn();
       turn.over = speaking;
+      if (speaking) {
+        turn.checks = 3; // asked at once whether it is a person
+        hold(); // Jinn gives way at the first sound of him, and goes on when it was nothing
+        setTimeout(() => held && !turn.sure && goOn(), 1000);
+      }
       turn.heard = mine.before.splice(0);
       turn.tail = turn.heard.slice();
       turn.voiced = turn.fresh = mine.loud;
@@ -2021,13 +2030,14 @@
         const began = performance.now(), so = turn.parts.length;
         recognise(turn.heard.slice(), new AbortController().signal).then(async (text) => {
           peekTook = performance.now() - began;
-          if (text && held && run && !question && talk === mine && firm(text)) return;
+          if (text && run && !question && talk === mine && (held || stops(wordsOf(text))) && firm(text)) return;
           if (!text || talk !== mine || run && !held || turn.parts.length !== so || question) return;
           caption.hear(`${(await Promise.all(turn.parts)).join(" ")} ${text}`.trim());
         }, () => {}).finally(() => (turn.peeks = false));
       } else if (peekTook >= 1100) peekTook -= 4;
     } else turn.quiet++;
 
+    if (turn.over && run && !question && turn.listens < 5 && turn.fresh >= frames(0.26 + 0.22 * turn.listens)) hearStop(mine, turn);
     if (turn.quiet === frames(0.3) && turn.fresh >= frames(0.2)) {
       guessWords(mine, turn);
       judgeTurn(mine, turn);
@@ -2050,6 +2060,14 @@
     clearTimeout(held?.back);
     setState("listen", "Listening");
   }
+  /** Is it "stop"? Asked while the word is still being said, not after it: two small ears need a moment only. */
+  async function hearStop(mine, turn) {
+    turn.listens++;
+    const response = await fetch("/api/listen?language=stop", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(turn.tail.slice(-frames(1.6))) }).catch(() => null);
+    if (!response?.ok) return;
+    const { heard } = await response.json();
+    if (run && !question && talk === mine && heard.some((text) => wordsOf(text).length < 6 && stops(wordsOf(text)))) dropTurn(mine), stop();
+  }
   let peekTook = 0; // how long the ears needed the last time
   function guessWords(mine, turn) {
     const abort = new AbortController();
@@ -2060,7 +2078,7 @@
           turn.said = text.normalize("NFC");
           setWait(turn);
         }
-        if (held && run && !question && talk === mine && text && firm(text)) return;
+        if (run && !question && talk === mine && text && (held || stops(wordsOf(text))) && firm(text)) return;
         if (!turn.sure || question || talk !== mine || !text) return;
         const before = (await Promise.all(turn.parts.filter((part) => part !== guess.text))).join(" ");
         if (!run || held) caption.hear(`${before} ${text}`.trim());
