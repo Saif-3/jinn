@@ -1004,6 +1004,7 @@ async def _ollama(messages: list[dict[str, Any]], offered: list[str], model: str
 # turned away at once, sometimes for a minute. Each of those had gone to the laptop's own model,
 # where an answer takes half a minute. Now a smaller Nemotron, which runs on other machines and
 # answers in a second, takes over until the large one has room again.
+HEDGE = 1.6  # seconds; an online brain that has not begun by then gets a rival
 _BUSY = {"until": 0.0, "answered": ONLINE_MODEL}
 _FULL = (429, 500, 502, 503, 504)
 
@@ -1016,31 +1017,56 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
     order = order if key else []
     if gemini.usable():  # his second free brain: first when he chose it, otherwise when NVIDIA has no room
         order = ["gemini", *order[:2]] if prefer == "gemini" or not order else [*order[:2], "gemini", *order[2:3]]
-    resp = None
-    for turn, model in enumerate(order):
-        last = turn == len(order) - 1
-        if turn > (0 if large else 1):
-            await asyncio.sleep(0.8)
+
+    async def ask(model: str) -> aiohttp.ClientResponse:
         if model == "gemini":
-            ask = http.post(f"{gemini.URL}/chat/completions", json=gemini.fitted(payload), headers={"Authorization": f"Bearer {gemini.key()}"})
-        else:
-            ask = http.post(f"{NVIDIA}/chat/completions", json=payload | {"model": model}, headers={"Authorization": f"Bearer {key}"})
-        try:
-            resp = await (ask if last or deep else asyncio.wait_for(ask, 6))
-        except asyncio.TimeoutError:
-            if last:
-                raise
-            resp = None
-        if resp is not None and (resp.status not in _FULL or last):
-            _BUSY["answered"] = gemini.model() if model == "gemini" else model
-            break
-        if resp is not None:
-            resp.release()
-        if model == ONLINE_MODEL:
-            _BUSY["until"] = time.monotonic() + 15
-        if model == "gemini":
-            gemini.crowded()
-    return resp
+            return await http.post(f"{gemini.URL}/chat/completions", json=gemini.fitted(payload), headers={"Authorization": f"Bearer {gemini.key()}"})
+        return await http.post(f"{NVIDIA}/chat/completions", json=payload | {"model": model}, headers={"Authorization": f"Bearer {key}"})
+
+    # Not one after the other: whoever has not begun after a moment gets a rival, and the first who answers is taken.
+    asked: dict[asyncio.Task, str] = {}
+    left, full, problem = list(order), None, None
+    try:
+        while left or asked:
+            if left:
+                model = left.pop(0)
+                if model in asked.values():  # the same server is still thinking about it
+                    continue
+                asked[asyncio.create_task(ask(model))] = model
+            done, _ = await asyncio.wait(asked, timeout=None if not left or deep else HEDGE, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                model = asked.pop(task)
+                try:
+                    resp = task.result()
+                except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+                    problem = exc
+                    continue
+                if resp.status not in _FULL:
+                    if full is not None:
+                        full.release()
+                    _BUSY["answered"] = gemini.model() if model == "gemini" else model
+                    return resp
+                if model == ONLINE_MODEL:
+                    _BUSY["until"] = time.monotonic() + 15
+                if model == "gemini":
+                    gemini.crowded()
+                if full is not None:
+                    full.release()
+                full = resp
+            if done and left and left[0] in (ONLINE_MODEL, ONLINE_RESERVE) and not asked:
+                await asyncio.sleep(0.4)  # the next knock at the same house
+    finally:
+        for task in asked:
+            task.cancel()
+            task.add_done_callback(_let_go)
+    if full is None and problem is not None:
+        raise problem
+    return full
+
+
+def _let_go(task: asyncio.Task) -> None:
+    if not task.cancelled() and not task.exception():
+        task.result().close()
 
 
 async def _nvidia(messages: list[dict[str, Any]], key: str, deep: bool, must_check: bool, plain: bool = False, large: bool = False, length: int = 400, prefer: str = "") -> AsyncIterator[str | Call | None]:

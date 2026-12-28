@@ -2250,7 +2250,7 @@
         opens("About", "", () => go("about"), VERSION),
       ];
     },
-    ai: async () => [
+    ai: () => [
       choices("Your AI", models.map((model, i) => [model.id, model.name, model.about, i ? "" : "Suggested"]), chosen().id, (id) => {
         choice = id;
         remember("jinn.model", id);
@@ -2259,12 +2259,12 @@
       }),
       tip("Names and contents of files, the screen and your messages never go online, whatever you choose here."),
       lab("The online brain"),
-      await (async () => {
+      later("NVIDIA", (async () => {
         const now = await fetch("/api/online").then((r) => r.json()).catch(() => ({ state: "offline" })), state = h("small", null, KEY_SAYS[now.state] || "");
         return h(".ln", null, h(".", null, "NVIDIA", state), h("span.r", null, h("button.btn.sec.sm", { onclick: async () => { state.textContent = "Asking…"; const then = await post("/api/online", {}).then((r) => r.json()).catch(() => ({ state: "offline" })); state.textContent = KEY_SAYS[then.state] || ""; } }, "Check now"), h("button.btn.sec.sm", { onclick: () => showKey(now.state) }, "New key")));
-      })(),
-      await geminiRow(),
-      await claudeRow(),
+      })()),
+      later("Google Gemini", geminiRow()),
+      later("Claude as a friend", claudeRow()),
     ],
     voice: () => [
       toggle("Live: talk without waiting", "Through Google’s Gemini Live. Quick and natural, but your voice goes to Google while this is on, and with a free key Google may use it to improve its products. Files, the screen and messages still stay here", settings.live, async (on) => {
@@ -2383,6 +2383,12 @@
     ],
   };
   const TITLES = { main: "Settings", ai: "Your AI", voice: "Voice", ask: "Ask before", learned: "What Jinn learned", memory: "Memory", words: "Your words", models: "Models and set-up", body: "Screen and hands", laptop: "This laptop", say: "What you can say", about: "About" };
+  /** A line that needs an answer from far away: the page opens at once, and the line fills itself when it is there. */
+  function later(name, row) {
+    const place = h(".ln", null, h(".", null, name, h("small", null, "Looking…")));
+    row.then((node) => place.replaceWith(node), () => (place.querySelector("small").textContent = "No answer. Open this page again"));
+    return place;
+  }
   async function go(name) {
     const nodes = await pages[name]();
     if (sheetKind === "ask") return; // a question goes first

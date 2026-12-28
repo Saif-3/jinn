@@ -261,3 +261,37 @@ def test_a_talk_goes_through_live(tmp_path, monkeypatch):
 
     asyncio.run(go())
     assert "bank" not in json.dumps(heard) and heard[-1]["toolResponse"]["functionResponses"][0]["scheduling"] == "SILENT"
+
+
+def test_a_slow_online_brain_gets_a_rival(monkeypatch):
+    """He asked on 28 Dec 2026 that the best and quickest brain is taken by itself."""
+    import time
+
+    from aiohttp import ClientSession, web
+    from aiohttp.test_utils import TestServer
+
+    from jinn import brain, gemini
+
+    asked = []
+
+    async def house(request):
+        body = await request.json()
+        asked.append(body["model"])
+        if body["model"] == brain.ONLINE_MODEL:
+            await asyncio.sleep(5)
+        return web.json_response({"who": body["model"]})
+
+    async def go():
+        app = web.Application()
+        app.router.add_post("/chat/completions", house)
+        async with TestServer(app) as far, ClientSession() as http:
+            monkeypatch.setattr(brain, "NVIDIA", str(far.make_url("/")).rstrip("/"))
+            monkeypatch.setattr(brain, "HEDGE", 0.2)
+            monkeypatch.setattr(gemini, "usable", lambda: False)
+            monkeypatch.setitem(brain._BUSY, "until", 0.0)
+            began = time.monotonic()
+            reply = await brain._knock(http, {"messages": []}, "k", False)
+            assert (await reply.json())["who"] == brain.ONLINE_RESERVE and time.monotonic() - began < 2
+
+    asyncio.run(go())
+    assert asked == [brain.ONLINE_MODEL, brain.ONLINE_RESERVE]
