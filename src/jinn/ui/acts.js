@@ -514,6 +514,13 @@
       const hand = (part, long, wide, fast) => { const a = mix(t * fast, part * TAU, c) - PI / 2; g.line([[-cos(a) * 8, -sin(a) * 8], [cos(a) * long, sin(a) * long]], SNOW, wide); g.glow(cos(a) * long, sin(a) * long, 12, ICE); };
       hand(h, 28, 5, 1.6), hand(m, 41, 3.4, 5.5), g.dot(0, 0, 4.4, ICE);
     },
+    weather(g, t, e) { // the sun behind a cloud, and a few drops
+      const c = e ? out(e) : 0, sway = sin(t * 0.9) * 5 * (1 - c);
+      g.glow(-26, -24, 58, SNOW, 0.35), g.ring(-26, -24, 20, SNOW, 3, 1);
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU + t * 0.35; g.line([[-26 + cos(a) * 29, -24 + sin(a) * 29], [-26 + cos(a) * (36 + 4 * sin(t * 2 + i)), -24 + sin(a) * (36 + 4 * sin(t * 2 + i))]], SNOW, 2.6); }
+      [[-22, 14, 20], [6, 2, 28], [36, 14, 19]].forEach(([x, y, r]) => g.glow(x + sway, y, r * 1.6, ICE, 0.5)), g.line([[-40 + sway, 30], [54 + sway, 30]], ICE, 5), g.ring(-22 + sway, 14, 20, ICE, 2.6, 1, PI * 0.6, PI * 1.6), g.ring(6 + sway, 2, 28, ICE, 2.6, 1, PI * 1.1, PI * 1.9), g.ring(36 + sway, 14, 19, ICE, 2.6, 1, PI * 1.5, PI * 2.45);
+      for (let i = 0; i < 4; i++) { const f = (t * 0.9 + i * 0.27) % 1; g.line([[-26 + i * 20, 42 + f * 26], [-29 + i * 20, 50 + f * 26]], ICE, 2.6, (1 - f) * (1 - c)); }
+    },
     notifications(g, t, e) {
       const ringing = e ? (1 - e) * 0.2 : 0.34;
       g.at(-34, -44, sin(t * 11) * ringing * (0.6 + 0.4 * sin(t * 2)), 1, () => {

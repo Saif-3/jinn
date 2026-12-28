@@ -162,7 +162,9 @@ def plain(text: str) -> str:
 _TOP = {"download": "Downloads", "document": "Documents", "picture": "Pictures", "video": "Videos", "music": "Music", "desktop": "Desktop"}
 _SORT = re.compile(r"(?i)(?:sort|short|organi[sz]e|tidy|arrange|clean)(?: up| out)?(?: (?:all|the|my|files|things|everything|in|inside|of))* ?(downloads?|documents?|pictures?|videos?|music|desktop)?(?: folders?)?(?: (?:up|for me|by kind|by type|properly|now))*")
 _SORT_BN = re.compile(_nfc(r"(?:আমার )?(?:ডাউনলোডস?|downloads?|ডকুমেন্টস?|documents?|পিকচারস?|pictures?|ছবির|ভিডিওস?|videos?|ডেস্কটপ|desktop)(?:[ -]?(?:ফোল্ডার|folder))?(?:টা|এর|-টা|ের)?(?: (?:ফাইল|file)(?:গুলো|গুলা|s)?)? ?(?:একটু )?(?:সর্ট|sort|সাজায়?ে?|সাজিয়ে|গুছিয়ে|গোছায়?ে?|গোছাও|সাজাও|অর্গানাইজ|organi[sz]e)(?: (?:করো|কর|করে|দাও|দেও|রাখো|দে|দিও))*"))
-_PICTURE = re.compile(r"(?i)download (?:me )?(?:any|an?|some|one|the)? ?(?:nice |random |free )?(?:images?|pictures?|photos?|pics?)(?: of (.{2,40}?))?(?: (?:on|in|into|to|for) (?:my |the )?(?:pictures?(?: folder)?|me|laptop|computer))?")
+_PICTURE = re.compile(r"(?i)download (?:me )?(?:any|an?|some|one|the)? ?(?:nice |random |free )?(?:images?|pictures?|photos?|pics?)(?: of (.{2,40}?))?(?: (?:on|in|into|to|for) (?:my |the )?(?:(downloads?|desktop)|pictures?|me|laptop|computer)(?: folder)?)?")
+_PLAY = re.compile(_nfc(r"(?:play|put on)(?: me)? (?:the (?:song|video) )?(.{3,60}?)(?: (?:song|video))?(?: (?:on|from|in) you ?tube)?|(?:ইউটিউবে |youtube-?এ )?(.{3,50}?) ?(?:গানটা|গান|ভিডিওটা)? ?(?:চালাও|বাজাও|ছাড়ো|শোনাও|প্লে করো)(?: ইউটিউবে)?|you ?tube e (.{3,50}?) (?:chalao|bajao|chharo|play koro)"))
+_NO_NAME = re.compile(_nfc(r"\b(?:it|this|that|next|previous|last|first|second|third|shorts?|games?|something|anything|some|any|my|favou?rites?|playlist|again|music|songs?|video|and|then|from|file)\b|এটা|ওটা|আবার|পরের|আগের|কিছু|একটা|আমার|^(?:গান|ভিডিও|মিউজিক)$|তারপর|আলো|ফ্যান|গল্প|খবর|পড়ে|লাইভ|হাত|কোড|ট্রেনিং"))
 _PICTURE_OF = re.compile(r"(?i)(?:yes )?(?:download|save|get)(?: me)?(?: an?| the| some| one)? (.{2,40}?) (?:images?|pictures?|photos?|pics?|wallpapers?)(?: (?:to|in|into|on|for) (?:my |the )?(downloads?|pictures?|desktop)(?: folder)?)?")
 _PAGE_PICTURE = re.compile(r"(?i)(?:download|save|get)(?: me)?(?: the| that| this)? ?(first|second|third|fourth|fifth|last|next|1st|2nd|3rd|[1-9])?(?: one)? ?(?:image|picture|photo|pic)(?: (?:you (?:can )?see|(?:from|on|in) (?:the |this |that )?(?:page|screen|web|browser|results?)|here|there))+|(?:download|save) (?:the |that )(first|second|third|last)(?: one| image| picture| photo)")
 _UNSORT = re.compile(_nfc(r"(?i)undo (?:the |that |last )?sort(?:ing)?|(?:put|bring) (?:the |my )?files back(?: where they were)?|সাজানোটা (?:ফেরত|আগের মতো).*|আগের মতো করে দাও"))
@@ -200,6 +202,12 @@ def match(text: str, on_shorts: bool = False) -> Quick | None:
         if what := (found[1] or found[2] or "").strip():
             return Quick("search_in_browser", {"query": what}, ("সার্চ করেছি, ফল সামনে।", "Here are the results."))
         return Quick("browser_go", {"action": "new_tab"}, _SAID["new_tab"])
+    from . import weather
+
+    if found := weather.wanted(said):
+        return Quick("weather", found, ("", ""))
+    if (found := _PLAY.fullmatch(said)) and not _NO_NAME.search(what := (found[1] or found[2] or found[3]).strip()) and (" " in what or "youtube" in said or _nfc("ইউটিউব") in said):
+        return Quick("play_video", {"what": what}, ("চালাচ্ছি।", "Here it comes."))
     if found := _LOUD.fullmatch(said):
         return Quick("set_volume", {"level": str(min(100, int(found[1] or found[2])))}, ("", ""))  # int() reads Bangla digits too
     if INSIDE["small"] and (found := _WINDOW.fullmatch(said)) and not _VAGUE.search(name := (found[2] or found[3]).strip()):
@@ -237,7 +245,8 @@ def match(text: str, on_shorts: bool = False) -> Quick | None:
         folder = {"d": "Downloads", "p": "Pictures"}.get((found[2] or "")[:1], "Downloads")
         return Quick("download_picture", {"about": found[1].strip(), "folder": "Desktop" if (found[2] or "").startswith("desk") else folder}, ("ছবিটা নামিয়ে রেখেছি।", "The picture is downloaded."))
     if found := _PICTURE.fullmatch(said):
-        return Quick("download_picture", {"about": (found[1] or "").strip(), "folder": "Pictures"}, ("ছবিটা Pictures ফোল্ডারে রেখেছি।", "The picture is in your Pictures folder."))
+        folder = {"dow": "Downloads", "des": "Desktop"}.get((found[2] or "")[:3], "Pictures")
+        return Quick("download_picture", {"about": (found[1] or "").strip(), "folder": folder}, (f"ছবিটা {folder} ফোল্ডারে রেখেছি।", f"The picture is in your {folder} folder."))
     if found := _SORT.fullmatch(said):
         return Quick("sort_folder", {"folder": _TOP.get((found[1] or "downloads").lower().rstrip("s"), "Downloads")}, ("", ""))
     if found := _SORT_BN.fullmatch(said):
@@ -270,6 +279,8 @@ def after(quick: Quick, result, bengali: bool) -> str:
     if quick.tool == "set_volume":
         level = result.items[0] if result.items else ""
         return (f"ভলিউম {level}।" if bengali else f"Volume {level}.") if quick.values["level"] in ("up", "down") else ("ঠিক আছে।" if bengali else "Done.")
+    if quick.tool == "weather":
+        return result.items[not bengali]
     if quick.tool == "power":
         says = {"restart": ("কয়েক সেকেন্ডে রিস্টার্ট হচ্ছে।", "Restarting in a few seconds."), "shut_down": ("কয়েক সেকেন্ডে বন্ধ হচ্ছে।", "Turning off in a few seconds."), "sleep": ("ঘুমাতে যাচ্ছে।", "Going to sleep."), "lock": ("লক করেছি।", "Locked.")}
         return says[quick.values["action"]][not bengali]

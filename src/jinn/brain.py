@@ -35,7 +35,7 @@ from .memory import MEMORY, ONLY_HERE
 from .tools import TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import commands, desk, hands, notices, page, play, program, review, space, watch  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import commands, desk, hands, notices, page, play, program, review, space, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -245,6 +245,7 @@ _PAST = re.compile(_nfc(r"(?i)\b(did|done|have you|has|earlier|before|previous(?
 _CLAIM = re.compile(
     _nfc(
         r"(?i)\bI (?:can|could)(?: ?not|n?['’]t)? (?:see|find|open|locate)\b|(?:খুঁজে|দেখতে) (?:পাইনি|পাচ্ছি)|(?:ফোল্ডারে|পেজে|ভেতরে) (?:গিয়েছি|গেছি|ঢুকেছি)|(?:ফোল্ডার|ফাইল)(?:টা)? খুঁজছি"
+        r"|\bis (?:now |already )?(?:playing|downloading|on its way)\b|\b(?:has|have) (?:now |already )?been (?:opened|sent|saved|created|deleted|moved|downloaded|started|closed)\b|(?:গান|ভিডিও)(?:টা|টি)? (?:এখন )?(?:চলছে|বাজছে|শুরু হয়েছে)"
         r"|\bI(?:'ve| have|'m| am|'ll| will)?\s+(?:just |now |already |also |going to )*(?:open|creat|made|sav|sent|send|delet|mov|renam|clos|download|play|search|click|typ|writ|wrote|brought|bring|updat|remov|sort|organi[sz]|arrang|tidy|tidied|clean|fix|start|check|group|remember|found)\w*\b"
         r"|(?:খুলে|বানিয়ে|তৈরি করে|পাঠিয়ে|মুছে|চালিয়ে|লিখে|সরিয়ে|খুঁজে|করে|এনে|রেখে) (?:দিচ্ছি|দিয়েছি|দিলাম|ফেলেছি|ফেলছি|রাখছি|রেখেছি|দেখছি|এনেছি)"
         r"|(?:তৈরি|ওপেন|সেভ|সার্চ|ডাউনলোড|প্লে|চালু|বন্ধ|পরিবর্তন|ক্লিক|open|create|play|search|save|download) কর(?:েছি|ছি|লাম)|খুলছি|খুলেছি|বানাচ্ছি|বানিয়েছি|সাজাচ্ছি|সাজিয়েছি|গুছিয়েছি|মনে রাখ(?:লাম|ব|ছি|া গেল|া হলো)|পাঠাচ্ছি|পাঠিয়েছি|চালাচ্ছি|চালিয়েছি"

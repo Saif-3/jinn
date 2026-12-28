@@ -281,3 +281,42 @@ def test_what_stands_in_a_file_is_never_answered_from_the_air():
         assert brain._IN_A_FILE.search(brain._nfc(text)), text
     for text in ("What is the capital of France?", "How are you?", "explain black holes"):
         assert not brain._IN_A_FILE.search(text)
+
+
+@pytest.mark.parametrize("said, town, day", [
+    ("What's the weather today?", "", "today"), ("how is the weather in Dhaka", "dhaka", "today"), ("weather in New York tomorrow", "new york", "tomorrow"), ("জিন, আজকের আবহাওয়া কেমন?", "", "today"),
+    ("ঢাকার আবহাওয়া কেমন", "ঢাকা", "today"), ("আগামীকাল আবহাওয়া কেমন থাকবে?", "", "tomorrow"), ("ঢাকার আজকের আবহাওয়া কেমন?", "ঢাকা", "today"), ("ajker abohawa kemon", "", "today"),
+])
+def test_the_weather_is_asked_directly(said, town, day):
+    from jinn import commands
+
+    found = commands.match(said)
+    assert found and found.tool == "weather" and found.values == {"town": brain._nfc(town), "day": day}
+
+
+@pytest.mark.parametrize("said, what", [("Play Tajdar-e-Haram on YouTube", "tajdar e haram"), ("play Hoor by Atif Aslam", "hoor by atif aslam"), ("তাজদারে হারাম গানটা চালাও", "তাজদারে হারাম")])
+def test_a_song_by_its_name_is_played_at_once(said, what):
+    from jinn import commands
+
+    found = commands.match(said)
+    assert found and found.tool == "play_video" and found.values == {"what": brain._nfc(what)}
+
+
+@pytest.mark.parametrize("said", ["play", "play it", "play the next song", "play something nice", "play my favourite", "গান চালাও", "আমাকে একটা গল্প শোনাও", "আজকের খবর শোনাও", "play youtube shorts"])
+def test_a_song_without_a_name_is_not_searched(said):
+    from jinn import commands
+
+    found = commands.match(said)
+    assert not found or found.tool != "play_video"
+
+
+def test_a_picture_goes_where_he_said():
+    from jinn import commands
+
+    for said, folder in (("Download a picture of the Eiffel Tower to downloads", "Downloads"), ("download a picture of the Eiffel Tower", "Pictures"), ("download a photo of a cat to my desktop", "Desktop")):
+        found = commands.match(said)
+        assert found.values["folder"] == folder and "to" not in found.values["about"].split() and folder in found.done[1]
+
+
+def test_it_is_playing_is_a_claim():
+    assert brain._CLAIM.search("Tajdar-e-Haram is playing in the video window") and brain._CLAIM.search(brain._nfc("গানটা চলছে।")) and not brain._CLAIM.search("The game is played by eleven people.")
