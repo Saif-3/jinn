@@ -35,6 +35,7 @@ ROOMS: dict[str, tuple[str, str, str, str]] = {
     "face": (r"(?:my )?face (?:teaching|lessons?|setup|set up|learning|page)|(?:learn|teach you) my face|আমার (?:ফেস|মুখ|চেহারা)(?:টা)? (?:শেখো|চেনো|চিনে নাও|চিনে রাখো|শিখে নাও)", "ক্যামেরায় নিজেকে দেখুন, আমি বলে দিচ্ছি।", "Look at yourself in the picture, I tell you what to do.", "learns his face, with a picture so that he can place himself"),
     "web": (r"(?:the |your )?(?:web|internet|browser)(?: page| room| view| window)?|(?:ইন্টারনেট|ব্রাউজার|ওয়েব)(?:টা|ে)?", "ব্রাউজার আমার ভেতরেই খুলেছি।", "The web, here inside.", "a browser inside Jinn's own window"),
     "calendar": (r"(?:the |my )?(?:calendar|timer|clock)|ক্যালেন্ডার(?:টা)?|টাইমার(?:টা)?|ঘড়ি(?:টা)?", "এই যে ক্যালেন্ডার।", "The calendar.", "days and a timer"),
+    "tray": (r"(?:the |your |all (?:the |your )?)?(?:tray|views|(?:main |view )?menu)|(?:ট্রে|মেনু)(?:টা)?", "এই যে ট্রে, এখান থেকে সব খোলা যায়।", "The tray. Everything opens from here.", "the tray at the bottom left with all views"),
     "small": (r"(?:the )?(?:small|mini|little) (?:bar|window|mode|size)|small|minimi[sz]ed?(?: mode)?|ছোট (?:বার|উইন্ডো|মোড)(?:ে|টা)?", "", "", "only a small bar over his other programs"),
 }
 _IN = r"(?:(?:please|now|just|jinn|can you|could you) )*(?:(?:go|come|move|switch|jump|get|take me|bring me|let me go)(?: back)?(?: in)?(?: ?to)?|open(?: up)?|show(?: me)?|start|see|display|visit)(?: (?:your|my|the|our))? "

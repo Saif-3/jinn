@@ -1127,6 +1127,15 @@
   // ── What lies open inside Jinn is put down and taken up again by its name ──
   // "Minimize the download", he said on 28 Dec 2026, with a folder open here, and Jinn looked for a window of another
   // program. So this is asked first, by the page that knows what is open. Anything else goes on to the server.
+  const tray = window.jinn.makeTray({ h, icon, still: matchMedia("(prefers-reduced-motion: reduce)").matches, small });
+  /** What of the tray stands on the screen now. It is asked again and again, because words, hands and other buttons open things too. */
+  function trayNow() {
+    if (!tray.panel.isConnected) return;
+    if (small()) tray.toggle(false), tray.quiet();
+    const paper_ = (which) => !paper.hidden && paper.dataset.is === which && paper;
+    tray.see({ space: stage.now === "space", mind: stage.now === "mind", bench: stage.now === "bench", talk: page.classList.contains("talking") && $("talk"), report: paper_("report"), manual: paper_("manual"), terminal: !$("terminal").hidden && $("terminal"), web: rooms.web.on && document.getElementById("web") });
+  }
+  setInterval(trayNow, 160);
   const inside = (() => {
     const bar = h("div", { id: "tucked", role: "toolbar", "aria-label": "Put down" }), kept = [];
     const FOLDER = "folder|downloads?|documents?|pictures?|photos?|music|videos?|desktop|files?|ফোল্ডার|ডাউনলোড|ডকুমেন্ট|পিকচার|ছবি|মিউজিক|ভিডিও";
@@ -1210,8 +1219,11 @@
       return "✓";
     }
     /** Only while Jinn fills the screen. As the small bar everything he says means his desktop. */
+    const TRAY = /^(?:(open|show|bring up)|(close|hide|shut))(?: me)?(?: the| your| all| my)*(?: view)? ?(?:tray|views|menu)$|^(?:ট্রে|মেনু|tray|menu)(?:টা)? ?(?:(খোলো|খুলো|দেখাও|open|kholo)|(বন্ধ|লুকাও|সরাও|close|bondho))(?: ?(?:করো|কর|koro))?$/;
     function obey(text) {
       if (small()) return "";
+      const tray_ = TRAY.exec(text.normalize("NFC").toLowerCase().replace(/[.!?।,]+/g, " ").trim().replace(POLITE, ""));
+      if (tray_) return tray.toggle(Boolean(tray_[1] || tray_[3])), "✓";
       const said = text.normalize("NFC").toLowerCase().replace(/[.!?।,]+/g, " ").replace(/\s+/g, " ").trim().replace(POLITE, "");
       if (said.length > 60) return "";
       return hear(text) || move(said) || press(said);
@@ -3064,6 +3076,7 @@
   function visit(name, close = false) {
     if (small() && name !== "small") setShape("full");
     if (name === "home") return goHome();
+    if (name === "tray") return tray.toggle(!close);
     if (["space", "mind", "bench"].includes(name)) return close ? stage.now === name && look(name) : (rooms.gallery.close(), rooms.web.close(), stage.now !== name && look(name));
     if (name === "talk") return converse(!close);
     if (name === "terminal") return $("terminal").hidden === close ? undefined : showTerminal();
@@ -3745,7 +3758,7 @@
     $("stop").hidden = !run;
     $("end").hidden = !talk;
     if ($("grasp")) tellSense("grasp", "hand", following, "Hand control|Work with your hand in front of the camera. No picture is kept or sent");
-    $("corner").querySelectorAll("[data-for]").forEach((node) => node.setAttribute("aria-pressed", String({ talk: page.classList.contains("talking"), terminal: !$("terminal").hidden, web: rooms.web.on }[node.dataset.for] ?? stage.now === node.dataset.for)));
+    trayNow();
     tellRegion();
   }
 
@@ -3897,22 +3910,18 @@
     put("send", "send", "Send|Enter", submit, "white");
     put("stop", "stop", "Stop|Esc", stop, "white.square");
     put("end", "close", "End the talk|Esc", () => stopTalk());
-    // Every view has its word on the thread: the same word opens it when he says it.
-    const corner = (name, word, title, onclick, target) => {
-      const node = h("button.knot", { "data-tip": title, "aria-label": word, onclick }, icon(name), h("span", null, word));
-      if (target) node.dataset.for = target;
-      if (["report", "book", "terminal", "small"].includes(name)) node.classList.add("quiet"); // with words they lay under the bar
-      $("corner").append(node);
-    };
+    // Every view lies in the tray (tray.js), and the same word opens it when he says it.
+    $("corner").append(tray.key), page.insertBefore(tray.panel, $("corner"));
+    const corner = tray.add;
     corner("talk", "Talk", "Conversation|Everything that was said", () => converse(!page.classList.contains("talking")), "talk");
     corner("space", "Space", "Your space|Folders and open windows. Say “show my space”", () => look("space"), "space");
     corner("mind", "Mind", "Jinn’s mind|What it knows, and who teaches whom. Say “show your mind”", () => look("mind"), "mind");
     corner("bench", "Bench", "Workbench|Any thing in 3D, taken apart with your hands. Say “draw a 3D car”", () => look("bench"), "bench");
     corner("globe", "Web", "The web|Inside Jinn. Say “open the web” or “search for …”", () => (rooms.web.on ? rooms.web.close() : rooms.web.open()), "web");
-    corner("report", "Report", "What Jinn has learned|Day by day, with the marks of every exam", () => showReport(), "report");
+    corner("report", "Report", "What Jinn has learned|Day by day, with the marks of every exam", () => showReport(), "report"); // the page of today
     corner("book", "Manual", "Manual|How everything is used and tested", showManual, "manual");
     corner("terminal", "Terminal", "Terminal|Type commands yourself", showTerminal, "terminal");
-    if (inWindow) corner("small", "Small", "Small bar|Lies over your other programs", () => setShape("small"));
+    if (inWindow) corner("small", "Small", "Small bar|Lies over your other programs", () => setShape("small"), "small");
     const dock = (where, name, title) => {
       const node = round(name, title, () => dockTerminal(where));
       node.dataset.dock = where;

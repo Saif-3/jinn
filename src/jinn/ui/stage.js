@@ -13,7 +13,8 @@
   const out = (x) => 1 - (1 - clamp(x)) ** 3;
   const mix = (a, b, x) => a + (b - a) * x;
   const small = () => document.body.dataset.shape === "small";
-  const FIELD = { css: ICE, html: "#5db4ff", javascript: "#86b7ff", python: "#4f8dff", devops: "#6fd0e8", architecture: "#7f9cff", design: "#a5e4ff", math: LILAC, physics: "#c9a4ff", ai: MINT, tools: SUN, bangladesh: "#ff9d7a" }; // code is blue, science violet, minds green, his own ways warm
+  // Each part of the brain has a colour of its own, so that he sees at once where one ends and the next begins.
+  const FIELD = { python: "#4f8dff", javascript: "#ffd166", html: "#ff8a5c", css: ICE, design: "#ff8fc7", architecture: "#9a8cff", devops: "#4fd1c5", tools: SUN, math: LILAC, physics: "#e08bff", ai: MINT, bangladesh: "#ff6f61" };
   const colorOf = (name) => FIELD[name] || MIST;
   const label = (key, text, x, y, color = "#c9dcf8", alpha = 1, bold = 500, size = 14) => g.say(key, text, x, y, { color, alpha, bold, size });
   let clock = 0;
@@ -208,7 +209,11 @@
   let places = []; // where every note is: [x, y, z, field, index]
   let centres = {}; // the middle of each region on the skin, and how large it is
   let born = []; // when a note came into being while he was looking
-  let ties = new Map();
+  let branches = []; // from every note to the one it grew out of: a tree of nerves in each part
+  let tracts = []; // the ways from part to part, and from each part to Jinn's own layer in the middle
+  let hubs = {}; // where the tree of each part begins, deep inside
+  let sparks = []; // thoughts on their way: a note, up its branch, over to the middle
+  const CORE = [-0.05, 0.02, 0], APART = 0.12; // so far the parts stand from each other, that each is seen as one
   const then = { at: Infinity, counts: null }; // how many notes there were at the moment he looks at
   const ORDER = ["bangladesh", "architecture", "devops", "tools", "python", "javascript", "html", "css", "design", "ai", "math", "physics"]; // what is near in life lies near here
   /** A direction, laid on the skin of the brain: x to the front, y up, z to the sides. */
@@ -221,8 +226,8 @@
   }
   const folds = (() => { // the lines between the folds, once
     const lines = [];
-    for (const side of [-1, 1]) for (let i = 0; i < 12; i++) {
-      const lean = 0.07 + (i / 11) * 2.1, line = [];
+    for (const side of [-1, 1]) for (let i = 0; i < 15; i++) {
+      const lean = 0.07 + (i / 14) * 2.15, line = [];
       for (let n = 0; n <= 76; n++) {
         const u = n / 76, a = (0.045 + 0.91 * u) * Math.PI + 0.035 * Math.sin(u * 41 + i * 1.9), w = lean + (i ? 0.105 : 0.02) * Math.sin(u * 24 + i * 2.3 + side) + (i ? 0.05 : 0) * Math.sin(u * 47 + i * 1.3);
         line.push(skin(Math.cos(a), Math.sin(a) * Math.cos(w), side * Math.sin(a) * Math.sin(w), 1.005));
@@ -251,24 +256,53 @@
       const sorted = points.slice().sort((p, q) => p[axis] - q[axis]);
       share(first, sorted.slice(0, need)), share(list.slice(half), sorted.slice(need));
     })(names, spots);
-    centres = {};
+    centres = {}, hubs = {};
+    const out_ = {};
     for (const n of names) {
       const mid = own[n].reduce((s, p) => [s[0] + p[0], s[1] + p[1], s[2] + p[2]], [0, 0, 0]), long = Math.hypot(...mid) || 1;
-      if (own[n].length) centres[n] = [...skin(mid[0] / long, mid[1] / long, mid[2] / long), Math.sqrt(own[n].length / all) * 1.05];
+      if (own[n].length) {
+        const at = skin(mid[0] / long, mid[1] / long, mid[2] / long), far = Math.hypot(...at) || 1;
+        out_[n] = at.map((v) => (v / far) * APART), centres[n] = [...at.map((v, k) => v + out_[n][k]), Math.sqrt(own[n].length / all) * 1.05];
+        hubs[n] = [...at.map((v, k) => v * 0.52 + out_[n][k]), n, -1];
+      }
       own[n].sort((p, q) => Math.hypot(p[0] - mid[0] / long, p[1] - mid[1] / long, p[2] - mid[2] / long) - Math.hypot(q[0] - mid[0] / long, q[1] - mid[1] / long, q[2] - mid[2] / long)); // it grows from its middle
     }
     for (const line of folds) for (const p of line) { // a fold has the colour of the field it lies in
       let near = 0.2, field = "";
       for (const n of names) for (let i = 0; i < own[n].length; i += 3) { const q = skins(own[n][i]), d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (d < near) (near = d), (field = n); }
-      p[3] = g.rgb(field ? colorOf(field) : "#5f86bd");
+      p[3] = g.rgb(field ? colorOf(field) : "#5f86bd"), p[4] = field, p[5] = out_[field] || [0, 0, 0];
     }
     const seen = {};
-    places = mind.nodes.map((field, i) => { const n = (seen[field] = (seen[field] ?? -1) + 1), p = own[field]?.[n] || [0, 1, 0]; return [...skin(...p, 0.965 - 0.05 * ((n * 0.618) % 1)), field, i]; });
-    ties = new Map(names.map((n) => [n, []]));
-    for (const [p, q] of mind.pairs) { // only the short ones: a long tie goes through the head and hides it
-      const x = places[p], y = places[q];
-      if (x && y && x[3] === y[3] && Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 0.34) ties.get(x[3])?.push([x, y]);
-    }
+    // Every note lies in the body of its part, not only on the skin, and holds on to the one before it that is nearest on
+    // the way to the root. So each part grows one branched tree, as nerve cells do, and a new note is a new twig.
+    const grown = Object.fromEntries(names.map((n) => [n, hubs[n] ? [{ at: hubs[n], far: 0, from: null }] : []]));
+    branches = [];
+    places = mind.nodes.map((field, i) => {
+      const n = (seen[field] = (seen[field] ?? -1) + 1), p = own[field]?.[n] || [0, 1, 0], away = out_[field] || [0, 0, 0], deep = 0.97 - 0.36 * Math.pow((n * 0.618) % 1, 1.7);
+      const at = [...skin(...p, deep).map((v, k) => v + away[k]), field, i], tree = grown[field];
+      let best = null, cost = Infinity;
+      for (const one of tree) { const d = Math.hypot(one.at[0] - at[0], one.at[1] - at[1], one.at[2] - at[2]), c = d + one.far * 0.3; if (c < cost) (cost = c), (best = one); }
+      if (!best) return at;
+      const root = best.at, before = best.from?.at || CORE, d = Math.hypot(root[0] - at[0], root[1] - at[1], root[2] - at[2]), back_ = Math.hypot(root[0] - before[0], root[1] - before[1], root[2] - before[2]) || 1;
+      const twig = { at, far: best.far + d, from: best, load: 1, mid: [0, 1, 2].map((k) => (root[k] + at[k]) / 2 + ((root[k] - before[k]) / back_) * d * 0.2) }; // it leaves in the direction in which the branch came
+      tree.push(twig), branches.push(twig), (at[5] = twig);
+      return at;
+    });
+    for (let i = branches.length - 1; i >= 0; i--) if (branches[i].from.load) branches[i].from.load += branches[i].load; // the nearer to the root, the thicker
+    // From part to part: to the two that lie nearest, and where notes of two parts really belong together.
+    const both = {}, there = names.filter((n) => hubs[n]), apart = (p, q) => Math.hypot(hubs[p][0] - hubs[q][0], hubs[p][1] - hubs[q][1], hubs[p][2] - hubs[q][2]), key = (p, q) => (p < q ? `${p}|${q}` : `${q}|${p}`);
+    for (const n of there) for (const m of there.filter((x) => x !== n).sort((p, q) => apart(n, p) - apart(n, q)).slice(0, 2)) both[key(n, m)] = 1;
+    for (const [p, q] of mind.pairs) { const x = places[p], y = places[q]; if (x && y && x[3] !== y[3] && hubs[x[3]] && hubs[y[3]]) both[key(x[3], y[3])] = (both[key(x[3], y[3])] || 0) + 1; }
+    const way = (p, q, pull, from, to, strong) => { // three threads that lie beside each other
+      for (const s of [-1, 0, 1]) {
+        const m = [0, 1, 2].map((k) => ((p[k] + q[k]) / 2) * pull + s * 0.035 * (k === 1 ? 1 : 0.6)), points = [];
+        for (let i = 0; i <= 9; i++) { const t = i / 9; points.push([0, 1, 2].map((k) => (1 - t) * (1 - t) * p[k] + 2 * t * (1 - t) * m[k] + t * t * q[k])); }
+        tracts.push({ points, from: g.rgb(from), to: g.rgb(to), strong: s ? strong * 0.6 : strong, a: p[3], b: q[3] });
+      }
+    };
+    tracts = [];
+    for (const [pair, times] of Object.entries(both).sort((p, q) => q[1] - p[1]).slice(0, 26)) { const [p, q] = pair.split("|"); way(hubs[p], hubs[q], 0.62, colorOf(p), colorOf(q), Math.min(1, 0.42 + times * 0.06)); }
+    for (const n of there) way([...hubs[n].slice(0, 3), n], [...CORE, ""], 0.8, colorOf(n), MINT, 0.5);
   }
   let sight = null, frame = { x: 0, y: 0, wide: 300 };
   function lookAtMind() {
@@ -289,6 +323,11 @@
     return [...put, { id: "jinn", name: "Jinn’s own layer", x: core[0], y: core[1], side: 0, color: MINT, core: true, mark: own ? `${own.right} of ${own.of}` : "" }, { id: "saif", name: "The judge", x, y: bottom - 6, side: 0, color: SNOW, mark: "" }];
   };
   const front = (d) => 0.13 + 0.87 * smooth((d + 0.42) / 0.75); // what lies behind shines only a little through
+  function noteNear(x, y) {
+    let best = null, near = 11;
+    for (const [nx, ny, , i] of notes) { const d = Math.hypot(nx - x, ny - y); if (d < near) (near = d), (best = i); }
+    return best;
+  }
   function drawMind(orb, ratio, dt) {
     const soft = 1 - Math.exp(-dt * 4.5), a = shown;
     if (!eye.held && !calm) {
@@ -307,25 +346,56 @@
     const zero = sight([0, 0, 0]);
     scene.camera(zero[0] - orb.x, zero[1] - orb.y, eye.big, true);
     const quiet = (eye.near ? 0.5 : 1) * a;
+    for (const [name, at] of Object.entries(centres)) { const p = sight(at.map((v, k) => (k < 3 ? v * 0.72 : v))); g.glow(p[0], p[1], at[3] * frame.wide * eye.big * 1.15, colorOf(name), 0.13 * front(p[3]) * a * (eye.near && eye.near !== name ? 0.3 : 1)); } // the light inside each part
     for (const line of folds) {
-      let before = null, was = 0, hue = null;
-      for (const point of line) { const p = sight(point), see = front(p[3]) * 0.62 * quiet; if (before) g.piece(before[0], before[1], p[0], p[1], hue, was, point[3], see, 1.5); (before = p), (was = see), (hue = point[3]); }
-    }
-    for (const [name, pairs] of ties) {
-      const color = g.rgb(colorOf(name)), dim = eye.near && eye.near !== name ? 0.25 : 1;
-      for (const [u, v] of pairs) {
-        if (u[4] >= then.at || v[4] >= then.at) continue;
-        const x = sight(u), y = sight(v);
-        g.piece(x[0], x[1], y[0], y[1], color, 0.34 * a * dim * front(x[3]), color, 0.34 * a * dim * front(y[3]), 1);
+      let before = null, was = 0, hue = null, part = null;
+      for (const point of line) {
+        const o = point[5] || [0, 0, 0], p = sight([point[0] + o[0], point[1] + o[1], point[2] + o[2]]), see = front(p[3]) * 0.46 * quiet * (eye.near && point[4] === eye.near ? 1.7 : 1);
+        if (before && part === point[4]) g.piece(before[0], before[1], p[0], p[1], hue, was, point[3], see, 1.4); // between two parts the fold is open
+        (before = p), (was = see), (hue = point[3]), (part = point[4]);
       }
     }
+    for (const one of tracts) {
+      const dim = eye.near ? (one.a === eye.near || one.b === eye.near ? 1.2 : 0.2) : 0.75;
+      let before = null;
+      one.points.forEach((point, i) => { const p = sight(point), t = i / 9, see = one.strong * 0.4 * dim * a * (0.4 + 0.6 * front(p[3])); if (before) g.piece(before[0], before[1], p[0], p[1], t < 0.55 ? one.from : one.to, before[4], t < 0.45 ? one.from : one.to, see, 1.3); before = [...p.slice(0, 4), see]; });
+    }
+    // He points at a note: the whole way from it to the root and on to the middle is lit.
+    const at_ = pointer && noteNear(...pointer), lit = new Set();
+    for (let one = at_ !== null && at_ !== undefined && places[at_]?.[5]; one; one = one.from) lit.add(one);
+    for (const one of branches) {
+      if (one.at[4] >= then.at) continue;
+      const name = one.at[3], on = lit.has(one), color = g.rgb(on ? "#ffffff" : colorOf(name)), dim = eye.near && eye.near !== name ? 0.2 : 1, x = sight(one.from.at), m = sight(one.mid), y = sight(one.at), wide = Math.min(3.6, 0.75 + Math.log2(one.load) * 0.42) * Math.min(1.5, eye.big) * (on ? 1.5 : 1);
+      const see = (p) => (on ? 0.95 : 0.24 + 0.09 * Math.min(4, Math.log2(one.load))) * a * dim * front(p[3]);
+      g.piece(x[0], x[1], m[0], m[1], color, see(x), color, see(m), wide), g.piece(m[0], m[1], y[0], y[1], color, see(m), color, see(y), wide * 0.86);
+    }
+    for (const [name, hub] of Object.entries(hubs)) { const p = sight(hub), see = front(p[3]) * a * (eye.near && eye.near !== name ? 0.25 : 1); g.glow(p[0], p[1], 20 * eye.big, colorOf(name), 0.5 * see), g.node(p[0], p[1], 3.4 * Math.min(1.6, eye.big), colorOf(name), see); }
+    // Thoughts: a light leaves a note, runs down its branch to the root, and on to the middle.
+    if (!calm && branches.length && sparks.length < (mind.studying ? 34 : 18) && Math.random() < dt * (mind.studying ? 16 : 7)) {
+      let one = branches[Math.floor(Math.random() * branches.length)];
+      if (one.at[4] < then.at) {
+        const points = [], name = one.at[3];
+        for (; one?.mid; one = one.from) points.push(one.at, one.mid);
+        points.push(hubs[name], [0, 1, 2].map((k) => (hubs[name][k] + CORE[k]) / 2 * 0.9), CORE);
+        sparks.push({ points, name, born: clock, long: 0.5 + points.length * 0.13 });
+      }
+    }
+    sparks = sparks.filter((one) => {
+      const t = (clock - one.born) / one.long;
+      if (t >= 1) return false;
+      for (let i = 0; i < 3; i++) {
+        const u = clamp(t - i * 0.025) * (one.points.length - 1), k = Math.min(one.points.length - 2, Math.floor(u)), f = u - k, p = sight([0, 1, 2].map((n) => one.points[k][n] * (1 - f) + one.points[k + 1][n] * f));
+        g.node(p[0], p[1], (2.6 - i * 0.6) * Math.min(1.5, eye.big), i ? colorOf(one.name) : "#ffffff", (1 - i * 0.3) * a * (0.35 + 0.65 * front(p[3])) * Math.min(1, (1 - t) * 6));
+      }
+      return true;
+    });
     const fresh = [], grow = Math.min(2.2, Math.max(1, eye.big * 0.95)) * Math.min(1.15, frame.wide / 330);
     notes = [];
     for (const at of places) {
       if (at[4] >= then.at) continue;
       const p = sight(at), f = front(p[3]), see = f * a * (eye.near && eye.near !== at[3] ? 0.3 : 1), color = colorOf(at[3]);
       if (then.at < places.length && at[4] > then.at - 10) fresh.push([p, at]);
-      g.glow(p[0], p[1], (5 + f * 6) * grow, color, 0.62 * see), g.dot(p[0], p[1], (1 + f * 1.1) * grow, f > 0.75 ? "#ffffff" : color, 0.95 * see);
+      g.glow(p[0], p[1], (4 + f * 5) * grow, color, 0.5 * see), g.dot(p[0], p[1], (0.9 + f * 1.05) * grow * (at_ === at[4] ? 2.4 : 1), f > 0.78 || at_ === at[4] ? "#ffffff" : color, 0.95 * see);
       if (f > 0.5) notes.push([p[0], p[1], at[3], at[4]]);
     }
     for (const [p, at] of fresh) { const t = clamp((then.at - at[4]) / 10); g.node(p[0], p[1], 5 * (1 - t) + 1.5, SNOW, a), g.ring(p[0], p[1], 6 + t * 26, colorOf(at[3]), 1.8, (1 - t) * a); } // just then it was learned
@@ -338,13 +408,17 @@
     // The names stand outside, each on a thread from its region, and move apart when they would touch.
     const tags = Object.entries(centres).map(([name, at]) => { const p = sight(at), q = sight([at[0] * 1.3, at[1] * 1.34, at[2] * 1.34]); return { name, p, x: Math.max(frame.x - frame.wide * 1.2, Math.min(frame.x + frame.wide * 1.2, q[0])), y: q[1], see: smooth((p[3] + 0.12) / 0.4) * a * (eye.near && eye.near !== name ? 0.25 : 1) }; }).filter((t) => t.see > 0.03).sort((m, n) => m.y - n.y);
     for (let round = 0; round < 3; round++) for (let i = 0; i < tags.length; i++) for (let j = i + 1; j < tags.length; j++) if (Math.abs(tags[i].x - tags[j].x) < 104 && Math.abs(tags[i].y - tags[j].y) < 38) { const push = (38 - Math.abs(tags[i].y - tags[j].y)) / 2; (tags[i].y -= push), (tags[j].y += push); }
+    for (const one of brains()) for (const tag of tags) { // the names of the parts give way to those who sit round it
+      const need = one.core ? 64 : one.id === "saif" ? 74 : 70, d = tag.y - one.y;
+      if (Math.abs(tag.x - one.x) < 104 && Math.abs(d) < need) tag.y = one.y + (d < 0 || one.id === "saif" ? -need : need);
+    }
     for (const { name, p, x, y, see } of tags) {
       g.fade([p[0], p[1]], [x, y + (p[1] > y ? 18 : -10)], colorOf(name), 1.2, 0.8 * see, 0.25 * see);
       label(`f${name}`, name === "ai" ? "AI" : name === "css" || name === "html" ? name.toUpperCase() : name[0].toUpperCase() + name.slice(1), x, y - 4, "#fff", see, 620, 16);
       label(`n${name}`, `${(then.counts ? then.counts[name] || 0 : mind.fields[name]).toLocaleString("en")} notes`, x, y + 13, "#b9d2f2", see * 0.85, 450, 13);
     }
     for (const one of brains()) {
-      const see = a * (eye.near && !one.core ? 0.35 : 1);
+      const see = a * (eye.near && !one.core ? 0.14 : 1);
       if (one.core) { const beat = 1 + Math.sin(clock * 1.6) * 0.05; g.glow(one.x, one.y, 54 * beat, MINT, 0.3 * see), g.node(one.x, one.y, 6, MINT, see), g.ring(one.x, one.y, 14 * beat, MINT, 1.6, 0.8 * see), g.say("mjinn", "Jinn’s own layer", one.x, one.y + 30, { size: 15, bold: 640, alpha: 0.95 * see, kind: "glass" }), one.mark && g.say("wjinn", one.mark, one.x, one.y + 51, { size: 13, alpha: 0.9 * see, color: "#b9f5d8" }); continue; }
       g.node(one.x, one.y, 8, one.color, see), g.ring(one.x, one.y, 17, one.color, 1.8, 0.8 * see);
       if (one.here) g.ring(one.x, one.y, 23 + Math.sin(clock * 3) * 1.5, one.color, 1, 0.5 * see); // it is in the memory now
@@ -561,10 +635,6 @@
       const p = name && city?.find(name) ? city.head(name) : null, orb = scene.place();
       return p && p[2] ? p : [orb.x, orb.y];
     },
-    noteAt(x, y) {
-      let best = null, near = 11;
-      for (const [nx, ny, , i] of notes) { const d = Math.hypot(nx - x, ny - y); if (d < near) (near = d), (best = i); }
-      return best;
-    },
+    noteAt: noteNear,
   };
 })();
