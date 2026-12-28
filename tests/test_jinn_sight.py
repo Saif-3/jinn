@@ -320,3 +320,19 @@ def test_a_picture_goes_where_he_said():
 
 def test_it_is_playing_is_a_claim():
     assert brain._CLAIM.search("Tajdar-e-Haram is playing in the video window") and brain._CLAIM.search(brain._nfc("গানটা চলছে।")) and not brain._CLAIM.search("The game is played by eleven people.")
+
+
+@pytest.mark.parametrize("said", [
+    "When I say “volume full” nothing happens at once. Fix yourself.", "you did not understand me, please fix your own code", "এটা কাজ করছে না, নিজেকে ঠিক করো", "নিজের সমস্যাটা নিজেই ঠিক করো", "nijeke thik koro", "repair yourself",
+])
+def test_fix_yourself_always_starts_a_repair(said):
+    from jinn import commands
+
+    assert commands.MEND.search(brain._nfc(said))
+
+
+@pytest.mark.parametrize("said", ["fix the bug in my program", "এই ফাইলটা ঠিক করো", "fix this error", "ঠিক আছে"])
+def test_other_repairs_are_not_about_jinn(said):
+    from jinn import commands
+
+    assert not commands.MEND.search(brain._nfc(said))

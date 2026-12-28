@@ -325,7 +325,7 @@ async def _think(prompt: str, words: int, think: bool = True) -> str:
         payload = {"model": model, "temperature": 0.2, "max_tokens": words, "stream": True, "chat_template_kwargs": {"enable_thinking": deep}, "messages": [{"role": "user", "content": prompt}]}
         said = ""
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600, sock_connect=10, sock_read=90)) as http:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=200 if deep else 100, sock_connect=10, sock_read=60)) as http:
                 async with await (gemini.ask(http, payload) if model == "gemini" else http.post(f"{brain.NVIDIA}/chat/completions", json=payload, headers={"Authorization": f"Bearer {key}"})) as reply:
                     if reply.status != 200:
                         trouble = f"error {reply.status}"
@@ -388,8 +388,17 @@ def _news(bangla: str, english: str) -> None:
 
 
 async def _go(problem: str, learning: Any) -> None:
+    KEPT.mkdir(parents=True, exist_ok=True, mode=0o700)
+    steps = KEPT / "last.log"  # every step of the last repair, for whoever wants to know why it did not work
+    steps.write_text(f"{time.strftime('%F %T')} {problem}\n", "utf-8")
+
+    def say(now: str) -> None:
+        STATE.update(doing=now)
+        with steps.open("a", encoding="utf-8") as out:
+            out.write(f"{time.strftime('%T')} {now}\n")
+
     try:
-        STATE["ready"] = await mend(problem, learning, lambda now: STATE.update(doing=now))
+        STATE["ready"] = await mend(problem, learning, say)
         _news("সমস্যাটা পেয়েছি, ঠিক করেছি, আর আমার সব পরীক্ষায় পাস করেছে। বসাতে বলুন, মেরামতটা বসাও।", f"I found it, and my repair passed all my tests: {STATE['ready']['about']} Say “install the repair” to put it in.")
     except (ToolError, OSError, ValueError, KeyError) as exc:
         KEPT.mkdir(parents=True, exist_ok=True)

@@ -226,6 +226,10 @@ _READY = {
 }
 
 
+def used_before(turn: "Turn") -> str:
+    return ", ".join(call.name for _, calls, _ in turn.work for call in calls) or "nothing"
+
+
 def _said_ready(call: Call, bengali: bool) -> str:
     """The sentence for a deed that speaks for itself."""
     if call.name == "visit" and isinstance(call.arguments, dict):
@@ -245,7 +249,7 @@ _PAST = re.compile(_nfc(r"(?i)\b(did|done|have you|has|earlier|before|previous(?
 _CLAIM = re.compile(
     _nfc(
         r"(?i)\bI (?:can|could)(?: ?not|n?['’]t)? (?:see|find|open|locate)\b|(?:খুঁজে|দেখতে) (?:পাইনি|পাচ্ছি)|(?:ফোল্ডারে|পেজে|ভেতরে) (?:গিয়েছি|গেছি|ঢুকেছি)|(?:ফোল্ডার|ফাইল)(?:টা)? খুঁজছি"
-        r"|\bis (?:now |already )?(?:playing|downloading|on its way)\b|\b(?:has|have) (?:now |already )?been (?:opened|sent|saved|created|deleted|moved|downloaded|started|closed)\b|(?:গান|ভিডিও)(?:টা|টি)? (?:এখন )?(?:চলছে|বাজছে|শুরু হয়েছে)"
+        r"|\bI(?:'m| am| will|'ll) (?:now )?(?:look|fix|repair|investigat)(?:ing)? (?:into|for|it|this|that|the cause)|\bis (?:now |already )?(?:playing|downloading|on its way)\b|\b(?:has|have) (?:now |already )?been (?:opened|sent|saved|created|deleted|moved|downloaded|started|closed)\b|(?:গান|ভিডিও)(?:টা|টি)? (?:এখন )?(?:চলছে|বাজছে|শুরু হয়েছে)"
         r"|\bI(?:'ve| have|'m| am|'ll| will)?\s+(?:just |now |already |also |going to )*(?:open|creat|made|sav|sent|send|delet|mov|renam|clos|download|play|search|click|typ|writ|wrote|brought|bring|updat|remov|sort|organi[sz]|arrang|tidy|tidied|clean|fix|start|check|group|remember|found)\w*\b"
         r"|(?:খুলে|বানিয়ে|তৈরি করে|পাঠিয়ে|মুছে|চালিয়ে|লিখে|সরিয়ে|খুঁজে|করে|এনে|রেখে) (?:দিচ্ছি|দিয়েছি|দিলাম|ফেলেছি|ফেলছি|রাখছি|রেখেছি|দেখছি|এনেছি)"
         r"|(?:তৈরি|ওপেন|সেভ|সার্চ|ডাউনলোড|প্লে|চালু|বন্ধ|পরিবর্তন|ক্লিক|open|create|play|search|save|download) কর(?:েছি|ছি|লাম)|খুলছি|খুলেছি|বানাচ্ছি|বানিয়েছি|সাজাচ্ছি|সাজিয়েছি|গুছিয়েছি|মনে রাখ(?:লাম|ব|ছি|া গেল|া হলো)|পাঠাচ্ছি|পাঠিয়েছি|চালাচ্ছি|চালিয়েছি"
@@ -490,6 +494,9 @@ class Brain:
 
         if lesson := words.taught(text):
             quick = commands.Quick("learn_word", {"said": lesson[0], "means": lesson[1]}, ("শিখে নিলাম। এখন থেকে ওটাই বুঝব।", "Learned. From now on I understand it that way."))
+        elif commands.MEND.search(text) and not session.files.program:
+            told = text if len(text) > 45 or not session.turns else f"{text} (This was just before: he said “{session.turns[-1].user[:300]}”, Jinn did {used_before(session.turns[-1])} and answered “{session.turns[-1].reply[:300]}”)"
+            quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
         else:
             quick = commands.match(text, BROWSER.on_shorts) or (commands.match(in_bangla, BROWSER.on_shorts) if in_bangla else None)
         if quick := quick or (commands.match(other, BROWSER.on_shorts) if spoken and other else None):  # one good ear is enough

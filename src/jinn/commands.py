@@ -75,6 +75,8 @@ _VOLUME = {
     "mute": [r"mute(?: (?:it|the (?:laptop|sound|volume)))?", r"(?:সাউন্ড|আওয়াজ|ভলিউম)(?:টা)? (?:মিউট করো|বন্ধ করো)"],
     "unmute": [r"unmute(?: (?:it|the (?:laptop|sound|volume)))?"],
 }
+# "… fix yourself": however long the sentence is, this starts the repair. Left to the brain it sometimes only said so (28 Dec 2026).
+MEND = re.compile(_nfc(r"(?i)\b(?:fix|repair|mend|correct|debug)\b(?: \w+){0,3}? (?:your ?self\b(?! a\b)|your (?:own )?(?:\w+ )?(?:code|faults?|mistakes?|problems?|bugs?|errors?)\b)|(?:নিজেকে|নিজে নিজে|নিজেই|নিজের (?:\S+ )?(?:কোড|সমস্যা|ভুল|দোষ|বাগ)\S*)(?: নিজে(?:ই)?)? ?(?:ঠিক|মেরামত|ফিক্স|রিপেয়ার)|\bnije(?:ke|i| nije|r \w+(?: ta)?) (?:thik|fix|repair|meramot)"))
 _LOUD = re.compile(_nfc(r"(?:(?:set|put|turn|make) )?(?:the |my )?(?:volume|sound)(?: to| at| up to| down to)? (\d{1,3})(?: ?(?:percent|%))?|(?:ভলিউম|সাউন্ড|আওয়াজ)(?:টা)? (\d{1,3})(?: ?(?:পারসেন্ট|শতাংশ|%|এ|তে))*(?: ?(?:করো|কর|দাও|রাখো|নাও))?"))
 _WINDOW = re.compile(_nfc(r"(minimi[sz]e|hide|maximi[sz]e|show|bring up) (?:the |my )?(brave|firefox|chrome|edge|vs ?code|code|kate|konsole|terminal|dolphin|files|spotify|vlc|obs|kdenlive|gimp|discord|steam|notepad|explorer|word|excel|powerpoint|settings)(?: (?:window|browser|app))?|(ব্রেভ|ফায়ারফক্স|ক্রোম)(?:টা)? (?:মিনিমাইজ|লুকাও)(?: ?(?:করো|কর))?"))
 _POWER = {
