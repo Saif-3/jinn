@@ -1,9 +1,10 @@
 name: Tests
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
-  contents: read
+  contents: write # only for the branch test-results, see the last job
 jobs:
   install-and-test:
     strategy:
@@ -20,7 +21,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Quiet
+          New-Item -ItemType Directory -Force out | Out-Null
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Quiet *>&1 | Tee-Object out\install.txt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "PY=$env:LOCALAPPDATA\Jinn\venvs\jinn\Scripts\python.exe" >> $env:GITHUB_ENV
           Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Jinn.lnk"
@@ -29,20 +31,32 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libxcb-cursor0 libxkbcommon-x11-0 libegl1 libnss3 libasound2t64 bubblewrap
-          scripts/install.sh --quiet
+          mkdir -p out; scripts/install.sh --quiet 2>&1 | tee out/install.txt
           echo "PY=$HOME/.local/share/jinn/venvs/jinn/bin/python" >> "$GITHUB_ENV"
       - name: Tests
         shell: bash
         env: { PYTHONUTF8: "1" }
         run: |
           python -m pip install -q uv && python -m uv pip install -q --python "$PY" pytest
-          "$PY" -m pytest -q -p no:cacheprovider tests
+          set -o pipefail; "$PY" -m pytest -q -p no:cacheprovider tests 2>&1 | tee out/tests.txt
       - name: Every part, and the window
         shell: bash
         continue-on-error: true
-        env: { PYTHONUTF8: "1", PYTHONPATH: src, JINN_WINDOW_CHECK: window.png, QTWEBENGINE_CHROMIUM_FLAGS: "--no-sandbox --disable-gpu --enable-unsafe-swiftshader" }
+        env: { PYTHONUTF8: "1", PYTHONPATH: src, JINN_WINDOW_CHECK: out/window.png, QTWEBENGINE_CHROMIUM_FLAGS: "--no-sandbox --disable-gpu --enable-unsafe-swiftshader" }
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -s "-screen 0 1600x900x24" "$PY" -m jinn.doctor --window; else "$PY" -m jinn.doctor --window; fi
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -s "-screen 0 1600x900x24" "$PY" -m jinn.doctor --window; else "$PY" -m jinn.doctor --window; fi 2>&1 | tee out/doctor.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "window-${{ matrix.os }}", path: window.png, if-no-files-found: ignore }
+        with: { name: "${{ matrix.os }}", path: out, if-no-files-found: ignore }
+  results: # what happened, as plain files in a branch of its own, so that it can be read without the website
+    needs: install-and-test
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: results }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd results && echo "${{ github.sha }} ${{ needs.install-and-test.result }}" > README.txt
+          git init -q -b test-results && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Results of ${{ github.sha }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" test-results
