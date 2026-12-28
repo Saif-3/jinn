@@ -2162,6 +2162,7 @@
         return h(".ln", null, h(".", null, "NVIDIA", state), h("span.r", null, h("button.btn.sec.sm", { onclick: async () => { state.textContent = "Asking…"; const then = await post("/api/online", {}).then((r) => r.json()).catch(() => ({ state: "offline" })); state.textContent = KEY_SAYS[then.state] || ""; } }, "Check now"), h("button.btn.sec.sm", { onclick: () => showKey(now.state) }, "New key")));
       })(),
       await geminiRow(),
+      await claudeRow(),
     ],
     voice: () => [
       toggle("Speak answers", "", voiceOn, (on) => {
@@ -2278,6 +2279,12 @@
     openSheet("settings", h(".head", null, name !== "main" && round("back", "Back", () => go("main")), h("span", { role: "heading", "aria-level": "2" }, TITLES[name]), round("close", "Close", closeSheet)), ...nodes);
   }
 
+  /** The tunnel to Claude: ideas for cards on which Jinn is stuck. */
+  async function claudeRow() {
+    const now = await fetch("/api/claude").then((r) => r.json()).catch(() => ({}));
+    const flip = async (on) => { const response = await post("/api/claude", { on }).catch(() => null), said = await response?.json().catch(() => ({})); if (!response?.ok) return note(said?.error || "That did not work.", true); note(on ? "Connected. Close the Claude app completely, start it again, then say there: help Jinn with its questions." : "Disconnected."), go("ai"); };
+    return h(".ln", null, h(".", null, "Claude as a friend", h("small", null, now.connected ? "Connected. In the Claude app say “help Jinn with its questions”. It lays ideas on your cards, you decide" : now.app ? "The Claude app on this computer may read what Jinn is stuck on and lay ideas on your cards. It sees nothing else" : "The Claude app was not found here. “Ask Claude” on a card copies the question instead")), h("span.r", null, now.connected ? h("button.btn.sec.sm", { onclick: () => flip(false) }, "Disconnect") : now.app && h("button.btn.pri.sm", { onclick: () => flip(true) }, "Connect")));
+  }
   /** Google's Gemini, a second free brain online. */
   async function geminiRow() {
     const now = await fetch("/api/gemini").then((r) => r.json()).catch(() => ({ state: "offline" })), state = h("small", null, now.has ? now.said || now.model : "A second free brain, for when NVIDIA is full");
@@ -2447,7 +2454,15 @@
         if (said) sound("yes"), note(said.meant ? `Learned. I take it as: ${said.meant.toLowerCase()}.` : "Learned, in your words."), nextCard();
       } }, "Teach it this");
       text.onkeydown = (event) => event.key === "Enter" && (event.ctrlKey || event.metaKey) && keep.click();
-      return h(".own", null, h("small", null, "Or tell it yourself, in Bangla or English"), text, keep);
+      const claude = !one.idea && h("button.btn.sec.sm", { "data-tip": "Ask Claude|Claude gives an idea, you decide. With the Claude app connected it finds this card by itself; else the question is copied, and you paste it", onclick: async () => {
+        const said = await keepVerdict({ id: one.id, claude: true }, box);
+        if (!said) return;
+        const now = await fetch("/api/claude").then((r) => r.json()).catch(() => ({}));
+        if (now.connected) note("It waits for Claude. In the Claude app say: help Jinn with its questions.");
+        else await navigator.clipboard.writeText(said.text).catch(() => {}), tools.outside("https://claude.ai/new"), note("The question is copied. Paste it into Claude, read the idea, and teach Jinn in your own words.");
+        nextCard();
+      } }, one.asked ? "Asked Claude" : "Ask Claude");
+      return h(".own", null, one.idea && h("p.idea", { dir: "auto" }, h("b", null, "Claude’s idea"), one.idea), h("small", null, one.idea ? "Now say it in your own words. Only yours is learned" : "Or tell it yourself, in Bangla or English"), text, h(".two", null, keep, claude || ""));
     };
     const about = one && (one.why || one.book) && h("p.why", { dir: "auto" }, [one.why, one.book && `The page says: ${one.book}`].filter(Boolean).join(". "));
     if (!one) {

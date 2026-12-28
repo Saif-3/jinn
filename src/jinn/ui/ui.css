@@ -680,6 +680,7 @@ body[data-shape="full"][data-view="space"] #caption.on { background: #06132ae0; 
 /* ── What he teaches, and what Jinn is made of ─────────────────────────── */
 .own { display: grid; gap: 7px; margin: 12px 0 4px; padding-top: 11px; border-top: 1px solid var(--line); } .own small { color: var(--text-2); font-size: 13.5px; }
 .own textarea { width: 100%; min-height: 76px; padding: 9px 12px; border: 0; border-radius: 9px; resize: vertical; outline: 0; background: #01060f99; box-shadow: inset 0 0 0 1px #7cd8ff38; font-size: 15px; line-height: 1.45; user-select: text; } .own textarea:focus { box-shadow: inset 0 0 0 2px var(--ice); } .own .btn { justify-self: start; }
+.own .two { margin: 0; } .own .two .btn { flex: none; } .idea { padding: 10px 13px; border-radius: 9px; background: #a99bff24; font-size: 14.5px; line-height: 1.5; user-select: text; } .idea b { display: block; margin-bottom: 2px; color: #cfc6ff; font-weight: 600; }
 .why { color: var(--text-2); font-size: 13.5px; }
 .pair { display: flex; gap: 8px; margin: 10px 0; } .pair .find { flex: 1; min-width: 0; margin: 0; } .pair .btn { flex: none; align-self: center; }
 .ln.part .line { margin-top: 7px; } .ln.part.there { opacity: 0.86; } .bad { color: var(--stop); } .store .first { display: grid; gap: 11px; padding: 14px 0 4px; } .store .r { flex: none; }

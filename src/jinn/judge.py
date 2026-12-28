@@ -60,6 +60,53 @@ def put_wish(wish: str, tools: list[str], why: str = "") -> bool:
     return _add({"kind": "wish", "question": " ".join(wish.split())[:300], "choices": list(dict.fromkeys(t for t in tools if t in TOOLS))[:4], "why": why[:160]})
 
 
+# ── What Claude may see, and lay beside it (tunnel.py) ────────────────────
+
+
+def stuck() -> list[dict]:
+    """What Jinn could not settle. His own wishes only when he pressed "Ask Claude" on them."""
+    waiting = [c for c in _cards() if not c.get("done") and not c.get("idea") and (c["kind"] == "answer" or c.get("asked"))]
+    waiting.sort(key=lambda c: (not c.get("asked"), -c["time"]))
+    out = []
+    for c in waiting[:12]:
+        one = {"id": c["id"], "question": c["question"], "why": c.get("why", "")}
+        if c["kind"] == "wish":
+            one |= {"why": "Saif said this to Jinn, and Jinn is not sure which of its tools he means", "tools": [TOOLS[t].label for t in c.get("choices", []) if t in TOOLS]}
+        else:
+            one |= {"answers": {school.NAMES.get(a["who"], a["who"]): a["said"][:500] for a in c.get("answers", [])}, "the page says": c.get("book", "")}
+        out.append({k: v for k, v in one.items() if v})
+    return out
+
+
+def ask_claude(id_: str) -> str:
+    """He wants Claude's idea on this card. Gives the words to paste, for when the app is not connected."""
+    cards = _cards()
+    card = next((c for c in cards if c["id"] == id_), None)
+    if card is None:
+        raise KeyError(id_)
+    card["asked"] = True
+    _save(cards)
+    said = "\n".join(f"- {school.NAMES.get(a['who'], a['who'])}: {a['said'][:500]}" for a in card.get("answers", []))
+    return f"My assistant Jinn is stuck on this. Give me one short idea what is right and why, and say if you are not sure. I decide and teach it in my own words.\n\nQuestion: {card['question']}" + (f"\n\nWhat its brains said:\n{said}" if said else "")
+
+
+def leave_idea(id_: str, idea: str) -> None:
+    cards = _cards()
+    card = next((c for c in cards if c["id"] == id_ and not c.get("done")), None)
+    if card is None or card["kind"] == "wish" and not card.get("asked"):
+        raise KeyError(id_)
+    card["idea"] = " ".join(idea.split())[:1400]
+    _save(cards)
+    school.tell("Claude laid an idea on one of your cards", kind="ask", ask=card["question"][:200] if card["kind"] == "answer" else "", by="Claude")
+
+
+def put_question(question: str, idea: str = "") -> bool:
+    question = " ".join(question.split())[:400]
+    if len(question) < 8 or sum(not c.get("done") for c in _cards()) >= MOST:
+        return False
+    return _add({"kind": "answer", "question": question, "answers": [], "why": "Claude thought of this question", "idea": " ".join(idea.split())[:1400]})
+
+
 async def _answer(who: str, question: str, hint: str = "") -> str:
     ask = f"{question}\n\n{hint}\nAnswer in at most three short sentences, in the language of the question." if hint else f"{question}\nAnswer in at most three short sentences, in the language of the question."
     said = await (school.ask_teacher(ask, 400) if who == school.TEACHER else school.ask_pupil(who, ask, 260))
@@ -111,7 +158,7 @@ def shown() -> dict:
     cards = _cards()
     waiting = [c for c in cards if not c.get("done")]
     out = [
-        {**{k: c[k] for k in ("id", "kind", "question", "time")}, **{k: c[k] for k in ("why", "source", "book") if c.get(k)}, "answers": [{**a, "name": school.NAMES.get(a["who"], a["who"])} for a in c.get("answers", [])], "choices": [{"tool": t, "label": TOOLS[t].label} for t in c.get("choices", []) if t in TOOLS]}
+        {**{k: c[k] for k in ("id", "kind", "question", "time")}, **{k: c[k] for k in ("why", "source", "book", "idea", "asked") if c.get(k)}, "answers": [{**a, "name": school.NAMES.get(a["who"], a["who"])} for a in c.get("answers", [])], "choices": [{"tool": t, "label": TOOLS[t].label} for t in c.get("choices", []) if t in TOOLS]}
         for c in waiting[::-1]
     ]
     marks: dict[str, list[int]] = {}

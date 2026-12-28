@@ -618,6 +618,36 @@ async def _school(request: web.Request) -> web.Response:
     return web.json_response(said, headers=_NO_STORE)
 
 
+async def _tunnel(request: web.Request) -> web.Response:
+    """What the Claude app may read here, and lay down (tunnel.py)."""
+    from jinn import judge
+
+    if request.method == "GET":
+        return web.json_response({"cards": await asyncio.to_thread(judge.stuck)}, headers=_NO_STORE)
+    told = await _read_object(request)
+    if question := str(told.get("question", "")).strip():
+        return web.json_response({"ok": True}) if judge.put_question(question, str(told.get("idea", ""))) else _error(409, "This question is there already, or too many wait for him")
+    if len(idea := str(told.get("idea", "")).strip()) < 4:
+        return _error(400, "The idea is empty")
+    try:
+        judge.leave_idea(str(told.get("id", "")), idea)
+    except KeyError:
+        return _error(404, "This card is not there any more")
+    return web.json_response({"ok": True})
+
+
+async def _claude(request: web.Request) -> web.Response:
+    """Is the Claude app on this computer connected? He switches it with a button."""
+    from jinn import tunnel
+
+    if request.method == "GET":
+        return web.json_response(await asyncio.to_thread(tunnel.state), headers=_NO_STORE)
+    try:
+        return web.json_response(await asyncio.to_thread(tunnel.connect, (await _read_object(request)).get("on") is not False))
+    except (ValueError, OSError) as exc:
+        return _error(409, str(exc))
+
+
 async def _judge(request: web.Request) -> web.Response:
     """What waits for his verdict, and his verdict."""
     from jinn import judge
@@ -626,6 +656,8 @@ async def _judge(request: web.Request) -> web.Response:
         return web.json_response(await asyncio.to_thread(judge.shown), headers=_NO_STORE)
     asked, learning = await _read_object(request), request.app[_STATE].brain.learning
     try:
+        if asked.get("claude"):
+            return web.json_response({"text": judge.ask_claude(str(asked.get("id", "")))}, headers=_NO_STORE)
         if asked.get("more"):
             count = await judge.unsure(learning, 3)
             if brain.nvidia_key():
@@ -1092,6 +1124,10 @@ def create_app(
     app.router.add_get("/api/growth", _growth)
     app.router.add_get("/api/judge", _judge)
     app.router.add_post("/api/judge", _judge)
+    app.router.add_get("/api/tunnel", _tunnel)
+    app.router.add_post("/api/tunnel", _tunnel)
+    app.router.add_get("/api/claude", _claude)
+    app.router.add_post("/api/claude", _claude)
     app.router.add_get("/api/note", _note)
     app.router.add_get("/api/school", _school)
     app.router.add_post("/api/school", _school)

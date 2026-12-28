@@ -1,0 +1,113 @@
+"""What came with Beta 10: rooms by voice, Bangla in Latin letters, the tunnel to Claude, the models page, Gemini."""
+
+import asyncio
+import io
+import json
+
+import pytest
+
+from jinn import commands, judge, rooms, school, tunnel, words
+from jinn.learning import Learning
+
+
+@pytest.mark.parametrize(
+    "said, place",
+    [("go home", "home"), ("হোমে যাও", "home"), ("home e jao", "home"), ("open the bench", "bench"), ("mind ta kholo", "mind"), ("মাইন্ডে যাও", "mind"), ("show me my space", "space"), ("web kholo", "web"), ("open settings", "settings"), ("report dekhao", "report")],
+)
+def test_he_goes_through_the_rooms_by_voice(said, place):
+    found = commands.match(words.banglish(said) or said)
+    assert found and (found.tool, found.values.get("place")) == ("visit", place)
+
+
+@pytest.mark.parametrize("said", ["tell me about home loans", "what is a web server", "open the file report in documents", "আমার হোমওয়ার্কটা করে দাও"])
+def test_a_place_is_not_heard_in_every_sentence(said):
+    found = commands.match(said)
+    assert not found or found.tool != "visit"
+
+
+def test_bangla_in_latin_letters_is_the_same_sentence():
+    assert words.banglish("gaan bondho koro") == words._nfc("গান বন্ধ করো")
+    assert words.banglish("ekta gari r 3d model banao").startswith(words._nfc("একটা গাড়ির 3d"))
+    for english in ("open the door", "play some music", "what time is it"):
+        assert words.banglish(english) == ""
+
+
+@pytest.mark.parametrize("said, thing", [("ekta gari r 3d model banao", "car"), ("একটা বাড়ির থ্রিডি মডেল বানাও", "house"), ("draw a 3d model of a laptop", "laptop"), ("draw a car in 3d", "car")])
+def test_a_thing_is_drawn_and_not_only_talked_about(said, thing):
+    found = commands.match(words.banglish(said) or said)
+    assert (found.tool, found.values["thing"]) == ("take_apart", thing)
+
+
+def test_from_a_picture():
+    for said in ("make a 3d model from a picture", "turn this photo into a 3d model", "ছবি থেকে থ্রিডি মডেল বানাও"):
+        assert commands.match(said).tool == "picture_to_3d", said
+
+
+# ── The tunnel to Claude ──────────────────────────────────────────────────
+@pytest.fixture
+def cards(tmp_path, monkeypatch):
+    monkeypatch.setattr(school, "FOLDER", tmp_path)
+    monkeypatch.setattr(judge, "FOLDER", tmp_path)
+    judge.put("Why is the sky blue?", {"gemma": "Because of the sea."}, why="The brains did not agree")
+    judge.put_wish("open that thing from my bank again", ["open_file", "open_website"])
+    return tmp_path
+
+
+def test_claude_sees_only_what_it_may(cards):
+    assert [c["question"] for c in judge.stuck()] == ["Why is the sky blue?"]
+    wish = next(c for c in judge.shown()["cards"] if c["kind"] == "wish")
+    with pytest.raises(KeyError):
+        judge.leave_idea(wish["id"], "He means his bank's page")
+    assert "bank" in judge.ask_claude(wish["id"])  # he pressed the button
+    assert "open that thing from my bank again" in [c["question"] for c in judge.stuck()]
+
+
+def test_an_idea_is_never_learned_only_his_words_are(cards, tmp_path):
+    learning = Learning(tmp_path / "learned.db")
+    card = next(c for c in judge.shown()["cards"] if c["kind"] == "answer")
+    judge.leave_idea(card["id"], "Rayleigh scattering, short waves more")
+    assert judge.shown()["cards"][-1].get("idea") or any(c.get("idea") for c in judge.shown()["cards"])
+    assert "Rayleigh" not in json.dumps(learning.lessons, default=str)
+    asyncio.run(judge.decide(card["id"], learning, own="Blue light is thrown about more by the air"))
+    told = json.dumps(learning.lessons, default=str)
+    assert "thrown about" in told and "Rayleigh" not in told
+
+
+def test_the_tunnel_speaks_both_greetings(monkeypatch, capsys):
+    monkeypatch.setattr(tunnel, "_jinn", lambda body=None: {"cards": [{"id": "a", "question": "Q"}]} if body is None else {"ok": True})
+    asked = [{"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}, {"method": "notifications/initialized"}, {"id": 2, "method": "tools/list"}, {"id": 3, "method": "server/discover"}, {"id": 4, "method": "tools/call", "params": {"name": "stuck_questions"}}, {"id": 5, "method": "tools/call", "params": {"name": "delete_everything"}}, {"id": 6, "method": "resources/list"}]
+    monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(json.dumps(a) for a in asked) + "\nnonsense\n"))
+    monkeypatch.setattr(tunnel.place, "WINDOWS", False)
+    tunnel.serve()
+    said = {s["id"]: s for s in map(json.loads, capsys.readouterr().out.splitlines())}
+    assert said[1]["result"]["protocolVersion"] == "2025-06-18" and "resultType" not in said[1]["result"]
+    assert {t["name"] for t in said[2]["result"]["tools"]} == {"stuck_questions", "leave_idea", "ask_saif"}
+    assert said[3]["result"]["supportedVersions"] == ["2026-07-28"] and said[3]["result"]["resultType"] == "complete"
+    assert "Q" in said[4]["result"]["content"][0]["text"]
+    assert said[5]["error"]["code"] == -32602 and said[6]["error"]["code"] == -32601 and said[None]["error"]["code"] == -32700
+
+
+def test_connecting_keeps_everything_else_in_the_file(tmp_path, monkeypatch):
+    file = tmp_path / "Claude/claude_desktop_config.json"
+    monkeypatch.setattr(tunnel, "config", lambda: file)
+    with pytest.raises(ValueError):
+        tunnel.connect()
+    file.parent.mkdir()
+    file.write_text('{"mcpServers": {"other": {"command": "x"}}, "theme": "dark"}')
+    assert tunnel.connect()["connected"]
+    told = json.loads(file.read_text())
+    assert told["theme"] == "dark" and set(told["mcpServers"]) == {"other", "jinn"}
+    assert not tunnel.connect(False)["connected"] and set(json.loads(file.read_text())["mcpServers"]) == {"other"}
+    file.write_text("{broken")
+    with pytest.raises(ValueError):
+        tunnel.connect()
+    assert file.read_text() == "{broken"
+
+
+def test_every_room_has_a_door_in_the_page():
+    from pathlib import Path
+
+    page = (Path(rooms.__file__).parent / "ui/app.js").read_text("utf-8")
+    body = page[page.index("function visit(name") : page.index("// ── Views of the room")] + page[page.index("const PAPERS") : page.index("function goHome")]
+    for name in rooms.ROOMS:
+        assert name in body, name
