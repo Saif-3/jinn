@@ -450,9 +450,15 @@
     for (const p of parts) view.table.remove(p.group);
     thing = what;
     parts = what.parts.map((spec) => build(spec));
-    parts.forEach((p) => (p.pos.copy(p.home), view.table.add(p.group)));
-    const box = new T.Box3().setFromObject(view.table), size = box.getSize(new T.Vector3());
+    // Every part at its own place before anything is measured. Measured all in one heap, a suit of thirteen pieces
+    // counted as one piece, and the plate came to float small behind its knees (28 Dec 2026).
+    view.table.rotation.set(0, 0, 0), (view.tilt.rotation.z = 0);
+    parts.forEach((p) => (p.pos.copy(p.home), p.group.position.copy(p.home), view.table.add(p.group)));
+    view.tilt.updateMatrixWorld(true);
+    const box = new T.Box3().setFromObject(view.table), size = box.getSize(new T.Vector3()), middle = box.getCenter(new T.Vector3());
     view.size = Math.max(size.x, size.y, size.z) || 150;
+    // It stands on the plate: the plate lies under its lowest point, below its middle, and is wide enough for its feet.
+    view.under = { y: box.min.y - view.size * 0.004, wide: Math.max(Math.hypot(size.x, size.z) * 0.56, view.size * 0.4) };
     measure();
     turn.to = turn.far = view.size * 2.3;
     turn.tz = 0;
@@ -462,8 +468,8 @@
     Object.assign(look, { solid: 0, wire: 0, dust: 1, form: 0, formTo: 1 }); // it comes together out of particles
     look.until = calm ? 0 : performance.now() + 1500;
     seen("solid");
-    view.plate.scale.setScalar(view.size * 2.1);
-    view.plate.position.y = -view.size * 0.62;
+    view.plate.scale.setScalar(view.under.wide * 2);
+    view.plate.position.set(middle.x, view.under.y, middle.z);
     ui.name.textContent = what.name;
     ui.about.textContent = what.about || "";
     ui.other.hidden = !what.asked;
@@ -474,7 +480,7 @@
   // taller than a phone lies, and opened it is twice as large: on 28 Dec 2026 its head was cut off.
   function measure() {
     view.need = [0, 1].map((open) => {
-      let wide = 1, high = 1;
+      let wide = view.under.wide * 0.9, high = Math.abs(view.under.y);
       for (const p of parts) {
         if (p.free || p.out) continue;
         const at = p.home.clone().addScaledVector(p.way, open), s = p.spec.size, r = Math.hypot(s[0], s[2]) / 2;

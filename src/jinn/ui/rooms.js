@@ -32,7 +32,7 @@
       box = h("section.glass.room", { id: "gallery", "aria-label": "Pictures", tabindex: "-1", hidden: "" });
       row = h(".row"), strip = h(".strip", { role: "listbox", "aria-label": "All pictures" }), words = h("p.words");
       box.append(
-        h("header", null, words, h(".tools", null, (box.play = pill("sec.sm", "Play", () => slideshow(!show))), pill("sec.sm", "Show in its folder", () => list[now()] && kit.act(list[now()], "folder")), round("close", "Close", close, "large"))),
+        h("header", null, words, h(".tools", null, (box.play = pill("sec.sm", "Play", () => slideshow(!show))), pill("sec.sm", "Show in its folder", () => list[now()] && kit.act(list[now()], "folder")), kit.minus("pictures", "large"), round("close", "Close", close, "large"))),
         row, round("back", "The one before", () => step(-1), "glass.side.before"), round("next", "The next one", () => step(1), "glass.side.after"), strip);
       document.body.insertBefore(box, document.getElementById("corner"));
       row.addEventListener("pointerdown", (event) => {
@@ -183,7 +183,7 @@
       field.onkeydown = (event) => { if (event.key === "Enter" && field.value.trim()) field.blur(), go(address(field.value)); };
       field.onfocus = () => field.select();
       tabs = h(".tabs", { role: "tablist" }), hole = h(".hole"), bar_ = h("i.load");
-      box.append(h("header", null, (box.back = key("back", "Back", () => tell("back"))), (box.next = key("next", "Forward", () => tell("forward"))), key("refresh", "Load again", () => tell("reload")), h("label", null, bar_, field), pill("sec.sm", "Open in my browser", () => state.url && kit.outside(state.url)), key("close", "Close the web", close)), tabs, hole);
+      box.append(h("header", null, (box.back = key("back", "Back", () => tell("back"))), (box.next = key("next", "Forward", () => tell("forward"))), key("refresh", "Load again", () => tell("reload")), h("label", null, bar_, field), pill("sec.sm", "Open in my browser", () => state.url && kit.outside(state.url)), kit.minus("web", "large"), key("close", "Close the web", close)), tabs, hole);
       document.body.insertBefore(box, document.getElementById("corner"));
       new ResizeObserver(() => frame()).observe(hole);
       addEventListener("resize", () => box.hidden || put(box, free(18, 1900)));

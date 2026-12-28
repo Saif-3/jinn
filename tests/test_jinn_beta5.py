@@ -298,3 +298,37 @@ def test_edit_videos_names_no_folder(tmp_path):
     files = tools.Files()
     assert "Documents/Jinn" in page._place(files, "Make a portfolio website, I edit videos", "zz").as_posix()
     assert "/Videos/" in page._place(files, "make a site in my Videos folder", "zz").as_posix()
+
+
+def test_the_pointer_stays_with_its_hand_and_either_hand_may_lead():
+    from jinn.hands import Gestures
+
+    g, now = Gestures(), 100.0
+    right = lambda x, shape="point": hand(shape, x, 0.6)  # noqa: E731
+
+    def show(hands, sides, frames):
+        nonlocal now
+        acts = []
+        for _ in range(frames):
+            now += 0.04
+            acts += g.see(hands, now, 0.75, sides)
+        return acts
+
+    show([right(0.65, "open")], ["Right"], 20)
+    assert g.awake and g.side == "Right"
+    show([right(0.65)], ["Right"], 12)
+    # The finder names them in the other order and even swaps the names: the same hand leads.
+    moves = show([hand("open", 0.25), right(0.65)], ["Left", "Right"], 15) + show([right(0.65), hand("open", 0.25)], ["Left", "Right"], 15)
+    xs = [a.x for a in moves if a.kind == "move"]
+    assert xs and max(xs) - min(xs) < 0.05
+    # It loses the leading hand for a moment: the pointer stands still and does not spring to the other one.
+    assert show([hand("open", 0.25)], ["Left"], 8) == []
+    back = [a.x for a in show([right(0.65), hand("open", 0.25)], ["Right", "Left"], 6) if a.kind == "move"]
+    assert back and abs(back[-1] - xs[-1]) < 0.05
+    # He rests the right one and points with the left: that one leads now.
+    show([right(0.65, "open"), hand("point", 0.25)], ["Right", "Left"], 25)
+    assert g.side == "Left"
+    assert [a for a in show([right(0.65, "open"), hand("point", 0.25)], ["Right", "Left"], 5) if a.kind == "move"]
+    # One hand found twice is one hand.
+    show([hand("point", 0.25), hand("point", 0.255)], ["Left", "Right"], 5)
+    assert g.other == ""

@@ -118,6 +118,7 @@ class Gestures:
         self.shows = ""
         self._next, self._times = "", 0
         self._place: Point | None = None  # of the hand that points, to know it again
+        self.side, self._led, self._wants = "", 0.0, 0.0
         self._last = self._seen = 0.0
         self._opened = self._closed = self._called = 0.0
         self._thrown = 0.0  # when the hand was last thrown, so that its way back is no second throw
@@ -146,7 +147,47 @@ class Gestures:
         x, y = p[5]
         return min(1.0, max(0.0, (x - 0.2) / 0.6)), min(1.0, max(0.0, (y - 0.28) / 0.5))
 
-    def see(self, hands: list[list[Point]], now: float, tall: float = 0.75) -> list[Act]:
+    LOST = 0.45  # so long the pointer waits for its own hand before another one may take it
+
+    def _leading(self, hands: list[list[Point]], sides: list[str], now: float, tall: float) -> list[Point] | None:
+        """The hand that leads. It stays the same hand while both are there, and also when the finder loses it for a
+        moment: until 28 Dec 2026 the pointer then sprang over to the other hand."""
+        size = lambda p: _far(p[0], p[9], tall) or 0.01  # noqa: E731
+        side = lambda n: sides[n] if n < len(sides) else ""  # noqa: E731
+        if self._place is None:
+            n = max(range(len(hands)), key=lambda k: size(hands[k]))
+        else:
+            way = lambda k: _far(hands[k][9], self._place, tall) + (0.12 if side(k) and self.side and side(k) != self.side else 0)  # noqa: E731
+            n = min(range(len(hands)), key=way)
+            away = _far(hands[n][9], self._place, tall)
+            jump = away > max(0.16, size(hands[n]) * 1.3) or (away > 0.1 and side(n) and self.side and side(n) != self.side)
+            if jump and now - self._led < self.LOST:
+                return None
+            if jump:  # another hand, or the same one after a while: it begins afresh, without a glide across the screen
+                self._rest()
+                self.side = side(n)
+        if not self.side or now - self._led > self.LOST:
+            self.side = side(n)
+        self._led = now
+        return hands[n]
+
+    def _over_to(self, second: list[Point], side: str, now: float) -> bool:
+        """He rests the leading hand and points with the other one: then that one leads."""
+        if self.other != "point" or self.shows in ("point", "pinch", "pinch2", "two", "three", "fist"):
+            self._wants = 0.0
+            return False
+        self._wants = self._wants or now
+        if now - self._wants < 0.3:
+            return False
+        self._place, self.side, self._led, self._wants = second[9], side, now, 0.0
+        self.shows, self.other, self._next, self._times = "point", "", "", 0
+        self._rest()
+        return True
+
+    def see(self, hands: list[list[Point]], now: float, tall: float = 0.75, sides: list[str] | None = None) -> list[Act]:
+        sides = list(sides or [])
+        if len(hands) > 1 and _far(hands[0][9], hands[1][9], tall) < 0.5 * max(_far(hands[0][0], hands[0][9], tall), 0.02):
+            hands, sides = hands[:1], sides[:1]  # one hand, found twice
         dt = min(0.2, max(0.005, now - self._last))
         self._last = now
         if not hands:
@@ -154,17 +195,16 @@ class Gestures:
             if now - self._seen > 3:
                 self.awake = False
             if now - self._seen > 0.4:
-                self.shows, self._next, self._times, self._place = "", "", 0, None
+                self.shows, self._next, self._times, self._place, self.side = "", "", 0, None, ""
                 self.other = self.both["kind"] = ""
                 self._rest()
             return acts
         if now - self._seen > 0.6:
             self._opened = 0.0
         self._seen = now
-        hand = hands[0]
-        if len(hands) > 1:
-            size = lambda p: _far(p[0], p[9], tall)  # noqa: E731
-            hand = min(hands, key=lambda p: _far(p[9], self._place, tall)) if self._place else max(hands, key=size)
+        hand = self._leading(hands, sides, now, tall)
+        if hand is None:
+            return []  # only the other hand is seen for a moment: the pointer stands still
         self._place = hand[9]
 
         shown = pose(hand, tall, self.shows)
@@ -196,7 +236,10 @@ class Gestures:
             self._throw.clear()
 
         if len(hands) > 1:
-            acts = self._together(hand, next(p for p in hands if p is not hand), now, dt, tall)
+            n = next(k for k, p in enumerate(hands) if p is not hand)
+            acts = self._together(hand, hands[n], now, dt, tall)
+            if self._over_to(hands[n], sides[n] if n < len(sides) else "", now):
+                return self._let_go()
             if acts is not None:
                 return acts
         else:
@@ -471,7 +514,7 @@ class Hands:
                 if told.get("faces") is not None:
                     self.faces(told["faces"])
                 gestures.room = self.page
-                acts = gestures.see(told["hands"], now, told["tall"])
+                acts = gestures.see(told["hands"], now, told["tall"], told.get("sides"))
                 if "shot" in told:
                     shots += 1
                     shot = told["shot"]

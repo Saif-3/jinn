@@ -154,7 +154,9 @@ def main(model: str, source: str, only: str = "") -> int:
             hands = [[[round(p.x, 4), round(p.y, 4)] for p in hand] for hand in found.hand_landmarks]
             if hands:
                 seen = now
-            sides = [one[0].category_name for one in found.handedness]  # his own left and right, because the picture is a mirror
+            # The finder names a hand as it stands in the picture, and the picture is a mirror: his right hand is a left one there.
+            # Measured on 28 Dec 2026 with drawn left and right hands, palm and back: the names were wrong all eight times.
+            sides = ["Left" if one[0].category_name == "Right" else "Right" for one in found.handedness]
             tell(hands=hands, sides=sides, **shot, tall=round(tall, 3), ms=round((time.monotonic() - now) * 1000), **({"dark": True} if dark > 1 else {}), **({} if seen_faces is None else {"faces": seen_faces}))
 
 

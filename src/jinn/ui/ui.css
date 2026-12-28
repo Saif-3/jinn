@@ -694,3 +694,8 @@ body[data-shape="full"][data-view="space"] #caption.on { background: #06132ae0; 
 #tucked button { max-width: 190px; min-height: 40px; padding: 6px 17px; overflow: hidden; border-radius: 10px; background: #0f2a50f2; box-shadow: inset 0 0 0 1px #7cd8ff59, 0 10px 26px #00030a90; font-weight: 580; text-overflow: ellipsis; white-space: nowrap; animation: rise 0.3s var(--ease); }
 #tucked button:hover { background: #1b437c; }
 [data-shape="small"] #tucked { display: none; }
+
+/* In the rooms that have no header of their own: put down, and close. */
+#viewkeys { position: fixed; z-index: 12; top: 22px; right: 24px; display: none; gap: 6px; }
+body[data-view="mind"] #viewkeys { right: 434px; }
+body[data-shape="full"][data-view]:not([data-view=""]):not(:has(#shelf:not([hidden]), #gallery:not([hidden]), #web:not([hidden]))) #viewkeys { display: flex; }

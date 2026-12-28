@@ -51,6 +51,7 @@
     send: "M12 19V5M6 11l6-6 6 6",
     stop: "M8 8h8v8H8Z",
     close: "M7 7l10 10M17 7 7 17",
+    minus: "M6 12h12",
     back: "m14.5 5.5-6.5 6.5 6.5 6.5",
     next: "m9.5 6 6 6-6 6",
     gear: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4ZM19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.1-1.2L14.2 3.200h-4.400l-.3 2.400a7 7 0 0 0-2.1 1.200l-2.3-.9-2 3.4 2 1.500a7 7 0 0 0 0 2.400l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.1 1.200l.3 2.400h4.400l.3-2.400a7 7 0 0 0 2.1-1.200l2.3.9 2-3.4-2-1.500A7 7 0 0 0 19 12Z",
@@ -102,6 +103,7 @@
   }
   // A tip says what a button does, and after a line what it is now or which key does the same.
   const round = (name, title, onclick, more = "bare") => h(`button.rnd.${more}`, { "data-tip": title, "aria-label": title.replace("|", ". "), onclick }, icon(name));
+  const minus = (kind, more) => round("minus", "Put it down|Its name stays at the bottom left. Or say “minimize”", () => inside.put(kind), more);
   const swap = (node, name, title) => (node.replaceChildren(icon(name)), (node.dataset.tip = title), node.setAttribute("aria-label", title.replace("|", ". ")));
   const pill = (kind, text, onclick) => h(`button.btn.${kind}`, { onclick }, text);
   const words = (title, detail) => h(".", null, title, detail && h("small", null, detail));
@@ -853,9 +855,14 @@
     end();
   }
 
+  // How long making a voice takes, for each second of voice, on this laptop and right now. Learned from every piece.
+  let effort = Math.min(1.5, Math.max(0.2, Number(recall("jinn.effort", "0.5")) || 0.5));
   const BREATH = { ".": 0.2, "!": 0.2, "?": 0.24, "।": 0.2, ",": 0.09, ";": 0.12, ":": 0.14 };
   async function play(ready, speaker, text) {
     const levels = await ready;
+    if (speaker.signal.aborted) return;
+    // A slow moment: a little more silence before the first word is better than a hole after every sentence.
+    if (effort > 0.75 && speaker.next && out.ctx && out.ends < out.ctx.currentTime) await Promise.race([speaker.next.catch(() => {}), new Promise((go) => setTimeout(go, Math.min(1800, (effort - 0.6) * 2600)))]);
     if (speaker.signal.aborted) return;
     unlockSound();
     if (out.ctx.state !== "running") await Promise.race([out.ctx.resume(), new Promise((go) => setTimeout(go, 1500))]);
@@ -884,6 +891,7 @@
         setTimeout(() => volume(1, 0.02), 70);
       }
       if (!voiceLevels) music.room(false);
+      if (talk?.learned > 100) remember("jinn.echoes", talk.echoes.toFixed(4));
     }
   }
   function makeSpeaker(onStart) {
@@ -894,11 +902,13 @@
     let waiting = 0; // pieces not yet spoken
     const speaker = { signal: abort.signal, onStart, endSound: null, error: null };
 
-    let listed = 0, left = "", nth = 0;
+    let listed = 0, left = "", nth = 0, sizes = 0;
     // While one piece is heard the next one is made, and that takes half as long as it lasts, on a hot
     // laptop more. So the pieces grow: a long one right after a short beginning left 1.7 seconds of silence.
     const cut = (text) => {
-      const most = ([60, 45, 75, 120][nth] ?? 200) * 1.35;
+      // How much longer than the last one a piece may be, so that it is ready in time: the slower the making, the less.
+      const grow = Math.min(1.6, 0.92 / effort);
+      const most = nth ? Math.max(38, Math.min(270, (sizes || 60) * grow)) : 81;
       if (text.length <= most) return [text, ""];
       const ends = (rule) => [...text.slice(0, most).matchAll(rule)].map((m) => m.index + 1).filter((i) => i > 18).at(-1);
       const at = ends(/[.!?।,;:](?=\s)/gu) || ends(/\s(?=(?:and|or|but|because|so|which|while|then|আর|এবং|কিন্তু|তাই|তারপর)\s)/gu);
@@ -914,18 +924,23 @@
       if (!last && text.length < (!waiting ? 20 : nth < 2 ? 30 : 55)) return void (left = text);
       if (!/[\p{L}\p{N}]/u.test(text)) return;
       const [now, later] = cut(text);
+      sizes = now.length;
       speak(now), nth++;
       if (later) say(later, last);
     };
     const speak = (text) => {
       // One after the other: side by side they took each other's processor, and the second sentence came before the first.
-      const sound = making.catch(() => {}).then(() => post("/api/speak", { text, voice: voiceBn, english: voiceEn }, abort.signal)).then(async (response) => {
+      let began = 0;
+      const sound = making.catch(() => {}).then(() => ((began = performance.now()), post("/api/speak", { text, voice: voiceBn, english: voiceEn }, abort.signal))).then(async (response) => {
         if (!response.ok) throw await failure(response);
-        return loudness(await response.blob());
+        const made = loudness(await response.blob()), took = (performance.now() - began) / 1000, long = made.samples.length / made.rate;
+        if (long > 1 && took > 0.25) (effort += (Math.min(1.5, took / long) - effort) * 0.4), remember("jinn.effort", effort.toFixed(2)); // quicker than that it was only kept from before
+        return made;
       });
       sound.catch(() => {}); // reported below, in order
       making = sound;
       waiting++;
+      if (waiting === 2) speaker.next = sound;
       queue = queue.then(async () => {
         try {
           if (abort.signal.aborted || speaker.error) return;
@@ -1139,7 +1154,10 @@
       return hear(text) || move(said) || press(said);
     }
     const kinds = () => open().map((o) => o.kind).filter(Boolean);
-    return { bar, hear: obey, open, kinds };
+    /** The key beside every "Close": puts it down to the bottom left, as it is. */
+    const put = (kind) => { const one = open().find((o) => o.kind === kind); if (one) down(one); };
+    const keys = h("div", { id: "viewkeys" }, round("minus", "Put it down|Its name stays at the bottom left. Or say “minimize”", () => put(stage.now), "large"), round("close", "Close", () => stage.now && look(stage.now), "large"));
+    return { bar, hear: obey, open, kinds, put, keys };
   })();
   function ownWords(text, reply, current) {
     const said = text.normalize("NFC");
@@ -1241,7 +1259,7 @@
   function showPaper(title, ...inside) {
     if (small()) setShape("full");
     paper.setAttribute("aria-label", title);
-    paper.replaceChildren(h("header", null, h("b", null, title), round("close", "Close", () => (paper.hidden = true), "large")), h(".sheet", { tabindex: "0" }, ...inside));
+    paper.replaceChildren(h("header", null, h("b", null, title), minus("report", "large"), round("close", "Close", () => (paper.hidden = true), "large")), h(".sheet", { tabindex: "0" }, ...inside));
     paper.hidden = false;
   }
   addEventListener("keydown", (event) => event.key === "Escape" && !paper.hidden && (event.stopPropagation(), (paper.hidden = true)), { capture: true });
@@ -1978,7 +1996,7 @@
 
   async function startTalk() {
     if (talk) return stopTalk();
-    const mine = { stream: null, audio: null, level: 0, recent: [], echo: 0.01, before: [], loud: 0, peak: 0.01, bands: null, turn: null };
+    const mine = { stream: null, audio: null, level: 0, recent: [], echo: 0.01, echoes: Number(recall("jinn.echoes", "0.03")) || 0.03, learned: recall("jinn.echoes", "") ? 130 : 0, before: [], loud: 0, peak: 0.01, bands: null, turn: null };
     talk = mine;
     if (sheetKind && sheetKind !== "ask") closeSheet();
     unlockSound();
@@ -2037,6 +2055,12 @@
     refresh();
   }
 
+  /** How loud Jinn itself was in the last third of a second: an echo comes a little late. */
+  function playing() {
+    if (!voiceLevels || !out.ctx) return 0;
+    const at = Math.floor((out.ctx.currentTime - voiceLevels.start) / (voiceLevels.long / voiceLevels.loud.length || 1));
+    return Math.max(0, ...voiceLevels.loud.slice(Math.max(0, at - Math.ceil(0.35 / (voiceLevels.long / voiceLevels.loud.length || 1))), Math.max(0, at + 1)));
+  }
   /** One turn of his: everything he says until he has really finished. */
   const newTurn = () => ({
     heard: [], // the part not yet turned into words
@@ -2073,11 +2097,15 @@
     // The room's own noise is what is left in the quietest moments of the last four seconds. Jinn's own voice out of
     // the loudspeakers is no noise of the room: counted as one it raised the limit so far that "stop" was never heard
     // (28 Dec 2026). It has a measure of its own, and he only has to be louder than that.
+    // And it is known what Jinn plays at each moment, so also how loud its echo must be now: "echoes" learns how much of
+    // it comes back into this microphone. Before, every louder word of its own seemed to be him, and Jinn faltered.
+    const played = speaking ? playing() : 0;
+    if (played > 0.12 && !mine.turn) mine.echoes = Math.max(0.002, mine.echoes * (loudness / played > mine.echoes ? (mine.learned < frames(4) ? 1.06 : 1.012) : (mine.learned < frames(4) ? 0.985 : 0.997))), mine.learned++;
     if (speaking) mine.echo += (loudness - mine.echo) * 0.02;
     else mine.recent.push(loudness);
     if (mine.recent.length > frames(4)) mine.recent.shift();
     const floor = [...mine.recent].sort((a, b) => a - b)[mine.recent.length >> 3] ?? 0.003;
-    const base = Math.max(0.009, Math.min(0.06, floor * 3.2)), over = Math.max(base, Math.min(0.09, mine.echo * 1.7));
+    const base = Math.max(0.009, Math.min(0.06, floor * 3.2)), over = Math.max(base, mine.learned > frames(1.5) ? Math.min(0.2, mine.echoes * played * 1.2) : Math.min(0.09, mine.echo * 1.7));
     if (mine.live && !question) return mine.live.ready ? liveFrame(mine, chunk, loudness, speaking || mine.live.playing.length ? over : base, speaking) : undefined;
     let turn = mine.turn;
     const limit = turn ? base * 0.7 : speaking ? over : base;
@@ -2250,6 +2278,8 @@
   const STOPS = wordSet("stop stopp stoop stopped wait enough quiet silence shush থামো থামুন থাম থামেন থামাও চুপ স্টপ দাঁড়াও দাঁড়ান বন্ধ"), BESIDE = wordSet("jinn jin gene জিন ok okay ওকে please now it that talking speaking just oh hey no no, be that's thats right করো কর করেন করুন হও তো একটু এখন এবার আচ্ছা না");
   function stops(words) {
     if (!words.length || words.length > 14) return false;
+    // "Stop", and then something the ears made of a noise ("Stop ব্যস্ত ছিলাম", 28 Dec 2026): still only stop. "Stop the music" is a wish.
+    if (/^(?:stop|থামো|থামুন|চুপ)$/.test(words[0]) && words.length < 9 && (/[a-z]/.test(words[0]) ? words.slice(1).some((w) => /[\u0980-\u09ff]/.test(w)) && !words.slice(1).some((w) => /[a-z]/.test(w)) : false) && !words.some((w) => /^(?:গান|মিউজিক|টাইমার|অ্যালার্ম|ট্রেনিং|হাত|ক্যামেরা|ভিডিও)/.test(w))) return true;
     const own = run ? new Set(wordsOf(chat.lastElementChild?.textContent || "")) : new Set();
     const his = words.filter((word) => STOPS.has(word) || !own.has(word)); // without Jinn's own words
     return his.length < 7 && his.some((word) => STOPS.has(word)) && his.every((word) => STOPS.has(word) || BESIDE.has(word)) && (his.length === words.length || !own.has(his.find((word) => STOPS.has(word))));
@@ -2302,7 +2332,7 @@
       mine.turn.parts.unshift(text); // he went on while this was being written down, and saw nothing of it
       return;
     } else learnPatience(false);
-    if (!run && heard.length < 4 && stops(heard)) return rest(); // he only made sure that it is quiet
+    if (!run && stops(heard) && (heard.length < 4 || heard[0] === "stop")) return rest(); // he only made sure that it is quiet
     caption.hear(text);
     send(text, true);
   }
@@ -2484,7 +2514,7 @@
   async function go(name) {
     const nodes = await pages[name]();
     if (sheetKind === "ask") return; // a question goes first
-    openSheet("settings", h(".head", null, name !== "main" && round("back", "Back", () => go("main")), h("span", { role: "heading", "aria-level": "2" }, TITLES[name]), round("close", "Close", closeSheet)), ...nodes);
+    openSheet("settings", h(".head", null, name !== "main" && round("back", "Back", () => go("main")), h("span", { role: "heading", "aria-level": "2" }, TITLES[name]), minus(""), round("close", "Close", closeSheet)), ...nodes);
   }
 
   /** The tunnel to Claude: ideas for cards on which Jinn is stuck. */
@@ -2981,7 +3011,7 @@
         const { left, right, bottom } = scene.home(), box = one.node.getBoundingClientRect();
         glass.setAttribute("aria-label", one.name);
         glass.replaceChildren(
-          h("header", null, h("b", { dir: "auto" }, one.name), h("small", null, `${one.folder || "Home"}, ${one.size || ""} ${one.when || ""}`), round("close", "Smaller again|It goes back to the others", () => close())),
+          h("header", null, h("b", { dir: "auto" }, one.name), h("small", null, `${one.folder || "Home"}, ${one.size || ""} ${one.when || ""}`), minus("file"), round("close", "Smaller again|It goes back to the others", () => close())),
           h(".window"),
           h("footer", null, h(".pages", { hidden: "" }, round("back", "Page before", () => turn(-1)), h("span"), round("next", "Next page", () => turn(1))),
             from_ ? pill("sec", "Back to the folder", () => close()) : pill("sec", "Not this one", () => { const c = card; close(); throwAway(c); }), pill("sec", "Open", () => act(card, "open")), pill("pri", "This one", () => mine())),
@@ -3073,7 +3103,7 @@
           h(".inside", null,
             h("header", null, round("back", "Back", goBack, "large"), h(".way", null, h("button", { onclick: () => open("home") }, "Home"), ...steps.map((step_, i) => h("button", { dir: "auto", "aria-current": i === steps.length - 1 ? "page" : undefined, onclick: () => i < steps.length - 1 && open(steps.slice(0, i + 1).join("/")) }, step_))),
               h(".sort", { role: "group", "aria-label": "Order" }, ...[["new", "Newest"], ["name", "Name"], ["kind", "Kind"]].map(([id, label]) => h("button", { "aria-pressed": String(how === id), onclick: () => (remember("jinn.sort", (how = id)), id === "new" ? open(path || "home", { back: true }) : draw(places)) }, label))), find,
-              round("close", "Close the folder", () => close(), "large")),
+              minus("folder", "large"), round("close", "Close the folder", () => close(), "large")),
             items.length ? grid : h("p.empty", null, "Nothing lies in this folder yet."),
             h("footer", null, h("span", null, `${items.length.toLocaleString("en")} ${items.length === 1 ? "thing" : "things"}. Press one to see it large.`), pill("sec", "Open in the file manager", () => post("/api/file", { session, do: "outside", path: path || "home" }).catch(() => {})))));
         const deep = steps.length - (draw.deep ?? 0);
@@ -3402,7 +3432,7 @@
       node.dataset.dock = where;
       return node;
     };
-    $("terminal").querySelector("header").append(dock("right", "dockright", "On the right side"), dock("bottom", "dockbottom", "At the bottom"), dock("float", "float", "Loose|Drag it by its title"), round("close", "Close", showTerminal));
+    $("terminal").querySelector("header").append(dock("right", "dockright", "On the right side"), dock("bottom", "dockbottom", "At the bottom"), dock("float", "float", "Loose|Drag it by its title"), minus("terminal"), round("close", "Close", showTerminal));
     const search = h("input.find", { placeholder: "Search everything that was said", "aria-label": "Search the conversation", hidden: "" });
     search.oninput = () => find(search.value).catch(() => {});
     $("talk").querySelector("header").after(search);
@@ -3597,10 +3627,11 @@
   const tools = {
     h, round, pill, icon, note, post, events, session, small, inWindow, tellWindow, setShape, sound, openSheet, closeSheet, useHands, visit, sign: signPicture,
     act: (card, what) => post("/api/file", { session, n: card.n, do: what }).then((r) => r.ok || note("That did not work.", true)).catch(() => {}),
+    minus,
     outside: (url) => (inWindow ? post("/api/outside", { url }).catch(() => {}) : open(url, "_blank", "noreferrer")),
     bn: () => lastLanguage === "-bn", known: () => (person = { ...person, learned: true, on: true, who: "owner" }), say: speakAlone,
   };
-  page.insertBefore(inside.bar, $("corner")), (inside.bar.hidden = true);
+  page.insertBefore(inside.keys, $("corner")), page.insertBefore(inside.bar, $("corner")), (inside.bar.hidden = true);
   rooms.give(tools), coach.give(tools);
   build();
   if (recall("jinn.panel", "")) page.classList.add("talking");
