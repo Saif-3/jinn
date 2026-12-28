@@ -495,7 +495,7 @@ class Brain:
         if lesson := words.taught(text):
             quick = commands.Quick("learn_word", {"said": lesson[0], "means": lesson[1]}, ("শিখে নিলাম। এখন থেকে ওটাই বুঝব।", "Learned. From now on I understand it that way."))
         elif commands.MEND.search(text) and not session.files.program:
-            told = text if len(text) > 45 or not session.turns else f"{text} (This was just before: he said “{session.turns[-1].user[:300]}”, Jinn did {used_before(session.turns[-1])} and answered “{session.turns[-1].reply[:300]}”)"
+            told = text if len(text) > 45 or not session.turns else f"{text} (This was just before: he said “{session.turns[-1].user[:300]}”, Jinn did {used_before(session.turns[-1])} and answered “{'(private)' if session.turns[-1].stays_here else session.turns[-1].reply[:300]}”)"
             quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
         else:
             quick = commands.match(text, BROWSER.on_shorts) or (commands.match(in_bangla, BROWSER.on_shorts) if in_bangla else None)

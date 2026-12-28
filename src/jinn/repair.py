@@ -219,8 +219,15 @@ def _copy(folder: Path) -> None:
             shutil.copy2(source, folder / name)
 
 
-def proved(new: dict[Path, str], test: str) -> str:
-    """Empty when the repair is proved, else what is wrong with it."""
+def plain_check(problem: str) -> str:
+    """The sentences that he quoted go through the real door once: whatever comes out, nothing may break. On 28 Dec 2026
+    a repair passed its own test, which looked only at a pattern, and then stopped at the very sentence he had named."""
+    said = [s.strip() for s in re.findall(r"[“\"‘]([^”\"’]{2,90})[”\"’]", problem)][:8]
+    return f"def test_his_own_words_do_not_break_it():\n    from jinn import commands\n    for said in {said!r}:\n        commands.match(said)\n"
+
+
+def proved(new: dict[Path, str], test: str, judge: str = "") -> str:
+    """Empty when the repair is proved, else what is wrong with it. judge: tests by someone who has not seen the repair."""
     folder = Path(tempfile.mkdtemp(prefix="jinn-repair-"))
     try:
         _copy(folder)
@@ -234,12 +241,32 @@ def proved(new: dict[Path, str], test: str) -> str:
         after, said = _tests(folder, "tests/test_the_repair.py")
         if not after:
             return f"with your change your own test still fails:\n{said}"
+        if judge:
+            own.write_text(judge, "utf-8")
+            after, said = _tests(folder, "tests/test_the_repair.py")
+            if not after:
+                return f"{JUDGED}, written by another one from his words alone, fails with your change:\n{said}\nThis is that test:\n{judge[:1500]}"
         own.unlink()
         worse = _failed(folder)
         if worse:  # did they fail before as well? Then it is not this change
             _copy_back(folder, new)
             worse -= _failed(folder)
         return f"your change breaks other tests: {', '.join(sorted(worse))[:900]}" if worse else ""
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+JUDGED = "a second test"
+
+
+def fails_now(test: str) -> bool:
+    """Does this test show the fault in the code as it is?"""
+    folder = Path(tempfile.mkdtemp(prefix="jinn-repair-"))
+    try:
+        _copy(folder)
+        (folder / "tests" / "test_the_repair.py").write_text(test, "utf-8")
+        good, said = _tests(folder, "tests/test_the_repair.py")
+        return not good and "SyntaxError" not in said and "ImportError" not in said and "ModuleNotFound" not in said
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -342,6 +369,26 @@ async def _think(prompt: str, words: int, think: bool = True) -> str:
     raise ToolError(f"The online brain did not answer ({trouble or 'nothing came'})")
 
 
+async def _judge(problem: str, shown: str, trouble: str = "") -> str:
+    """One more test, by a brain that sees his words and the old code, but no repair. Empty when none could be had."""
+    ask = (
+        f"{_WHO}\n\n{shown}\n\nSaif says that this is wrong:\n{problem}\n\nYou do not repair it. Write one pytest test that shows whether it is repaired, for somebody else's repair that you will not see. "
+        "Call only what the program itself calls when he speaks, for a spoken sentence `commands.match(\"his sentence\")`, never a private name or a pattern. Use his exact sentences. Assert only the tool and the values that matter, not the words of the answer. "
+        "It runs without internet, screen, microphone and models. Import from jinn inside the test. Answer only with the Python code, without code fences."
+    )
+    for _ in range(2):
+        try:
+            code = re.sub(r"^```\w*\n|\n?```$", "", (await _think(ask + (f"\n\nThe last one was no good: {trouble}" if trouble else ""), 3000, think=False)).strip())
+            ast.parse(code)
+        except (SyntaxError, ToolError) as exc:
+            trouble = str(exc)
+            continue
+        if "def test_" in code and not _NEVER.search(code) and await asyncio.to_thread(fails_now, code):
+            return code
+        trouble = "it passes with the old code, or it does not run at all"
+    return ""
+
+
 async def mend(problem: str, learning: Any, say: Any = lambda _: None) -> dict[str, Any]:
     """Finds, writes and proves a repair. Nothing of Jinn itself is changed here."""
     record, wrong, said = happened(learning), "", ""
@@ -361,9 +408,14 @@ async def mend(problem: str, learning: Any, say: Any = lambda _: None) -> dict[s
     shown = "\n\n".join(f"=== {path.relative_to(PACKAGE).as_posix()} lines {a}-{b} ===\n" + "\n".join(path.read_text("utf-8").splitlines()[a - 1 : b]) for path, a, b in parts)
     ask = (
         f"{_WHO}\n\n{shown}\n\nSaif says that this is wrong:\n{problem}\n\nWhat happened in the last minutes:\n{record}\n\n"
-        "First think what really happens with his exact words, step by step, in the code above. Repair the cause where it is, as small as possible, in the same style of code, and write one test with pytest that shows it: it must fail with the code above and pass with your change. The test runs without internet, screen, microphone and models, so test the function itself, and import from jinn inside the test. "
+        "First think what really happens with his exact words, step by step, in the code above. Repair the cause where it is, as small as possible, in the same style of code, and write one test with pytest that shows it: it must fail with the code above and pass with your change. The test runs without internet, screen, microphone and models, so test the function that is really called (for a spoken sentence commands.match with his exact sentence, never only a pattern), and import from jinn inside the test. "
         "Think also of other ways in which he could say or meet the same thing, in Bangla and English.\nAnswer in exactly this form, without code fences:\n\nABOUT: one short sentence for Saif on what works now\n<<<FILE commands.py\n<<<OLD\ntext copied exactly from above, unique in the file\n<<<NEW\nwhat stands there instead\n<<<END\n<<<TEST\ndef test_short_name():\n    from jinn import commands\n    ...\n<<<END"
     )
+    say("letting another one write a test from your words")
+    judge = plain_check(problem)
+    if checked := await _judge(problem, shown):
+        judge = f"{judge}\n\n{checked}"
+    objections = 0
     for turn in range(6):  # quick tries first, a few seconds each; a long think only when they do not do it
         say(f"writing the change, attempt {turn + 1}")
         said = await _think(ask + (f"\n\nYour last answer was:\n{said[-6000:]}\n\nIt could not be used: {wrong}\nGive the whole answer again, corrected." if wrong else ""), 14000, think=turn >= 4)
@@ -374,8 +426,11 @@ async def mend(problem: str, learning: Any, say: Any = lambda _: None) -> dict[s
             say(f"that could not be used: {wrong[:300]}")
             continue
         say("trying it with all my tests")
-        if wrong := await asyncio.to_thread(proved, new, test):
+        if wrong := await asyncio.to_thread(proved, new, test, judge):
             say(f"that was not it: {wrong[:300]}")
+            if wrong.startswith(JUDGED) and checked and (objections := objections + 1) == 3:  # the judge can be the one who is wrong
+                checked = await _judge(problem, shown, wrong)
+                judge = plain_check(problem) + (f"\n\n{checked}" if checked else "")
             continue
         return {"problem": problem, "about": about, "new": new, "test": test, "was": {path: path.read_text("utf-8") for path in new}, "attempts": turn + 1}
     raise ToolError(f"I tried six times and could not prove a repair, so nothing was changed. The last trouble: {wrong[:220]}")
