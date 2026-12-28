@@ -46,7 +46,7 @@ Is everything in order? `python -m jinn.doctor` tries every part and says what i
 ## What stays on your computer
 
 - Files, their names, the screen, your messages, your voice and your face are handled only here. When a question touches them, the brain on this computer answers, never an online one.
-- The last 400 recordings of your voice are kept in a private folder on this computer (`voices`), so that the ears can be tested and trained on them later. They are never sent anywhere. Start Jinn with `JINN_KEEP_VOICE=no` and none is kept. Of a face only 128 numbers per look are kept, never a picture.
+- The last 400 recordings of your voice are kept in a private folder on this computer (`voice`), so that the ears can be tested and trained on them later. They are never sent anywhere. Start Jinn with `JINN_KEEP_VOICE=no` and none is kept. Of a face only 128 numbers per look are kept, never a picture.
 - The server listens on `127.0.0.1` only.
 - Online go: general questions (to NVIDIA or Gemini, if you gave a key), web searches, pages you open, and a picture if you choose "Exactly this one" on the bench. Jinn says so at the place where you choose it.
 - Waving a hand or nodding never counts as a yes. Deleting, sending, installing and running commands wait for a word or a press.
