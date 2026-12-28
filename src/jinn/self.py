@@ -37,7 +37,7 @@ def about_jinn(online: bool) -> str:
         return f"Your brain now is Gemma 4 E2B, running on this laptop; Nemotron 120B at NVIDIA answers when nothing private is needed. {heard}{spoken}"
     return (
         "Your brain for this answer is Nemotron 3.5 Super 120B, running at NVIDIA. For everything private you have a second one on the laptop, Gemma 4 E2B. "
-        "Your ears (Indic-Transcribe-Flex, Parakeet and a Bengali Zipformer) and your voices (English: Grace, Linda, Arthur, Henry, Lily; Bangla: Nodi, Swara, Tara, Akash, Rafi; he picks one in Settings, Voice, or by saying so) also run on the laptop. "
+        "Your ears (Indic-Transcribe-Flex, Parakeet and a Bengali Zipformer) and your voices (English: Grace, Linda, Arthur, Henry; Bangla: Nodi, Swara, Tara, Akash, Rafi; he picks one in Settings, Voice, or by saying so) also run on the laptop. "
         "When he turns hand control on, the camera sees his hands and gestures move the pointer, click, scroll and zoom; when he asks how, name the gestures from Settings, Screen and hands. "
         f"{heard}{spoken} You can work with his files, programs, windows, music, volume, the mouse and keyboard, a terminal, your own Brave window, downloads, WhatsApp and Gmail (once he has signed in there), and n8n. "
         "You learn from public sources in quiet hours and keep notes. You cannot make phone calls. You see the screen only through your laptop brain. "

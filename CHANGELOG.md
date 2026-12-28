@@ -7,6 +7,9 @@
 - Jinn knows what it said aloud and when, so its own voice is no longer taken for his words.
 - Windows: when a switch of Windows or a missing part keeps the microphone or the camera from working, Jinn says which one and opens the page (senses.py). Errors are said also while the settings are open.
 - Windows: the large window is no longer see-through, which made it flicker, and another way of drawing can be chosen in the settings.
+- Windows: the camera program waited for itself while it loaded its libraries, so the camera never opened. No helper opens a black window any more, and the room is drawn at an even pace.
+- When the chosen voice cannot speak another one does, and the real reason is told. Lily is gone; Grace takes her place.
+- Settings, This laptop: “Copy a report” collects the state of every part and the last errors, without his words.
 - A microphone can be chosen in Settings, Voice. A muted one is noticed. More kinds of cameras open.
 - When the graphics fail again and again the room goes on without the moving picture instead of starting anew each time.
 - Live: what he says before the line stands is heard too, and after "stop" it stays quiet.

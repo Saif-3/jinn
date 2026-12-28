@@ -38,7 +38,7 @@
   };
   let voiceOn = recall("jinn.voice", "on") !== "off";
   let voiceBn = recall("jinn.voice.bn", "nodi"); // which Bengali voice
-  let voiceEn = recall("jinn.voice.en", "grace"); // and which English one
+  let voiceEn = recall("jinn.voice.en", "grace").replace("lily", "grace"); // and which English one
   let choice = recall("jinn.model", "auto");
   let models = []; // what can answer, from the server
   let settings = { ask: "matters", own_folder: false, youtube: "firefox", browser: "inside", live: false, live_voice: "Charon", eyes: true, share: true, english: "" };
@@ -1051,7 +1051,6 @@
     ["linda", "Linda", "A woman, natural", "", /\blinda\b|লিন্ডা/iu],
     ["arthur", "Arthur", "A man, natural", "", /\barthur\b|আর্থার/iu],
     ["henry", "Henry", "A man, natural", "", /\bhenry\b|হেনরি/iu],
-    ["lily", "Lily", "The voice until Beta 4. Flatter, but starts a second sooner", "", /\blily\b|লিলি/iu],
   ];
   const VOICES = [
     ["nodi", "Nodi", "A woman, the clearest", "নদী", /নদী|নদি|\bn[ao]di\b/iu],
@@ -2731,6 +2730,15 @@
         lab("Web pages open"),
         choices("Web pages", [["inside", "Inside Jinn", "In Jinn’s own window, moved with the mouse or your hands.", "Suggested"], ["brave", "In a Brave window", "A window of its own beside Jinn. WhatsApp and Gmail always open there."]], settings.browser, (value) => setting("browser", value)),
         ...(inWindow && navigator.userAgent.includes("Windows") ? [lab("If the picture flickers"), choices("How the window is drawn", [["", "The usual way", "Direct3D", "Suggested"], ["opengl", "Another way", "OpenGL. Try this first when it flickers"], ["soft", "The calm way", "Without the graphics chip and without the moving room. Works everywhere, costs more processor"]], settings.drawing || "", async (way) => (await setting("drawing", way)) && (note("The window starts again."), tellWindow("again")))] : []),
+        lab("When something does not work"),
+        opens("Copy a report", "The state of every part and the last error messages, without your words and without keys. Paste it to whoever helps you", async () => {
+          note("Collecting…", true);
+          const told = await fetch("/api/senses?report=1").then((r) => r.json()).catch(() => null), ear = await navigator.mediaDevices?.enumerateDevices().catch(() => []) || [];
+          const gl = window.jinn.gl, chip = gl && gl.getExtension("WEBGL_debug_renderer_info"), lost = JSON.parse(sessionStorage.getItem("jinn.lost") || "[]").length;
+          const seen = [`Page: ${innerWidth}x${innerHeight} at ${devicePixelRatio}, ${window.jinn.scene.fps} pictures a second, graphics lost ${lost} times`, `Drawn by: ${gl ? gl.getParameter(chip ? chip.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : "no graphics chip"}`, `Voices: ${voiceEn}, ${voiceBn}`, `Microphones: ${ear.filter((d) => d.kind === "audioinput").map((d) => d.label || "?").join(" | ") || "none"}`, navigator.userAgent];
+          const text = `${seen.join("\n")}\n${told?.text || "The server did not answer"}`;
+          await navigator.clipboard.writeText(text).then(() => note("The report is copied. Paste it with Ctrl+V.", true), () => note("It could not be copied.", true));
+        }),
         lab("Songs and long videos play in"),
         choices("Songs and long videos", [["firefox", "Firefox", "Plays to the end. Brave stops YouTube after about a minute now.", "Suggested"], ["his", "Your own browser", "In a new tab, signed in as you."], ["jinn", "Jinn’s Brave window", "Good again once Brave has corrected its error."]], settings.youtube, (value) => setting("youtube", value)),
       ];

@@ -88,8 +88,31 @@ def opened(source: str):
     return camera
 
 
+def _lines():
+    """What Jinn says to this program, line by line, until Jinn is gone.
+
+    On Windows a thread that waits inside a read keeps the pipe locked, and every library that is loaded meanwhile looks at the
+    same pipe and waits too: OpenCV was never loaded, the camera never opened, and nothing said why (29 Dec 2026).
+    So there the pipe is only looked at, and read when something lies in it."""
+    if sys.platform != "win32":
+        yield from sys.stdin
+        return
+    import ctypes
+    import msvcrt
+
+    kernel, there = ctypes.windll.kernel32, ctypes.c_ulong()
+    kernel.PeekNamedPipe.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    pipe, rest = msvcrt.get_osfhandle(0), b""
+    while kernel.PeekNamedPipe(pipe, None, 0, None, ctypes.byref(there), None):
+        if not there.value:
+            time.sleep(0.05)
+            continue
+        *whole, rest = (rest + os.read(0, there.value)).split(b"\n")
+        yield from (line.decode("utf-8", "replace") for line in whole)
+
+
 def _listen() -> None:
-    for line in sys.stdin:
+    for line in _lines():
         word, _, value = line.strip().partition(" ")
         if word == "look":
             LOOK[0] = time.monotonic() + min(20.0, float(value or 3))

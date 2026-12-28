@@ -16,6 +16,24 @@ from .place import WINDOWS
 _QUIET = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
 # Windows: no black window for a moment, and a group of its own so that it can be ended.
 NO_WINDOW = {"creationflags": 0x08000000} if WINDOWS else {}
+
+
+def quiet(flags: int) -> int:
+    """Without a console of its own, unless one was asked for (a new console, detached)."""
+    return flags if flags & (0x10 | 0x8) else flags | 0x08000000
+
+
+if WINDOWS and not getattr(subprocess.Popen, "jinn_quiet", False):
+    # Jinn's server has no console. Every small helper it starts then gets one from Windows, a black window that stands there
+    # for a blink: he saw it as flicker (29 Dec 2026). One forgotten flag is enough, so it is set here for all of them.
+    _begin = subprocess.Popen.__init__
+
+    def _quietly(self, *args, **more):
+        more["creationflags"] = quiet(more.get("creationflags", 0))
+        _begin(self, *args, **more)
+
+    subprocess.Popen.__init__ = _quietly  # type: ignore[method-assign]
+    subprocess.Popen.jinn_quiet = True  # type: ignore[attr-defined]
 OWN_GROUP = {"creationflags": 0x08000000 | 0x00000200} if WINDOWS else {"start_new_session": True}
 
 

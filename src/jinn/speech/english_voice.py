@@ -33,14 +33,20 @@ class Unwanted(Exception):
     pass
 
 
-def installed() -> bool:
+def problem() -> str:
+    """Why this voice cannot speak, or nothing. "Not installed" was said for every reason until 29 Dec 2026, and he fetched
+    a voice again that had been there all the time."""
     if not (MODEL / "onnx/vector_estimator.onnx").is_file():
-        return False
+        return "it is not here yet"
     try:
         import supertonic  # noqa: F401
-    except ImportError:
-        return False
-    return True
+    except (ImportError, OSError) as exc:
+        return f"its program does not start ({exc})"
+    return ""
+
+
+def installed() -> bool:
+    return not problem()
 
 
 @functools.lru_cache(maxsize=1)

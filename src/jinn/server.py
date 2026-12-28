@@ -37,7 +37,7 @@ from jinn import brain, commands, facts, heard, media, notices, play, redesign, 
 from jinn.knowledge import NOTES
 from jinn.brain import Brain
 from jinn.eyes import EYES
-from jinn import gemini, online, store, words, workbench
+from jinn import gemini, health, online, store, words, workbench
 from jinn.face import FACE
 from jinn import hands as hand_signs
 from jinn.hands import HANDS
@@ -454,6 +454,8 @@ async def _senses(request: web.Request) -> web.Response:
             "voice": [p.name for p in missing if p.group == "voice"],
         }
 
+    if request.query.get("report"):
+        return web.json_response({"text": await asyncio.to_thread(lambda: health.report(look()))}, headers=_NO_STORE)
     return web.json_response(await asyncio.to_thread(look), headers=_NO_STORE)
 
 
@@ -874,20 +876,12 @@ def _wav(audio: np.ndarray, rate: int) -> bytes:
     return buffer.getvalue()
 
 
+_SAID_WHY: set[str] = set()
+
+
 def _speech_wav(synthesize: Callable[..., dict] | None, text: str, voice: str = "", english: str = "") -> tuple[bytes, str]:
-    if synthesize is None and brain.detect_language(text) != "bn" and english != "lily" and english_voice.installed():
-
-        def synthesize(chunk: str, **_: Any) -> dict:
-            return english_voice.synthesize(chunk, english)
-
-    elif synthesize is None and brain.detect_language(text) == "bn" and voice != "swara" and piper_bn.installed():
-
-        def synthesize(chunk: str, **_: Any) -> dict:
-            return piper_bn.synthesize(chunk, voice or "nodi")
-
-    elif synthesize is None:
-        synthesize = _other_voice(text)
     language = brain.detect_language(text)
+    synthesize = synthesize or _voice_for(language, voice, english)
     parts = [synthesize(chunk, language=language, connectivity="OFFLINE_ONLY") for chunk in split_for_speech(text)]
     audio = np.concatenate([np.asarray(p["audio"], dtype=np.float32).reshape(-1) for p in parts])
     if audio.size == 0:
@@ -896,13 +890,24 @@ def _speech_wav(synthesize: Callable[..., dict] | None, text: str, voice: str = 
     return _wav(audio, int(parts[0]["sample_rate"])), str(parts[0].get("backend", "unknown"))
 
 
-def _other_voice(text: str) -> Callable[..., dict]:
-    """Swara, where that voice is installed; otherwise it is said which voice is missing."""
-    if brain.detect_language(text) == "bn" and (place.DATA / "models/tiny-swara/tiny_voca").is_dir():
-        from jinn.speech import swara
+def _voice_for(language: str, voice: str, english: str) -> Callable[..., dict]:
+    """The voice he chose. When it cannot speak another one does: an answer that is heard is better than a message."""
+    if language == "bn":
+        if voice == "swara" and (place.DATA / "models/tiny-swara/tiny_voca").is_dir():
+            from jinn.speech import swara
 
-        return lambda chunk, **_: swara.synthesize(chunk)
-    raise RuntimeError("This voice is not installed yet. Open Settings, then “Models and set-up”")
+            return lambda chunk, **_: swara.synthesize(chunk)
+        if piper_bn.installed():
+            return lambda chunk, **_: piper_bn.synthesize(chunk, voice or "nodi")
+        raise RuntimeError("My Bangla voice is not installed yet. Open Settings, then “Models and set-up”")
+    if not (why := english_voice.problem()):
+        return lambda chunk, **_: english_voice.synthesize(chunk, english)
+    if why not in _SAID_WHY:
+        _SAID_WHY.add(why)
+        print(f"Jinn's English voice: {why}", flush=True)
+    if piper_bn.installed():  # it was trained on top of an English voice
+        return lambda chunk, **_: piper_bn.synthesize(chunk, voice or "nodi")
+    raise RuntimeError(f"My English voice cannot speak: {why}. " + ("It is not installed yet. Open Settings, then “Models and set-up”" if "not here" in why else "Copy the report in Settings, This laptop"))
 
 
 async def _speak(request: web.Request) -> web.Response:

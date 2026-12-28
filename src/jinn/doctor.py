@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -62,6 +63,29 @@ def _player() -> str:
     from . import media
 
     return f"{len(asyncio.run(media.players()))} programs play something"
+
+
+def _eye() -> str:
+    """Hand control from its start to the first word, on a film instead of the camera: it has to load everything while Jinn's line to it is open."""
+    from .hands import MODEL, PYTHON
+
+    if not MODEL.is_file():
+        return "the model of the hands is not here yet"
+    film = Path(tempfile.gettempdir()) / "jinn-doctor.avi"
+    made = "import cv2,sys,numpy as n; w=cv2.VideoWriter(sys.argv[1],cv2.VideoWriter_fourcc(*'MJPG'),30,(640,480)); [w.write(n.full((480,640,3),90,n.uint8)) for _ in range(90)]; w.release()"
+    subprocess.run([str(PYTHON), "-c", made, str(film)], capture_output=True, timeout=60, check=True, **machine.NO_WINDOW)
+    child = subprocess.Popen([str(PYTHON), str(Path(__file__).with_name("hand_camera.py")), str(MODEL), str(film)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", **machine.NO_WINDOW)
+    clock = threading.Timer(60, child.kill)
+    clock.start()
+    try:
+        first = child.stdout.readline().strip()  # type: ignore[union-attr]
+    finally:
+        clock.cancel()
+        child.kill()
+        film.unlink(missing_ok=True)
+    if "ready" not in first:
+        raise RuntimeError(first or "it did not say a word in a minute")
+    return "it sees"
 
 
 def _server() -> str:
@@ -117,6 +141,7 @@ def look() -> list[tuple[str, bool, str]]:
         good, said = _try(lambda name=name: importlib.import_module(name) and None)
         out.append((f"{what[0].upper()}{what[1:]} ({name.split('.')[0]})", good, said))
     out.append(("Hands (mediapipe)", *_try(lambda: _of("hands", "from mediapipe.tasks.python import vision; import mediapipe as m; print(m.__version__)"))))
+    out.append(("The camera program", *_try(_eye)))
     out.append(("Bangla sounds (eSpeak)", *_try(lambda: _of("voice", "from kokoro_onnx.tokenizer import Tokenizer; Tokenizer(); from phonemizer.backend import EspeakBackend as E; print(len(E('bn').phonemize(['\\u0986\\u09ae\\u09bf']))==1)"))))
     out.append(("Battery, load, heat", *_try(lambda: f"{machine.battery()}, {machine.load()}%, {machine.heat()}")))
     out.append(("Windows on the desktop", *_try(_desktop)))

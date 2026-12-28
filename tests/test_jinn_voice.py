@@ -63,3 +63,22 @@ def test_its_own_voice_is_taken_out_of_what_he_said():
     script = _page_function("like", "notOwn") + "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([a, b]) => { const w = a.split(' '), [x, y] = notOwn(w, b.split(' ')); return w.slice(x, y).join(' '); })))"
     out = subprocess.run(["node", "-e", script, json.dumps([c[:2] for c in cases])], capture_output=True, text=True, encoding="utf-8", check=True).stdout
     assert json.loads(out) == [c[2] for c in cases]
+
+
+def test_when_the_english_voice_cannot_start_another_one_speaks_and_the_reason_is_told(monkeypatch):
+    monkeypatch.setattr(server.english_voice, "problem", lambda: "its program does not start (DLL load failed)")
+    monkeypatch.setattr(server.piper_bn, "installed", lambda: True)
+    monkeypatch.setattr(server.piper_bn, "synthesize", lambda text, voice: {"audio": np.ones(24000, np.float32) * 0.3, "sample_rate": 24000, "backend": "piper"})
+    assert server._speech_wav(None, "It is four o'clock.", "nodi", "lily")[1] == "piper"
+    monkeypatch.setattr(server.piper_bn, "installed", lambda: False)
+    with pytest.raises(RuntimeError, match="DLL load failed"):
+        server._speech_wav(None, "It is four o'clock.")
+
+
+def test_the_report_holds_the_errors_and_not_his_words(monkeypatch, tmp_path):
+    from jinn import health
+
+    monkeypatch.setattr(health.place, "DATA", tmp_path)
+    (tmp_path / "server.log").write_text("ImportError: DLL load failed\nheard: আমার গোপন কথা\nkey=abc123\n", "utf-8")
+    told = health.report({"microphone": "", "camera": ""})
+    assert "DLL load failed" in told and "গোপন" not in told and "abc123" not in told

@@ -583,14 +583,16 @@ void main() {
     const quiet = state === "idle" && !pulses.length && amp < 0.02;
     // Drawing heats the laptop, so rest when nobody is looking or nothing happens.
     // Half of the frames then, evenly: fewer than thirty would be seen as stutter.
-    if (quiet && !scene.busy && !grip.on && (!document.hasFocus() || at - lastTouch > 60000)) requestAnimationFrame(() => requestAnimationFrame(draw));
+    // Windows: always the same pace while he looks. Screens with a variable rate change their brightness with the number of
+    // pictures, so sixty, thirty and sixty again was seen as flicker (29 Dec 2026).
+    if (quiet && !scene.busy && !grip.on && (!document.hasFocus() || !windows && at - lastTouch > 60000)) requestAnimationFrame(() => requestAnimationFrame(draw));
     else requestAnimationFrame(draw);
 
     if (scene.half > performance.now() && (skipped = !skipped)) return void ((owed += dt), frames++);
     // Water that only lies there needs no sixty pictures. The processor that is saved keeps the laptop
     // cool, and a cool laptop is what makes Jinn's voice and ears quick. A touch, a hand, a voice in the
     // microphone or any work brings all sixty back with the next picture.
-    const alone = at - lastTouch, rare = scene.busy || grip.on || scene.hand > performance.now() ? 1 : state === "speak" ? 2 : quiet && alone > 180000 ? 3 : quiet && alone > 4000 ? 2 : 1;
+    const alone = at - lastTouch, rare = windows || scene.busy || grip.on || scene.hand > performance.now() ? 1 : state === "speak" ? 2 : quiet && alone > 180000 ? 3 : quiet && alone > 4000 ? 2 : 1;
     if (rare > 1 && ++turnNow % rare) return void ((owed += dt), frames++);
     dt += owed, (owed = 0);
     if (!started || calm) {
@@ -787,7 +789,8 @@ void main() {
     // there is room again for a while, with more.
     slow = fps < 56 ? Math.max(1, slow + 1) : fps > 58 ? Math.min(0, slow - 1) : slow;
     if (slow >= 2 && quality > 0.6) (quality = Math.max(0.6, quality - 0.1)), (slow = 0);
-    else if (slow <= -14 && quality < 1) (quality = Math.min(1, quality + 0.05)), (slow = -4);
+    else if (!windows && slow <= -14 && quality < 1) // there every new size may be seen as a flash
+      (quality = Math.min(1, quality + 0.05)), (slow = -4);
   }
   canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
   canvas.addEventListener("webglcontextrestored", () => {

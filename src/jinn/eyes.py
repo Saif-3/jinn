@@ -17,11 +17,12 @@ import unicodedata
 
 from . import reach
 from .settings import SETTINGS
+from .system import place
 from .tools import ToolError
 from .windows import DESKTOP
 
 EVERY = 2.5  # seconds between glances at which window is in front; asking costs almost nothing
-AGAIN = 12  # seconds until the same window is read again
+AGAIN = 60 if place.WINDOWS else 12  # seconds until the same window is read again. On Windows a picture of the screen may make it blink
 _NOT = re.compile(r"(?i)private|incognito|inprivate|password|keepass|bitwarden|1password|wallet|polkit|bank|bkash|nagad|log ?in|sign ?in|tor browser")
 _THIS = re.compile(
     unicodedata.normalize(
