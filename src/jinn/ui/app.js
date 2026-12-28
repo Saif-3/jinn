@@ -2163,7 +2163,7 @@
     const floor = [...mine.recent].sort((a, b) => a - b)[mine.recent.length >> 3] ?? 0.003;
     // Three times the noise meant shouting beside a fan. Now a little above it is enough: whether it is a voice at all
     // is heard by the server a moment later (isVoice), so a noise that gets through here says nothing.
-    const base = Math.max(0.0045, Math.min(0.045, floor * 1.75 + 0.0015)), over = Math.max(base, mine.learned > frames(1.5) ? Math.min(0.2, mine.echoes * played * 1.2) : Math.min(0.09, mine.echo * 1.7));
+    const base = Math.max(mine.recent.length < frames(0.8) ? 0.024 : 0.0045, Math.min(0.045, floor * 1.75 + 0.0015)), over = Math.max(base, mine.learned > frames(1.5) ? Math.min(0.2, mine.echoes * played * 1.2) : Math.min(0.09, mine.echo * 1.7));
     if (mine.live && !question) return mine.live.ready ? liveFrame(mine, chunk, loudness, speaking || mine.live.playing.length ? over : base, speaking) : undefined;
     let turn = mine.turn;
     const limit = turn ? base * 0.7 : speaking ? over : base;

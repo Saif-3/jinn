@@ -443,3 +443,60 @@ def test_a_quiet_voice_is_made_loud():
     quiet = (0.01 * np.sin(2 * np.pi * 300 * t) + 0.02 * np.sin(2 * np.pi * 30 * t)).astype(np.float32)
     said = near(quiet)
     assert 0.1 < np.abs(said).max() <= 1 and np.abs(np.fft.rfft(said)[30]) < 0.05 * np.abs(np.fft.rfft(said)[300])
+
+
+def _little_jinn(tmp_path, monkeypatch):
+    """A Jinn of one file, so that a repair can be tried from beginning to end."""
+    from jinn import repair
+
+    package = tmp_path / "root" / "src" / "jinn"
+    (package / "system").mkdir(parents=True)
+    (tmp_path / "root" / "tests").mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "commands.py").write_text('def match(said):\n    return "open" if said == "open" else None\n')
+    (package / "settings.py").write_text("ASK = True\n")
+    (tmp_path / "root" / "tests" / "test_old.py").write_text('def test_old():\n    from jinn import commands\n    assert commands.match("open") == "open"\n')
+    monkeypatch.setattr(repair, "PACKAGE", package)
+    monkeypatch.setattr(repair, "ROOT", tmp_path / "root")
+    monkeypatch.setattr(repair, "KEPT", tmp_path / "kept")
+    return repair, package
+
+
+def _answer(old: str, new: str, test: str, file: str = "commands.py") -> str:
+    return f"ABOUT: Works now.\n<<<FILE {file}\n<<<OLD\n{old}\n<<<NEW\n{new}\n<<<END\n<<<TEST\n{test}\n<<<END"
+
+
+def test_a_repair_counts_only_when_it_is_proved(tmp_path, monkeypatch):
+    repair, package = _little_jinn(tmp_path, monkeypatch)
+    old = '    return "open" if said == "open" else None'
+    show = 'def test_new():\n    from jinn import commands\n    assert commands.match("show") == "open"'
+    about, new, test = repair.parse(_answer(old, '    return "open" if said in ("open", "show") else None', show))
+    assert about == "Works now." and repair.proved(new, test) == ""
+    # A test that passes already shows nothing; a change that does not help or breaks something else is refused.
+    assert "passes with the old code" in repair.proved(new, 'def test_new():\n    from jinn import commands\n    assert commands.match("open")\n')
+    assert "still fails" in repair.proved(repair.parse(_answer(old, '    return "open" if said == "opens" else None', show))[1], test)
+    assert "breaks other tests" in repair.proved(repair.parse(_answer(old, '    return "open" if said == "show" else None', show))[1], test)
+    assert (package / "commands.py").read_text().endswith('said == "open" else None\n')  # all of that happened on copies
+    keep = repair.put_in({"problem": "show does nothing", "about": about, "new": new, "test": test, "was": {p: p.read_text() for p in new}})
+    assert '"show"' in (package / "commands.py").read_text() and (keep / "repair.json").is_file()
+    assert "test_new_1" in (tmp_path / "root" / "tests" / repair.MINE).read_text()
+    assert repair.take_back() == "Works now." and '"show"' not in (package / "commands.py").read_text()
+    assert repair.take_back() == ""
+
+
+@pytest.mark.parametrize(
+    ("file", "new"),
+    [
+        ("settings.py", "ASK = False"),
+        ("../../etc/passwd", "x"),
+        ("commands.py", '    import os; os.system("ls")'),
+        ("commands.py", '    return eval(said)'),
+    ],
+)
+def test_a_repair_never_touches_what_guards_him(tmp_path, monkeypatch, file, new):
+    from jinn.tools import ToolError
+
+    repair, _ = _little_jinn(tmp_path, monkeypatch)
+    old = "ASK = True" if file == "settings.py" else '    return "open" if said == "open" else None'
+    with pytest.raises(ToolError):
+        repair.parse(_answer(old, new, "def test_x():\n    assert False", file))

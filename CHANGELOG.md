@@ -1,5 +1,14 @@
 # What changed
 
+## 28 December 2026, evening
+
+- Jinn mends its own code when it is told what is wrong: proved by a test on a copy, put in after a yes, taken back when it does not start (repair.py).
+- Quieter speech is heard. While it thinks it says so and shows the seconds.
+- Beside the small bar websites open in his own browser, and things on the screen are clicked by name.
+- Pictures come from the web, Wikimedia Commons and Openverse.
+- Every room can be put down and closed by voice and by a key. Live by voice.
+- Threads, memory, graphics and the brain are chosen for the computer it runs on.
+
 ## Beta 10, 28 December 2026
 - A project of its own, no longer inside Freefall. One layer for Linux and Windows, one start program, one installer for each.
 - Every place of Jinn by voice: home, space, mind, bench, web, settings, report and the others.
