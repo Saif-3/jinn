@@ -229,7 +229,7 @@ def _tests(folder: Path, *which: str) -> tuple[bool, str]:
     except subprocess.TimeoutExpired:
         return False, "the tests did not end"
     said = done.stdout + done.stderr
-    return done.returncode == 0, "\n".join(line for line in said.splitlines() if re.match(r"E  |FAILED|ERROR|\d+ (?:passed|failed)", line))[-1500:] or said[-600:]
+    return done.returncode == 0, "\n".join(line for line in said.splitlines() if re.match(r"E  |>  |\S+\.py:\d+: |FAILED|ERROR|\d+ (?:passed|failed)", line))[-1800:] or said[-600:]
 
 
 def _copy(folder: Path) -> None:
@@ -444,7 +444,7 @@ async def mend(problem: str, learning: Any, say: Any = lambda _: None) -> dict[s
     objections = 0
     for turn in range(6):  # quick tries first, a few seconds each; a long think only when they do not do it
         say(f"writing the change, attempt {turn + 1}")
-        said = await _think(ask + (f"\n\nYour last answer was:\n{said[-6000:]}\n\nIt could not be used: {wrong}\nGive the whole answer again, corrected." if wrong else ""), 14000, think=turn >= 4, free=0.2 + 0.12 * turn)
+        said = await _think(ask + (f"\n\nYour last answer was:\n{said[-6000:]}\n\nIt could not be used: {wrong}\nA line that begins with > is the line of code where it stopped: repair that place too, one answer may hold several <<<FILE blocks. Give the whole answer again, corrected." if wrong else ""), 14000, think=turn >= 4, free=0.2 + 0.12 * turn)
         try:
             about, new, test = parse(said)
         except ToolError as exc:
