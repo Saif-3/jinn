@@ -134,11 +134,9 @@
     if (end && on.ok && !on.told && end >= 0.9) (on.told = true), done++;
     if (quietly) return;
     const color = asking ? SUN : end && !on.ok ? RED : ICE;
-    const way = g.strand([orb.x, orb.y], [x, y + place.size * 0.72], 0.05, color, 1.8, 0.65 * a, grown);
+    // Until 28 Dec 2026 a line with three beads hung down from here to the floor. It looked like a stray mark, and he had it taken away.
     if (before) g.strand(before, [x - place.size * 0.3, y - place.size * 0.34], -0.12, ICE, 1.2, 0.3 * a * dim);
-    if (!end && !asking && !calm) for (let i = 0; i < 3; i++) g.node(...way((t * 0.9 + i / 3) % 1), 2.4, ICE, a * 0.9); // his wish on its way
-    if (end && on.ok) g.node(...way(1 - smooth(end)), 5, "#ffffff", 1 - end * 0.3); // and the answer coming back
-    g.glow(x, y, place.size * 0.7, color, 0.13 * a);
+    g.glow(x, y, place.size * (0.7 + 0.25 * Math.sin(end * Math.PI)), color, (0.13 + 0.2 * Math.sin(end * Math.PI)) * a); // the answer is there: it lights up once
     act(0, asking ? "permission" : on.name, x, y, place.size * mix(0.5, 1, grown), { t: calm ? 0.7 : t, end: asking ? 0 : end, ok: on.ok, how: on.how, count: on.count, words: on.words, level: on.level, alpha: a });
     label("on", asking ? "Waiting for you" : on.label, x, y + place.size * 0.58, color === ICE ? "#fff" : color, a, 600, 19);
     if (done) label("done", `${done} done`, x, y + place.size * 0.58 + 23, "#c9dcf8", a * 0.75, 450, 15);
