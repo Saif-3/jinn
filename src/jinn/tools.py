@@ -355,8 +355,21 @@ def card(files: Files, path: Path, info: os.stat_result | None = None) -> dict:
     folder = path.parent
     return {
         "n": int(files.handle(path).split()[1]), "name": path.name, "folder": "" if folder == files.home else folder.relative_to(files.home).as_posix(), "kind": "folder" if path.is_dir() else path.suffix.lower().lstrip(".") or "file",
-        "size": "" if path.is_dir() else _size(info.st_size), "when": f"{datetime.fromtimestamp(info.st_mtime):%d %b %Y}", "face": _face(path),
+        "size": "" if path.is_dir() else _size(info.st_size), "when": f"{datetime.fromtimestamp(info.st_mtime):%d %b %Y}", "face": _face(path), **_as_page(files, path),
     }  # fmt: skip
+
+
+def own_page(files: Files, path: Path) -> bool:
+    """A web page that Jinn made itself. Only such a page may run its scripts where Jinn shows it."""
+    return path.suffix.lower() in (".html", ".htm") and (path in files.mine or files.home / "Documents" / "Jinn" in path.parents)
+
+
+def _as_page(files: Files, path: Path) -> dict:
+    if not own_page(files, path):
+        return {}
+    from .onscreen import title_of
+
+    return {"made": True, "title": title_of(path)}
 
 
 def find_files(files: Files, name: str, folder: str = "home") -> Result:

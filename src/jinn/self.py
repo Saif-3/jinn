@@ -45,7 +45,7 @@ def about_jinn(online: bool) -> str:
     )
 
 
-_KINDS = {"file": "one of his files, large", "pictures": "his pictures, one by one", "web": "a web page", "folder": "a folder", "report": "your report or manual", "terminal": "your terminal", "space": "the map of his folders", "mind": "your mind", "bench": "the workbench"}
+_KINDS = {"file": "one of his files, large", "pictures": "his pictures, one by one", "web": "a web page", "folder": "a folder", "report": "your report or manual", "terminal": "your terminal", "settings": "your settings", "talk": "your conversation", "space": "the map of his folders", "mind": "your mind", "bench": "the workbench"}
 INSIDE: dict = {"small": None, "open": []}
 
 
@@ -55,16 +55,27 @@ def told_where(what: object) -> None:
     INSIDE.update(small=given["small"] if isinstance(given.get("small"), bool) else None, open=[k for k in given.get("open", []) if isinstance(k, str) and k in _KINDS][:8] if isinstance(given.get("open"), list) else [])
 
 
+def lying() -> str:
+    """What lies open inside Jinn, the uppermost first, with its name when nothing private stands in it."""
+    from . import guard, onscreen
+
+    said = []
+    for one in [t for t in onscreen.STATE["open"] if t["kind"] in INSIDE["open"]] or [{"kind": k, "name": "", "place": ""} for k in INSIDE["open"]]:
+        name = onscreen._title(one) or one["name"]
+        said.append(_KINDS.get(one["kind"], one["kind"]) + (f" “{name}”" if name and one["kind"] not in ("talk", "terminal", "settings", "space", "mind", "bench") and guard.may_go(name, name) else ""))
+    return ", ".join(said)
+
+
 def where_he_is() -> str:
     """In the large window he works in Jinn, beside the small bar he works on his desktop. He asked for exactly this on 28 Dec 2026."""
     if INSIDE["small"] is None:
         return ""
     if INSIDE["small"]:
         return "\n\nYou are only a small bar now and he works on his desktop. “The window”, “this page”, “the screen”, minimize, close, scroll and click mean his desktop and its programs."
-    lies = ", ".join(_KINDS[k] for k in INSIDE["open"]) or "nothing special, only you"
+    lies = lying() or "nothing special, only you"
     return (
         f"\n\nYour own window fills his screen now, and he works inside you. Open in it: {lies}. What he says about a window, folder, page or button means those, not other programs. "
-        "Folders, pictures, web pages and your rooms open inside you (open_folder, show_pictures, open_website, visit). Use window_control, click_on_screen and use_keyboard only when he names another program or his desktop."
+        "Folders, pictures, web pages and your rooms open inside you (open_folder, show_pictures, open_website, show_page for a website you made, visit), and close_view closes them. Use window_control, click_on_screen and use_keyboard only when he names another program or his desktop."
     )
 
 

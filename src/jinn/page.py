@@ -591,18 +591,43 @@ def _told(files: Any, path: Any, plan: dict[str, Any], did: str, shown: str) -> 
 
 
 WANTS_PAGE = re.compile(
-    unicodedata.normalize("NFC", r"(?i)\b(?:make|create|build|design|develop|code|write|bana\w*)\b.{0,60}\b(?:web ?sites?|web ?pages?|landing ?pages?|portfolio|home ?page)\b|\b(?:web ?site|web ?page|landing ?page|portfolio)\b.{0,40}\b(?:bana\w*|banaw|toiri)\b|(?:ওয়েব ?সাইট|ওয়েব ?পেজ|ল্যান্ডিং ?পেজ|পোর্টফোলিও|হোম ?পেজ|website|web ?page|landing ?page|portfolio).{0,60}(?:বানা|তৈরি|ডিজাইন কর|ডেভেলপ|বানিয়ে|create|design)")
+    unicodedata.normalize("NFC", r"(?i)\b(?:make|create|build|design|develop|code|write|bana\w*)\b.{0,60}\b(?:web ?sites?|web ?pages?|landing ?pages?|portfolio|home ?page)\b|\b(?:web ?site|web ?page|landing ?page|portfolio)\b.{0,40}\b(?:bana\w*|banaw|toiri)\b|(?:ওয়েব ?সাইট|ওয়েব ?পেজ|ল্যান্ডিং ?পেজ|পোর্টফোলিও|হোম ?পেজ|website|web ?page|landing ?page|portfolio).{0,60}(?:বানা(?!নো|য়েছ|ইছ)|তৈরি(?! করা| করেছ)|ডিজাইন কর|ডেভেলপ|বানিয়ে|\b(?:create|design) (?:kor|koro|kore|করো|কর))")
 )
 WANTS_CHANGE = re.compile(
     unicodedata.normalize("NFC", r"(?i)\b(?:change|make it|make the|add|remove|replace|colou?r|bigger|darker|lighter|dark|light|section|headline|page|also|instead|fix)\b|বদল|পরিবর্তন|যোগ কর|বাদ দা|রঙ|রং|কালার|ডার্ক|লাইট|সেকশন|হেডলাইন|পেজ")
 )
+
+# A sentence that begins with looking for something, opening, closing or asking wants no new page and no change of one:
+# "Find the website created by Freya and open it" drew eight new websites on 29 Dec 2026.
+LOOKS_FIRST = re.compile(
+    unicodedata.normalize(
+        "NFC",
+        r"(?i)^(?:(?:please|now|just|jinn|hey|ok(?:ay)?|can you|could you|i said|i want you to|and|then)[, ]+)*"
+        r"(?:find|bring|open|show|display|pull up|get me|take me|go to|close|hide|exit|shut|minimi[sz]e|maximi[sz]e|refresh|reload|scroll|check|inspect|look|see|view|read|search|save|remember|extract|copy|move|download|delete|play|tell|explain|compare|test|verify|"
+        r"who|whose|what|which|where|why|how|when|is|are|was|were|did|does|do you|have you)\b"
+        r"|(?:remove|take away|get rid of|clear)\b.{0,30}\b(?:web ?page|web ?site|page|site|it|this|that)\b(?: (?:from|off) .{0,20})?\W*$",
+    )
+)
+_ANOTHER = re.compile(r"(?i)\b(?:make|build|create|design|write) (?:me )?(?:a|an|another|one more|new)\b")
+
+
+def wants_page(text: str) -> bool:
+    """He asks for a new website, now, and for a kind that is drawn from a plan."""
+    text = unicodedata.normalize("NFC", text).strip()
+    return bool(WANTS_PAGE.search(text)) and not FREE.search(text) and not LOOKS_FIRST.match(text)
+
+
+def wants_change(text: str, path: Any) -> bool:
+    """He says what should be different on the page of this conversation."""
+    text = unicodedata.normalize("NFC", text).strip()
+    return len(text) < 200 and bool(WANTS_CHANGE.search(text)) and not LOOKS_FIRST.match(text) and not re.search(r"\?\s*$", text) and ours(path)
 
 
 def _add_tools() -> None:
     from jinn.tools import TOOLS, Tool
 
     for tool in (
-        Tool("make_page", "Design and build a complete, professional web page and open it", {"request": "everything he said about the page"}, make_page, "Designing the page", _question),
+        Tool("make_page", "Design and build a NEW web page. Only when he asks for a new one. To find, bring, open or show one that exists use show_page", {"request": "everything he said about the page"}, make_page, "Designing the page", _question),
         Tool("change_page", "Change the web page made in this conversation", {"change": "what he wants changed"}, change_page, "Changing the page"),
     ):
         TOOLS[tool.name] = tool

@@ -532,6 +532,7 @@
         if (lie?.file) lie.model = `/api/file?session=${session}&n=${lie.file}&large=1`;
         if (event.show?.key) setTimeout(() => showKey(event.show.key), 500);
         if (event.show?.view) setTimeout(() => look(event.show.view, lie || true), 700);
+        if (event.show?.shut) inside.shut(event.show.shut);
         if (event.show?.visit) visit(event.show.visit, event.show.close);
         if (event.show?.live !== undefined) (settings.live = event.show.live), talk && setTimeout(() => (stopTalk(), setTimeout(startTalk, 500)), 4200);
         if (event.show?.eyes !== undefined) showEyes(event.show.eyes);
@@ -546,6 +547,11 @@
         if (event.items.length && !one) line.append(h("details", null, h("summary", null, `Show ${event.items.length} lines`), h(".", null, event.items.join("\n"))));
         if (line.tool === "run_command" && event.ok) terminal.show(event.title.replace(/^\$ /, ""), event.items.join("\n"));
         follow(near);
+      },
+      /** It was done, but the server does not see it on this screen. */
+      unseen(event) {
+        const line = rows[event.id];
+        if (line) (line.firstChild.className = "st no"), (line.children[1].textContent = event.title);
       },
       ask(event) {
         scene.mark("ask", true);
@@ -1128,11 +1134,11 @@
     const open = () => {
       const { lens, shelf } = board, card = lens.card, place = shelf.path, view = stage.now, names = { space: "Space", mind: "Mind", bench: "Bench" };
       return [
-        card && { kind: "file", name: card.name, words: "file|picture|photo|image|document|card|page|video|ফাইল|ছবি|কার্ড", close: () => lens.close(), back: () => lens.open(card, shelf.on ? shelf.files() : null) },
+        card && { kind: "file", name: card.title || card.name, place: card.folder ? `${card.folder}/${card.name}` : card.name, words: `file|picture|photo|image|document|card|page|video|ফাইল|ছবি|কার্ড${/^html?$/.test(card.kind) ? "|web ?(?:page|site)|site|blog|portfolio|ওয়েব ?(?:সাইট|পেজ)|পেজ" : ""}`, close: () => lens.close(), back: () => lens.open(card, shelf.on ? shelf.files() : null) },
         rooms.gallery.on && { kind: "pictures", name: "Pictures", words: "pictures?|photos?|images?|screen ?shots?|gallery|folder|ছবি|স্ক্রিনশট|গ্যালারি", back: rooms.gallery.keep(), close: () => rooms.gallery.close() },
-        rooms.web.on && { kind: "web", name: "Web", words: "web(?: ?(?:page|site))?|browser|internet|page|site|youtube|ওয়েব|ব্রাউজার|ইন্টারনেট|পেজ", close: () => rooms.web.close(), back: () => rooms.web.open() },
-        shelf.on && { kind: "folder", name: place.split("/").at(-1) || "Home", words: FOLDER, close: () => shelf.close(), back: () => shelf.open(place || "home") },
-        ["settings", "key"].includes(sheetKind) && { kind: "", name: "Settings", words: "settings?|sheet|সেটিংস|সেটিং", close: closeSheet, back: () => go("main") },
+        rooms.web.on && { kind: "web", name: rooms.web.now.title || "Web", url: rooms.web.now.url, words: "web(?: ?(?:page|site))?|browser|internet|page|site|youtube|ওয়েব|ব্রাউজার|ইন্টারনেট|পেজ", close: () => rooms.web.close(), back: () => rooms.web.open() },
+        shelf.on && { kind: "folder", name: place.split("/").at(-1) || "Home", place, words: FOLDER, close: () => shelf.close(), back: () => shelf.open(place || "home") },
+        ["settings", "key"].includes(sheetKind) && { kind: "settings", name: "Settings", words: "settings?|sheet|সেটিংস|সেটিং", close: closeSheet, back: () => go("main") },
         !paper.hidden && { kind: "report", name: paper.getAttribute("aria-label") || "Report", words: "report|manual|paper|রিপোর্ট|ম্যানুয়াল", close: () => (paper.hidden = true), back: () => (paper.hidden = false) },
         !$("terminal").hidden && { kind: "terminal", name: "Terminal", words: "terminal|টার্মিনাল", close: showTerminal, back: showTerminal },
         page.classList.contains("talking") && { kind: "talk", name: "Conversation", words: "conversation|chat|talk|messages?|কথাবার্তা|চ্যাট|আলাপ", close: () => converse(false), back: () => converse(true) },
@@ -1151,7 +1157,7 @@
     const DOWN = /^(?:minimi[sz]e|minimum|minimis|minim|mini my[sz]e|many my[sz]e|hide|put (?:away|down)|tuck away)(?: down)?\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:মিনিমাইজ|minimi[sz]e|নামিয়ে|লুকিয়ে|লুকাও|হাইড|namiye|lukao)(?: ?(?:করো|কর|করে|দাও|রাখো|দেন|করেন|koro|kore|dao|rakho))*$/;
     const SHUT = /^(?:close|shut|exit|quit|remove|clear|dismiss|get rid of)\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:বন্ধ|ক্লোজ|সরাও|সরিয়ে|bondho|close)(?: ?(?:করো|কর|করে|দাও|koro|kore|dao))*$/;
     const UP = /^(?:bring|get|take|put|open|show)(?: me)? (?:it|that|this|them|the (\w+)(?: folder)?) (?:back|up|again)$|^(?:restore|maximi[sz]e|un ?minimi[sz]e)\b ?(.*)$|^(.*?)(?:টা|টাকে)? ?(?:আবার আনো|ফিরিয়ে আনো|আবার দেখাও|আবার খোলো|abar ano|abar kholo)$/;
-    const PLAIN = /^(?:it|this|that|the|a|an|my|your|window|windows|one|thing|on|in|inside|screen|which|is|are|open|here|of|jinn'?s?|folder|to|for me|please|now|এটা|ওটা|এইটা|উইন্ডো|জানালা|স্ক্রিনের|জিনের|ভেতরের|eta|ota|window|\s)*$/;
+    const PLAIN = /^(?:it|this|that|the|a|an|my|your|currently|current|opened|top|front|from|off|window|windows|one|thing|on|in|inside|screen|which|is|are|open|here|of|jinn'?s?|folder|to|for me|please|now|এটা|ওটা|এইটা|উইন্ডো|জানালা|স্ক্রিনের|জিনের|ভেতরের|eta|ota|window|\s)*$/;
     /** Gives what to say, or nothing when it was meant for somebody else. */
     function hear(text) {
       const said = text.normalize("NFC").toLowerCase().replace(/[.!?।,]+/g, " ").replace(/\s+/g, " ").trim().replace(POLITE, "");
@@ -1220,10 +1226,17 @@
       if (up_ > 0 && kept.length) up(kept.at(-1));
     }
     const kinds = () => open().map((o) => o.kind).filter(Boolean);
+    /** What really stands here now, for the server: it says "open" and "closed" only from this. */
+    const report = () => ({ small: small(), hidden: document.hidden, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind, name, place, url })), kept: kept.map((k) => k.name) });
+    let told = "";
+    const tell = () => { const now = report(), text = JSON.stringify(now); if (text !== told) (told = text), post("/api/screen", now).catch(() => (told = "")); };
+    setInterval(tell, 500);
+    /** The server asks for something to be closed, by its kind. */
+    const shut = (kind) => (open().find((o) => o.kind === kind)?.close(), setTimeout(tell, 60));
     /** The key beside every "Close": puts it down to the bottom left, as it is. */
     const put = (kind) => { const one = open().find((o) => o.kind === kind); if (one) down(one); };
     const keys = h("div", { id: "viewkeys" }, round("minus", "Put it down|Its name stays at the bottom left. Or say “minimize”", () => put(stage.now), "large"), round("close", "Close", () => stage.now && look(stage.now), "large"));
-    return { bar, hear: obey, open, kinds, put, keys, flick };
+    return { bar, hear: obey, open, kinds, put, keys, flick, report, shut };
   })();
   function ownWords(text, reply, current) {
     const said = text.normalize("NFC");
@@ -1563,7 +1576,7 @@
       /* Jinn restarted */
     }
     following = false;
-    $("hand").hidden = true;
+    handsAway();
     refresh();
     if (error && !(/could not|no picture/i.test(error) && await explain("camera"))) note(error, true);
   }
@@ -1606,6 +1619,14 @@
       const b = aimed.getBoundingClientRect();
       Object.assign(aim.style, { transform: `translate3d(${b.x - 6}px, ${b.y - 6}px, 0)`, width: `${b.width + 12}px`, height: `${b.height + 12}px` });
     }
+  }
+  /** Nothing of the hands stays on the screen when they are off: not the light, not the frame, not the thread. */
+  function handsAway() {
+    cancelAnimationFrame(rays), (rays = 0);
+    aimed?.classList.remove("aimed"), (aimed = null), (palm = null);
+    for (const node of [ray, aim, $("hand"), $("hand2"), $("tie")]) node && (node.hidden = true);
+    if (duo) (duo = null), scene.turn(0, 0, false), stage.turn(0, 0, false);
+    if ($("hand-says")) $("hand-says").textContent = "";
   }
   addEventListener("pointermove", () => following && (rays ||= requestAnimationFrame(shine)), { passive: true, capture: true });
   addEventListener("pointerdown", () => following && !aim.hidden && aim.animate([{ boxShadow: "0 0 0 0 #7cd8ffb0" }, { boxShadow: "0 0 0 22px #7cd8ff00" }], { duration: 420, easing: "ease-out" }), { capture: true });
@@ -1730,7 +1751,7 @@
       if (!times && !small() && !quietly) setTimeout(() => following && coach.open(), 900); // the first time he is taught, finger by finger
       else if (times < 3 && !small() && !quietly) signs();
       if (times < 3) remember("jinn.signs", String(times + 1));
-    } else $("signs")?.remove(), coach.close();
+    } else (following = false), handsAway(), $("signs")?.remove(), coach.close();
     return true;
   }
   /** Eyes and hands say in a word whether they are on. */
@@ -1841,7 +1862,7 @@
     const goes = chosen().online ? setTimeout(() => run === current && window.jinn.city?.online("out"), 350) : 0;
     const home = () => (clearTimeout(goes), window.jinn.city?.online(""));
     try {
-      const response = await post("/api/chat", { ...picture, text, session, model: chosen().id, spoken, here: { small: small(), open: small() ? [] : inside.kinds() }, bench: stage.now === "bench" && !small() ? window.jinn.bench?.about(text.length < 260 && ABOUT_IT.test(text)) : undefined }, current.abort.signal);
+      const response = await post("/api/chat", { ...picture, text, session, model: chosen().id, spoken, here: inside.report(), bench: stage.now === "bench" && !small() ? window.jinn.bench?.about(text.length < 260 && ABOUT_IT.test(text)) : undefined }, current.abort.signal);
       if (!response.ok) throw await failure(response);
       for await (const event of events(response)) {
         if (event.type === "delta" && !answer && goes) window.jinn.city?.online("in");
@@ -1878,6 +1899,8 @@
           steps.start(event);
         } else if (event.type === "scan") {
           stage.scan(event);
+        } else if (event.type === "unseen") {
+          steps.unseen(event);
         } else if (event.type === "result") {
           steps.end(event);
           setState("normal", "Thinking");
@@ -3442,7 +3465,7 @@
         } else if (kind === "model3d") { // a thing in three dimensions goes to the workbench
           close(), shelf.close();
           return void look("bench", { model: from, kind: one.kind, name: one.name.replace(/\.[^.]+$/, ""), credit: "Your own file" });
-        } else if (kind === "html") window_.replaceChildren(h("iframe", { src: from, sandbox: "", title: one.name }));
+        } else if (kind === "html") (glass.dataset.page = one.made ? "own" : "his"), window_.replaceChildren(h("iframe", { src: from, sandbox: one.made ? "allow-scripts" : "", title: one.title || one.name })); // a page that Jinn made moves; a strange one is only looked at
         else if (one.face === "picture") {
           const img = h("img", { alt: one.name, draggable: "false" });
           img.onload = () => card === one && (window_.replaceChildren(img), (view = img));
@@ -3463,15 +3486,16 @@
         card = one, card.seen = true, page_ = 1;
         const turn = (by) => ((page_ = Math.max(1, Math.min(card.pages || 1, page_ + by))), fill());
         const { left, right, bottom } = scene.home(), box = one.node.getBoundingClientRect();
-        glass.setAttribute("aria-label", one.name);
+        glass.setAttribute("aria-label", one.title || one.name);
+        const site = /^html?$/.test(one.kind);
         glass.replaceChildren(
-          h("header", null, h("b", { dir: "auto" }, one.name), h("small", null, `${one.folder || "Home"}, ${one.size || ""} ${one.when || ""}`), minus("file"), round("close", "Smaller again|It goes back to the others", () => close())),
+          h("header", null, h("b", { dir: "auto" }, one.title || one.name), h("small", null, `${one.folder || "Home"}, ${one.size || ""} ${one.when || ""}`), minus("file"), round("close", "Smaller again|It goes back to the others", () => close())),
           h(".window"),
           h("footer", null, h(".pages", { hidden: "" }, round("back", "Page before", () => turn(-1)), h("span"), round("next", "Next page", () => turn(1))),
             from_ ? pill("sec", "Back to the folder", () => close()) : pill("sec", "Not this one", () => { const c = card; close(); throwAway(c); }), pill("sec", "Open", () => act(card, "open")), pill("pri", "This one", () => mine())),
           ...(from_ || cards.length > 1 ? [round("back", "The one before", () => next(-1), "glass.side.before"), round("next", "The next one", () => next(1), "glass.side.after")] : []));
         glass.hidden = false;
-        Object.assign(glass.style, { left: `${(left + right) / 2}px`, top: `${bottom * 0.47}px`, width: `${Math.min(right - left - 60, 980)}px`, height: `${Math.min(bottom * 0.86, 760)}px` });
+        Object.assign(glass.style, { left: `${(left + right) / 2}px`, top: `${bottom * 0.47}px`, width: `${Math.min(right - left - 60, site ? 1420 : 980)}px`, height: `${Math.min(bottom * (site ? 0.9 : 0.86), site ? 1100 : 760)}px` });
         const to = glass.getBoundingClientRect();
         glass.animate([{ transform: `translate(-50%, -50%) translate(${box.x + box.width / 2 - to.x - to.width / 2}px, ${box.y + box.height / 2 - to.y - to.height / 2}px) scale(${box.width / to.width}, ${box.height / to.height})`, opacity: 0.3 }, { transform: "translate(-50%, -50%)", opacity: 1 }], { duration: 420, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" });
         box_.classList.add("behind");

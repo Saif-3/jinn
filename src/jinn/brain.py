@@ -35,7 +35,7 @@ from .memory import MEMORY, ONLY_HERE
 from .tools import TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import commands, desk, hands, notices, page, play, program, review, space, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import commands, desk, hands, notices, onscreen, page, play, program, review, space, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -201,12 +201,12 @@ _TOOLS_FOR = [
     (r"\b(delete|remove|trash|muche)\b|মুছে|মোছ|ডিলিট", ["find_files", "trash_file"]),
     (r"\b(open|launch|start|apps?|applications?|kholo|khulo|khule)\b|অ্যাপ|খোলো|খুলে|খুলো|খোলেন|খুলুন|ওপেন", ["open_app", "open_folder", "open_file", "search_in_browser"]),
     (r"\b(run|execute|command|terminal|install|chalao)\b|কমান্ড|টার্মিনাল|চালাও|চালু কর", ["run_command", "open_app"]),
-    (r"\b(browser|website|page|click|scroll|youtube|google|facebook)\b|\w\.(?:com|org|net|io|bd|dev)\b|ব্রাউজার|ওয়েবসাইট|ইউটিউব|গুগল|ফেসবুক|ক্লিক|স্ক্রল", ["search_in_browser", "open_website", "look_at_page", "click_on_page", "type_on_page", "scroll_page"]),
+    (r"\b(browser|website|page|click|scroll|youtube|google|facebook)\b|\w\.(?:com|org|net|io|bd|dev)\b|ব্রাউজার|ওয়েবসাইট|ইউটিউব|গুগল|ফেসবুক|ক্লিক|স্ক্রল", ["show_page", "close_view", "search_in_browser", "open_website", "look_at_page", "click_on_page", "type_on_page", "scroll_page"]),
     (r"\b(search|internet|online|news|look up)\b|সার্চ|ইন্টারনেট|অনলাইনে|খবর", ["web_search", "read_page", "search_in_browser"]),
     (r"\b(download)\b|ডাউনলোড কর", ["download_file", "read_page", "web_search"]),
     (r"\b(whatsapp|e?mail|message|reply|send)\b|হোয়াটসঅ্যাপ|ইমেইল|মেইল|মেসেজ|রিপ্লাই|পাঠাও|পাঠিয়ে", ["send_message"]),
     (r"\bnotifications?\b|নোটিফিকেশন", ["notifications"]),
-    (r"\b(screen|keyboard|mouse|type)\b|স্ক্রিন|কিবোর্ড|মাউস|টাইপ", ["look_at_screen", "watch_screen", "click_on_screen", "point_at", "use_keyboard"]),
+    (r"\b(screen|visible|displayed|showing|keyboard|mouse|type)\b|স্ক্রি?ন|সামনে|দেখা যা|কিবোর্ড|মাউস|টাইপ", ["what_is_on_screen", "close_view", "look_at_screen", "watch_screen", "click_on_screen", "point_at", "use_keyboard"]),
     (r"\b(hands?|gestures?|camera)\b|হাত|জেসচার|ক্যামেরা", ["hand_control"]),
     (r"\bn8n\b|\bworkflows?\b|ওয়ার্কফ্লো", ["run_workflow"]),
     (r"\b(remember|forget|remind)\b|মনে রাখ|মনে আছে|মনে রেখ|ভুলে যাও|mone rakh|mone ache", ["remember", "recall", "forget"]),
@@ -499,16 +499,24 @@ class Brain:
             quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
         else:
             quick = commands.match(text, BROWSER.on_shorts) or (commands.match(in_bangla, BROWSER.on_shorts) if in_bangla else None)
+        if quick is None and (asked := onscreen.match(text, session.files) or (onscreen.match(in_bangla, session.files) if in_bangla else None)):
+            quick = commands.Quick(*asked)
         if quick := quick or (commands.match(other, BROWSER.on_shorts) if spoken and other else None):  # one good ear is enough
             call = Call(quick.tool, quick.values)
             result = await self._use(call, session.files, emit, ask, language == "bn")
             used.append(call.name)
             work.append(("", [call], [(call, result)]))
             if result.ok or result.title == "Not allowed":
-                reply = quick.done[language != "bn"] if result.ok and quick.done[0] else commands.after(quick, result, language == "bn")
+                if call.name == "what_is_on_screen":
+                    reply = onscreen.say(await onscreen.now(), language == "bn")
+                else:
+                    reply = onscreen.after(call.name, result, language == "bn") or (quick.done[language != "bn"] if result.ok and quick.done[0] else commands.after(quick, result, language == "bn"))
+                return await self._finish(session, text, reply, "local", "instant", used, work, offline, emit, started, extra)
+            if result.title == "Not seen":  # it was tried and looked at: the truth at once, not a second try by a model
+                reply = ("চেষ্টা করেছি, কিন্তু পর্দায় সেটা দেখতে পাচ্ছি না। আরেকবার বলবেন?" if language == "bn" else "I tried, but I do not see it on your screen. Shall I try again?") if "opened" in result.text or "open inside" in result.text else ("বন্ধ করতে গিয়েছিলাম, কিন্তু এখনো খোলা দেখছি।" if language == "bn" else "I tried to close it, but I still see it.")
                 return await self._finish(session, text, reply, "local", "instant", used, work, offline, emit, started, extra)
             failed.append(json.dumps([call.name, call.arguments], sort_keys=True, ensure_ascii=False))
-        elif page.WANTS_PAGE.search(text) and not page.FREE.search(text) and page.without_subject(text, session.files.said):
+        elif page.wants_page(text) and page.without_subject(text, session.files.said):
             reply = page.ASK_SUBJECT[language != "bn"]
             return await self._finish(session, text, reply, "local", "instant", used, work, offline, emit, started, extra)
 
@@ -578,10 +586,10 @@ class Brain:
             if nudge:
                 messages.append({"role": "user", "content": nudge})
             looks_up = not work and not nudge and (tool := facts.wanted(text)) is not None and (not online or facts.simple(text))
-            web = "" if work or nudge else "make_page" if page.WANTS_PAGE.search(text) and not page.FREE.search(text) else "change_page" if page.ours(session.files.page) and len(text) < 200 and page.WANTS_CHANGE.search(text) else ""
+            web = "" if work or nudge else "make_page" if page.wants_page(text) else "change_page" if page.wants_change(text, session.files.page) else ""
             if not web and not work and not nudge and program.wanted(text):
                 web = "write_program"
-            if not web and not work and not nudge and session.files.program and len(text) < 250 and page.WANTS_CHANGE.search(text) and "program" in "".join(used + [c.name for t in session.turns[-2:] for _, calls, _ in t.work for c in calls]):
+            if not web and not work and not nudge and session.files.program and len(text) < 250 and page.WANTS_CHANGE.search(text) and not page.LOOKS_FIRST.match(text) and "program" in "".join(used + [c.name for t in session.turns[-2:] for _, calls, _ in t.work for c in calls]):
                 web = "change_program"
             if web:
                 stream = _just(Call(web, {"change" if web.startswith("change") else "request": text}))
@@ -862,6 +870,10 @@ class Brain:
             if looking:
                 looking.cancel()
         await emit({"type": "result", "id": call.id, "ok": True, "title": result.title or tool.label, "items": result.items, **({"cards": result.cards} if result.cards else {}), **({"show": result.show} if result.show else {}), **({"thing": thing} if tool.name in ("download_file", "download_picture", "write_file", "create_folder", "make_page") and (thing := space.came(files, result.text)) else {})})
+        if result.show and (wrong := await onscreen.seen(result.show)):
+            # Asked for, but it does not stand there: he is told so, and never "it is open".
+            await emit({"type": "unseen", "id": call.id, "title": wrong})
+            return Result(f"Failed. {wrong}. Say that honestly, and do not say that he sees it.", ok=False, title="Not seen")
         return result
 
     async def _looking(self, id_: str, files: Files, emit: Emit) -> None:

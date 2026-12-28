@@ -33,17 +33,16 @@ from aiohttp import web
 
 from jinn.system import hardware, machine, place, senses
 from jinn.speech import ears, english_voice, piper_bn
-from jinn import brain, commands, facts, heard, media, notices, play, redesign, repair, review, rooms, say, school, sculpt, shown, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
+from jinn import brain, commands, facts, heard, media, notices, onscreen, play, redesign, repair, review, rooms, say, school, sculpt, shown, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
 from jinn.knowledge import NOTES
 from jinn.brain import Brain
 from jinn.eyes import EYES
 from jinn import gemini, health, online, store, words, workbench
 from jinn.face import FACE
-from jinn import hands as hand_signs
+from jinn import hands as hand_signs, tools
 from jinn.hands import HANDS
 from jinn.learning import Learning
 from jinn.settings import SETTINGS
-from jinn import self as self_
 from jinn.tools import ToolError, _check_url as check_url, shell, vitals
 from jinn.watch import WATCHER
 
@@ -254,7 +253,7 @@ async def _chat(request: web.Request) -> web.StreamResponse:
 
     try:
         spoken = body.get("spoken") is True
-        self_.told_where(body.get("here"))
+        onscreen.told(body.get("here"))
         study.LAST_USED[0] = time.monotonic()
         if FACE.who == "guest":  # not Saif: a kind talk, and nothing on his laptop
             began, bengali = time.monotonic(), brain.reply_language(text, "") == "bn"
@@ -439,6 +438,12 @@ async def _watch(request: web.Request) -> web.Response:
     return web.json_response({"on": WATCHER.on, "tips": tips, "news": news, "hands": HANDS.on, "eyes": EYES.on, "sees": EYES.seen.get("program", "") if EYES.on else ""}, headers=_NO_STORE)
 
 
+async def _screen(request: web.Request) -> web.Response:
+    """The page of Jinn's own window says what lies open in it, each time that changes."""
+    onscreen.told(await _read_object(request))
+    return web.json_response({}, headers=_NO_STORE)
+
+
 async def _senses(request: web.Request) -> web.Response:
     """What stands between Jinn and his voice or his hands: a switch of Windows, or a part that is not here yet."""
     if request.method == "POST":
@@ -535,7 +540,9 @@ async def _file(request: web.Request) -> web.Response:
                 except ToolError:
                     pass
                 else:  # a page of his is looked at without running: no scripts, nothing from the internet
-                    shut = {"Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"} if type_ == "text/html" else {}
+                    # One that Jinn made itself moves, as it was made to; it still reaches nothing on this computer or outside but its typefaces.
+                    own = tools.own_page(files, path)
+                    shut = {"Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:; form-action 'none'"} if own else {"Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"} if type_ == "text/html" else {}
                     return web.FileResponse(path, headers={**_NO_STORE, **shut, "Content-Type": type_ + ("; charset=utf-8" if shut else "")})
             if kind == "text":
                 return web.Response(text=await asyncio.to_thread(space.first_lines, files, number, large), headers=_NO_STORE)
@@ -1250,6 +1257,7 @@ def create_app(
     app.router.add_post("/api/sounds", _sounds)
     app.router.add_get("/api/watch", _watch)
     app.router.add_post("/api/watch", _watch)
+    app.router.add_post("/api/screen", _screen)
     app.router.add_get("/api/senses", _senses)
     app.router.add_post("/api/senses", _senses)
     app.router.add_get("/api/hands", _hands)

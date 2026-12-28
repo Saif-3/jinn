@@ -827,6 +827,23 @@
       for (const [r, w, k] of [[66, 5, 1], [46, 3, 1.6], [28, 2, 2.3]]) { const end = -PI / 2 - TAU * c * 0.86 * (e ? 1.16 : 1); g.ring(0, 0, r, MIST, w, 0.25), g.ring(0, 0, r, ICE, w, 1, end, -PI / 2), k === 1 && !e && g.line([[cos(end) * r - cos(end - 0.5) * 17, sin(end) * r - sin(end - 0.5) * 17], [cos(end) * r, sin(end) * r], [cos(end) * r + cos(end + 0.5) * 17, sin(end) * r + sin(end + 0.5) * 17]], SNOW, 5); }
       g.glow(0, 0, 26, e ? MINT : ICE, 0.8), g.dot(0, 0, 6);
     },
+    show_page(g, t, e) { // a page that lay behind the others comes to the front
+      const c = e ? 1 : smooth(clamp((t * 0.7) % 1.4));
+      windowed(g, -80, -66, 104, 78, MIST, 0.4 * (1 - 0.5 * c), 0.05), windowed(g, -58, -52, 104, 78, MIST, 0.5 * (1 - 0.5 * c), 0.05);
+      const s = mix(0.62, 1, c), w = 132 * s, d = 100 * s;
+      g.glow(8 * c, 12, 80 * c, ICE, 0.45 * c), windowed(g, mix(-34, 8, c) - w / 2, mix(-14, 12, c) - d / 2, w, d, SNOW, 0.35 + 0.65 * c, 0.1);
+    },
+    close_view(g, t, e) { // the page folds into one line and is gone
+      const c = e ? 1 : smooth(clamp((t * 0.75) % 1.4));
+      if (c < 0.98) windowed(g, -70 * (1 - c * 0.35), -54 * (1 - c), 140 * (1 - c * 0.35), 108 * (1 - c) + 3, SNOW, 1 - c * 0.7, 0.08);
+      g.line([[-46 * (1 - c * 0.6), 0], [46 * (1 - c * 0.6), 0]], ICE, 4, c), g.glow(0, 0, 50 * c, ICE, 0.5 * c);
+    },
+    what_is_on_screen(g, t, e) { // a light goes over the screen and lifts what really lies there
+      g.box(-82, -58, 164, 106, 8, { stroke: ICE, wide: 2.6, fill: ICE, inside: 0.05 }), g.line([[-24, 66], [24, 66]], ICE, 4);
+      const x = e ? 90 : -82 + ((t * 88) % 190);
+      for (const [a, b, w, d] of [[-68, -44, 62, 44], [6, -44, 62, 26], [6, -8, 62, 42], [-68, 10, 62, 24]]) { const on = clamp((x - a) / 26); g.box(a, b, w, d, 4, { stroke: on ? SNOW : MIST, fill: ICE, inside: 0.06 + 0.2 * on, alpha: 0.35 + 0.65 * on }); }
+      if (!e && x < 84) g.line([[x, -56], [x, 46]], SNOW, 3, 0.9), g.glow(x, -5, 46, ICE, 0.6);
+    },
     exam(g, t, e, k) {
       const c = e ? 9 : (t * 1.5) % 5.5; // question after question; the marks come only at the end
       for (let i = 0; i < 4; i++) { const on = clamp(c - i); g.box(-68, -66 + i * 35, 136, 27, 7, { stroke: on > 0 && on < 1 ? SNOW : ICE, fill: ICE, inside: 0.05 + 0.1 * on, alpha: 0.5 + 0.5 * on, wide: 1.8 }), g.line([[-34, -52.5 + i * 35], [-34 + 84 * on, -52.5 + i * 35]], SNOW, 4, 0.85), g.ring(-52, -52.5 + i * 35, 6.5, ICE, 2); if (e) g.dot(-52, -52.5 + i * 35, 6 * back(e * 2 - i * 0.25), k.ok === false && i === 3 ? ROSE : MINT, clamp(e * 2 - i * 0.25)); }

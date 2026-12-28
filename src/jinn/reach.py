@@ -490,13 +490,18 @@ async def of_window(window: Any, words: list[tuple[str, float, float]]) -> list[
 async def look_at_screen(files: Files, question: str = "") -> Result:
     """Reads the window he works in, not Jinn's own words in Jinn's window. When Jinn is only the small bar,
     he sees his whole desktop, so all of it is read, window by window, and nothing is moved for that."""
-    from . import eyes  # it uses this file
+    from . import eyes, onscreen  # they use this file
+    from .self import lying
 
     title, mine, windows = "", None, []
     try:
         windows = await DESKTOP.windows()
         others = [w for w in windows if w.app != "jinn" and not w.small]
         mine = next((w for w in windows if w.app == "jinn" and w.front), None)
+        if mine and not mine.small and [o for o in onscreen.STATE["open"] if o["kind"] != "talk"] and INSIDE["small"] is False:
+            # He looks at something that lies open inside Jinn, so that is his screen, not the window behind it.
+            seen_ = _seen(f"Jinn, with {lying()} open in it", await read_screen(only_front=True))
+            return seen_
         if eyes.EYES.whole and others:
             return _seen_all(others, await read_screen(), await _scale())
         if others:
