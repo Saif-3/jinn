@@ -75,6 +75,8 @@ _VOLUME = {
     "mute": [r"mute(?: (?:it|the (?:laptop|sound|volume)))?", r"(?:সাউন্ড|আওয়াজ|ভলিউম)(?:টা)? (?:মিউট করো|বন্ধ করো)"],
     "unmute": [r"unmute(?: (?:it|the (?:laptop|sound|volume)))?"],
 }
+_LOUD = re.compile(_nfc(r"(?:(?:set|put|turn|make) )?(?:the |my )?(?:volume|sound)(?: to| at| up to| down to)? (\d{1,3})(?: ?(?:percent|%))?|(?:ভলিউম|সাউন্ড|আওয়াজ)(?:টা)? (\d{1,3})(?: ?(?:পারসেন্ট|শতাংশ|%|এ|তে))*(?: ?(?:করো|কর|দাও|রাখো|নাও))?"))
+_WINDOW = re.compile(_nfc(r"(minimi[sz]e|hide|maximi[sz]e|show|bring up) (?:the |my )?(brave|firefox|chrome|edge|vs ?code|code|kate|konsole|terminal|dolphin|files|spotify|vlc|obs|kdenlive|gimp|discord|steam|notepad|explorer|word|excel|powerpoint|settings)(?: (?:window|browser|app))?|(ব্রেভ|ফায়ারফক্স|ক্রোম)(?:টা)? (?:মিনিমাইজ|লুকাও)(?: ?(?:করো|কর))?"))
 _POWER = {
     "restart": [rf"(?:restart|reboot|re start|re boot){f'(?: {_PC})'}", "reboot", rf"{_PC_BN} (?:রিস্টার্ট|রিবুট|restart|reboot)(?: ?(?:করো|কর|দাও|দেন|করেন))?", r"(?:রিস্টার্ট|রিবুট|restart|reboot) (?:করো|দাও)"],
     "shut_down": [rf"(?:shut ?down|turn off|power off|switch off) {_PC}", "shut ?down", rf"{_PC_BN} (?:বন্ধ করো|অফ করো|শাটডাউন (?:করো|দাও)|off করো|shut ?down করো)"],
@@ -198,6 +200,11 @@ def match(text: str, on_shorts: bool = False) -> Quick | None:
         if what := (found[1] or found[2] or "").strip():
             return Quick("search_in_browser", {"query": what}, ("সার্চ করেছি, ফল সামনে।", "Here are the results."))
         return Quick("browser_go", {"action": "new_tab"}, _SAID["new_tab"])
+    if found := _LOUD.fullmatch(said):
+        return Quick("set_volume", {"level": str(min(100, int(found[1] or found[2])))}, ("", ""))  # int() reads Bangla digits too
+    if INSIDE["small"] and (found := _WINDOW.fullmatch(said)) and not _VAGUE.search(name := (found[2] or found[3]).strip()):
+        way = {"minimi": "hide", "hide": "hide", "maximi": "maximise", "show": "show", "bring": "show"}[next(k for k in ("minimi", "hide", "maximi", "show", "bring") if (found[1] or "minimise").startswith(k))]
+        return Quick("window_control", {"action": way, "window": _NAME_BN.get(name, name)}, ("হয়ে গেছে।", "Done."))
     if found := _OPEN.fullmatch(said):
         name = found[1] or found[2]
         return Quick("open_app", {"name": _NAME_BN.get(name, name)}, ("খুলেছি।", "It is open."))

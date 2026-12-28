@@ -218,3 +218,66 @@ def test_things_of_one_shape_are_told_apart_by_colour():
     for i in range(4):
         x, y, _ = shown.place_of(desk.crop((190 + i * 220, 170, 320 + i * 220, 300)), desk)
         assert abs(x - 255 - i * 220) < 4 and abs(y - 235) < 4
+
+
+def test_every_question_before_a_deed_takes_all_that_its_tool_takes():
+    """ "Right click on 118" stopped with an error, because the question did not know the word "button" (28 Dec 2026)."""
+    import inspect
+
+    from jinn.tools import TOOLS
+
+    for tool in TOOLS.values():
+        if tool.confirm:
+            inspect.signature(tool.confirm).bind(None, **{name: "x" for name in tool.params})
+
+
+def test_the_eyes_open_from_the_server(monkeypatch, tmp_path):
+    from jinn import eyes, settings
+    from jinn.tools import TOOLS, Files, use
+
+    monkeypatch.setattr(settings.SETTINGS, "file", tmp_path / "s.json")
+    monkeypatch.delenv("JINN_EYES", raising=False)
+
+    async def go():
+        await use(TOOLS["eyes_control"], Files(tmp_path), {"state": "off"})
+        assert not eyes.EYES.on
+        await use(TOOLS["eyes_control"], Files(tmp_path), {"state": "on"})
+        on = eyes.EYES.on
+        eyes.EYES.stop()
+        return on
+
+    assert asyncio.run(go())
+
+
+def test_a_file_is_found_by_its_name_alone(tmp_path):
+    from jinn.tools import Files
+
+    for name in ("Downloads/old.zip", "Downloads/a.txt", "Documents/a.txt"):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text("x")
+    files = Files(tmp_path)
+    files.asked = "delete it from my documents"
+    assert files.path("old.zip") == tmp_path / "Downloads/old.zip" and files.path("a.txt") == tmp_path / "Documents/a.txt"
+    files.asked = "delete it"
+    with pytest.raises(ToolError):
+        files.path("a.txt")  # two of them: he has to say which
+
+
+@pytest.mark.parametrize("said, tool, values", [
+    ("Volume 30", "set_volume", {"level": "30"}), ("set the volume to 45 percent", "set_volume", {"level": "45"}), ("ভলিউম ৩০ করো", "set_volume", {"level": "30"}),
+    ("Minimize Brave", "window_control", {"action": "hide", "window": "brave"}), ("show the Brave window", "window_control", {"action": "show", "window": "brave"}),
+])
+def test_small_wishes_need_no_brain(monkeypatch, said, tool, values):
+    from jinn import commands
+    from jinn import self as self_
+
+    monkeypatch.setitem(self_.INSIDE, "small", True)
+    found = commands.match(said)
+    assert found and (found.tool, found.values) == (tool, values)
+
+
+def test_what_stands_in_a_file_is_never_answered_from_the_air():
+    for text in ("What does my annual report say?", "summarize the letter in documents", "আমার রিপোর্টে কী লেখা আছে?", "Read my note"):
+        assert brain._IN_A_FILE.search(brain._nfc(text)), text
+    for text in ("What is the capital of France?", "How are you?", "explain black holes"):
+        assert not brain._IN_A_FILE.search(text)

@@ -613,7 +613,7 @@ async def _his_hands_are_still(longest: float = 8) -> tuple[float, float] | None
         return None
 
 
-async def _click_screen_question(files: Files, what: str) -> tuple[str, str] | None:
+async def _click_screen_question(files: Files, what: str, button: str = "left") -> tuple[str, str] | None:
     return ("Click this?", f"“{what}” on the screen") if risky(what) else None
 
 

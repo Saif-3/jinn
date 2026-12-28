@@ -120,7 +120,11 @@ class Files:
         path = self._usual_folder(path.resolve())
         self.check(path)
         if must_exist and not path.exists():
-            path = self._nearly(path)
+            # "Delete old.zip from my downloads": the brain gave only the name, and the file lay there (28 Dec 2026).
+            bare = not re.search(r"[/\\]", reference)
+            here = [p for d in ("Downloads", "Documents", "Desktop", "Pictures", "Music", "Videos") if (p := self.home / d / path.name).exists()] if bare else []
+            named = [p for p in here if p.parent.name.lower() in self.asked.lower()] or here
+            path = named[0] if len(named) == 1 else self._nearly(path)
             self.check(path)
         return path
 

@@ -95,13 +95,14 @@ def visit(files: Files, place: str) -> Result:
     return Result(f"{'Closed' if closes else 'Opened'} “{name}” in Jinn's own window: {ROOMS[name][3]}. He sees it.", title="Closed" if closes else "Here it is", items=[name], show={"visit": name, "close": closes})
 
 
-def eyes_control(files: Files, state: str = "on") -> Result:
+async def eyes_control(files: Files, state: str = "on") -> Result:
+    """async, because the eyes live in the server's own loop: called from a thread they could not be opened (28 Dec 2026)."""
     from .eyes import EYES
 
     on = state.strip().lower() not in ("off", "stop", "no", "close", "closed", "false")
     SETTINGS.set("eyes", on)
     EYES.follow()
-    return Result("Your eyes are on: you read the window he works in, on this computer only." if on else "Your eyes are off: you do not look at his screen.", title="Eyes on" if on else "Eyes off", show={"eyes": on})
+    return Result("Your eyes are on: you see the window he works in." if on else "Your eyes are off: you do not look at his screen.", title="Eyes on" if on else "Eyes off", show={"eyes": on})
 
 
 def live_talk(files: Files, state: str = "on") -> Result:
