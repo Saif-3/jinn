@@ -2,6 +2,13 @@
 
 ## 29 December 2026
 
+### The new look (branch new-look; the look before is the tag base-29-dec)
+
+- The settings are a room of their own in the large window: every page at the left, the open one at the right, and a search that knows Bangla words too.
+- “Is everything ready?”: brain, microphone, ears, voice, camera and screen at one glance, each with the button that helps. The microphone can be tried there. It opens by itself the first time.
+- At rest a greeting stands under the Orb with three things to ask, or with what is missing. The views have their names under them.
+- Jinn's own trained brain has its own name in the list and cannot be removed by mistake.
+
 - Hearing works on Windows: the newest PyAV no longer knew a word that faster-whisper used, so every recording failed there.
 - "Stop" ends Jinn while the word is still being said, and a new wish may be spoken into its sentence. One small ear listens at a time; before, a dozen questions at once made each of them slow.
 - Jinn knows what it said aloud and when, so its own voice is no longer taken for his words.

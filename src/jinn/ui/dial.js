@@ -119,7 +119,7 @@
       if (value === null) return;
       arc(RINGS[1], from, from + ((to - from) * value) / 100, color, 5, 0.85);
       const p = at(RINGS[1], (from + to) / 2, i === 1 ? 1.24 : 1.2);
-      if (r > 170) g.say(`dial${i}`, `${name} ${value}%`, p[0], p[1], { size: 14, alpha: 0.8 * flat, color: "#c9dcf8", align: i === 0 ? "left" : i === 2 ? "right" : "center" });
+      if (r > 170 && !(i === 1 && window.jinn.hearth)) g.say(`dial${i}`, `${name} ${value}%`, p[0], p[1], { size: 14, alpha: 0.8 * flat, color: "#c9dcf8", align: i === 0 ? "left" : i === 2 ? "right" : "center" });
     });
 
     const all = about.fields.reduce((sum, f) => sum + f[1], 0);

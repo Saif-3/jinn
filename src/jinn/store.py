@@ -237,6 +237,8 @@ async def remove(what: str) -> None:
 
     part = _BY.get(what)
     name = part.ollama if part else what
+    if name.startswith("jinn-"):
+        raise ToolError("This is Jinn's own brain, trained on this computer. It cannot be fetched again, so it stays")
     if name:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as http:
             async with http.delete(f"{OLLAMA}/api/delete", json={"model": name}) as reply:

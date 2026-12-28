@@ -77,6 +77,16 @@
     trash: "M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7",
     refresh: "M19 8.500A7.500 7.500 0 1 0 19.500 12M19.500 4.500v4.500H15",
     globe: "M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17ZM3.500 12h17M12 3.500c2.500 2.300 3.700 5.200 3.700 8.500s-1.200 6.200-3.700 8.500c-2.500-2.300-3.700-5.200-3.700-8.500s1.200-6.200 3.700-8.500Z",
+    pulse: "M3.500 12.500h4l2.500-7 4 13 2.500-6h4",
+    ear: "M7 9.500a5 5 0 0 1 10 0c0 3.500-3.500 4.200-3.500 7.300A3 3 0 0 1 8 18M10 10a2 2 0 0 1 4-.300c0 1.800-2 2-2 3.800",
+    shield: "M12 3.500 5 6v5.500c0 4.300 3 7.500 7 9 4-1.500 7-4.700 7-9V6Z",
+    laptop: "M5.500 6h13v9h-13ZM3 18.500h18",
+    heart: "M12 19.500S4.500 15 4.500 9.500A3.900 3.900 0 0 1 12 8a3.900 3.900 0 0 1 7.500 1.500C19.500 15 12 19.500 12 19.500Z",
+    spark: "M12 4v4M12 16v4M4 12h4M16 12h4M6.500 6.500l2.500 2.500M15 15l2.500 2.500M17.500 6.500 15 9M9 15l-2.500 2.500",
+    pen: "M5 19l1-4L16 5l3 3L9 18ZM14 7l3 3",
+    load: "M12 4v11M7 10.500l5 5 5-5M5 19.500h14",
+    info: "M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17ZM12 11v5.500M12 8h.01",
+    speaker: "M4.500 9.500v5H8l4.500 4v-13L8 9.500ZM16 9a4.500 4.500 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11",
     find: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.5 15.5 20.5 20.5",
   };
   function icon(name) {
@@ -247,6 +257,7 @@
   const small = () => page.dataset.shape === "small";
   let showing = false; // small bar: is the last answer unfolded?
   function setShape(next, tell = true) {
+    if (sheetKind === "settings" && page.dataset.shape !== next) closeSheet();
     page.dataset.shape = next;
     region = [0, 0, 0, 0];
     remember("jinn.shape", next);
@@ -292,6 +303,11 @@
   function openSheet(kind, ...nodes) {
     clearTimeout(noteTimer);
     sheetKind = kind;
+    // The settings have a room of their own in the middle. Everything else grows out of the bar.
+    const roomy = kind === "settings" && !small();
+    if (roomy && sheet.parentNode !== page) page.insertBefore(sheet, $("corner"));
+    if (!roomy && sheet.parentNode === page) bar.prepend(sheet);
+    page.classList.toggle("roomy", roomy);
     sheet.replaceChildren(...nodes.filter(Boolean));
     sheet.hidden = false;
     sheet.scrollTop = 0;
@@ -302,6 +318,8 @@
     sheetKind = "";
     sheet.hidden = true;
     sheet.replaceChildren();
+    page.classList.remove("roomy");
+    if (sheet.parentNode === page) bar.prepend(sheet);
     refresh();
   }
   function note(text, isError) {
@@ -1266,7 +1284,7 @@
   function learns() {
     if (!grown) return;
     const school = grown.school || {}, now_ = grown.studying, tell = learns.said || "";
-    lesson.classList.toggle("now", Boolean(now_));
+    lesson.classList.toggle("now", Boolean(now_)), lesson.classList.toggle("none", !grown.notes && !now_);
     lesson.replaceChildren(h("i"), h("b", null, `${grown.notes.toLocaleString("en")} notes${grown.today?.notes ? `, ${grown.today.notes} new today` : ""}`), h("span", null, now_ ? `Learning now: ${now_}` : grown.waits || tell || (now_ ? `${now_}. ${grown.notes.toLocaleString("en")} notes so far` : school.taught ? `${school.taught} lessons between its models, ${school.passed} passed the test` : "")));
   }
   async function hearLessons() {
@@ -2611,6 +2629,7 @@
     return box;
   }
   const pages = {
+    ready: readyPage,
     async main() {
       const [memory, learned] = await Promise.all([fetch("/api/memory").then((r) => r.json()), fetch("/api/learned").then((r) => r.json())]).catch(() => [{ facts: [] }, { lessons: [] }]);
       return [
@@ -2772,16 +2791,154 @@
       opens("Workflows", "n8n on this laptop", () => open("http://127.0.0.1:5678/")),
     ],
   };
-  const TITLES = { main: "Settings", ai: "Your AI", voice: "Voice", ask: "Ask before", learned: "What Jinn learned", memory: "Memory", words: "Your words", models: "Models and set-up", body: "Screen and hands", laptop: "This laptop", say: "What you can say", about: "About" };
+  const TITLES = { main: "Settings", ready: "Is everything ready?", ai: "Your AI", voice: "Voice", ask: "Ask before", learned: "What Jinn learned", memory: "Memory", words: "Your words", models: "Models and set-up", body: "Screen and hands", laptop: "This laptop", say: "What you can say", about: "About" };
   /** A line that needs an answer from far away: the page opens at once, and the line fills itself when it is there. */
   function later(name, row) {
     const place = h(".ln", null, h(".", null, name, h("small", null, "Looking…")));
     row.then((node) => place.replaceWith(node), () => (place.querySelector("small").textContent = "No answer. Open this page again"));
     return place;
   }
+  // ── The settings in the large window: every page at the left, the open one at the right ──
+  const NAV = [
+    ["", [["ready", "pulse"]]],
+    ["Jinn", [["ai", "mind"], ["voice", "speaker"], ["body", "hand"], ["ask", "shield"]]],
+    ["What it knows", [["memory", "heart"], ["learned", "spark"], ["words", "pen"]]],
+    ["Around it", [["models", "load"], ["laptop", "laptop"], ["say", "talk"], ["about", "info"]]],
+  ];
+  // What he may look for, and where it stands: [page, what stands there, other words for it]
+  const FIND = [
+    ["ready", "Microphone", "mic মাইক মাইক্রোফোন test permission allow"], ["ready", "Camera", "ক্যামেরা permission allow"], ["ai", "NVIDIA", "key চাবি online api brain ব্রেন"], ["ai", "Google Gemini", "key চাবি online"], ["ai", "Your Claude account", "ask claude"],
+    ["voice", "Live: talk without waiting", "gemini fast quick দ্রুত লাইভ"], ["voice", "Speak answers", "mute silent চুপ আওয়াজ"], ["voice", "English voice", "grace ইংরেজি গলা ভয়েস"], ["voice", "Bangla voice", "nodi বাংলা গলা ভয়েস"], ["voice", "Microphone", "mic মাইক"], ["voice", "When you pause", "wait slow অপেক্ষা থামা"],
+    ["body", "See my screen", "eyes চোখ স্ক্রিন"], ["body", "Good eyes and quick brains online", "privacy share google"], ["body", "Look along", "mistakes warn ভুল"], ["body", "Hand control", "gesture হাত ক্যামেরা camera"], ["body", "Your face", "face মুখ চেহারা"],
+    ["ask", "Ask before", "permission confirm অনুমতি জিজ্ঞেস"], ["ask", "New files in Documents", "folder ফোল্ডার"], ["memory", "Memory", "forget remember মনে ভুলে"], ["learned", "What Jinn learned", "lessons শেখা"], ["words", "Your words", "name spelling শব্দ নাম"],
+    ["models", "Models and set-up", "download install missing ডাউনলোড ollama gemma qwen"], ["laptop", "Battery", "ব্যাটারি memory processor"], ["laptop", "Web pages open", "browser brave ব্রাউজার"], ["laptop", "If the picture flickers", "flicker blink opengl ঝিলমিল"], ["laptop", "Copy a report", "error help problem সমস্যা"], ["laptop", "Songs and long videos play in", "youtube firefox গান ভিডিও"], ["say", "What you can say", "commands কমান্ড"], ["about", "About", "version licence"],
+  ];
+  function rail(now) {
+    const search = h("input.find", { placeholder: "Find a setting", "aria-label": "Find a setting", dir: "auto", spellcheck: "false" }), list = h(".list");
+    const line = (name, sign) => h("button.way", { "aria-current": name === now ? "page" : undefined, onclick: () => name === now && !search.value || go(name) }, icon(sign), h("span", null, TITLES[name]));
+    const all = () => list.replaceChildren(...NAV.flatMap(([title, ways]) => [title && h("p", null, title), ...ways.map(([name, sign]) => line(name, sign))].filter(Boolean)));
+    const looking = () => FIND.filter(([page_, title, more]) => { const all_ = `${title} ${more} ${TITLES[page_]}`.normalize("NFC").toLowerCase(); return search.value.normalize("NFC").toLowerCase().trim().split(/\s+/).every((word) => all_.includes(word)); }).filter(([page_, title]) => title !== "If the picture flickers" || inWindow && navigator.userAgent.includes("Windows"));
+    const to = async ([name, title]) => {
+      await go(name);
+      const found = [...sheet.querySelectorAll(".page .lab, .page .ln, .page h3")].find((node) => node.textContent.startsWith(title));
+      if (found) found.scrollIntoView({ block: "center" }), found.classList.add("here");
+    };
+    search.oninput = () => {
+      if (!search.value.trim()) return all();
+      const found = looking();
+      list.replaceChildren(...(found.length ? found.map((one) => h("button.way.found", { onclick: () => to(one) }, h("span", null, one[1], h("small", null, TITLES[one[0]])))) : [h("p", null, "Nothing by that name")]));
+    };
+    search.onkeydown = (event) => {
+      if (event.key === "Enter" && search.value.trim()) { const first = looking()[0]; if (first) to(first); }
+      if (event.key === "Escape" && search.value) event.stopPropagation(), (search.value = ""), all();
+    };
+    all();
+    return h("nav.rail", { "aria-label": "Settings" }, search, list);
+  }
+
+  // ── Is everything ready? One look at what Jinn needs, each with the button that helps ──
+  async function readyPage() {
+    const get = (url) => fetch(url).then((r) => r.json()).catch(() => null);
+    const headline = h("h3", null, "Looking…"), about = h("p.tip", null, ""), list = h(".ready");
+    const lines = {}, state = {};
+    const count = () => {
+      const bad = Object.values(state).filter((s) => s === "bad").length, work = Object.values(state).filter((s) => s === "busy").length;
+      headline.textContent = bad ? `${bad === 1 ? "One thing needs" : `${bad} things need`} you` : work ? "Almost there" : "Everything is ready";
+      about.textContent = bad ? "The rest works already. Press the button beside it, and it is done." : work ? "What is missing is on its way. You can close this meanwhile." : "Press the microphone and just speak.";
+    };
+    /** One line: how it is (ok, bad, off, busy), its sign, its name, what is to say about it, and what can be done. */
+    const line = (id, how, sign, name, text, ...does) => {
+      state[id] = how;
+      const node = h(".need", { "data-how": how }, h("i.sign", null, icon(sign)), h(".", null, h("b", null, name), h("small", null, text)), h("span.r", null, ...does));
+      lines[id] ? lines[id].replaceWith(node) : list.append(node);
+      return (lines[id] = node);
+    };
+    const button = (text, onclick, kind = "sec") => h(`button.btn.${kind}.sm`, { onclick }, text);
+    const parts = (store_, group_) => (store_?.parts || []).filter((p) => p.group === group_ && p.need);
+    /** Ears, voices, the eyes for hands: files that are here or not. */
+    const files = (store_, group_, sign, name, good, without, ...more) => {
+      const missing = parts(store_, group_).filter((p) => !p.there), doing = missing.map((p) => store_.doing[p.id]).filter((d) => d && !d.error);
+      if (!missing.length) return line(group_, "ok", sign, name, good, ...more);
+      if (doing.length) { const done = doing.reduce((n, d) => n + d.done, 0), of = doing.reduce((n, d) => n + (d.of || 0), 0); return line(group_, "busy", sign, name, `On its way${of ? `, ${Math.round((100 * done) / of)} of 100` : ""}`); }
+      return line(group_, "bad", sign, name, `Not here yet. Until then ${without}`, button(`Get ${large(missing.reduce((n, p) => n + p.size, 0))}`, async () => { for (const p of missing) await post("/api/store", { what: p.id, do: "fetch" }).catch(() => {}); fill(); }, "pri"));
+    };
+    const microphone = (now) => {
+      if (now?.microphone) return line("mic", "bad", "mic", "Microphone", now.microphone, button("Open that page", () => post("/api/senses", { open: "microphone" }), "pri"), button("Try again", () => fill()));
+      return line("mic", recall("jinn.mic.heard", "") ? "ok" : "off", "mic", "Microphone", recall("jinn.mic.heard", "") ? `It hears you${recall("jinn.mic.heard", "").length > 3 ? ` through ${recall("jinn.mic.heard", "")}` : ""}` : "Not tried yet. Say a word and see that it arrives", button("Try it", () => tryMicrophone(line, fill), recall("jinn.mic.heard", "") ? "sec" : "pri"));
+    };
+    async function fill() {
+      const [now, store_, health] = await Promise.all([get("/api/senses"), get("/api/store"), get("/api/health")]);
+      if (!now && !store_) return (headline.textContent = "Jinn does not answer"), (about.textContent = "Close this window and start Jinn again.");
+      const online = health?.online_model || health?.gemini, here = health?.ollama && health?.model_ready;
+      line("brain", online || here ? "ok" : "bad", "mind", "Brain", online ? `Thinks online${here ? ", and on this computer when the internet is away" : ". Without internet it has no brain yet"}` : here ? "Thinks on this computer. A free key makes it quicker" : "It has none yet. A free key is the quickest way", online ? button("Change", () => go("ai")) : button(here ? "Add a key" : "Add a free key", () => showKey(), here ? "sec" : "pri"));
+      microphone(now);
+      files(store_, "ears", "ear", "Ears", settings.live ? "While Live is on, Google hears you. Without it your words become text here" : "Your words become text here, not on the internet", "I cannot understand your voice");
+      files(store_, "voice", "speaker", "Voice", `${ENGLISH.find((one) => one[0] === voiceEn)?.[1]} speaks English, ${VOICES.find((one) => one[0] === voiceBn)?.[1]} speaks Bangla`, "I can only write my answers", button("Hear it", () => tryVoice(voiceEn, "Hello Saif. This is how I sound.")));
+      if (now?.camera) line("hands", "bad", "hand", "Camera", now.camera, button("Open that page", () => post("/api/senses", { open: "webcam" }), "pri"), button("Try again", () => fill()));
+      else files(store_, "hands", "hand", "Camera", following ? "Hand control is on. No picture is kept or sent" : "Ready. It looks for hands only, and only when you turn it on", "I cannot see your hands", button(following ? "Turn off" : "Turn on", async () => { await useHands(!following); if (sheetKind === "settings") fill(); }));
+      line("screen", settings.eyes ? "ok" : "off", "eye", "Your screen", settings.eyes ? "It sees the window you work in. Ask “what is this?”" : "It does not look. Turn it on to ask about what you see", button(settings.eyes ? "Turn off" : "Turn on", async () => { if (await setting("eyes", !settings.eyes)) showEyes(settings.eyes); fill(); }));
+      count();
+      clearTimeout(readyPage.soon);
+      if (Object.values(state).includes("busy")) readyPage.soon = setTimeout(() => list.isConnected && fill(), 1500);
+    }
+    await fill();
+    return [h(".top", null, headline, about), list];
+  }
+  /** He says a word and sees it arrive. Nothing is recorded; only the loudness is looked at. */
+  async function tryMicrophone(line, again) {
+    if (talk) stopTalk();
+    const bars = h(".hearing", { "aria-hidden": "true" }, ...Array.from({ length: 28 }, () => h("i"))), said = h("small", { role: "status" }, "Allow it, if you are asked…");
+    const node = line("mic", "busy", "mic", "Microphone", "");
+    node.querySelector("small").replaceWith(said, bars);
+    let stream, context;
+    const end = (heard) => {
+      stream?.getTracks().forEach((track) => track.stop()), context?.close().catch(() => {});
+      if (heard) remember("jinn.mic.heard", heard), sound("yes");
+      if (node.isConnected) again();
+    };
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: recall("jinn.mic", "") ? { deviceId: { ideal: recall("jinn.mic", "") } } : true });
+      context = new AudioContext();
+      const look_ = context.createAnalyser(), wave = new Float32Array(1024), levels = Array(28).fill(0), began = performance.now(), name = stream.getAudioTracks()[0].label.replace(/^Default - |\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/gi, "");
+      look_.fftSize = 1024, context.createMediaStreamSource(stream).connect(look_), await context.resume();
+      said.textContent = "Say something…";
+      let voice = 0, quiet = 0.01;
+      const beat = setInterval(() => {
+        look_.getFloatTimeDomainData(wave);
+        const loud = Math.sqrt(wave.reduce((sum, x) => sum + x * x, 0) / wave.length), past = performance.now() - began;
+        if (past < 500) quiet = Math.max(0.004, Math.min(0.03, loud * 1.6));
+        levels.push(loud), levels.shift();
+        [...bars.children].forEach((bar_, i) => (bar_.style.height = `${Math.min(100, 8 + (levels[i] / 0.12) * 92)}%`));
+        if (past > 500 && loud > Math.max(0.012, quiet * 1.7)) voice++;
+        if (voice > 11) said.textContent = "I hear you.", node.dataset.how = "ok";
+        if (voice > 11 && past > 1600 || past > 9000 || !node.isConnected) {
+          clearInterval(beat);
+          if (voice > 11) return void setTimeout(() => end(name || "yes"), 900);
+          end(""), node.isConnected && note(levels.every((l) => l === 0) ? `“${name}” gives pure silence. Is it muted by a key or a switch? Another one can be chosen under Voice.` : `“${name}” is open, but I heard no voice. Come closer, or choose another one under Voice.`, true);
+        }
+      }, 60);
+    } catch (error) {
+      end("");
+      if (!(await explain("microphone"))) note(micProblem(error), true);
+    }
+  }
+  /** The first time: what Jinn needs is shown once, by itself, when something is missing. */
+  async function firstTime() {
+    if (recall("jinn.met", "") || small()) return;
+    const now = await fetch("/api/senses").then((r) => r.json()).catch(() => null);
+    if (!now) return;
+    remember("jinn.met", "yes");
+    if ((now.ears.length || now.voice.length || now.microphone || !recall("jinn.mic.heard", "")) && !sheetKind && !run && !talk) go("ready");
+  }
+
   async function go(name) {
+    if (!small() && name === "main") name = "ready";
     const nodes = await pages[name]();
     if (sheetKind === "ask") return; // a question goes first
+    if (!small()) {
+      const top = h(".head", null, h("span", { role: "heading", "aria-level": "2" }, TITLES[name]), minus(""), round("close", "Close", closeSheet));
+      return openSheet("settings", rail(name), h("section.page", { "data-page": name }, top, ...nodes));
+    }
     openSheet("settings", h(".head", null, name !== "main" && round("back", "Back", () => go("main")), h("span", { role: "heading", "aria-level": "2" }, TITLES[name]), minus(""), round("close", "Close", closeSheet)), ...nodes);
   }
 
@@ -2860,13 +3017,13 @@
     const other = h("input.find", { placeholder: "Name of a model, for example llama3.2:3b", "aria-label": "Name of a model of Ollama", spellcheck: "false" });
     other.onkeydown = (event) => void (event.key === "Enter" && other.value.trim() && send(other.value.trim(), "fetch"));
     clearTimeout(modelsPage.soon);
-    const again = (then) => { if (sheetKind === "settings" && sheet.querySelector(".store")) { const at = sheet.scrollTop; sheet.querySelector(".store").replaceWith(h(".store", null, ...modelsPage(then)[0].childNodes)), (sheet.scrollTop = at); } };
+    const again = (then) => { if (sheetKind === "settings" && sheet.querySelector(".store")) { const box = sheet.querySelector(".page") || sheet, at = box.scrollTop; sheet.querySelector(".store").replaceWith(h(".store", null, ...modelsPage(then)[0].childNodes)), (box.scrollTop = at); } };
     if (Object.values(now.doing).some((d) => !d.error && d.say !== "Ready")) modelsPage.soon = setTimeout(() => document.activeElement === other || fetch("/api/store").then((r) => r.json()).then(again).catch(() => {}), 1200);
     return [h(".store", null,
       missing.length ? h(".first", null, h("p", null, `${missing.length} ${missing.length === 1 ? "part is" : "parts are"} still missing, ${large(missing.reduce((sum, p) => sum + p.size, 0))} together. ${large(now.free)} are free.`), pill("pri", "Get all of them", async () => { for (const p of missing) await send(p.id, "fetch"); })) : tip(`Everything that Jinn needs is here. ${large(now.free)} are free on the disk.`),
       !now.ollama && h("p.tip.bad", null, now.ollama_program ? "Ollama is installed but does not run. Start it, then open this page again." : "The brains on this computer need Ollama, a free program.", now.ollama_program ? "" : pill("sec.sm", "Get Ollama", () => tools.outside("https://ollama.com/download"))),
       now.computer && tip(`This computer: ${now.computer.processor}, ${now.computer.memory} GB of memory, ${now.computer.graphics ? `${now.computer.graphics} with ${now.computer.graphics_memory} GB` : "no graphics card of its own"}. ${Object.entries(now.computer.tuned).map(([m, t]) => `${m.split(":")[0]} runs best ${t.num_gpu === 0 ? `on ${t.num_thread} processor threads` : "on the graphics card"}: ${t.speed} words a second`).join(". ") || "Jinn measures by itself, while you do not use it, how each brain runs fastest here"}.`),
-      ...Object.entries(GROUPS).flatMap(([group_, title]) => [lab(title), ...now.parts.filter((p) => p.group === group_).map((p) => line(p.id, p.name, `${p.about}. ${p.licence}`, p.size, p.there, p.page, p.fits)), ...(group_ === "brain" ? [...now.others.map((m) => line(m.name, m.name, "Your own choice, from Ollama", m.size, true, "")), ...Object.keys(now.doing).filter((id) => !now.parts.some((p) => p.id === id) && !now.others.some((m) => m.name === id)).map((id) => line(id, id, "From Ollama", 0, false, "")), h(".pair", null, other, pill("sec.sm", "Add", () => other.value.trim() && send(other.value.trim(), "fetch"))), tip("Any free model from ollama.com/library. On 16 GB of memory take models up to about 5 GB. A new brain appears under “Your AI”.")] : [])]))];
+      ...Object.entries(GROUPS).flatMap(([group_, title]) => [lab(title), ...now.parts.filter((p) => p.group === group_).map((p) => line(p.id, p.name, `${p.about}. ${p.licence}`, p.size, p.there, p.page, p.fits)), ...(group_ === "brain" ? [...now.others.map((m) => (/^jinn-/.test(m.name) ? h(".ln.part.there", null, h(".", null, "Jinn’s own brain", h("small", null, `${m.name}. Trained on what you taught it, only on this computer. It cannot be fetched again`)), h("span.r", null, large(m.size))) : line(m.name, m.name, "Your own choice, from Ollama", m.size, true, ""))), ...Object.keys(now.doing).filter((id) => !now.parts.some((p) => p.id === id) && !now.others.some((m) => m.name === id)).map((id) => line(id, id, "From Ollama", 0, false, "")), h(".pair", null, other, pill("sec.sm", "Add", () => other.value.trim() && send(other.value.trim(), "fetch"))), tip("Any free model from ollama.com/library. On 16 GB of memory take models up to about 5 GB. A new brain appears under “Your AI”.")] : [])]))];
   }
 
   // ── Every place of Jinn by its name ───────────────────────────────────
@@ -3816,7 +3973,7 @@
       refresh();
     });
     bar.addEventListener("pointerdown", (event) => sheetKind === "note" && !sheet.contains(event.target) && closeSheet());
-    document.addEventListener("pointerdown", (event) => sheetKind === "settings" && !bar.contains(event.target) && closeSheet());
+    document.addEventListener("pointerdown", (event) => sheetKind === "settings" && !bar.contains(event.target) && !sheet.contains(event.target) && closeSheet());
     document.addEventListener("keydown", (event) => {
       if (event.key === "k" && event.ctrlKey) return event.preventDefault(), field.focus();
       if (event.key !== "Escape") return;
@@ -3880,11 +4037,34 @@
   function greet() {
     const hour = new Date().getHours();
     const hello = hour < 5 ? "Still up" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-    if (!small() && !page.classList.contains("talking")) setTimeout(() => run || talk || caption.write(`${hello}, Saif. Just say it.`), 900);
+    hearth.greet(hello);
+    firstTime();
     const ideas = ["Play a song on YouTube", "What is in my Downloads?", "আমার ল্যাপটপের অবস্থা কী?"];
     chat.append(h(".hello", null, h("h2", null, `${hello}, Saif.`), h("p", null, "Say it in English or Bangla."), h(".chips", null, ...ideas.map((idea) => h("button", { onclick: () => run || send(idea) }, idea)))));
     follow();
   }
+
+  // ── The words under the Orb while nothing happens: a greeting, and what he can do now ──
+  const hearth = (() => {
+    const title = h("h1", null, ""), about = h("p", null, ""), chips = h(".chips"), box = h("section", { id: "hearth", "aria-label": "Welcome", hidden: "" }, title, about, chips);
+    page.insertBefore(box, $("corner"));
+    let greeted = false;
+    /** It gives way at once to everything that happens, and comes back when it is quiet again. */
+    const look_ = () => {
+      const free = greeted && !small() && !talk && !run && !sheetKind && !stage.now && !stage.busy && !board.any && !rooms.web.on && paper.hidden && coach.on !== true && !field.value && !page.classList.contains("talking") && !$("caption").classList.contains("on");
+      if (box.hidden === free) box.hidden = !free, (window.jinn.hearth = free); // the dial keeps its lowest word to itself then
+    };
+    setInterval(look_, 350);
+    async function greet(hello) {
+      title.textContent = `${hello}, Saif`;
+      const hour = new Date().getHours(), now = await fetch("/api/senses").then((r) => r.json()).catch(() => null), missing = now && (now.microphone ? "Windows keeps the microphone shut." : now.ears.length ? "My ears are not here yet." : now.voice.length ? "My voice is not here yet." : "");
+      about.replaceChildren(missing || "Press the microphone and speak, in English, Bangla or both.");
+      const ideas = [hour < 11 ? "What is the weather today?" : hour < 18 ? "What is in my Downloads?" : "Play a song on YouTube", "আমার ল্যাপটপের অবস্থা কী?", "What can you do?"];
+      chips.replaceChildren(...(missing ? [h("button.go", { onclick: () => go("ready") }, "Get it ready")] : []), ...ideas.map((idea) => h("button", { onclick: () => run || send(idea) }, idea)));
+      greeted = true, look_();
+    }
+    return { greet, look: look_ };
+  })();
 
   async function connect(again = 0) {
     let health;

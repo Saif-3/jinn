@@ -82,3 +82,12 @@ def test_the_report_holds_the_errors_and_not_his_words(monkeypatch, tmp_path):
     (tmp_path / "server.log").write_text("ImportError: DLL load failed\nheard: আমার গোপন কথা\nkey=abc123\n", "utf-8")
     told = health.report({"microphone": "", "camera": ""})
     assert "DLL load failed" in told and "গোপন" not in told and "abc123" not in told
+
+
+def test_its_own_trained_brain_cannot_be_removed():
+    import asyncio
+
+    from jinn import store
+
+    with pytest.raises(store.ToolError):
+        asyncio.run(store.remove("jinn-qwen:2b"))
