@@ -95,7 +95,7 @@ def test_it_stops_when_nothing_moves_and_never_types_a_password(desk, tmp_path):
     desk.changes = False
     desk.steps = [{"do": "click", "n": 0, "see": "x"}] * 9
     ok, why, done = asyncio.run(atwork.work(Files(tmp_path), "press it"))
-    assert not ok and "changed nothing" in why and len(done) == 4 and "nothing on the screen changed" in done[0]
+    assert not ok and "changed nothing" in why and len(done) == 5 and "nothing on the screen changed" in done[0]
     desk.steps = [{"do": "type", "text": "abc", "label": "Password field", "see": "x"}]
     ok, why, _ = asyncio.run(atwork.work(Files(tmp_path), "sign in"))
     assert not ok and "only he may type" in why
@@ -449,3 +449,39 @@ def test_the_log_knows_files_from_before_it_began(tmp_path, own_log):
     rows = [{"time": 5, "question": "make a file jog", "answer": "I made ~/Downloads/jog.txt.", "tools": ["write_file"]}, {"time": 6, "question": "x", "answer": "I made ~/Downloads/gone.txt", "tools": ["write_file"]}, {"time": 7, "question": "x", "answer": "~/Downloads", "tools": ["open_folder"]}]
     turns.write_text("\n".join(map(json.dumps, rows)), "utf-8")
     assert own_log.look_back(turns) == 1 and own_log.files[0]["path"].endswith("jog.txt") and own_log.look_back(turns) == 0
+
+
+def test_a_number_that_contradicts_the_place_is_not_followed():
+    words = [("Page ONE", 70.0, 20.0), ("Compose", 90.0, 182.0), ("To", 798.0, 368.0)]
+    assert atwork.place_of({"n": 0, "x": 620, "y": 480, "label": "Recipients field"}, words, 1366, 768)[1] > 800  # not the tab of another page
+    assert atwork.place_of({"n": 1, "x": 0, "y": 0, "label": "Compose"}, words, 1366, 768)[0] == "Compose"
+    assert atwork.place_of({"n": 2, "x": 583, "y": 479, "label": "To field"}, words, 1366, 768)[0] == "To"
+
+
+def test_a_form_is_filled_in_one_look_and_a_click_is_looked_at_first(desk, tmp_path):
+    desk.steps = [{"do": "click", "n": 0, "see": "x", "then": [{"do": "type", "text": "too early"}]}, {"do": "type", "n": 0, "text": "a@b.c", "see": "x", "then": [{"do": "type", "x": 500, "y": 500, "text": "Hello", "label": "body"}, {"do": "click", "n": 0, "final": True}]}, {"do": "done", "see": "sent"}]
+    ok, _, done = asyncio.run(atwork.work(Files(tmp_path), "write it"))
+    assert ok and len(done) == 2 and "too early" not in done[0] and "Hello" in done[1] and "click" not in done[1]
+
+
+def test_one_of_two_buttons_that_were_read_as_one_line(monkeypatch):
+    monkeypatch.setattr(reach, "_BOXES", {(200.0, 50.0): (100.0, 40.0, 200.0, 20.0)})
+    line = ("Student  Teacher", 200.0, 50.0)
+    assert reach.within(line, "Student")[1] < 160 and reach.within(line, "Teacher")[1] > 240 and reach.within(line, "Pupil") == line
+    assert atwork.place_of({"do": "click", "n": 0, "x": 200, "y": 50, "label": "Student"}, [line], 1000, 1000)[1] < 160
+
+
+def test_a_form_is_never_sent_off_blindly_and_an_empty_field_is_noticed(desk, tmp_path):
+    desk.words = [("Create my card", 500, 700)]
+    seen, steps = [], [{"do": "type", "x": 500, "y": 300, "text": "Saif Rahman", "see": "x", "then": [{"do": "click", "n": 0, "label": "Create"}]}, {"do": "stuck", "see": "x"}]
+
+    async def step(goal, done, words):
+        seen.append(list(done))
+        return steps.pop(0)
+
+    atwork_next, atwork.next_step = atwork.next_step, step
+    try:
+        asyncio.run(atwork.work(Files(tmp_path), "fill it in"))
+    finally:
+        atwork.next_step = atwork_next
+    assert ("click", "Create my card") not in desk.did and "cannot be read on the screen" in seen[1][0]

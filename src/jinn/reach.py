@@ -58,10 +58,11 @@ _OFFICE_BN = {"প্রধানমন্ত্রী": "Prime Minister of", "�
 _LANDS = {"বাংলাদেশ": "Bangladesh", "ভারত": "India", "পাকিস্তান": "Pakistan", "আমেরিকা": "the United States", "যুক্তরাষ্ট্র": "the United States", "যুক্তরাজ্য": "the United Kingdom", "চীন": "China", "নেপাল": "Nepal", "রাশিয়া": "Russia"}
 
 
-async def _in_office(http: aiohttp.ClientSession, query: str) -> str:
+async def _in_office(http: aiohttp.ClientSession, query: str, asked: str = "") -> str:
     """Who holds an office now, from Wikidata, where each holder has a beginning and an end. An encyclopedia's article on the
     office often begins with its history, and a model takes the last name that it learned (29 Dec 2026)."""
     said = unicodedata.normalize("NFC", query)
+    said = said if any(unicodedata.normalize("NFC", w) in said for w in _OFFICE_BN) or _OFFICE.search(said) else unicodedata.normalize("NFC", asked)
     office = next((f"{en} {land}" for bn, en in _OFFICE_BN.items() if unicodedata.normalize("NFC", bn) in said for b, land in _LANDS.items() if unicodedata.normalize("NFC", b) in said), "")
     if not office:
         if not (found := _OFFICE.search(re.sub(r"(?i)\b(?:who|is|are|the current|current|now|right now|today|new|latest|name|in 20\d\d|20\d\d)\b|[?!]", " ", said))):
@@ -76,7 +77,17 @@ async def _in_office(http: aiohttp.ClientSession, query: str) -> str:
         return ""
     async with http.get(api, params={"action": "wbgetentities", "ids": hits[0]["id"], "props": "claims|labels|info", "languages": "en", "format": "json"}) as reply:
         entity = (await reply.json())["entities"][hits[0]["id"]]
-    rows = [c for c in entity.get("claims", {}).get("P1308", []) if c.get("rank") != "deprecated" and "P582" not in c.get("qualifiers", {}) and c["mainsnak"].get("datavalue")]
+    ended = lambda c: any((q.get("datavalue", {}).get("value", {}).get("time", "") or "+0")[1:11] <= time.strftime("%Y-%m-%d") for q in c.get("qualifiers", {}).get("P582", []))  # noqa: E731  a term that ends in a later year is still running
+    if not entity.get("claims", {}).get("P1308") and (state := re.match(r"(?i)(president|king|queen|emperor|prime minister|chancellor) of (?:the )?(.+)", hits[0].get("label") or office)):
+        # Some offices do not name their holder there, but the country names its head.
+        async with http.get(api, params={"action": "wbsearchentities", "search": state[2], "language": "en", "limit": 1, "format": "json"}) as reply:
+            lands = (await reply.json()).get("search", [])
+        if lands:
+            async with http.get(api, params={"action": "wbgetentities", "ids": lands[0]["id"], "props": "claims|info", "format": "json"}) as reply:
+                land = (await reply.json())["entities"][lands[0]["id"]]
+            head = "P6" if re.match(r"(?i)prime|chancellor", state[1]) else "P35"
+            entity = {"modified": land.get("modified", ""), "claims": {"P1308": land.get("claims", {}).get(head, [])}}
+    rows = [c for c in entity.get("claims", {}).get("P1308", []) if c.get("rank") != "deprecated" and not ended(c) and c["mainsnak"].get("datavalue")]
     rows = [c for c in rows if c["rank"] == "preferred"] or rows
     if not rows:
         return ""
@@ -124,12 +135,15 @@ async def web_search(files: Files, query: str) -> Result:
     except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError):
         raise ToolError("The search did not work; is the internet on?") from None
     holder = ""
-    if _OFFICE.search(query) or any(unicodedata.normalize("NFC", w) in unicodedata.normalize("NFC", query) for w in _OFFICE_BN):
-        try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=9), headers=AGENT) as http:
-                holder = await _in_office(http, query)
-        except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError, TypeError):
-            pass
+    asked = f"{query} {files.asked}"
+    if _OFFICE.search(asked) or any(unicodedata.normalize("NFC", w) in unicodedata.normalize("NFC", asked) for w in _OFFICE_BN):
+        for _ in range(2):  # Wikidata is slow at times, and an answer from old knowledge would be worse than two seconds more
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=9), headers=AGENT) as http:
+                    holder = await _in_office(http, query, files.asked)
+                break
+            except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError, TypeError):
+                pass
     if not found and not holder:
         return Result(f"Nothing was found in {source}. Try other and fewer words, or search_in_browser for the whole web.", title="Nothing found")
     lines = "\n\n".join(f"{title}\n{url}\n{text[:900]}" for title, url, text in found)
@@ -661,11 +675,24 @@ def find_on_screen(words: list[tuple[str, float, float]], what: str) -> tuple[st
     raise ToolError(f"“{what}” is not written anywhere on the screen now")
 
 
+def within(word: tuple[str, float, float], what: str) -> tuple[str, float, float]:
+    """The reader of words often takes two buttons beside each other for one line: “Student  Teacher”. The middle of that
+    line hits the wrong one or neither, so the place of the part he means is worked out from the letters before it."""
+    text, x, y = word
+    part, box = " ".join(what.split()), _BOXES.get((x, y))
+    if not box or not part or len(text.strip()) < len(part) + 3 or (at := text.lower().find(part.lower())) < 0:
+        return word
+    letter = box[2] / len(text)
+    place_ = box[0] + letter * (at + len(part) / 2), y
+    _BOXES[place_] = (box[0] + letter * at, box[1], letter * len(part), box[3])
+    return part, *place_
+
+
 async def _find(what: str) -> tuple[str, float, float]:
     """By the words on it, and when they are not there by how it looks: "the green picture", "the gear"."""
     words = await read_screen()
     try:
-        return find_on_screen(words, what)
+        return within(find_on_screen(words, what), _part(what)[0])
     except ToolError as exc:
         if not sight.ready():
             raise
