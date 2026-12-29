@@ -54,6 +54,7 @@
     close: "M7 7l10 10M17 7 7 17",
     picture: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01",
     minus: "M6 12h12",
+    branch: "M12 20.500v-7M12 13.500c0-3.500-5.500-3-5.500-7M12 13.500c0-3.500 5.500-3 5.500-7M12 13.500V5.500M6.500 6.500a1.500 1.500 0 1 0 0-.1M17.500 6.500a1.500 1.500 0 1 0 0-.1M12 5a1.500 1.500 0 1 0 0-.1",
     back: "m14.5 5.5-6.5 6.5 6.5 6.5",
     next: "m9.5 6 6 6-6 6",
     gear: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4ZM19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.1-1.2L14.2 3.200h-4.400l-.3 2.400a7 7 0 0 0-2.1 1.200l-2.3-.9-2 3.4 2 1.500a7 7 0 0 0 0 2.400l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.1 1.200l.3 2.400h4.400l.3-2.400a7 7 0 0 0 2.1-1.200l2.3.9 2-3.4-2-1.500A7 7 0 0 0 19 12Z",
@@ -4115,6 +4116,7 @@
     corner("report", "Report", "What Jinn has learned|Day by day, with the marks of every exam", () => showReport(), "report"); // the page of today
     corner("book", "Manual", "Manual|How everything is used and tested", showManual, "manual");
     corner("find", "Research", "Research|Say “research …” with a question", () => send("Show my research"), "research");
+    corner("branch", "Trees", "Trees|Subjects, books and thoughts as branches. Say “make a tree of physics”", () => (rooms.tree.on ? rooms.tree.close() : send("Show my trees")), "trees");
     corner("pulse", "Log", "Log|What was done, learned and went wrong. It writes itself", () => send("Open your log"), "log");
     corner("terminal", "Terminal", "Terminal|Type commands yourself", showTerminal, "terminal");
     const dock = (where, name, title) => {

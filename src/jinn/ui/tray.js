@@ -3,8 +3,8 @@
 (() => {
   "use strict";
   window.jinn = window.jinn || {};
-  const HUES = { space: "#7cd8ff", mind: "#c3a6ff", bench: "#ffbf5e", web: "#6fb1ff", report: "#58d6a3", manual: "#ffd9a0", research: "#9fe0ff", log: "#ffb7a3", terminal: "#8df0c4" };
-  const HINTS = { space: "Your folders and windows", mind: "What Jinn knows", bench: "3D things, taken apart", web: "The internet, in here", report: "What it learned today", manual: "How to use everything", research: "Questions with sources", log: "What went right and wrong", terminal: "Your own commands" };
+  const HUES = { space: "#7cd8ff", mind: "#c3a6ff", bench: "#ffbf5e", web: "#6fb1ff", report: "#58d6a3", manual: "#ffd9a0", research: "#9fe0ff", trees: "#a7e79a", log: "#ffb7a3", terminal: "#8df0c4" };
+  const HINTS = { space: "Your folders and windows", mind: "What Jinn knows", bench: "3D things, taken apart", web: "The internet, in here", report: "What it learned today", manual: "How to use everything", research: "Questions with sources", trees: "Ideas as branches", log: "What went right and wrong", terminal: "Your own commands" };
   window.jinn.makeTray = ({ h, icon, still, small, changed }) => {
     const grid = h(".tiles", { role: "menu" }), panel = h("section", { id: "views", role: "group", "aria-label": "All views", "aria-hidden": "true" }, grid);
     const emblem = h("i.bowl", { "aria-hidden": "true" });

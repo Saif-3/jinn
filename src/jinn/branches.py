@@ -347,6 +347,8 @@ async def make_tree(files: Files, subject: str, branch: str = "", wish: str = ""
     """A new tree, or more branches on one that is there."""
     if re.search(r"(?i)^(?:about )?(?:me|my memory|what you know(?: about me)?)\b|আমার সম্পর্কে|আমাকে নিয়ে|মেমোরি", subject.strip()):
         return _tree_of_him(files)
+    if re.search(r"(?i)^(?:my |all |the )?(?:trees?|list|all)$|^(?:আমার )?(?:সব )?(?:ট্রি|গাছ)(?:গুলো)?$", subject.strip()) or re.search(r"(?i)^\W*(?:show|open|list)(?: me)? (?:my|all|the) trees\W*$", files.asked):
+        return _all_trees(files)
     old = _find_tree(subject)
     if old and branch:
         low = _nfc(branch).casefold()
@@ -376,6 +378,16 @@ _KINDS = {
     "Places": r"live|home|address|village|city|dhaka|chandpur|থাকি|বাসা|ঠিকানা|ঢাকা|চাঁদপুর",
     "What he likes, and how Jinn should be": r"like|love|prefer|favou?rite|want|always|never|speak|answer|পছন্দ|ভালো লাগে|চাই|সবসময়|কখনো",
 }  # fmt: skip
+
+
+def _all_trees(files: Files) -> Result:
+    rows = trees()[:40]
+    if not rows:
+        return _tree_of_him(files)
+    names = {"subject": "Subjects", "book": "Books", "thinking": "Questions that were thought through"}
+    kids = [{"name": names[kind], "children": [t["root"] | {"name": t["title"]} for t in rows if t["kind"] == kind][:14]} for kind in names if any(t["kind"] == kind for t in rows)]
+    root = {"name": "Your trees", "children": kids}
+    return Result(f"His trees are open in front of him: {'; '.join(t['title'] for t in rows[:12])}. He can press one, or say: make a tree of …", title="Your trees", items=[t["title"] for t in rows[:12]], show={"tree": {"id": "all", "title": "Your trees", "kind": "memory", "time": int(time.time()), "root": _trim(root)}})
 
 
 def _tree_of_him(files: Files) -> Result:
@@ -505,6 +517,19 @@ async def ask_book(files: Files, file: str, question: str = "") -> Result:
         return Result(f"The pages {', '.join(str(n + 1) for n in picked)} of {shown} were read, and the answer does not stand there. {said.get('answer', '')} Tell him honestly.", title="Not found in the book", items=[f"Read pages {', '.join(str(n + 1) for n in picked)}"], doubt=True)
     where = ", ".join(map(str, rests)) or ", ".join(str(n + 1) for n in picked)
     return Result(f"From {shown}, page {where}: {said['answer']}\n{'The words that prove it stand on that page.' if proved else 'The proof could not be found word for word on the page, so tell him to look at it himself.'}\nTell him the answer and the page.", title=f"Found in {path.name}", items=[f"Page {where}"], doubt=not proved)
+
+
+_TREES = re.compile(_nfc(r"(?i)\W*(?:show|open|list)(?: me)? (?:my|all|the) trees\W*|\W*আমার (?:সব )?(?:ট্রি|গাছ)(?:গুলো)? (?:দেখাও|খোলো)\W*"))
+_ME = re.compile(_nfc(r"(?i)\W*(?:show|open|draw|make)(?: me)? (?:my|your) memory (?:as|like|in) a tree\W*|\W*মেমোরি(?:টা)?(?:কে)? (?:গাছ|ট্রি)(?:ের মতো| আকারে|টা)? ?(?:দেখাও|করে দেখাও|বানাও)\W*"))
+
+
+def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
+    """Trees that are there already open at once, without a model."""
+    if _TREES.fullmatch(_nfc(said)):
+        return "make_tree", {"subject": "my trees"}, ("আপনার ট্রিগুলো সামনে।", "Your trees are in front of you.")
+    if _ME.fullmatch(_nfc(said)):
+        return "make_tree", {"subject": "about me"}, ("আপনার সম্পর্কে যা মনে রেখেছি, গাছের মতো সাজানো।", "What I keep about you, as a tree.")
+    return None
 
 
 for tool in (
