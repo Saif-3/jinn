@@ -321,8 +321,13 @@ def _dates(said: str) -> str:
         n = int(m[3]) * (7 if m[4] == "week" else 1)
         return f"{day(m[1]) + timedelta(n if m[2] == '+' else -n):%A, %d %B %Y}"
     if m := re.fullmatch(rf"{_DAY}\s*(?:-|to|until)\s*{_DAY}", said):
-        n = abs((day(m[1]) - day(m[2])).days)
-        return f"{n} days, that is {n // 7} weeks and {n % 7} days"
+        one, two, now = day(m[1]), day(m[2]), date.today()
+        n = abs((one - two).days)
+        past, other = ("", one) if two == now else ("", two)
+        if now in (one, two) and other < now:  # “20 February” with this year's number, asked in December: he means the one to come
+            coming = next((date(y, other.month, other.day) for y in (now.year, now.year + 1) if (other.month, other.day) != (2, 29) and date(y, other.month, other.day) >= now), None)
+            past = f" AGO: that day is over. The next {other:%d %B} is in {coming.year}, {(coming - now).days} days from today. Use that one if he speaks of something to come" if coming else " AGO"
+        return f"{n} days{past or f', that is {n // 7} weeks and {n % 7} days'}"
     return f"{day(said):%A, %d %B %Y}" if re.fullmatch(_DAY, said) else ""
 
 

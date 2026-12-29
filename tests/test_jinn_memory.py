@@ -75,3 +75,11 @@ def test_the_old_file_without_the_new_fields_still_works(memory):
     memory.folder.mkdir(parents=True)
     memory._file.write_text(json.dumps([{"fact": "Saif lives in Chandpur", "time": int(time.time()) - 9000, "only_here": True}]), "utf-8")
     assert memory.known(False, 5) == ["Saif lives in Chandpur"] and "Chandpur" in memory.search("where does Saif live, Chandpur?")[0]
+
+
+def test_a_moved_date_takes_the_place_of_the_old_one(memory):
+    """29 Dec 2026, tried with the real brain: both dates stood side by side."""
+    memory.add("Saif's physics exam is on 12 February")
+    assert "12 February" in memory.add("Saif's physics exam was moved to 20 February")
+    assert len(memory.facts()) == 1 and memory.facts()[0]["versions"]
+    assert not clash("His phone has 8 GB of memory", "His laptop has 16 GB of memory") and not clash("Rahim was born in 1999", "Karim was born in 2001")

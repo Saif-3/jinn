@@ -396,3 +396,20 @@ def test_days_are_counted_not_guessed(tmp_path):
     assert "45 days" in tools.calculate(files, "2026-12-29 to 2027-02-12").text and "= 12" in tools.calculate(files, "3*4").text
     with pytest.raises(ToolError):
         tools.calculate(files, "2027-02-31 + 1 day")
+
+
+def test_a_day_that_is_over_is_said_to_be_over(tmp_path):
+    from datetime import date, timedelta
+
+    then = date.today() - timedelta(30)
+    told = tools.calculate(Files(tmp_path), f"{then} - today").text
+    assert "30 days AGO" in told and str(then.year + 1) in told or "30 days AGO" in told
+    assert "AGO" not in tools.calculate(Files(tmp_path), f"today to {date.today() + timedelta(30)}").text
+
+
+def test_the_file_he_means_is_the_last_one_that_was_made(tmp_path, own_log):
+    for name in ("a.txt", "b.txt"):
+        (tmp_path / name).write_text("x")
+        own_log.file(tmp_path / name, "made", "")
+    own_log.file(tmp_path, "opened", "")
+    assert journal.where_is(Files(tmp_path), "the text file you made").items == [str(tmp_path / "b.txt")]

@@ -302,6 +302,9 @@ def where_is(files: Files, what: str = "", copy: str = "yes") -> Result:
             path = files.home / lies["place"]
         elif JOURNAL.files:
             path = Path(JOURNAL.files[-1]["path"])
+    elif re.search(_nfc(r"(?i)\b(?:you|we|jinn)\b.{0,12}\b(?:made|created|wrote|saved|downloaded|put)\b|\b(?:last|latest|newest)\b|(?:বানাল|বানিয়ে|তৈরি কর|লিখল|লিখে)"), _nfc(said)):
+        folder = bool(re.search(_nfc(r"(?i)folder|ফোল্ডার"), _nfc(said)))
+        path = next((p for f in reversed(JOURNAL.files) if f["did"] in ("made", "downloaded", "changed", "unpacked", "copied", "moved", "renamed") and bool(f["folder"]) == folder and (p := Path(f["path"])).exists()), None)
     else:
         try:
             path = files.path(said)

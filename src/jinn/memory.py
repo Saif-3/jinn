@@ -38,6 +38,8 @@ _EMPTY = set("the a an is are was were be my your his her saif saif's he she it 
 _RULES = re.compile(_nfc(r"(?i)\b(?:always|never|from now on|every time|do not|don't|must|should|prefers?|wants?|likes?|hates?|instead of|call him|answer in|rule)\b|সবসময়|সব সময়|কখনো|এখন থেকে|প্রতিবার|পছন্দ|চান|চায়|করবে না|করবা না|দরকার নেই|ডাকবে"))
 _NOT = re.compile(_nfc(r"(?i)\b(?:not|never|no longer|don't|doesn't|isn't|stopped|dislikes?|hates?)\b|(?:^| )না(?: |$|।)|নেই|নাই|না$|কখনো"))
 _IS = re.compile(_nfc(r"(?i)^(.{2,70}?)\s+(?:is|are|was|=|:|হলো|হচ্ছে|হল)\s+(.+)$"))
+_MONTHS = set("january february march april may june july august september october november december জানুয়ারি ফেব্রুয়ারি মার্চ এপ্রিল মে জুন জুলাই আগস্ট সেপ্টেম্বর অক্টোবর নভেম্বর ডিসেম্বর".split())
+_MOVES = set("moved changed shifted postponed rescheduled now new no longer instead has been have will from পিছিয়ে এগিয়ে বদলে গেছে এখন নতুন হয়েছে হবে তারিখ".split())
 _PASSING = re.compile(_nfc(r"(?i)\b(?:today|tomorrow|tonight|now|this week|next week|currently|yesterday)\b|আজ|আগামীকাল|এখন|এই সপ্তাহ|কালকে"))
 
 
@@ -66,6 +68,11 @@ def clash(new: str, old: str) -> bool:
     one, two = _core(new), _core(old)
     if len(one) < 2 or len(two) < 2:
         return False
+    # “My exam is on 12 February”, then “my exam was moved to 20 February”: the same thing with another number.
+    figures = lambda w: {x for x in w if x.isdigit() or x in _MONTHS}  # noqa: E731
+    left, right = (w - figures(w) - _MOVES for w in (one, two))
+    if figures(one) and figures(two) and figures(one) != figures(two) and len(left) >= 2 and len(right) >= 2 and (left <= right or right <= left):
+        return True
     opposite = bool(_NOT.search(new)) != bool(_NOT.search(old)) or bool(re.search(r"(?i)\balways\b", new)) != bool(re.search(r"(?i)\balways\b", old)) and bool(re.search(r"(?i)\bnever\b", new + old))
     plain = lambda w: w - {"not", "never", "always", "don", "doesn", "না", "নেই", "কখনো", "সবসময়"}  # noqa: E731
     one, two = plain(one), plain(two)
