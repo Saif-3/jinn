@@ -773,6 +773,14 @@
       const [x, y] = SKY_OF_STARS[floor(c)];
       g.ring(x, y, 15, SUN, 2.4, 0.95), g.line([[x + 11, y + 11], [x + 21, y + 21]], SUN, 3.4);
     },
+    brain_exam(g, t, e, k) { // questions come one after the other, and each gets its mark
+      const c = e ? 9 : (t * 2.1) % 10.2;
+      for (let i = 0; i < 9; i++) {
+        const x = -48 + (i % 3) * 48, y = -48 + floor(i / 3) * 48, on = clamp(c - i), bad = i === 5 && k.ok !== true;
+        g.box(x - 18, y - 18, 36, 36, 9, { fill: on ? (bad ? ROSE : MINT) : ICE, stroke: on ? (bad ? ROSE : MINT) : ICE, wide: 1.8, alpha: 0.35 + on * 0.6, inside: 0.06 + on * 0.2 });
+        if (on) bad ? (g.line([[x - 7, y - 7], [x + 7, y + 7]], ROSE, 3, on), g.line([[x + 7, y - 7], [x - 7, y + 7]], ROSE, 3, on)) : g.drawn([[x - 9, y], [x - 2, y + 7], [x + 9, y - 7]], on, MINT, 3);
+      }
+    },
     research(g, t, e) { // three rounds, each wider, and what is found is carried to the middle
       const c = e ? 3 : (t * 0.75) % 3.3, turn = t * 0.5;
       for (let r = 0; r < 3; r++) {
