@@ -56,7 +56,7 @@ def brain(monkeypatch, *answers):
         seen.append(messages)
         return left.pop(0)
 
-    monkeypatch.setattr("jinn.coder.online", online)
+    monkeypatch.setattr(craft, "_brain", online)
     return seen
 
 
@@ -130,6 +130,73 @@ def test_somebody_else_looks_at_the_result(home, monkeypatch):
     result = task(home)
     assert "February is missing" in seen[1][-1]["content"] and "5400" in result.text and "Nobody else" not in result.text
     assert len(list((home.home / "Documents/Jinn/Made").iterdir())) == 1  # what the wrong one made is gone
+
+
+def test_what_he_hears_is_what_the_program_found():
+    done = craft.Result("Done with a new program, right at try 1. It said:\nThe sum is 3600.\nIt made: ~/Documents/Jinn/Made/a.csv\nNobody else has examined the result. Tell him to have a look himself.")
+    assert craft.told(done, False) == "The sum is 3600.\n\nFiles: ~/Documents/Jinn/Made/a.csv\n\nNobody else has checked the result, so please have a look yourself."
+    assert "আরেকটা ব্রেইন" in craft.told(craft.Result("x. It said:\n5\nBut somebody who examined the result says: a row is missing. Tell him that."), True)
+    assert "no result" in craft.told(craft.Result("The program did not come right in 5 tries. The last mistake: KeyError: 'x'", ok=False), False)
+
+
+def test_his_values_do_not_go_out_with_a_mistake(home, monkeypatch):
+    monkeypatch.setattr(craft, "SETTINGS", {"share": False})
+    seen = brain(monkeypatch, said(GOOD), said(GOOD))
+    pretend(monkeypatch, (True, "ok"), (False, "ValueError: secret 1200\n  line 8, in main: x = int(r)\nWhat the values were there:\n  r = 'secret'"), (True, "ok"), (True, "3600"))
+    result = task(home)
+    sent = str(seen[1][-1]["content"])
+    assert "ValueError" in sent and "line 8" in sent and "secret" not in sent and "1200" not in str(seen)
+    assert result.public and "3600" not in result.public
+
+
+def test_two_programs_with_the_same_figures_outweigh_an_objection(home, monkeypatch):
+    async def judge(one, prompt, length=0):
+        assert "15." not in prompt  # the made-up data of the check are not shown as if they were his
+        return '{"fits": false, "fault": "The sum should be 9999"}', "x"
+
+    monkeypatch.setattr(verify, "brains", lambda: [1])
+    monkeypatch.setattr(verify, "_asked", judge)
+    brain(monkeypatch, *[said(GOOD)] * 2)
+    pretend(monkeypatch, *[(True, "ok"), (True, "3600")] * 2)
+    result = task(home)
+    assert "right at try 2" in result.text and "9999" not in result.text and craft.library()
+
+
+def test_when_only_the_sum_in_its_check_is_wrong_somebody_else_decides(home, monkeypatch):
+    async def judge(one, prompt, length=0):
+        heard.append(prompt)
+        return verdict, "x"
+
+    monkeypatch.setattr(verify, "brains", lambda: [1])
+    monkeypatch.setattr(verify, "_asked", judge)
+    wrong = (False, "AssertionError: 25 expected\n  line 20, in check: assert x")
+    heard, verdict = [], '{"fits": true, "fault": ""}'
+    brain(monkeypatch, *[said(GOOD)] * 5)
+    pretend(monkeypatch, wrong, wrong, (True, "3600"))
+    assert "right at try 2" in task(home).text and "25 expected" in heard[0]
+    assert craft.library() == []  # used once, but not kept: it is not proved
+    heard, verdict = [], '{"fits": false, "fault": "It skips the last line"}'
+    seen = brain(monkeypatch, *[said(GOOD)] * 5)
+    pretend(monkeypatch, wrong, wrong, (True, "1"), wrong, (True, "1"), wrong, (True, "1"), wrong, (True, "1"))
+    with pytest.raises(ToolError):
+        task(home)
+    assert "skips the last line" in seen[2][-1]["content"]
+
+
+def test_what_he_named_goes_to_it_at_once(home, monkeypatch):
+    monkeypatch.setenv("JINN_HOME", str(home.home))
+    tool, values, _ = craft.match("Use python: read all csv files in Documents/Shop and add up the sales")
+    assert tool == "python_task" and values["data"] == str(home.home / "Documents/Shop")
+    assert craft.match("পাইথন দিয়ে Documents/Shop/january.csv ফাইলের বিক্রি যোগ করো")
+    assert craft.match("Use python to add up Documents/Shop/march.csv") is None  # not there: the brain has to look
+    assert craft.match("Use python to add up my sales") is None
+
+
+def test_asks_when_something_is_missing(home, monkeypatch):
+    brain(monkeypatch, "<need>কোন ফাইলটার সাথে মেলাব?</need>")
+    with pytest.raises(ToolError, match="Something is missing") as said_no:
+        task(home, "compare january with the other one")
+    assert craft.told(craft.Result(str(said_no.value), ok=False), True) == "কোন ফাইলটার সাথে মেলাব?"
 
 
 def test_gives_up_honestly(home, monkeypatch):

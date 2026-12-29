@@ -667,11 +667,13 @@ class Brain:
             result = await self._use(call, session.files, emit, ask, language == "bn")
             used.append(call.name)
             work.append(("", [call], [(call, result)]))
-            if result.ok or result.title == "Not allowed":
+            if result.ok or result.title == "Not allowed" or (call.name == "python_task" and craft.told(result, False)):
                 if call.name == "find_pattern" and len(result.items) > 2:
                     reply = patterns.spoken(result, language == "bn")
                 elif call.name in ("set_reminder", "agenda"):
                     reply = agenda.SAID[""][language != "bn"]
+                elif call.name == "python_task" and (told := craft.told(result, language == "bn")):
+                    reply = told
                 elif call.name == "own_tools" and (told := craft.say(result, language == "bn")):
                     reply = told
                 elif call.name == "lu" and (told := lu.say(result, language == "bn")):
@@ -922,6 +924,10 @@ class Brain:
                         online = False
                         await emit({"type": "private"})
             work.append((said, calls[:4], results))
+            if calls[0].name == "python_task" and len(calls) == 1 and craft.wanted(text) and (found := craft.told(results[0][1], language == "bn")):
+                reply += found
+                await emit({"type": "delta", "text": found})
+                break
             if looks_up and (fact := facts.say(calls[0].name, text, results[0][1].items, language == "bn")):
                 reply, online = fact, False
                 await emit({"type": "delta", "text": fact})
@@ -953,7 +959,7 @@ class Brain:
                 await emit({"type": "delta", "text": ready})
                 break
             if repeats >= 2:  # it is going in circles: say what was really done
-                done = "; ".join(x.title + (f": {', '.join(x.items[:2])}" if x.items else "") for x in finished.values()) or "-"
+                done = "; ".join(" ".join(x.title.split())[:70] + (f": {' '.join(', '.join(x.items[:2]).split())[:120]}" if x.items else "") for x in list(finished.values())[-6:]) or "-"
                 reply = f"{'এই পর্যন্ত করতে পেরেছি' if language == 'bn' else 'This is what I did'}: {done}"
                 await emit({"type": "delta", "text": reply})
                 break
