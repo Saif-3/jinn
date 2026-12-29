@@ -7,8 +7,10 @@ come again at their hour, short lists of tools for small models. Those ideas are
 code (AGPL-3.0, github.com/PurpleDoubleD/locally-uncensored) is in here. The whole program itself, with its pictures and
 films, stays what it is: LU can open it when it is installed, and shows the way to it when it is not.
 
-- It thinks with a model on this computer (Ollama), which he may choose himself. Nothing of its work goes online, except what
-  it looks up. He can let it use the online brain; then it is quicker and cleverer.
+- It can think with a model on this computer (Ollama), which he may choose himself; then nothing of its work goes online,
+  except what it looks up. That needs a computer that is strong enough: tried on 30 Dec 2026 on his laptop without a graphics
+  card, a small model took five minutes for a task of half a minute and did not get to its end. So it begins with the online
+  brain, and he switches it over where there is room for a larger model.
 - In the background it may look, and write into its own folder (Documents/Jinn/LU). Everything else it only proposes, and he
   says yes. That holds for every model, also for one that never says no: whoever refuses nothing also refuses no trick.
 - After each task it looks back: what went wrong, and which rule would have helped. A rule is kept with the count of how often
@@ -503,7 +505,7 @@ async def lu(files: Files, do: str = "task", what: str = "", when: str = "") -> 
 
 TOOLS["lu"] = Tool(
     "lu",
-    "LU, the agent that works alone in the background with the brain on this computer (private, also without the internet), also at a set time or again and again. Only when he names LU or Locally Uncensored, or wants something done in the background or privately on this computer",
+    "LU, the agent that works alone in the background, also at a set time or again and again. Only when he names LU or Locally Uncensored, or wants something done in the background or privately on this computer",
     {"do": "task, list, stop, yes (carry out what LU proposed), model, open program or install program (the whole program Locally Uncensored)", "what": "for task: the whole wish in his words; for model: its name", "when": "for task, optional: the time in his words, for example “every day at 9 pm”"},
     lu, "LU", confirm=_question,
 )  # fmt: skip

@@ -21,7 +21,7 @@ CHOICES = {
     "live": (False, True),  # talking through Google's Gemini Live: quick, but his voice leaves this computer
     "live_voice": ("Charon", "Kore", "Puck", "Aoede", "Orus", "Leda", "Fenrir", "Zephyr"),
     "drawing": ("", "opengl", "soft"),  # Windows: how the window reaches the screen, for graphics that flicker (desktop.py)
-    "lu_brain": ("here", "online"),  # LU thinks on this computer alone, or with the online brain (lu.py)
+    "lu_brain": ("online", "here"),  # LU thinks with the online brain, or on this computer alone (lu.py)
     "youtube": ("firefox", "jinn", "his"),  # where long videos play
 }
 

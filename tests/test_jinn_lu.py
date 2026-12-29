@@ -17,6 +17,7 @@ PROVED = {"demands": [{"demand": "all", "state": "proved", "why": "seen"}]}
 def own(tmp_path, monkeypatch):
     monkeypatch.setattr(lu, "ROOT", tmp_path / "lu")
     monkeypatch.setattr(play, "NEWS", [])
+    monkeypatch.setattr(lu, "SETTINGS", {"lu_brain": "here", "share": True})
     (tmp_path / "home/Documents").mkdir(parents=True)
     return Files(tmp_path / "home")
 

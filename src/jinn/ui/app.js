@@ -4203,7 +4203,7 @@
     corner("find", "Research", "Research|Say “research …” with a question", () => send("Show my research"), "research");
     corner("branch", "Trees", "Trees|Subjects, books and thoughts as branches. Say “make a tree of physics”", () => (rooms.tree.on ? rooms.tree.close() : send("Show my trees")), "trees");
     corner("pen", "Edith", "Edith|The coding agent. Say “Edith, fix … in my project …” or “add … to my project …”", () => (rooms.coder.on ? rooms.coder.close() : rooms.coder.open()), "code");
-    corner("lamp", "LU", "LU|The agent that works alone in the background, with the brain on this computer. Say “LU, …”", () => (rooms.lu.on ? rooms.lu.close() : rooms.lu.open()), "lu");
+    corner("lamp", "LU", "LU|The agent that works alone in the background, also at a set hour. Say “LU, …”", () => (rooms.lu.on ? rooms.lu.close() : rooms.lu.open()), "lu");
     corner("pulse", "Log", "Log|What was done, learned and went wrong. It writes itself", () => send("Open your log"), "log");
     corner("terminal", "Terminal", "Terminal|Type commands yourself", showTerminal, "terminal");
     const dock = (where, name, title) => {
