@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, atwork, brain_exam, branches, coder, commands, console, deeds, desk, direct, follow, goal, hands, installer, journal, n8n, notices, omni, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, atwork, brain_exam, branches, coder, commands, console, deeds, desk, direct, follow, goal, hands, installer, journal, lu, n8n, notices, omni, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -643,6 +643,8 @@ class Brain:
             quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
         elif online and not bench and ((meant := goal.about(text)) or goal.wanted(text) and not coder.wanted(text) and not demanded(text) & {"install_program"}):
             return await self._pursue(session, text, meant, language, emit, ask, extra, work, used, started)
+        elif asked := lu.match(text):
+            quick = commands.Quick(*asked)
         elif asked := direct.match(text) or (direct.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
         else:
@@ -668,6 +670,8 @@ class Brain:
                     reply = patterns.spoken(result, language == "bn")
                 elif call.name in ("set_reminder", "agenda"):
                     reply = agenda.SAID[""][language != "bn"]
+                elif call.name == "lu" and (told := lu.say(result, language == "bn")):
+                    reply = told
                 elif call.name == "is_open" and len(result.items) == 3:
                     reply = onscreen.say_open(result, language == "bn")
                 elif result.ok and (told := direct.say(call.name, result, language == "bn", quick.values)):

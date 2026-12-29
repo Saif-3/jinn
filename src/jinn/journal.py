@@ -19,6 +19,7 @@ import os
 import re
 import time
 import unicodedata
+import uuid
 from collections import Counter
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -58,7 +59,7 @@ class Journal:
 
     def _write(self, name: str, data: str) -> None:
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-        new = self.folder / (name + ".new")
+        new = self.folder / f"{name}.{uuid.uuid4().hex[:6]}.new"
         new.write_text(data, "utf-8")
         new.replace(self.folder / name)
 

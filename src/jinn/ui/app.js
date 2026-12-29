@@ -85,6 +85,7 @@
     laptop: "M5.500 6h13v9h-13ZM3 18.500h18",
     heart: "M12 19.500S4.500 15 4.500 9.500A3.900 3.900 0 0 1 12 8a3.900 3.900 0 0 1 7.500 1.500C19.500 15 12 19.500 12 19.500Z",
     spark: "M12 4v4M12 16v4M4 12h4M16 12h4M6.500 6.500l2.500 2.500M15 15l2.500 2.500M17.500 6.500 15 9M9 15l-2.500 2.500",
+    lamp: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V16h7v-2.100A6 6 0 0 0 12 3Z",
     pen: "M5 19l1-4L16 5l3 3L9 18ZM14 7l3 3",
     load: "M12 4v11M7 10.500l5 5 5-5M5 19.500h14",
     info: "M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17ZM12 11v5.500M12 8h.01",
@@ -567,6 +568,7 @@
         if (event.show?.gallery) setTimeout(() => rooms.gallery.open(event.show.gallery), 350);
         if (event.show?.agenda) window.jinn.agenda.did(event.show.agenda);
         if (event.show?.code) setTimeout(() => rooms.coder.open(), 350);
+        if (event.show?.lu) setTimeout(() => rooms.lu.open(), 350);
         if (event.show?.tree) setTimeout(() => rooms.tree.open(event.show.tree), 350);
         if (event.show?.look) setTimeout(() => board.show(event.show.look), 350);
         if (event.show?.sculpt) look("bench", true).then(() => rooms.sculpt.open(event.show.sculpt));
@@ -1215,6 +1217,7 @@
         card && { kind: "file", name: card.title || card.name, place: card.folder ? `${card.folder}/${card.name}` : card.name, words: `file|picture|photo|image|document|card|page|video|ফাইল|ছবি|কার্ড${/^html?$/.test(card.kind) ? "|web ?(?:page|site)|site|blog|portfolio|ওয়েব ?(?:সাইট|পেজ)|পেজ" : ""}`, close: () => lens.close(), gone: () => (lens.close(), !shelf.on && board.alone && setTimeout(() => lens.card || board.clear(), 260)), back: () => lens.open(card, shelf.on ? shelf.files() : null) }, // closed by a word: the card that it lay on goes too
         rooms.gallery.on && { kind: "pictures", name: "Pictures", words: "pictures?|photos?|images?|screen ?shots?|gallery|folder|ছবি|স্ক্রিনশট|গ্যালারি", back: rooms.gallery.keep(), close: () => rooms.gallery.close() },
         rooms.coder.on && { kind: "code", name: "Edith", words: "code|edith|এডিথ|ইডিথ|coding(?: agent)?|agent|কোড(?:িং)?|এজেন্ট", back: rooms.coder.keep(), close: () => rooms.coder.close() },
+        rooms.lu.on && { kind: "lu", name: "LU", words: "lu|el ?you|এলইউ|এল ইউ|লু|local agent", back: rooms.lu.keep(), close: () => rooms.lu.close() },
         rooms.tree.on && { kind: "tree", name: rooms.tree.name, words: "tree|branches|mind ?map|ট্রি|গাছ|ডালপালা", back: rooms.tree.keep(), close: () => rooms.tree.close() },
         rooms.web.on && { kind: "web", name: rooms.web.now.title || "Web", url: rooms.web.now.url, words: "web(?: ?(?:page|site))?|browser|internet|page|site|youtube|ওয়েব|ব্রাউজার|ইন্টারনেট|পেজ", close: () => rooms.web.close(), back: () => rooms.web.open() },
         shelf.on && { kind: "folder", name: place.split("/").at(-1) || "Home", place, words: FOLDER, close: () => shelf.close(), back: () => shelf.open(place || "home") },
@@ -3280,7 +3283,7 @@
   // ── Every place of Jinn by its name ───────────────────────────────────
   const PAPERS = ["report", "manual"], SHEETS = { settings: "main", models: "models", voice: "voice", words: "words" };
   function goHome() {
-    rooms.gallery.close(), rooms.tree.close(), rooms.coder.close(), rooms.web.close(), rooms.sculpt.close(), coach.close();
+    rooms.gallery.close(), rooms.tree.close(), rooms.coder.close(), rooms.lu.close(), rooms.web.close(), rooms.sculpt.close(), coach.close();
     if (stage.now) look(stage.now);
     board.clear(), (paper.hidden = true);
     if (sheetKind === "settings") closeSheet();
@@ -3300,7 +3303,7 @@
     comeBack();
     if (name === "home") return goHome();
     if (name === "tray") return tray.toggle(!close);
-    if (["space", "mind", "bench"].includes(name)) return close ? stage.now === name && look(name) : (rooms.gallery.close(), rooms.tree.close(), rooms.coder.close(), rooms.web.close(), stage.now !== name && look(name));
+    if (["space", "mind", "bench"].includes(name)) return close ? stage.now === name && look(name) : (rooms.gallery.close(), rooms.tree.close(), rooms.coder.close(), rooms.lu.close(), rooms.web.close(), stage.now !== name && look(name));
     if (name === "talk") return converse(!close);
     if (name === "terminal") return $("terminal").hidden === close ? undefined : showTerminal();
     if (PAPERS.includes(name)) return close ? void (paper.hidden = true) : ((paper.hidden = true), name === "manual" ? showManual() : showReport(-0.5));
@@ -4200,6 +4203,7 @@
     corner("find", "Research", "Research|Say “research …” with a question", () => send("Show my research"), "research");
     corner("branch", "Trees", "Trees|Subjects, books and thoughts as branches. Say “make a tree of physics”", () => (rooms.tree.on ? rooms.tree.close() : send("Show my trees")), "trees");
     corner("pen", "Edith", "Edith|The coding agent. Say “Edith, fix … in my project …” or “add … to my project …”", () => (rooms.coder.on ? rooms.coder.close() : rooms.coder.open()), "code");
+    corner("lamp", "LU", "LU|The agent that works alone in the background, with the brain on this computer. Say “LU, …”", () => (rooms.lu.on ? rooms.lu.close() : rooms.lu.open()), "lu");
     corner("pulse", "Log", "Log|What was done, learned and went wrong. It writes itself", () => send("Open your log"), "log");
     corner("terminal", "Terminal", "Terminal|Type commands yourself", showTerminal, "terminal");
     const dock = (where, name, title) => {
@@ -4266,7 +4270,7 @@
       if (!down) return; // it was moved, not pressed
       down = null;
       if (small()) return setShape("full");
-      if (rooms.web.on || rooms.gallery.on || rooms.tree.on || rooms.coder.on) return void goHome();
+      if (rooms.web.on || rooms.gallery.on || rooms.tree.on || rooms.coder.on || rooms.lu.on) return void goHome();
       if (stage.now || board.any) { // out of whatever is open, back to him
         if (stage.now) look(stage.now);
         board.clear();
@@ -4299,6 +4303,7 @@
       else if (rooms.sculpt.on) rooms.sculpt.close();
       else if (rooms.gallery.on) rooms.gallery.close();
       else if (rooms.coder.on) rooms.coder.close();
+      else if (rooms.lu.on) rooms.lu.close();
       else if (rooms.tree.on) rooms.tree.close();
       else if (rooms.web.on) rooms.web.close();
       else if (board.any) board.clear();

@@ -159,6 +159,12 @@ class Goal:
         return "\n\n".join(reversed(out)) or "(nothing yet)"
 
 
+def _named(p: dict[str, Any]) -> str:
+    """The words of a step; some brains only number it and put the words beside."""
+    step = _one(p.get("step", ""))
+    return step if len(step) > 3 else next((_one(v) for k, v in p.items() if k not in ("step", "state", "proof") and isinstance(v, str) and len(v) > 3), "") or _one(p.get("proof") or "") or f"Step {step}"
+
+
 def _one(text: str) -> str:
     return " ".join(str(text).split())
 
@@ -222,12 +228,12 @@ _SCOUT = """You are a scout for Jinn. You find out one thing by looking, and cha
 Your tools:
 {tools}"""
 
-_EXAMINER = """You examine whether a task was really finished. You did not do the work, and you trust nobody's word: only the record of tool calls and their results counts. Take the wish apart into its single demands, the small ones too. For each: "proved" when a result shows it, "missing" when it was not done or a result speaks against it, "unproved" when it is only claimed. That he was asked and said no counts as proved. That something is not possible counts as proved when the results show that it was really tried and the answer tells him so. Do not add demands that he did not make, and do not ask for more proof than such a thing can have: a tool that says that it opened a window has shown it.
+_EXAMINER = """You examine whether a task was really finished. You did not do the work, and you trust nobody's word: only the record of tool calls and their results counts. Take the wish apart into its single demands, the small ones too. For each: "proved" when a result shows it, "missing" when it was not done or a result speaks against it, "unproved" when it is only claimed. That he was asked and said no counts as proved. That something is not possible counts as proved when the results show that it was really tried and the answer tells him so. What was written, counted or told has to be right and whole as well: compare it with the results that it was taken from, and call it missing when something of them that belongs there was left out or is wrong. Do not add demands that he did not make, and do not ask for more proof than such a thing can have: a tool that says that it opened a window has shown it.
 Answer with ONE JSON object: {"demands": [{"demand": "...", "state": "proved|missing|unproved", "why": "at most 15 words"}], "false": "a sentence in the answer that the record does not support, or empty"}"""
 
 
-def _tools(names: list[str]) -> str:
-    return "\n".join(f"- {t.name}({', '.join(f'{k}: {v}' for k, v in t.params.items())}): {t.description}" for t in (TOOLS[n] for n in names if n in TOOLS))
+def _tools(names: list[str], few: bool = False) -> str:
+    return "\n".join(f"- {t.name}({', '.join(f'{k}: {v[:60] if few else v}' for k, v in t.params.items())}): {t.description[:110] if few else t.description}" for t in (TOOLS[n] for n in names if n in TOOLS))
 
 
 async def examine(goal: Goal, answer: str, say: Say) -> list[str]:
@@ -267,11 +273,11 @@ async def scout(question: str, use: Use, say: Say, rounds: int = 7) -> Result:
     return Result("The scout did not get to an end. What it noted: " + ("; ".join(small.facts) or "nothing"), ok=bool(small.facts), title="A scout came back")
 
 
-async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]], Awaitable[None]], about: str = "", offered: list[str] | None = None) -> str:
+async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]], Awaitable[None]], about: str = "", offered: list[str] | None = None, few: bool = False, beyond: bool = False) -> str:
     """Until it is done, he has to be asked, or it honestly does not go. Gives the sentence for him."""
     names = [n for n in (offered or list(TOOLS)) if n not in _NOT_HERE and n in TOOLS]
     language = "natural spoken Bengali in Bengali script, calling him আপনি" if goal.language == "bn" else "English"
-    system = _WORKER.replace("{language}", language).replace("{tools}", _tools(names)) + (f"\n\n{about}" if about else "")
+    system = _WORKER.replace("{language}", language).replace("{tools}", _tools(names, few)) + (f"\n\n{about}" if about else "")
     goal.state, goal.question, warned, empty, word = "working", "", 0, 0, ""
     began, spent = time.monotonic(), goal.seconds
     first = goal.rounds
@@ -305,7 +311,7 @@ async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]]
                 word = "Your last answer was not one JSON object. Answer only with the object."
                 continue
             if isinstance(told.get("plan"), list) and (rows := [p for p in told["plan"] if isinstance(p, dict) and p.get("step")]):
-                goal.plan = [{"step": _one(p["step"])[:180], "state": p.get("state") if p.get("state") in ("open", "now", "done", "failed") else "open", "proof": _one(p.get("proof") or "")[:160]} for p in rows][:12]
+                goal.plan = [{"step": _named(p)[:180], "state": p.get("state") if p.get("state") in ("open", "now", "done", "failed") else "open", "proof": _one(p.get("proof") or "")[:160]} for p in rows][:12]
             for fact in told.get("facts") or []:
                 if (fact := _one(fact)[:500]) and fact not in goal.facts:
                     goal.facts = [*goal.facts, fact][-40:]
@@ -353,7 +359,7 @@ async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]]
                     return Result(goal.look_back(given.get("n"), given.get("start")), title="Looked back")
                 if c["tool"] == "scout":
                     return await scout(str(given.get("question", ""))[:600], use, say)
-                if c["tool"] not in names:
+                if c["tool"] not in names and not (beyond and c["tool"] in TOOLS and c["tool"] not in _NOT_HERE):
                     return Result(f"There is no tool called {c['tool']}", ok=False)
                 if unknown := set(given) - set(TOOLS[c["tool"]].params):
                     return Result(f"{c['tool']} takes no {', '.join(sorted(unknown))}. It takes: {', '.join(TOOLS[c['tool']].params) or 'nothing'}", ok=False)
@@ -403,14 +409,14 @@ def current() -> Goal | None:
     return STATE["goal"]
 
 
-def before(wish: str, most: int = 2) -> str:
+def before(wish: str, most: int = 2, where: Path | None = None) -> str:
     """How something like it was finished once: the way that worked, for the next time."""
     from .deeds import _core
 
-    want, found = _core(wish), []
-    if not want or not FOLDER.is_dir():
+    want, found, where = _core(wish), [], where or FOLDER
+    if not want or not where.is_dir():
         return ""
-    for folder in sorted(FOLDER.iterdir(), reverse=True)[:80]:
+    for folder in sorted(where.iterdir(), reverse=True)[:80]:
         if (g := Goal.load(folder)) and g.state == "done" and (have := _core(g.wish)):
             near = len(want & have) / max(len(want), len(have))
             if near >= 0.5:

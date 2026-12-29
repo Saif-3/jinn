@@ -221,3 +221,11 @@ def test_a_remark_is_no_file(home):
     one = coder.Work(home / "Projects" / "shop", "x")
     assert not one._change("write", {"path": "new.js"}, "Written (overwrites previous)")[1] and not (one.copy / "new.js").exists()
     one.close()
+
+
+def test_an_answer_before_the_file_was_read_does_not_count(home, monkeypatch):
+    monkeypatch.setattr(coder, "online", says('<read path="shop.py"/><done>It sums the prices, I believe.</done>', "<done>It multiplies price and count.</done>"))
+    one = coder.Work(home / "Projects" / "shop", "How does total work?", "ask")
+    asyncio.run(one.go())
+    assert one.said == "It multiplies price and count."
+    one.close()

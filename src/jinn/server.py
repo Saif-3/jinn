@@ -95,6 +95,7 @@ _STATE: web.AppKey[_State] = web.AppKey("jinn_state", _State)
 _WARM: web.AppKey[asyncio.Task] = web.AppKey("jinn_warm_up", asyncio.Task)
 _KEY_LOG: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_log", asyncio.Task)
 _KEY_RING: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_ring", asyncio.Task)
+_KEY_LU: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_lu", asyncio.Task)
 _KEY_WATCH: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_watch", asyncio.Task)
 
 
@@ -717,6 +718,22 @@ async def _helpers(request: web.Request) -> web.Response:
 
 
 _setting_up: asyncio.Task | None = None
+
+
+async def _lu(request: web.Request) -> web.Response:
+    """LU's room: its tasks, what it does now, what it learned, and his word to it."""
+    from jinn import lu
+
+    if request.method == "POST":
+        body = await _read_object(request)
+        try:
+            if "forget" in body:
+                lu._write("rules.json", [r for r in lu._read("rules.json", []) if r["id"] != body["forget"]])
+            else:
+                await lu.lu(request.app[_STATE].brain.session("lu").files, str(body.get("do", "task")), str(body.get("what", ""))[:3000], str(body.get("when", ""))[:120])
+        except ToolError as exc:
+            return _error(400, str(exc))
+    return web.json_response(await asyncio.to_thread(lu.shown), headers=_NO_STORE)
 
 
 async def _claude(request: web.Request) -> web.Response:
@@ -1360,6 +1377,8 @@ def create_app(
     app.router.add_get("/api/coder", _coder)
     app.router.add_post("/api/coder", _coder)
     app.router.add_post("/api/tunnel", _tunnel)
+    app.router.add_get("/api/lu", _lu)
+    app.router.add_post("/api/lu", _lu)
     app.router.add_get("/api/helpers", _helpers)
     app.router.add_post("/api/helpers", _helpers)
     app.router.add_get("/api/claude", _claude)
@@ -1442,7 +1461,7 @@ async def _hands_off(app: web.Application) -> None:
     HANDS.stop()
     EYES.stop()
     FOLLOWER.stop()
-    for key in (_KEY_WATCH, _KEY_LOG, _KEY_RING):
+    for key in (_KEY_WATCH, _KEY_LOG, _KEY_RING, _KEY_LU):
         if running := app.get(key):
             running.cancel()
     if journal.JOURNAL.dirty:
@@ -1455,6 +1474,10 @@ async def _keep_log(app: web.Application) -> None:
 
 async def _ring(app: web.Application) -> None:
     app[_KEY_RING] = asyncio.create_task(AGENDA.keep())
+    from jinn import lu
+
+    state = app[_STATE]
+    app[_KEY_LU] = asyncio.create_task(lu.keep(state.brain.session("lu").files, lambda: not state.brain_lock.locked()))
 
 
 async def _open_eyes(app: web.Application) -> None:

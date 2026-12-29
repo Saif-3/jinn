@@ -494,6 +494,11 @@
       at.forEach(([x, y], i) => { i && g.line([at[i - 1], [x, y]], i < c ? MINT : MIST, 3, i < c ? 0.95 : 0.35); });
       at.forEach(([x, y], i) => { const on = i < c - 0.4; i === floor(c) && !e && g.glow(x, y, 26, SUN, 0.5), g.node(x, y, on ? 11 : 8, on ? MINT : i === floor(c) ? SUN : MIST); });
     },
+    lu(g, t, e) { // a lamp that goes on burning in its own little house, while round it the hours go by
+      const w = e ? 5.2 : t * 1.4;
+      g.line([[-40, 34], [-40, -8], [0, -40], [40, -8], [40, 34], [-40, 34]], ICE, 3, 0.85), g.glow(0, 8, 34, SUN, 0.45 + 0.15 * sin(t * 3)), g.node(0, 8, 12, SUN);
+      for (let i = 0; i < 12; i++) { const a = i * 0.5236 - 1.571, on = (w % 6.283) > i * 0.5236; g.node(cos(a) * 76, sin(a) * 58, on ? 4.6 : 3, on ? MINT : MIST); }
+    },
     more_brains(g, t, e) { // many small lights, and one line after the other reaches the middle
       const n = e ? 9 : floor((t * 2.2) % 10);
       g.node(0, 0, 13, SUN), g.glow(0, 0, 34, SUN, 0.5);

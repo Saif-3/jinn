@@ -706,6 +706,10 @@ class Work:
                     self.state, self.question = "asks", " ".join(inside.split())[:500]
                     return self.note("Asks him", self.question)
                 if what == "done":
+                    if any(t[0] in ("read", "search", "list") for t in todo[: n - 1]) and "unread" not in self.nudged:
+                        self.nudged.add("unread")  # it answered before the file had been read: that was a guess (30 Dec 2026)
+                        results.append("You wrote <done> before you had seen these results. Read them now, and then answer from what really stands there.")
+                        break
                     if results and any(x.startswith("── ") and "Not changed" in x for x in results):
                         continue  # it said “done” in the same breath as an edit that did not work
                     if hold := await self._not_yet():
