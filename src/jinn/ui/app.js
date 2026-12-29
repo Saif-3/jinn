@@ -793,7 +793,7 @@
     if (!talk || !say) return;
     const bangla = /[\u0980-\u09ff]/.test(say);
     const open = (question = { card, answer, bangla, ready: false, unclear: 0 });
-    await run?.speaker?.say(`${say} ${bangla ? "করব?" : "Is that all right?"}`);
+    if (!(talk.live?.ready && await talk.live.ask(`${say} ${bangla ? "করব?" : "Is that all right?"}`))) await run?.speaker?.say(`${say} ${bangla ? "করব?" : "Is that all right?"}`);
     if (question !== open || !talk) return;
     open.ready = true;
     sound("ask");
@@ -991,7 +991,7 @@
       // One after the other: side by side they took each other's processor, and the second sentence came before the first.
       // And not while he talks into it: then his words need the processor, and the next sentence is perhaps never said.
       let began = 0;
-      const sound = making.catch(() => {}).then(() => !soft && held?.over).then(() => ((began = performance.now()), post("/api/speak", { text, voice: voiceBn, english: voiceEn }, abort.signal))).then(async (response) => {
+      const sound = making.catch(() => {}).then(() => !soft && held?.over).then(() => ((began = performance.now()), post("/api/speak", { text, ...voices() }, abort.signal))).then(async (response) => {
         if (!response.ok) throw await failure(response);
         const made = await loudness(await response.blob()), took = (performance.now() - began) / 1000, long = made.samples.length / made.rate;
         if (long > 1 && took > 0.25) (effort += (Math.min(1.5, took / long) - effort) * 0.4), remember("jinn.effort", effort.toFixed(2)); // quicker than that it was only kept from before
@@ -1095,11 +1095,20 @@
   const VOICE_CHANGE = new RegExp("বদল|পাল্ট|চেঞ্জ|চেইঞ্জ|সিলেক্ট|সেট|দাও|দেও|করো|চালু|\\b(?:change|switch|use|select|set|pick)\\b".normalize("NFC"), "iu");
   const ANY_VOICE = new RegExp("(?:ভয়েস|কণ্ঠ|তোমার গলা).{0,16}(?:বদল|পাল্ট|চেঞ্জ|চেইঞ্জ|সিলেক্ট|সুইচ)|\\b(?:change|switch|select|pick)\\b.{0,12}\\bvoice\\b(?! (?:message|note|over))".normalize("NFC"), "iu");
   const VOICE_BAD = /\byour\b.{0,24}\bvoice\b.{0,24}\b(?:not (?:so |very |that )?(?:good|nice|clear)|bad|odd|weird|robotic|terrible)\b|\b(?:don.?t|do not) like your\b.{0,12}\bvoice\b/iu;
+  // One person speaks: a man stays a man when the answer goes from Bangla to English, and when this computer has to
+  // speak for Live (29 Dec 2026: "the man's voice turns into a woman's in the middle").
+  const MEN = new Set(["arthur", "henry", "akash", "rafi", "Charon", "Orus", "Puck", "Fenrir"]);
+  const PAIR = { arthur: "akash", akash: "arthur", henry: "rafi", rafi: "henry", grace: "nodi", nodi: "grace", linda: "tara", tara: "linda", swara: "grace" };
+  function voices() {
+    const man = settings.live ? MEN.has(settings.live_voice) : MEN.has(voiceBn);
+    return { voice: MEN.has(voiceBn) === man ? voiceBn : man ? "akash" : "nodi", english: MEN.has(voiceEn) === man ? voiceEn : man ? "arthur" : "grace" };
+  }
   function useVoice(id) {
     const english = ENGLISH.some((one) => one[0] === id);
     if (english) voiceEn = id;
     else voiceBn = id;
-    remember(english ? "jinn.voice.en" : "jinn.voice.bn", id);
+    if (MEN.has(voiceEn) !== MEN.has(voiceBn)) english ? (voiceBn = PAIR[id]) : (voiceEn = PAIR[id]);
+    remember("jinn.voice.en", voiceEn), remember("jinn.voice.bn", voiceBn);
     refresh();
   }
   function voiceWords(said) {
@@ -2005,24 +2014,39 @@
   // ── Live: talking through Gemini, without waiting ─────────────────────
   // The page only carries sound: what he says goes out while he talks, what comes back is played at once.
   // A question of Jinn before something serious is still heard by the ears of this computer.
-  function goLive(mine) {
-    const line = new WebSocket(`ws://${location.host}/api/live`), live = { line, ready: false, playing: [], ends: 0, his: null, own: null, asked: new Set(), tail: 0, open: false };
+  function goLive(mine, again = 0) {
+    const line = new WebSocket(`ws://${location.host}/api/live`), live = { line, ready: false, playing: [], ends: 0, his: null, own: null, asked: new Set(), tail: 0, open: false, held: mine.live?.held || [] };
     line.binaryType = "arraybuffer";
     mine.live = live;
     const hush = () => { live.playing.splice(0).forEach((s) => { s.onended = null; try { s.stop(); } catch { /* over already */ } }), (live.ends = 0), (voiceLevels = null), music.room(false); };
     live.hush = hush;
     const over = (why) => {
       if (talk !== mine || mine.live !== live) return;
-      hush(), (mine.live = null); // the ears of this computer go on
-      note(`${why}. Jinn listens on this computer now.`, true), setState("listen", "Listening");
+      hush();
+      const held = live.held.splice(0);
+      mine.live = null; // the ears of this computer go on, with what he said meanwhile
+      note(`${why}. Jinn listens and speaks on this computer until you start the talk again.`, true), setState("listen", "Listening");
+      held.forEach((chunk) => talk === mine && hearFrame(mine, chunk));
     };
-    line.onclose = () => over("Live has ended");
+    // A line that breaks is laid again without a word; what he says meanwhile is kept and sent then. The other voice
+    // takes over only when Google stays away (29 Dec 2026: "in Live it suddenly talks with the offline voice").
+    line.onclose = () => {
+      if (talk !== mine || mine.live !== live || live.ended) return;
+      live.ready = false;
+      if (again >= 5) return over("Live cannot be reached");
+      setTimeout(() => talk === mine && mine.live === live && goLive(mine, again + 1), Math.min(4000, 250 * 2 ** again));
+    };
     line.onmessage = async ({ data }) => {
       if (talk !== mine) return line.close();
       if (data instanceof ArrayBuffer) return sing(new Int16Array(data));
       const now = JSON.parse(data);
-      if (now.type === "ready") (live.ready = true), setState("listen", "Live");
-      else if (now.type === "end") over(now.why.replace(/[.?]$/, "")), line.close();
+      if (now.type === "ready") {
+        (live.ready = true), (again = 0), run || setState("listen", "Live");
+        const held = live.held.splice(0);
+        held.forEach((chunk) => pour(live, chunk));
+        if (held.length && live.tail <= 0) line.send(JSON.stringify({ do: "pause" }));
+      } else if (now.type === "again") live.ready = false;
+      else if (now.type === "end") over(now.why.replace(/[.?]$/, "")), (live.ended = true), line.close();
       else if (now.type === "hush") hush(), (live.own = null);
       else if (now.type === "he") {
         live.own = null;
@@ -2038,17 +2062,30 @@
         live.his = null;
         live.own ||= { text: "", reply: addReply() };
         live.own.text += now.text, live.own.reply.write(live.own.text), live.own.reply.tell("Live");
-      } else if (now.type === "over") (live.own = live.his = null), (live.mute = false);
+      } else if (now.type === "over") (live.own = live.his = null), (live.mute = false), live.said?.();
       else if (now.type === "wish") {
         live.asked.add(now.id), (live.his = null);
         if (run) stop();
         if (inside.hear(now.wish)) return void line.send(JSON.stringify({ do: "done", id: now.id, here: true }));
+        live.wish = now.id;
         const turn = await send(now.wish, true, true).catch(() => null);
-        if (live.asked.delete(now.id) && line.readyState === 1) line.send(JSON.stringify({ do: "done", id: now.id, turn }));
+        const to = mine.live?.ready ? mine.live.line : line; // the line may have been laid anew meanwhile
+        if (to.readyState !== 1) return;
+        if (live.asked.delete(now.id) && to === line) line.send(JSON.stringify({ do: "done", id: now.id, turn }));
+        else if (live.later === now.id || to !== line) (live.later = null), to.send(JSON.stringify({ do: "later", turn }));
       } else if (now.type === "never mind") now.ids.forEach((id) => live.asked.delete(id));
     };
+    /** A question before something serious, in the same voice as everything else. */
+    live.ask = (say) => new Promise((go) => {
+      if (!live.asked.delete(live.wish)) return go(false);
+      live.later = live.wish;
+      line.send(JSON.stringify({ do: "ask", id: live.wish, say }));
+      const quiet = () => (live.playing.length ? setTimeout(quiet, 120) : ((live.said = null), go(true)));
+      live.said = () => setTimeout(quiet, 150);
+      setTimeout(() => live.said && ((live.said = null), go(true)), 7000);
+    });
     function sing(pcm) {
-      if (question || !voiceOn || live.mute) return;
+      if (question?.ready || !voiceOn || live.mute) return;
       unlockSound();
       const samples = Float32Array.from(pcm, (v) => v / 32768), buffer = out.ctx.createBuffer(1, samples.length, 24000), source = out.ctx.createBufferSource();
       buffer.copyToChannel(samples, 0), (source.buffer = buffer), source.connect(out.gain);
@@ -2069,13 +2106,18 @@
     mine.loud = loudness > limit ? mine.loud + 1 : Math.max(0, mine.loud - 1);
     mine.before.push(chunk);
     if (mine.before.length > frames(0.4)) mine.before.shift();
-    const give = (part) => live.line.send(Int16Array.from(part, (v) => Math.max(-1, Math.min(1, v)) * 32767).buffer);
+    const give = (part) => pour(live, part);
     if (loudness > limit && mine.loud >= (echo ? 4 : 2)) live.tail = frames(0.9);
     if (live.tail > 0) {
       if (!live.open) (live.open = true), mine.before.slice(0, -1).forEach(give), run || setState("listen", "Listening");
       give(chunk), live.tail--;
-      if (!live.tail) (live.open = false), live.line.send(JSON.stringify({ do: "pause" }));
+      if (!live.tail) (live.open = false), live.ready && live.line.send(JSON.stringify({ do: "pause" }));
     }
+  }
+  function pour(live, part) {
+    if (live.ready && live.line.readyState === 1) return live.line.send(Int16Array.from(part, (v) => Math.max(-1, Math.min(1, v)) * 32767).buffer);
+    live.held.push(part.slice()); // the line is being laid: nothing he says is lost
+    if (live.held.length > frames(20)) live.held.shift();
   }
 
   function stop() {
@@ -2338,8 +2380,8 @@
     // Three times the noise meant shouting beside a fan. Now a little above it is enough: whether it is a voice at all
     // is heard by the server a moment later (isVoice), so a noise that gets through here says nothing.
     const base = Math.max(mine.recent.length < frames(0.8) ? 0.024 : 0.0045, Math.min(0.045, floor * 1.75 + 0.0015)), over = Math.max(base, mine.learned > frames(1.5) ? Math.min(0.2, mine.echoes * played * 1.2) : Math.min(0.09, mine.echo * 1.7));
-    // Until the line to Google stands the ears of this computer listen: what he said in the first seconds used to be lost.
-    if (mine.live?.ready && !question && !mine.turn) return liveFrame(mine, chunk, loudness, speaking || mine.live.playing.length ? over : base, speaking);
+    // Until the line to Google stands what he says is kept and sent then, so that one brain and one voice answer.
+    if (mine.live && !question && !mine.turn) return liveFrame(mine, chunk, loudness, speaking || mine.live.playing.length ? over : base, speaking);
     let turn = mine.turn;
     const limit = turn ? base * 0.7 : speaking ? over : base;
     // One hit on a key can be louder than a vowel. Until speech has begun its peak is cut down.

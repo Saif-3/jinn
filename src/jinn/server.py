@@ -31,13 +31,13 @@ import aiohttp
 import numpy as np
 from aiohttp import web
 
-from jinn.system import hardware, machine, place, senses
+from jinn.system import hardware, machine, place, senses, speed
 from jinn.speech import ears, english_voice, piper_bn
 from jinn import brain, commands, facts, heard, media, notices, onscreen, play, redesign, repair, review, rooms, say, school, sculpt, shown, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
 from jinn.knowledge import NOTES
 from jinn.brain import Brain
 from jinn.eyes import EYES
-from jinn import gemini, health, online, store, words, workbench
+from jinn import gemini, health, journal, online, store, words, workbench
 from jinn.face import FACE
 from jinn import hands as hand_signs, tools
 from jinn.hands import HANDS
@@ -90,6 +90,7 @@ class _State:
 _MEASURING: web.AppKey[asyncio.Task] = web.AppKey("measuring", asyncio.Task)
 _STATE: web.AppKey[_State] = web.AppKey("jinn_state", _State)
 _WARM: web.AppKey[asyncio.Task] = web.AppKey("jinn_warm_up", asyncio.Task)
+_KEY_LOG: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_log", asyncio.Task)
 _KEY_WATCH: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_watch", asyncio.Task)
 
 
@@ -1347,8 +1348,15 @@ async def _warm_up(app: web.Application) -> None:
 async def _hands_off(app: web.Application) -> None:
     HANDS.stop()
     EYES.stop()
-    if watching := app.get(_KEY_WATCH):
-        watching.cancel()
+    for key in (_KEY_WATCH, _KEY_LOG):
+        if running := app.get(key):
+            running.cancel()
+    if journal.JOURNAL.dirty:
+        await asyncio.to_thread(journal.JOURNAL.write)
+
+
+async def _keep_log(app: web.Application) -> None:
+    app[_KEY_LOG] = asyncio.create_task(journal.JOURNAL.keep())
 
 
 async def _open_eyes(app: web.Application) -> None:
@@ -1357,7 +1365,9 @@ async def _open_eyes(app: web.Application) -> None:
 
 
 def main() -> None:
+    speed.full_speed()
     app = create_app()
+    app.on_startup.append(_keep_log)
     app.on_startup.append(_warm_up)
     app.on_startup.append(study.start)
     app.on_startup.append(_know_the_computer)

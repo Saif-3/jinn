@@ -513,7 +513,7 @@ class Hands:
                 [str(PYTHON), str(Path(__file__).with_name("hand_camera.py")), str(MODEL), CAMERA],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=_log(), text=True, encoding="utf-8",
                 env=os.environ | {"JINN_HANDS_GPU": "yes" if hardware.hands_on_graphics() else "no"},
-                **({"creationflags": 0x08000000 | 0x00004000} if place.WINDOWS else {"preexec_fn": lambda: os.nice(4)}),
+                **({"creationflags": 0x08000000} if place.WINDOWS else {"preexec_fn": lambda: os.nice(4)}),
             )  # fmt: skip
             self._glide = _Glide(lambda x, y: self._post(OSEvent("mouse_move", x, y)))
             threading.Thread(target=self._glide.run, daemon=True).start()
@@ -553,7 +553,7 @@ class Hands:
                 if "hands" not in told:
                     continue
                 began = True
-                now = time.monotonic()
+                now = time.monotonic() - min(0.5, told.get("age", 0))  # when it was seen, not when it was read
                 last = now if told["hands"] else last
                 if now - last > ALONE:
                     self.error = "The camera went off: no hand for five minutes"

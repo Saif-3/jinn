@@ -28,7 +28,7 @@ from . import guard
 from .system import place
 from .tools import TOOLS, Files, Result, Tool, ToolError, card, sounds
 
-FOLDER = Path(os.environ.get("JINN_JOURNAL") or Path(os.environ["JINN_LEARNING"]).parent / "journal" if os.environ.get("JINN_LEARNING") else place.DATA / "journal")
+FOLDER = Path(os.environ.get("JINN_JOURNAL") or place.DATA / "journal")
 MOST_FILES, MOST_EVENTS = 600, 6000
 _DID = {
     "write_file": "made", "create_folder": "made", "make_page": "made", "write_program": "made", "edit_file": "changed", "change_page": "changed", "change_program": "changed", "download_file": "downloaded", "download_picture": "downloaded",

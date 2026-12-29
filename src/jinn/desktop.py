@@ -19,12 +19,12 @@ import time
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QBuffer, QSettings, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QCursor, QDesktopServices, QIcon, QKeySequence, QRegion, QShortcut
+from PySide6.QtCore import QBuffer, QRect, QRectF, QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QKeySequence, QPainter, QPainterPath, QPen, QRegion, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QMenu
+from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 HOME = QUrl(sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8786/")
 ICON = Path(__file__).with_name("jinn.svg")
@@ -80,12 +80,21 @@ DRAWING = {
 }
 
 
+# Windows lays pictures of a program on a plane of their own when it thinks that is cheaper, and takes them away again. On
+# laptops with two graphics chips every such change is a flash. It also stops drawing a window that it believes to be covered
+# and starts anew when it is not. Both are turned off, so that each picture goes the same way as the one before.
+STEADY = "--disable-features=DirectCompositionVideoOverlays,CalculateNativeWinOcclusion --disable-direct-composition-video-overlays --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling"
+
+
 def way_of_drawing() -> str:
     from jinn.settings import SETTINGS
 
+    if WINDOWS:
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '')} {STEADY}".strip()
+
     way = SETTINGS["drawing"] if WINDOWS else ""
     for name, value in DRAWING.get(way, {}).items():
-        os.environ.setdefault(name, value)
+        os.environ[name] = f"{os.environ.get(name, '')} {value}".strip() if name.endswith("FLAGS") else os.environ.get(name, value)
     return way
 
 
@@ -128,7 +137,10 @@ class Window(QWebEngineView):
         self.shape = ""
         self.web = None
         self.placed = False  # did he drag the bar somewhere himself?
-        self.clear(True)
+        self.region: tuple[int, ...] = ()
+        self.shrink = QTimer(self, singleShot=True, interval=350)
+        self.shrink.timeout.connect(lambda: self.shape == "small" and self._cut(self.region))
+        self.clear(not WINDOWS)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
 
     def clear(self, on: bool) -> None:
@@ -138,6 +150,28 @@ class Window(QWebEngineView):
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, on)
         self.setAutoFillBackground(False)
         self.setStyleSheet("background: transparent; border: none;" if on else "background: #070d1c; border: none;")
+
+    def lay(self, region: tuple[int, ...]) -> None:
+        """Clicks beside the bar go to what lies under it. Each new outline makes Windows draw the window and what is
+        under it once more, so there it grows at once, shrinks once at the end, and stays when nothing has changed."""
+        if region == self.region:
+            return
+        old, self.region = self.region, region
+        if not WINDOWS or not old:
+            return self._cut(region)
+        left, top = min(old[0], region[0]), min(old[1], region[1])
+        both = (left, top, max(old[0] + old[2], region[0] + region[2]) - left, max(old[1] + old[3], region[1] + region[3]) - top)
+        if both != old:
+            self._cut(both)
+        if both != region:
+            self.shrink.start()
+
+    def _cut(self, region: tuple[int, ...]) -> None:
+        if not WINDOWS:
+            return self.setMask(QRegion(*region))
+        path = QPainterPath()  # the window is solid there, so its corners are cut round
+        path.addRoundedRect(QRectF(*region), 22, 22)
+        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
     def paste(self) -> None:
         """What lies in the clipboard goes into the field he is in. Done by the window itself, so that it also
@@ -160,8 +194,7 @@ class Window(QWebEngineView):
         if what == "shape":
             QTimer.singleShot(0, lambda: self.take(wish["shape"]))
         elif what == "region" and self.shape == "small":
-            left, top, width, height = wish["region"]
-            self.setMask(QRegion(left, top, width, height))  # clicks beside the bar go to what lies under it
+            self.lay(tuple(int(v) for v in wish["region"]))
         elif what == "down":  # into the taskbar
             self.showMinimized()
             kwin(_OURS + "for (const w of mine) if (w.caption.startsWith('Jinn') && !w.caption.startsWith('Jinn mark')) w.minimized = true;")
@@ -215,12 +248,10 @@ class Window(QWebEngineView):
             self.settings_.setValue("window", self.saveGeometry())
         self.shape = shape
         self.hide()
-        if WINDOWS:
-            self.destroy()  # the window is made anew below, with or without a view through it
-            self.clear(shape == "small")
+        self.region = ()
         if shape == "small":
             self.setZoomFactor(1.0)
-            self.page().setBackgroundColor(Qt.GlobalColor.transparent)
+            self.page().setBackgroundColor(QColor("#070d1c") if WINDOWS else Qt.GlobalColor.transparent)
             self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | (Qt.WindowType.Tool if WINDOWS else Qt.WindowType.Window))
             self.setWindowTitle("Jinn bar")
             self.setWindowState(Qt.WindowState.WindowNoState)
@@ -307,6 +338,61 @@ class Over(QWebEngineView):
         self.page().runJavaScript(f"window.play({json.dumps(wish)})")
 
 
+class Ring(QWidget):
+    """The mark over the real screen on Windows: only as large as what it marks and drawn by the processor. A clear page over
+    the whole screen made Windows change the way of drawing for everything under it, and that flashed."""
+
+    EDGE = 26
+
+    def __init__(self) -> None:
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowTransparentForInput | Qt.WindowType.WindowDoesNotAcceptFocus | Qt.WindowType.Tool)
+        for sign in (Qt.WidgetAttribute.WA_TranslucentBackground, Qt.WidgetAttribute.WA_ShowWithoutActivating, Qt.WidgetAttribute.WA_TransparentForMouseEvents):
+            self.setAttribute(sign)
+        self.setWindowTitle("Jinn mark")
+        self.words, self.began, self.long = "", 0.0, 1.0
+        self.beat = QTimer(self, interval=33)
+        self.beat.timeout.connect(self._step)
+
+    def show_act(self, wish: dict) -> None:
+        screen = QApplication.primaryScreen()
+        box = [v / screen.devicePixelRatio() for v in wish["box"]] if wish.get("box") else wish.get("window")
+        if not box:
+            return
+        whole = screen.geometry().adjusted(2, 2, -2, -2)
+        self.words = str(wish.get("text", ""))[:60]
+        self.long = min(6.0, max(0.7, float(wish.get("seconds", 1.2))))
+        self.setGeometry(QRect(round(box[0]) - self.EDGE, round(box[1]) - self.EDGE, round(box[2]) + 2 * self.EDGE, round(box[3]) + 2 * self.EDGE + (22 if self.words else 0)).intersected(whole))
+        self.began = time.monotonic()
+        self.show()
+        self.beat.start()
+
+    def _step(self) -> None:
+        if time.monotonic() - self.began > self.long:
+            self.beat.stop()
+            self.hide()
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        past = (time.monotonic() - self.began) / self.long
+        strong = max(0.0, min(1.0, past * 6, (1 - past) * 4))
+        pen = QPainter(self)
+        pen.setRenderHint(QPainter.RenderHint.Antialiasing)
+        low = 22 if self.words else 0
+        out = max(0.0, 1 - past * 5) * 12  # it comes from outside and settles on the thing
+        frame = QRectF(self.rect()).adjusted(18 - out, 18 - out, -18 + out, -18 - low + out)
+        for wide, seen in ((9, 40), (5, 80), (2, 255)):
+            colour = QColor("#5fb7ff")
+            colour.setAlpha(int(seen * strong))
+            pen.setPen(QPen(colour, wide))
+            pen.drawRoundedRect(frame, 12, 12)
+        if self.words:
+            pen.setFont(QFont("Segoe UI", 9))
+            colour = QColor("#eaf4ff")
+            colour.setAlpha(int(255 * strong))
+            pen.setPen(colour)
+            pen.drawText(self.rect().adjusted(18, 0, -4, -2), Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft, self.words)
+
+
 class Acts:
     """Keeps the picture over the screen only as long as it is of use."""
 
@@ -316,6 +402,9 @@ class Acts:
         self.rest.timeout.connect(self.end)
 
     def show(self, wish: dict) -> None:
+        if WINDOWS or os.environ.get("JINN_RING"):
+            self.ring = getattr(self, "ring", None) or Ring()
+            return self.ring.show_act(wish)
         if self.over is None:
             self.over = Over(self.profile)
             self.over.leaving.timeout.connect(self.over.hide)
@@ -367,16 +456,17 @@ def main() -> int:
     door.listen(DOOR)
 
     def answer() -> None:
-        guest = door.nextPendingConnection()
+        guest, gone = door.nextPendingConnection(), []
 
         def speak(told: dict) -> None:
-            if guest.isOpen():
+            if not gone and guest.isOpen():
                 guest.write(json.dumps(told).encode() + b"\0")
                 guest.flush()
 
         def left() -> None:
             if view.web and view.web.talks is speak:
                 view.web.talks = None
+            gone.append(True)
             guest.deleteLater()
 
         guest.disconnected.connect(left)
@@ -411,7 +501,8 @@ def main() -> int:
                     acts.show(wish)
 
         guest.readyRead.connect(read)
-        read()
+        if not gone:
+            read()
 
     door.newConnection.connect(answer)
 
