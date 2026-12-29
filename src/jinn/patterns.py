@@ -435,6 +435,46 @@ def _gaps(item: str, parts: list[tuple[str, str]]) -> list[str]:
     return out
 
 
+# ── Said at once, without a model ─────────────────────────────────────────
+
+_ASKS = re.compile(
+    _nfc(
+        r"(?i)\W*(?:(?:jinn|please|tell me|জিন|বলো(?:তো)?|আচ্ছা)\W+)*(?:(?:what(?:['’]?s| is| comes| would be)?(?: the)? next(?: number| term| letter| one| in (?:this|the) (?:row|series|sequence|pattern))?|(?:find|see|what(?:['’]?s| is)) the (?:pattern|rule)|which (?:number|letter) (?:is|comes) next|complete (?:this|the) (?:row|series|sequence))\b[^\d\n]{0,30}?[:,?-]?)?\s*"
+        r"(?P<row>(?:[^\s,;?]{1,12}(?: \d{4})?\s*[,;]\s*){3,}(?!এর|পর|তার)[^\s,;?]{1,12}(?: \d{4})?)\s*[,;]?\s*(?:\?|_+|\.\.\.|…)*\s*"
+        r"(?:what(?:['’]?s| is| comes)?(?: the)? next(?: number| one)?|and then|next|(?:এর|তার)?\s*(?:এরপর|এর পরে?|পরে?|পরের)(?:র)?\s*(?:সংখ্যা|অক্ষর|টা)?(?:টা|টি)?\s*(?:কত|কী|কি)?(?: হবে)?|এরপর কত|প্যাটার্ন(?:টা)? (?:কী|কি))?\W*"
+    )
+)
+
+
+def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
+    """“2, 4, 8, 16, ?”: the rule is found here in a moment, and no model is needed for it."""
+    found = _ASKS.fullmatch(_nfc(said))
+    if not found or not re.search(r"(?i)next|pattern|rule|complete|\?|_|…|\.\.\.|পর|প্যাটার্ন", said):
+        return None
+    row = split_items(found["row"])
+    return ("find_pattern", {"items": ", ".join(row)}, ("", "")) if len(row) >= 4 and sequence(row) else None
+
+
+_IN_BANGLA = (
+    (r"each is the one before plus (\S+)", "প্রতিটা আগেরটার চেয়ে {} বেশি"), (r"each is the one before minus (\S+)", "প্রতিটা আগেরটার চেয়ে {} কম"), (r"each is the one before times (\S+)", "প্রতিটা আগেরটার {} গুণ"), (r"each is the one before divided by (\S+)", "প্রতিটা আগেরটাকে {} দিয়ে ভাগ"),
+    (r"each is the sum of the two before it", "প্রতিটা আগের দুইটার যোগফল"), (r"each is the sum of the three before it", "প্রতিটা আগের তিনটার যোগফল"), (r"each is (\S+) times the one before, plus (\S+)", "আগেরটার {} গুণ, তার সাথে {} যোগ"), (r"each is (\S+) times the one before, minus (\S+)", "আগেরটার {} গুণ, তার থেকে {} বিয়োগ"),
+    (r"the squares(?:, beginning with \d)?", "এগুলো বর্গসংখ্যা"), (r"the cubes(?:, beginning with \d)?", "এগুলো ঘনসংখ্যা"), (r"the prime numbers.*", "এগুলো পরপর মৌলিক সংখ্যা"), (r"the factorials.*", "এগুলো ফ্যাক্টোরিয়াল"), (r"the triangle numbers", "এগুলো ত্রিভুজ সংখ্যা"), (r"by turns plus (\S+), then times (\S+)", "পালা করে {} যোগ, তারপর {} গুণ"), (r"by turns times (\S+), then plus (\S+)", "পালা করে {} গুণ, তারপর {} যোগ"),
+    (r"the step from one to the next grows by its own rule \((.+?)…\).*", "ফাঁকগুলোরও নিয়ম আছে: {}"), (r"always (\S+)", "সবসময় {}"), (r"(.+) again and again", "{} বারবার ঘুরে আসে"),
+)  # fmt: skip
+
+
+def spoken(result: Result, bengali: bool) -> str:
+    """The answer in one or two sentences, from what was proved."""
+    nexts, says = result.items[0].removeprefix("Next: "), result.items[1]
+    first = nexts.split(", ")[0]
+    weak = result.doubt
+    if not bengali:
+        return f"Next comes {first}. The rule: {says}." + (" Only one of them tests this, so I am not sure; show me one more." if weak else "")
+    digits = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
+    rule = next((words.format(*(g.translate(digits) for g in m.groups())) for look, words in _IN_BANGLA if (m := re.fullmatch(look, says))), "")
+    return f"এরপর {first.translate(digits)}।" + (f" নিয়ম: {rule}।" if rule else " নিয়মটা কার্ডে লেখা আছে।") + (" তবে মাত্র একটা দিয়ে এটা যাচাই হয়েছে, তাই পুরো নিশ্চিত না। আরেকটা সংখ্যা দিলে ভালো হয়।" if weak else "")
+
+
 # ── A rule learned from pairs ─────────────────────────────────────────────
 
 

@@ -377,6 +377,10 @@ _DEMANDS = [
     (re.compile(_nfc(pattern), re.I), names)
     for pattern, names in (
         (r"^(?!.*(?:do|did|can|will) you remember)(?:.{0,60}\b)?(?:remember|keep in mind|do ?n['’]?o?t forget|note down)[, ]+(?:that|this|it|my|i)\b|, ?remember\b|\bremember (?:that|this|it)[.! ]*$|মনে রাখ(?:ো|বা|বে|বেন|ুন|িও|িয়ো)|\bmone rakh(?:o|ba|ben|io)\b", {"remember"}),
+        # He tells something new about what is known, without the word “remember”: it was only answered with “Got it” and lost.
+        (r"^(?!.*\?)\W*(?:(?:jinn|hey|ok|listen|by the way|so|actually|no|and|now)[, ]+)*(?:my|our)\b.{2,70}\b(?:(?:was|is|has been|got|have been|were|are) (?:now )?(?:moved|changed|shifted|postponed|rescheduled|cancelled|canceled|brought forward)|is now|are now|will now be)\b"
+         r"|^(?!.*\?)\W*(?:(?:jinn|hey|ok|listen|by the way|so|actually)[, ]+)*my (?:\w+['’]?s? ){0,2}(?:name|birthday|exam|phone number|address|favou?rite \w+|school|college|university|roll(?: number)?|blood group|brother|sister|mother|father|wife|friend|channel|teacher)(?: \w+){0,3} (?:is|are|was born)\b(?! (?:not )?(?:open|slow|broken|loud|playing|stuck|where|there|coming|calling|here))"
+         r"|^(?!.*(?:\?|কি(?![\u0980-\u09ff])|কী|কবে|কখন|কোথায়|কত|কেন|কে(?![\u0980-\u09ff])|দাও|করো|খোলো|বলো))\W*(?:(?:জিন|শোনো|আচ্ছা)[, ]+)*(?:আমার|আমাদের) .{2,60}(?:পিছিয়ে|এগিয়ে|বদলে|পাল্টে|বাতিল|সরে|পরিবর্তন)", {"remember"}),
         (r"^\W*(?:(?:please|jinn|now|ok) )*forget (?:that|this|my|about|the|what|everything)\b|ভুলে যাও|ভুলে যান", {"forget"}),
         (r"\bbring back\b.{0,40}\b(?:forgot|forgotten|memory|remembered)\b|(?:ভুলে|মনে|মেমোরি).{0,30}ফিরিয়ে আনো", {"bring_back"}),
         (r"^\W*(?:(?:please|jinn|now|ok|can you) )*(?:do (?:some |a |deep |real |more )*)?re-?search\b(?! (?:paper|center|centre)s?\b)|(?:রিসার্চ|গবেষণা|research) ?কর(?:ো|ে|েন|ুন)", {"research"}),
@@ -579,7 +583,7 @@ class Brain:
             quick = commands.match(text, BROWSER.on_shorts) or (commands.match(in_bangla, BROWSER.on_shorts) if in_bangla else None)
         if quick is None and (asked := journal.match(text) or (journal.match(in_bangla) if in_bangla else None)):
             quick = commands.Quick(*asked)
-        if quick is None and (asked := branches.match(text)):
+        if quick is None and (asked := patterns.match(text) or branches.match(text)):
             quick = commands.Quick(*asked)
         if quick is None and (asked := onscreen.match(text, session.files) or (onscreen.match(in_bangla, session.files) if in_bangla else None)):
             quick = commands.Quick(*asked)
@@ -589,7 +593,9 @@ class Brain:
             used.append(call.name)
             work.append(("", [call], [(call, result)]))
             if result.ok or result.title == "Not allowed":
-                if result.doubt:
+                if call.name == "find_pattern" and len(result.items) > 2:
+                    reply = patterns.spoken(result, language == "bn")
+                elif result.doubt:
                     reply = "ক্লিক করেছি, কিন্তু স্ক্রিনে কিছু বদলাতে দেখলাম না। ঠিক জায়গাটা আরেকটু বলে দেবেন?" if language == "bn" else "I clicked it, but nothing on the screen changed. Can you tell me more exactly where it is?"
                 elif call.name == "what_is_on_screen":
                     reply = onscreen.say(await onscreen.now(), language == "bn")

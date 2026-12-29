@@ -142,3 +142,33 @@ def test_a_long_book_is_read_by_its_contents(tmp_path, monkeypatch):
 def test_which_words_ask_for_it(said, tool):
     assert brain.demanded(said) == ({tool} if tool else set())
     assert tool is None or tool in tools.TOOLS
+
+
+@pytest.mark.parametrize("said", ["What time is chemistry in my timetable?", "What date is my physics exam?", "What day is 14 January?", "what is the charge of an electron?", "আমার পরীক্ষা কয়টা বাজে শুরু?", "আমার পরীক্ষার তারিখ কত?", "আমার ফোনের চার্জ থাকে না"])
+def test_the_clock_and_the_battery_answer_only_when_they_are_meant(said):
+    from jinn import facts
+
+    assert facts.wanted(said) is None
+
+
+@pytest.mark.parametrize("said", ["what time is it?", "What's the date today", "এখন কয়টা বাজে?", "আজকের তারিখ কত?", "ekhon koyta baje", "জিন, এখন সময় কত বলো তো"])
+def test_the_clock_is_read_at_once(said):
+    from jinn import facts
+
+    assert facts.wanted(said) == "current_time" and facts.clock_only(said)
+
+
+def test_news_about_what_is_known_is_kept_without_the_word_remember():
+    for said in ("My physics exam was moved to 20 February.", "my name is Saif", "আমার পরীক্ষা পিছিয়ে ২০ ফেব্রুয়ারি হয়েছে"):
+        assert "remember" in brain.demanded(said)
+    for said in ("My laptop is slow", "My phone is broken", "is my exam on monday?", "আমার পরীক্ষা কবে?", "my favourite song is playing"):
+        assert "remember" not in brain.demanded(said)
+
+
+def test_a_row_is_answered_at_once_in_his_language(tmp_path):
+    said = "২, ৬, ১২, ২০, ৩০, এর পরের সংখ্যা কত?"
+    name, values, _ = patterns.match(said)
+    r = asyncio.run(patterns.find_pattern(Files(tmp_path), values["items"]))
+    assert name == "find_pattern" and patterns.spoken(r, True).startswith("এরপর ৪২।") and "127" in patterns.spoken(asyncio.run(patterns.find_pattern(Files(tmp_path), "3, 7, 15, 31, 63")), False)
+    for other in ("buy milk, eggs, rice, tea?", "17, 4, 23, 9, 40, 2, ?", "my numbers are 1, 2, 3, 4"):
+        assert patterns.match(other) is None

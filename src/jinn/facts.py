@@ -76,10 +76,36 @@ _STATUS = re.compile(
     unicodedata.normalize("NFC", r"(?i)\b(battery|charge|ram|storage|disk space|uptime)\b|\b(memory|disk|temperature|swap)\b.*\b(laptop|pc|computer|used?|free|left|full|status|usage)\b"
     r"|\b(laptop|pc|computer|system)(?:'s)? (?:status|condition|health)\b|\bstatus of (?:my|the) (?:laptop|pc|computer)\b|ব্যাটারি|চার্জ|র‍্যাম|র‌্যাম|মেমোরি|তাপমাত্রা|(?:ল্যাপটপ|পিসি|কম্পিউটার|laptop|pc|computer)\S* (?:অবস্থা|status|হাল)")
 )
+# Only when the clock itself is asked, with nothing after it: “What time is chemistry in my timetable?” got the time of day,
+# and “What date is my exam?” got today's date (found by a long real trial on 29 Dec 2026).
 _CLOCK = re.compile(
-    unicodedata.normalize("NFC", r"(?i)\bwhat(?:'s| is)?(?: the)? (?:time|date|day)\b|\bwhat time\b|\btoday'?s date\b|কয়টা বাজে|কটা বাজে|সময় কত|(?:আজ|আজকের|আজকে).{0,12}(?:তারিখ|কী বার|কি বার)|koyta baje|somoy koto")
+    unicodedata.normalize(
+        "NFC",
+        r"(?i)\W*(?:(?:hey|ok|okay|so|and|please|hi|hello|jinn|now|tell me|can you tell me|could you tell me|do you know|say|what is it|excuse me)\W+)*"
+        r"(?:what(?:['’]?s| is)?(?: the)?(?: current| exact)? (?:time|date|day)(?: and (?:the )?(?:time|date|day))?(?: of (?:the )?(?:week|month|today))?(?: is it| it is| is today| today is)?|what(?:['’]?s| is)? today(?:['’]?s)?(?: date| day)?|(?:the )?(?:current )?(?:time|date)(?: is it)?|(?:the )?time and (?:the )?date|today['’]?s date)"
+        r"(?: (?:now|today|right now|here|at the moment|in (?:bangladesh|dhaka|chandpur|here)|please|jinn))*\W*"
+        r"|\W*(?:(?:জিন|এই|এখন|আজ|আজকে|আজকের|বাংলাদেশে|ঢাকায়|একটু|কি|কী|কত|কয়টা|কটা|কয়|বাজে|বাজছে|সময়|সময়টা|তারিখ|তারিখটা|টা|বার|দিন|বলো|বলেন|বলুন|বল|তো|হলো|হয়|হয়েছে|দেখো|ভাই|প্লিজ|এর|ইংরেজি|বাংলা|জানো|jinn|now|time|date)\W*)+"
+        r"|\W*(?:(?:ekhon|akhon|aj|ajke|ajker|jinn|koyta|koita|kota|baje|somoy|shomoy|koto|tarikh|date|time|ki|bar|bolo|to|now|ta)\W*)+",
+    )
+)
+_CLOCK_TOO = re.compile(  # the clock and something besides: a model answers, and has the time before it
+    unicodedata.normalize("NFC", r"(?i)(?=.*(?:\bnow\b|\btoday|এখন|আজ))(?:.*(?:\bwhat(?:'s| is)?(?: the)? (?:time|date|day)\b|কয়টা বাজে|কটা বাজে|সময় কত|(?:আজ|আজকের|আজকে).{0,12}(?:তারিখ|কী বার|কি বার)|koyta baje|somoy koto))")
+)
+_NOW = re.compile(unicodedata.normalize("NFC", r"(?i)time|date|day|বাজে|বাজছে|সময়|তারিখ|বার|baje|somoy|shomoy|tarikh|\bbar\b"))
+# Words that have a second life outside this laptop.
+_OTHER = re.compile(
+    unicodedata.normalize(
+        "NFC",
+        r"(?i)electron|proton|coulomb|electric|\bphone|mobile|i ?phone|\bbike|\bcar\b|\bwatch\b|earbud|headphone|\bprice|\bcosts?\b|\bbuy|(?:free of|in|no|extra|service|delivery|take) charge|charge (?:of|for|on) (?:a|an|the)\b(?! (?:laptop|battery|pc|computer))|\brtx|\bgtx|\btest\b|\bcheck (?:your|the) memory|your memory|remember|\btree\b|\bdefin|what is (?:a |an )?(?:ram|storage|uptime)\b|stand for|meaning"
+        r"|ফোন|মোবাইল|ইলেকট্রন|প্রোটন|আধান|দাম|কিন|মনে|চেক|টেস্ট|পরীক্ষা|গাছ|ট্রি|ঘড়ি|বাইক|মানে|কাকে বলে|সার্ভিস|ডেলিভারি",
+    )
 )
 _ALSO = re.compile(unicodedata.normalize("NFC", r"(?i)\b(?:and|then|also|show|run|open|write|create|command|microphone|earbuds?|everything|all)\b|তারপর|আর একটা|খোলো|চালাও|লেখো|বানাও|মনে"))
+
+
+def clock_only(text: str) -> bool:
+    text = unicodedata.normalize("NFC", text)
+    return bool(_CLOCK.fullmatch(text) and _NOW.search(text))
 
 
 def wanted(text: str) -> str | None:
@@ -87,9 +113,9 @@ def wanted(text: str) -> str | None:
     text = unicodedata.normalize("NFC", text)
     if _ALSO.search(text):
         return None
-    if _CLOCK.search(text):
+    if clock_only(text) or _CLOCK_TOO.match(text):
         return "current_time"
-    return "system_status" if _STATUS.search(text) else None
+    return "system_status" if _STATUS.search(text) and not _OTHER.search(text) else None
 
 
 def simple(text: str) -> bool:
@@ -100,6 +126,8 @@ def simple(text: str) -> bool:
 def say(tool: str, text: str, items: list[str], bengali: bool, now: datetime | None = None) -> str | None:
     """A finished answer, or None when the question needs a model to think about it."""
     if not simple(text):
+        return None
+    if tool == "current_time" and not clock_only(text):
         return None
     if tool == "current_time":
         return _time(text, bengali, now or datetime.now())
