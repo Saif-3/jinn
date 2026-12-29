@@ -491,8 +491,13 @@ async def lu(files: Files, do: str = "task", what: str = "", when: str = "") -> 
             lines.append(f"{tool.name}: {result.text[:160]}")
         _change(task["id"], wants=[])
         return Result("\n".join(lines), title="Done for LU", items=lines)
+    asked = " ".join(_nfc(str(getattr(files, "asked", "") or "")).split())
+    if asked and (meant := match(asked)) and meant[1]["do"] != "task":
+        return await lu(files, **meant[1])  # he only asked about it, or wants it to stop
     if len(what) < 4:
         raise ToolError("What shall LU do? Ask him for the task")
+    if when and (asked := _nfc(str(getattr(files, "asked", "") or ""))) and not read_time(asked).at:
+        when = ""  # a brain put an hour of its own to it (30 Dec 2026)
     found = read_time(when) if when else None
     if when and not (found and found.at):
         raise ToolError(f"“{when}” is no time that can be read")
@@ -506,7 +511,7 @@ async def lu(files: Files, do: str = "task", what: str = "", when: str = "") -> 
 TOOLS["lu"] = Tool(
     "lu",
     "LU, the agent that works alone in the background, also at a set time or again and again. Only when he names LU or Locally Uncensored, or wants something done in the background or privately on this computer",
-    {"do": "task, list, stop, yes (carry out what LU proposed), model, open program or install program (the whole program Locally Uncensored)", "what": "for task: the whole wish in his words; for model: its name", "when": "for task, optional: the time in his words, for example “every day at 9 pm”"},
+    {"do": "task, list, stop, yes (carry out what LU proposed), model, open program or install program (the whole program Locally Uncensored)", "what": "for task: the whole wish in his words; for model: its name", "when": "for task, optional: only when he named a time: that time in his words. Never one of your own"},
     lu, "LU", confirm=_question,
 )  # fmt: skip
 
@@ -520,8 +525,8 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
         return "lu", {"do": "install program" if re.search(_nfc(r"(?i)install|ইনস্টল"), said) else "open program"}, ("", "")
     if not (m := re.match(_nfc(rf"(?i)\W*(?:hey |ok |jinn,? )?(?:(?:tell|ask|let|give) )?{_NAME}(?:কে|-কে| ke)?(?![\w\u0980-\u09ff])[\s,:]*(?:to |বলো |bolo )?(?P<x>.*)$"), said)):
         return None
-    what = m["x"].strip(" .।!")
-    if re.fullmatch(_nfc(r"(?i)(?:|status|what are you doing|what did you (?:do|find|learn)|show (?:me )?(?:your )?(?:tasks|results|rules)|কী করছ|কি করছ|কী করেছ|কি করেছ|কী শিখেছ|কাজ দেখাও|ki korcho|ki korecho)"), what):
+    what = m["x"].strip(" .।!?")
+    if re.fullmatch(_nfc(r"(?i)(?:|status|what are you doing|what did you (?:do|find|learn)|show (?:me )?(?:your )?(?:tasks|results|rules)|কী করছ|কি করছ|কী করেছ|কি করেছ|কী শিখেছ|কাজ দেখাও|কী করতেছ|কাজ কত ?দূর|ki korcho|ki korecho|ki koro)"), what):
         return "lu", {"do": "list"}, ("", "")
     if re.fullmatch(_nfc(r"(?i)(?:stop|cancel|থামো|থামাও|বন্ধ করো|thamo)(?: it| that| everything)?"), what):
         return "lu", {"do": "stop"}, ("", "")

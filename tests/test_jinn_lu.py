@@ -111,7 +111,7 @@ def test_the_same_twice_is_one(own):
     "said, do_, what",
     [
         ("LU, find the best free video editors and write a comparison", "task", "find the best free video editors and write a comparison"),
-        ("এলইউ, আমার ডাউনলোডসে কী আছে তার একটা তালিকা বানাও", "task", ""), ("LU stop", "stop", ""), ("LU, do it", "yes", ""), ("LU কী করছ", "list", ""),
+        ("এলইউ, আমার ডাউনলোডসে কী আছে তার একটা তালিকা বানাও", "task", ""), ("LU stop", "stop", ""), ("LU, do it", "yes", ""), ("LU কী করছ", "list", ""), ("LU কী করছ?", "list", ""), ("LU, what did you find?", "list", ""),
         ("open Locally Uncensored", "open program", ""), ("Locally Uncensored open koro", "open program", ""), ("install Locally Uncensored", "install program", ""), ("Locally Uncensored ইনস্টল করো", "install program", ""), ("LU use llama3.1:8b", "model", "llama3.1:8b"),
     ],
 )  # fmt: skip
@@ -139,3 +139,11 @@ def test_the_file_of_its_makers_and_its_fingerprint():
     assert one["sha256"] == b and one["size"] == 128_000_000 and one["url"].startswith("https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.9/")
     with pytest.raises(lu.ToolError):
         lu._read_release(html.replace("sha256", "md5"), "_amd64.AppImage")
+
+
+def test_a_brain_cannot_give_it_a_task_or_an_hour_that_he_did_not_name(own):
+    own.asked = "LU কী করছ?"
+    assert asyncio.run(lu.lu(own, "task", "report what you do", "every day at 9 pm")).title == "LU" and lu.tasks() == []
+    own.asked = "let LU look for video editors"
+    asyncio.run(lu.lu(own, "task", "look for video editors", "every day at 9 pm"))
+    assert lu.tasks()[0]["repeat"] == ""
