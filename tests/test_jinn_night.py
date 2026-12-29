@@ -494,3 +494,16 @@ def test_the_days_before_are_judged_too(log):
     old = [{"kind": "said", "time": time.time() - 500, "he": "Switch to the seventh tab in Brave", "jinn": "Switched.", "tools": [], "seconds": 2}, {"kind": "said", "time": time.time() - 400, "he": "how are you", "jinn": "Fine", "tools": []}]
     assert log.from_journal(old) == 1 and log.from_journal(old) == 0
     assert log.rows()[0]["class"] == "only said"
+
+
+@pytest.mark.parametrize("said, what", [("আমার কাজের তালিকায় লেখো, সকালে দাঁত ব্রাশ করব।", "দাঁত ব্রাশ"), ("তারপর কফি খাবো, এটাও তালিকায় রাখো।", "কফি খাবো"), ("আমার কাজের তালিকায় লেখো বাজার করতে হবে", "বাজার")])
+def test_the_list_in_bangla(list_, said, what):
+    name, values, _ = agenda.match(said)
+    assert (name, values["kind"]) == ("set_reminder", "task")
+    asyncio.run(agenda.set_reminder(None, **values))
+    (row,) = list_.open()
+    assert agenda._nfc(what) in row["text"] and "তালিকা" not in row["text"]
+
+
+def test_what_is_on_the_list(list_):
+    assert agenda.match("আমার তালিকায় কী কী আছে?")[0] == "agenda"

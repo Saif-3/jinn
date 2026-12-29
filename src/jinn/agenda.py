@@ -454,7 +454,8 @@ _SOFT = r"(?:tell) me(?= (?:to|that|when|about|at|in|on|again)\b)|(?:ping|alert|
 _KEEP = r"(?:remember|keep in mind)(?: that)?|মনে রাখ\S*|মনে রেখ\S*|mone (?:rakh|rekh)\w*"
 _DUTY = r"(?:have|has|need|got|gotta|must|should)\b|(?:তে|নো) হবে|দরকার|\w+te hobe|\bdorkar"
 _TASK = r"(?:take (?:a )?note|note(?: down)?|write down)(?: that)? (?:i|we)(?: must| have to| need to| should|['’]ve got to| got to)|(?:আমার )?(?:একটা |এই )?(?:কাজ|টাস্ক)(?:টা)? (?:লিখে|নোট করে|টুকে) (?:রাখ|রেখ|নাও|নে)\S*|(?:amar )?(?:ekta |ei )?(?:kaj|task)(?:ta)? (?:likhe|note kore) (?:rakh|rekh|nao)\w*|(?:add|put|write|save|note)\b.{1,160}?\b(?:to|on|in) (?:my |the )?(?:to-?do(?: list)?|tasks?(?: list)?|list of (?:tasks|things to do)|task list|(?<=my )list)|(?:(?:add |create |make )?(?:a )?new |add (?:a )?|create (?:a )?)(?:task|to-?do)(?! list)\b|(?:কাজের|টু-?ডু|টাস্কের?) (?:তালিকা|লিস্ট)(?:য়|ে|তে)? .+?(?:যোগ|রাখ|লেখ|লিখ|বসা)\S*(?: করো| দাও)?|(?:নতুন )?টাস্ক (?:যোগ|রাখ|লেখ|লিখ|নাও)\S*(?: করো)?|\btask (?:add|jog) koro"
-_LIST = r"(?:(?:what(?:'s| is| are)?|show|tell|read|list|open)(?: me)?(?: is| are)? (?:on )?(?:all )?(?:my |the )?(?:alarms?|reminders?|timers?|to-?dos?(?: list)?|tasks?(?: list)?|agenda|things to do)(?: today| now)?|what do (?:i|we) have (?:to do |planned |on )?(?:for )?(?:today|tomorrow|tonight|this week|on \w+day)?|what do i have to do(?: today| tomorrow| on \w+day)?|what(?:'s| is) (?:on )?(?:for )?(?:my (?:plan|day|schedule) )?(?:for )?(?:today|tomorrow)|(?:আজ(?:কে|কের)?|কাল(?:কে|কের)?|আগামীকাল(?:ের)?)(?: জন্য)? (?:আমার )?(?:কী কী|কি কি|কী|কি) (?:কাজ |প্ল্যান |রিমাইন্ডার )?(?:আছে|করতে হবে|করা লাগবে)|(?:aj|ajke|kal|kalke) (?:amar )?(?:ki ki|ki) (?:kaj )?(?:ache|korte hobe)|(?:do i have|any|which) (?:any )?(?:alarms?|reminders?|tasks?)(?: do i have| set| today)?|(?:আমার )?(?:আজকের? )?(?:কী কী |কি কি |কী |কি |সব )?(?:অ্যালার্ম|এলার্ম|রিমাইন্ডার|টাস্ক|কাজের (?:তালিকা|লিস্ট)|টু-?ডু(?: লিস্ট)?)\S*(?: গুলো)? ?(?:কী কী |কি কি |কী |কি )?(?:আছে|দেখাও|বলো|দাও|খোলো)|আজ(?:কে)? (?:আমার )?(?:কী কী|কি কি|কী|কি) (?:কাজ|করতে হবে)\S*(?: আছে)?|amar (?:ki ki )?(?:kaj|task|alarm|reminder) (?:ache|dekhao))"
+_TASK += r"|(?:আমার )?(?:কাজের |টু-?ডু |টাস্কের? )?(?:তালিকা|লিস্ট)(?:য়|ে|তে) (?:লেখো|লিখো|লিখে রাখো|রাখো|যোগ করো)(?= \S|[,:])|(?:এটাও?|সেটাও?|এইটাও?) (?:আমার )?(?:কাজের |টু-?ডু )?(?:তালিকা|লিস্ট)(?:য়|ে|তে) (?:লেখ|লিখ|রাখ|যোগ)\S*(?: রাখো| করো| দাও)?"
+_LIST = r"(?:(?:আমার )?(?:কাজের |টু-?ডু )?(?:তালিকা|লিস্ট)(?:য়|ে|তে|টায়)? (?:এখন )?(?:কী কী|কি কি|কী|কি) (?:কাজ )?আছে|(?:what|which)(?:'s| is| things are)? on my list|(?:what(?:'s| is| are)?|show|tell|read|list|open)(?: me)?(?: is| are)? (?:on )?(?:all )?(?:my |the )?(?:alarms?|reminders?|timers?|to-?dos?(?: list)?|tasks?(?: list)?|agenda|things to do)(?: today| now)?|what do (?:i|we) have (?:to do |planned |on )?(?:for )?(?:today|tomorrow|tonight|this week|on \w+day)?|what do i have to do(?: today| tomorrow| on \w+day)?|what(?:'s| is) (?:on )?(?:for )?(?:my (?:plan|day|schedule) )?(?:for )?(?:today|tomorrow)|(?:আজ(?:কে|কের)?|কাল(?:কে|কের)?|আগামীকাল(?:ের)?)(?: জন্য)? (?:আমার )?(?:কী কী|কি কি|কী|কি) (?:কাজ |প্ল্যান |রিমাইন্ডার )?(?:আছে|করতে হবে|করা লাগবে)|(?:aj|ajke|kal|kalke) (?:amar )?(?:ki ki|ki) (?:kaj )?(?:ache|korte hobe)|(?:do i have|any|which) (?:any )?(?:alarms?|reminders?|tasks?)(?: do i have| set| today)?|(?:আমার )?(?:আজকের? )?(?:কী কী |কি কি |কী |কি |সব )?(?:অ্যালার্ম|এলার্ম|রিমাইন্ডার|টাস্ক|কাজের (?:তালিকা|লিস্ট)|টু-?ডু(?: লিস্ট)?)\S*(?: গুলো)? ?(?:কী কী |কি কি |কী |কি )?(?:আছে|দেখাও|বলো|দাও|খোলো)|আজ(?:কে)? (?:আমার )?(?:কী কী|কি কি|কী|কি) (?:কাজ|করতে হবে)\S*(?: আছে)?|amar (?:ki ki )?(?:kaj|task|alarm|reminder) (?:ache|dekhao))"
 _AWAY = r"(?:stop|থামা|thama|cancel|remove|delete|clear|turn off|switch off|drop|take away|forget|লাগবে না|দরকার (?:নেই|নাই)|lagbe na|dorkar (?:nai|nei)|no longer need|do(?: not|n['’]?t) need|not needed|বাতিল|মুছ|সরাও|সরিয়ে|বাদ|বন্ধ|ক্যানসেল|batil|muche|shorao|sorao|bondho|cancel)"
 _DONE = r"(?:done|finished|completed?|did|হয়ে গেছে|শেষ|করেছি|করে ফেলেছি|hoye geche|shesh|korechi)"
 _KINDS = {"alarm": _ALARM, "timer": _TIMER, "reminder": _REMIND, "task": _TASK}
@@ -475,9 +476,16 @@ _ON_LIST = re.compile(
 )
 
 
+# “Write on my list: X” and “X, that too on my list”, as it is said in Bangla.
+_ON_LIST_FIRST = re.compile(_nfc(r"(?:আমার )?(?:কাজের |টু-?ডু |টাস্কের? )?(?:তালিকা|লিস্ট)(?:য়|ে|তে) (?:লেখো|লিখো|লিখে রাখো|রাখো|যোগ করো)[\s,:]+(?P<a>.+)$"))
+_IT_TOO = re.compile(_nfc(r"^(?:(?:তারপর|আর|এরপর) )?(?P<a>.+?)[\s,।]+(?:এটাও?|সেটাও?|এইটাও?) (?:আমার )?(?:কাজের |টু-?ডু )?(?:তালিকা|লিস্ট)(?:য়|ে|তে) (?:লেখ|লিখ|রাখ|যোগ)"))
+
+
 def _bare(text: str, *looks: str) -> str:
     """What is to be done, without the words for setting it."""
-    if looks and (m := _ON_LIST.search(text)):
+    if looks and (m := _ON_LIST_FIRST.search(text) or _IT_TOO.search(text)):
+        text = m["a"]
+    elif looks and (m := _ON_LIST.search(text)):
         return re.sub(r"(?i)^(?:the|a|an) ", "", (m["a"] or m["b"]).strip(" ,.:“”\"'"))
     for look in looks:
         text = re.sub(rf"(?i){_nfc(look)}", " ", text)

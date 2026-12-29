@@ -124,6 +124,10 @@ def waiting(deeds: Deeds = DEEDS) -> list[dict]:
     """Wrong ones without a cure, the most frequent first. What stays on this computer is not asked about."""
     rows = deeds.rows(45)
     open_ = [r for r in rows if r.get("good") is False and not r.get("solved") and not r.get("idea") and not r.get("thought") and not r.get("home") and r["class"] not in ("refused by him", "too slow") and not _BLIND.search(r["asked"]) and guard.may_go(r["asked"])]
+    from . import agenda, direct
+
+    known = [_core(r["asked"]) for r in rows if r.get("idea") or r.get("good")]  # the way is there already, or an idea for it
+    open_ = [r for r in open_ if not any(_near(_core(r["asked"]), k) >= 0.8 for k in known) and not direct.match(r["asked"]) and not agenda.match(r["asked"])]
     often = Counter()
     for r in open_:
         often[r["id"]] = sum(_near(_core(r["asked"]), _core(o["asked"])) >= ENOUGH for o in open_)

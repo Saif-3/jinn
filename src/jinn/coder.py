@@ -263,7 +263,7 @@ async def run_in(work: Path, root: Path, command: str, seconds: float = 90) -> t
             if real.is_dir() and real != Path("/"):
                 lent += ["--ro-bind", str(real), str(real)]
         path = ":".join([*(f"/work/{v}/bin" for v in (".venv", "venv") if (root / v / "bin").is_dir()), "/work/node_modules/.bin", "/tmp/jinn-bin", "/usr/bin"])
-        start = f"mkdir -p /tmp/jinn-bin; python3 -c 'import pytest' 2>/dev/null || ln -s {shlex.quote(sys.executable)} /tmp/jinn-bin/python3; {command}"
+        start = f"mkdir -p /tmp/jinn-bin; python3 -c 'import pytest' 2>/dev/null || {{ printf '%s\\n' '#!/bin/sh' 'exec {sys.executable} \"$@\"' > /tmp/jinn-bin/python3; chmod +x /tmp/jinn-bin/python3; cp /tmp/jinn-bin/python3 /tmp/jinn-bin/python; }}; {command}"
         process = await asyncio.create_subprocess_exec(
             box, "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64" if os.path.realpath("/lib64") == "/usr/lib64" else "usr/lib", "/lib64", "--symlink", "usr/bin", "/bin", "--symlink", "usr/bin", "/sbin",
             "--ro-bind-try", "/etc/alternatives", "/etc/alternatives", "--ro-bind-try", "/etc/passwd", "/etc/passwd", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--bind", str(work), "/work", *lent, "--chdir", "/work", "--unshare-all", "--die-with-parent", "--new-session",
@@ -400,9 +400,12 @@ _TAG = re.compile(r"<(plan|list|search|read|edit|write|remove|move|run|done|ask)
 _AT = re.compile(r"(\w+)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')")
 
 
+_OTHER_NAMES = re.compile(r"<(/?)(?:bash|shell|sh|command|terminal|execute)\b")  # what the models are used to from elsewhere
+
+
 def acts(said: str) -> list[tuple[str, dict[str, str], str]]:
     out = []
-    for m in _TAG.finditer(re.sub(r"(?s)<think>.*?</think>", "", said)):
+    for m in _TAG.finditer(_OTHER_NAMES.sub(r"<\1run", re.sub(r"(?s)<think>.*?</think>", "", said))):
         given = {a[1]: a[2] if a[2] is not None else a[3] for a in _AT.finditer(m[2])}
         out.append((m[1], given, m[3] or ""))
     return out
@@ -447,6 +450,8 @@ class Work:
 
     def _path(self, name: str) -> Path:
         name = name.strip().replace("\\", "/").removeprefix("./")
+        if name.startswith(f"{self.root.name}/") and not (self.root / self.root.name).exists():  # it writes the project's own folder before the name
+            name = name.split("/", 1)[1]
         path = (self.copy / name).resolve()
         if not name or path != self.copy.resolve() and self.copy.resolve() not in path.parents:
             raise ToolError("that lies outside the project")
@@ -610,10 +615,13 @@ class Work:
             said = await self._ask(self._fold(), step)
             todo = acts(said)
             self.talk.append({"role": "assistant", "content": said or "(nothing)"})
-            words = " ".join(_TAG.sub(" ", re.sub(r"(?s)<think>.*?</think>", "", said)).split())
+            words = " ".join(_TAG.sub(" ", _OTHER_NAMES.sub(r"<\1run", re.sub(r"(?s)<think>.*?</think>", "", said))).split())
             if words and todo:
                 self.note(words[:200])
             if not todo:
+                if self.mode == "ask" and len(words) > 60 and step:  # he asked, and this is the answer
+                    self.state, self.said = "done", words[:3000]
+                    return self.note("Finished", self.said[:300])
                 empty += 1
                 if empty >= 3:
                     raise ToolError("The brain wrote no steps that could be carried out" + (f". It said: {words[:200]}" if words else ""))
@@ -658,7 +666,7 @@ class Work:
                 self.log[-1]["detail"] = guard.clean(f"{inside.strip()[:300]}\n{out[-700:]}")
             else:
                 (out, ok), looks = await asyncio.to_thread(self._change, what, given, inside), False
-                self.note({"edit": "Changes", "write": "Writes", "remove": "Removes", "move": "Moves"}[what], about, ok)
+                self.note({"edit": "Changes", "write": "Writes", "remove": "Removes", "move": "Moves"}[what], about if ok else f"{about}: {' '.join(out.split())[:200]}", ok)
                 if not out.startswith("Not changed"):
                     self.dirty = True
                     self.seen.clear()  # everything may look different now
@@ -672,10 +680,10 @@ class Work:
         if self.mode != "do":
             return ""
         if not self.changes():
-            if "nothing" in self.nudged:
+            if len(tries := [x for x in self.nudged if x.startswith("nothing")]) > 2:
                 return ""
-            self.nudged.add("nothing")
-            return "You say done, but no file is changed. If really nothing has to change, say done again and why. Else do it."
+            self.nudged.add(f"nothing{len(tries)}")
+            return f"You say done, but no file is changed, so nothing of it is done. He asked for this: “{self.task[:600]}”. Reading is only the beginning. Write the <edit> or <write> tags for it now. Only if it stands in the project already, say done again and name the file and the line."
         if broken := [f"{c['path']}: {w}" for c in self.changes() if c["kind"] != "removed" and (w := check(self.copy / c["path"]))]:
             if len([x for x in self.nudged if x.startswith("broken")]) < 3:
                 self.nudged.add(f"broken{len(self.nudged)}")

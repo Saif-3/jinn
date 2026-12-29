@@ -3214,8 +3214,8 @@
   async function helperRows() {
     const now = await fetch("/api/helpers").then((r) => r.json()).catch(() => null);
     if (!now) return tip("Jinn could not be reached.");
-    const omni = now.omniroute, runs = omni.state === "works" || omni.state === "refused";
-    const says = omni.said || (omni.state === "works" ? (omni.models ? `Runs, ${omni.models} models. Connect providers in its page` : "Runs. Connect a provider in its page, then its models answer here") : omni.state === "refused" ? "Runs, but asks for a key" : "Further free models, when the first ones are full. Needs Docker and about 540 MB");
+    const omni = now.omniroute, runs = ["works", "refused", "empty"].includes(omni.state);
+    const says = omni.said || (omni.state === "works" ? (omni.models > 1 ? `Runs, ${omni.models} models` : "Runs and answers. It chooses the model itself") : omni.state === "empty" ? "Runs. Connect a provider in its page, then its models answer here" : omni.state === "refused" ? "Runs, but asks for a key" : "Further free models, when the first ones are full. Needs Docker and about 540 MB");
     const state = h("small", null, says);
     return h(".", null,
       h(".ln", null, words("n8n", now.n8n.works ? "Runs. Jinn gathers sources with it and can build workflows" : "Not running here"), h("span.r", null, now.n8n.works && h("button.btn.sec.sm", { onclick: () => post("/api/outside", { url: now.n8n.url }) }, "Open"))),

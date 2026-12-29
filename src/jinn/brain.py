@@ -935,7 +935,7 @@ class Brain:
                 reply = f"হয়ে গেছে: {shown}" if language == "bn" else f"Done: {shown}"
                 await emit({"type": "delta", "text": reply})
                 break
-            if online and len(calls) == 1 and results[0][1].ok and not results[0][1].doubt and not said.strip() and not _SEVERAL.search(text) and not re.search(_nfc(r"(?i)\band\b|আর |এবং|তারপর|\?"), text) and (ready := _said_ready(calls[0], language == "bn", results[0][1])):
+            if online and len(calls) == 1 and results[0][1].ok and not results[0][1].doubt and not said.strip() and not _SEVERAL.search(text) and not re.search(_nfc(r"(?i)\band\b|আর |এবং" + ("" if calls[0].name in ("agenda", "set_reminder") else r"|তারপর|\?")), text) and (ready := _said_ready(calls[0], language == "bn", results[0][1])):
                 # One thing was wanted, it is done and he sees it. Asking the brain for a sentence about it cost two to eight seconds more.
                 reply += ready
                 await emit({"type": "delta", "text": ready})

@@ -62,6 +62,10 @@ async def look() -> dict:
                 if reply.status == 200:
                     told = await reply.json(content_type=None)
                     STATE.update(state="works", models=[str(m.get("id")) for m in told.get("data", []) if m.get("id")][:400])
+                elif reply.status in (401, 403) and not key():  # the list wants a key, but questions from this computer may go without one
+                    if STATE["state"] != "works":
+                        async with http.post(f"{URL}/v1/chat/completions", json={"model": "auto", "messages": [{"role": "user", "content": "ok"}], "max_tokens": 1}) as asked:
+                            STATE.update(state="works" if asked.status == 200 else "empty" if asked.status == 404 else "refused", models=["auto"] if asked.status == 200 else [])
                 else:
                     STATE.update(state="refused" if reply.status in (401, 403) else f"error {reply.status}", models=[])
     except (aiohttp.ClientError, TimeoutError, ValueError, OSError):
@@ -97,7 +101,7 @@ async def set_up() -> str:
     """Its container, only reachable from this computer, with secrets of its own that nobody has seen."""
     from . import n8n
 
-    if (await look())["state"] in ("works", "refused"):
+    if (await look())["state"] in ("works", "refused", "empty"):
         return "It runs already."
     if not shutil.which("docker"):
         raise ToolError("OmniRoute needs Docker, and there is none on this computer")
@@ -116,7 +120,7 @@ async def set_up() -> str:
     for _ in range(80):
         await asyncio.sleep(1.5)
         STATE["seen"] = 0.0
-        if (await look())["state"] in ("works", "refused"):
+        if (await look())["state"] in ("works", "refused", "empty"):
             return "It runs."
     raise ToolError("It was started, but it does not answer yet")
 
@@ -127,12 +131,12 @@ async def more_brains(files: Files, do: str = "state") -> Result:
         await set_up()
     STATE["seen"] = 0.0
     now = await look()
-    says = {"works": f"OmniRoute runs at {URL} and offers {len(now['models'])} models", "not running": "OmniRoute does not run here", "refused": f"OmniRoute runs at {URL}, but wants a key: he makes one in its page under API Keys and puts it into {FILE} as OMNIROUTE_API_KEY=…"}.get(now["state"], f"OmniRoute: {now['state']}")
+    says = {"works": f"OmniRoute runs at {URL} and offers {len(now['models'])} models", "empty": f"OmniRoute runs at {URL}, but no provider is connected yet, so no model answers", "not running": "OmniRoute does not run here", "refused": f"OmniRoute runs at {URL}, but wants a key: he makes one in its page under API Keys and puts it into {FILE} as OMNIROUTE_API_KEY=…"}.get(now["state"], f"OmniRoute: {now['state']}")
     return Result(says + f". He connects providers himself in its page {URL} (the password for it stands in {FILE}). What each gives for nothing, and how much, is up to the provider; nothing there is unlimited.", title="More brains", items=[says, URL])
 
 
 async def _question(files: Files, do: str = "state") -> tuple[str, str] | None:
-    return ("Set up OmniRoute?", f"Docker fetches about 540 MB ({IMAGE}). It runs only on this computer, at {URL}") if do.strip().lower() in ("set up", "install", "start") and STATE["state"] != "works" else None
+    return ("Set up OmniRoute?", f"Docker fetches about 540 MB ({IMAGE}). It runs only on this computer, at {URL}") if do.strip().lower() in ("set up", "install", "start") and STATE["state"] not in ("works", "refused", "empty") else None
 
 
 TOOLS["more_brains"] = Tool("more_brains", "OmniRoute, the free gateway on this computer that lets you use further AI models: is it running, which models, set it up", {"do": "state, set up or start"}, more_brains, "Looking for more brains", confirm=_question)
