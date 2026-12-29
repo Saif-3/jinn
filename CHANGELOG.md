@@ -2,6 +2,18 @@
 
 ## 29 December 2026
 
+### Truth about the screen, the tray, the mind (branch next; the look before is the tag look-29-dec-morning)
+
+- One place knows what stands on the screen (onscreen.py). The page of Jinn's window reports what lies open in it, and nothing is called open or closed before it was seen there. When another window lies over Jinn's, Jinn comes forward.
+- “Find / bring / open / show / refresh the website …” opens the one that exists. Before, each such sentence drew a new website.
+- Websites that Jinn made move inside Jinn too. They were shown without their scripts, so their animations stood still.
+- Clicks: “Save at the top right” takes the right one of two, small buttons on large screens get a second look, and Jinn looks whether anything came of the click.
+- press_button: the brain can use every button of Jinn's own window by its name. What deletes, allows or downloads still needs his hand.
+- When hand control goes off nothing of it stays on the screen.
+- All views lie in one tray at the bottom left, and are seen to come out of it and go back.
+- The mind: every field is a part of the brain with its own branched tree of notes, and the parts hold on to each other.
+- The workbench has names beside the parts, a floor, light from behind and a tidier panel. The terminal shows every command as a block with its own colours, time and ending. Folders are sorted under days, kinds or letters. The conversation, the web and the icon are new.
+
 ### The new look (branch new-look; the look before is the tag base-29-dec)
 
 - The settings are a room of their own in the large window: every page at the left, the open one at the right, and a search that knows Bangla words too.

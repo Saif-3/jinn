@@ -5,7 +5,7 @@
   window.jinn = window.jinn || {};
   const HUES = { talk: "#f6e7c8", space: "#7cd8ff", mind: "#c3a6ff", bench: "#ffbf5e", web: "#6fb1ff", report: "#58d6a3", manual: "#ffd9a0", terminal: "#8df0c4", small: "#c3cfe6" };
   const HINTS = { talk: "Everything you two said", space: "Your folders and windows", mind: "What Jinn knows", bench: "3D things, taken apart", web: "The internet, in here", report: "What it learned today", manual: "How to use everything", terminal: "Your own commands", small: "A bar over your work" };
-  window.jinn.makeTray = ({ h, icon, still, small }) => {
+  window.jinn.makeTray = ({ h, icon, still, small, changed }) => {
     const grid = h(".tiles", { role: "menu" }), panel = h("section", { id: "views", role: "group", "aria-label": "All views", "aria-hidden": "true" }, grid);
     const emblem = h("i.bowl", { "aria-hidden": "true" });
     emblem.innerHTML = '<svg viewBox="0 0 32 32"><g class="lights"><circle cx="9.5" cy="11" r="2.1"/><circle cx="16" cy="8" r="2.5"/><circle cx="22.5" cy="11" r="2.1"/></g><path class="dish" d="M4 17.5h6.2l1.9 3.2h7.8l1.9-3.2H28v5.2a3.6 3.6 0 0 1-3.6 3.6H7.6A3.6 3.6 0 0 1 4 22.7z"/></svg>';
@@ -17,7 +17,7 @@
       open_ = on;
       panel.classList.toggle("open", on), key.classList.toggle("open", on), document.body.classList.toggle("trayed", on);
       panel.setAttribute("aria-hidden", String(!on)), key.setAttribute("aria-expanded", String(on));
-      panel.inert = !on;
+      panel.inert = !on, changed?.();
       if (on) (grid.querySelector("[aria-pressed=true]") || grid.firstElementChild)?.focus({ preventScroll: true });
       else if (panel.contains(document.activeElement)) key.focus({ preventScroll: true });
     }

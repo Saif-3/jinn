@@ -1128,7 +1128,7 @@
   // ── What lies open inside Jinn is put down and taken up again by its name ──
   // "Minimize the download", he said on 28 Dec 2026, with a folder open here, and Jinn looked for a window of another
   // program. So this is asked first, by the page that knows what is open. Anything else goes on to the server.
-  const tray = window.jinn.makeTray({ h, icon, still: matchMedia("(prefers-reduced-motion: reduce)").matches, small });
+  const tray = window.jinn.makeTray({ h, icon, still: matchMedia("(prefers-reduced-motion: reduce)").matches, small, changed: () => refresh() });
   /** What of the tray stands on the screen now. It is asked again and again, because words, hands and other buttons open things too. */
   function trayNow() {
     if (!tray.panel.isConnected) return;
@@ -1696,6 +1696,7 @@
     if (d.grow) stage.now ? stage.closer(Math.exp(d.grow * 1.2)) : scene.zoom(Math.exp(d.grow * 1.2));
   }
   function drawHand(all) {
+    if (!following) return; // the last pictures of the camera may come after he has switched it off
     const { hands = [], awake = false, shows = "", did = "", dark = false, event = [0], other = "", both = null } = all;
     coach.see(all);
     together(both);
@@ -3759,7 +3760,7 @@
     field.style.height = `${Math.min(field.scrollHeight, 132)}px`;
   }
   function refresh() {
-    rooms.web.cover(Boolean(sheetKind)); // a question or a page of the settings lies over the web for a moment
+    rooms.web.cover(Boolean(sheetKind) || tray.open); // a question or a page of the settings lies over the web for a moment
     const typed = Boolean(field.value.trim());
     const ready = Boolean(talk?.ready);
     const open = Boolean(sheetKind) || shown.has || (small() && showing);
