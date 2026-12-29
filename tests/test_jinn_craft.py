@@ -1,0 +1,203 @@
+"""Jinn writes Python, tries it, uses it, keeps it, and learns from the mistake. The brain is made; the programs really run where a closed box is."""
+
+import asyncio
+import shutil
+import sys
+
+import pytest
+
+from jinn import craft, server, verify  # noqa: F401
+from jinn.brain import demanded
+from jinn.tools import Files, ToolError
+
+BOX = sys.platform != "win32" and shutil.which("bwrap")
+
+GOOD = '''OPTIONS = {"column": "sales"}
+
+def main(inputs, out, options):
+    total = 0
+    for p in inputs:
+        rows = [r.split(",") for r in p.read_text("utf-8").splitlines() if r.strip()]
+        at = rows[0].index(options["column"])
+        total += sum(int(r[at]) for r in rows[1:] if len(r) > at and r[at].strip())
+    (out / "total.txt").write_text(str(total), "utf-8")
+    return f"The sum of {options['column']} is {total}."
+
+def check():
+    import pathlib, tempfile
+    with tempfile.TemporaryDirectory() as t:
+        p = pathlib.Path(t, "a.csv")
+        p.write_text("day,sales\\n1,10\\n2,\\n3,5\\n", "utf-8")
+        assert main([p], pathlib.Path(t), OPTIONS) == "The sum of sales is 15."
+        p.write_text("day,sales\\n", "utf-8")
+        assert main([p], pathlib.Path(t), OPTIONS) == "The sum of sales is 0."
+'''
+
+
+def said(code, name="sum_column", about="Adds up one column of a table", lesson=""):
+    return (f"<lesson>{lesson}</lesson>\n" if lesson else "") + f"<name>{name}</name>\n<about>{about}</about>\n```python\n{code}```"
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setattr(craft, "ROOT", tmp_path / "craft")
+    shop = tmp_path / "home/Documents/Shop"
+    shop.mkdir(parents=True)
+    (shop / "january.csv").write_text("day,sales\n1,1200\n2,900\n3,1500\n")
+    (shop / "february.csv").write_text("day,sales\n1,700\n2,1100\n")
+    monkeypatch.setattr(verify, "brains", lambda: [])
+    return Files(tmp_path / "home")
+
+
+def brain(monkeypatch, *answers):
+    left, seen = list(answers), []
+
+    async def online(messages, step):
+        seen.append(messages)
+        return left.pop(0)
+
+    monkeypatch.setattr("jinn.coder.online", online)
+    return seen
+
+
+def pretend(monkeypatch, *results):
+    """Where no closed box is: what running it would have given."""
+    left, ran = list(results), []
+
+    async def run(code, kind, inputs, options, out=None, seconds=0):
+        ran.append(kind)
+        good, told = left.pop(0)
+        if kind == "main" and good:
+            (out / "total.txt").write_text("3600")
+        return good, told
+
+    monkeypatch.setattr(craft, "run", run)
+    return ran
+
+
+def task(home, wish="add up the sales of january", data="Documents/Shop/january.csv"):
+    return asyncio.run(craft.python_task(home, wish, data))
+
+
+def test_writes_checks_runs_and_keeps(home, monkeypatch):
+    seen = brain(monkeypatch, said(GOOD))
+    ran = pretend(monkeypatch, (True, "ok"), (True, "The sum of sales is 3600."))
+    result = task(home)
+    assert ran == ["check", "main"] and "3600" in result.text and "Nobody else has examined" in result.text
+    assert (home.home / "Documents/Jinn/Made/total.txt").read_text() == "3600"
+    assert "day,sales" in seen[0][1]["content"]  # it saw how the data look
+    (tool,) = craft.library()
+    assert tool["name"] == "sum_column" and tool["options"] == {"column": "sales"}
+
+
+def test_the_same_wish_again_needs_no_brain_and_overwrites_nothing(home, monkeypatch):
+    brain(monkeypatch, said(GOOD))
+    pretend(monkeypatch, (True, "ok"), (True, "The sum of sales is 3600."), (True, "The sum of sales is 1800."))
+    task(home)
+    result = task(home, "add up the sales of january", "Documents/Shop/february.csv")
+    assert "made earlier" in result.text and craft.library()[0]["good"] == 2
+    assert (home.home / "Documents/Jinn/Made/total 2.txt").is_file()
+
+
+def test_its_own_tool_is_chosen_for_a_task_like_it(home, monkeypatch):
+    brain(monkeypatch, said(GOOD), '{"use": "sum_column", "options": {"column": "day", "evil": 1}}')
+    pretend(monkeypatch, (True, "ok"), (True, "3600"), (True, "The sum of day is 6."))
+    task(home)
+    assert "sum_column, made earlier" in task(home, "add up the days of the january sales table").text
+
+
+def test_a_mistake_goes_back_and_teaches(home, monkeypatch):
+    lesson = "Skip empty cells before turning them into numbers."
+    seen = brain(monkeypatch, said(GOOD), said(GOOD, lesson=lesson))
+    pretend(monkeypatch, (False, "ValueError: invalid literal for int(): ''\n  line 8, in main"), (True, "ok"), (True, "3600"))
+    assert "right at try 2" in task(home).text
+    assert "ValueError" in seen[1][-1]["content"] and craft.lessons() == [lesson]
+    seen = brain(monkeypatch, said(GOOD, "other", "Finds the best day"))
+    pretend(monkeypatch, (True, "ok"), (True, "3"))
+    task(home, "which weekday was strongest")
+    assert lesson in seen[0][0]["content"]
+
+
+def test_somebody_else_looks_at_the_result(home, monkeypatch):
+    async def judge(one, prompt, length=0):
+        return judges.pop(0), "x"
+
+    judges = ['{"fits": false, "fault": "February is missing"}', '{"fits": true, "fault": ""}']
+    monkeypatch.setattr(verify, "brains", lambda: [1])
+    monkeypatch.setattr(verify, "_asked", judge)
+    seen = brain(monkeypatch, said(GOOD), said(GOOD))
+    pretend(monkeypatch, (True, "ok"), (True, "3600"), (True, "ok"), (True, "5400"))
+    result = task(home)
+    assert "February is missing" in seen[1][-1]["content"] and "5400" in result.text and "Nobody else" not in result.text
+    assert len(list((home.home / "Documents/Jinn/Made").iterdir())) == 1  # what the wrong one made is gone
+
+
+def test_gives_up_honestly(home, monkeypatch):
+    brain(monkeypatch, *[said(GOOD)] * 5)
+    pretend(monkeypatch, *[(False, "ZeroDivisionError: division by zero")] * 5)
+    with pytest.raises(ToolError, match="did not come right in 5 tries.*ZeroDivision"):
+        task(home)
+    assert craft.library() == []
+
+
+@pytest.mark.parametrize(
+    "code, why",
+    [
+        ("def main(inputs, out, options):\n    return 1\n", "check"), (GOOD.replace("    return f", "    return ("), "cannot be read"), (GOOD.split("def check")[0] + "def check():\n    assert True\n    assert 1\n", "proves nothing"),
+        (GOOD.split("def check")[0] + "def check():\n    a = 1\n    assert a == 1\n    assert a > 0\n", "does not call main"), (GOOD.replace("main(inputs, out, options)", "main(inputs)"), "exactly three"),
+    ],
+)  # fmt: skip
+def test_what_can_be_seen_without_running(code, why):
+    assert why in craft.wrong_with(code) and craft.wrong_with(GOOD) == ""
+
+
+@pytest.mark.parametrize("line, why", [("import socket", "socket"), ("from urllib.request import urlopen", "urllib"), ("import os; os.remove('a')", "remove"), ("eval('1')", "eval"), ("import pathlib; pathlib.Path('a').unlink()", "unlink"), ("().__class__.__bases__", "__")])
+def test_windows_runs_nothing_that_reaches_further(line, why):
+    assert why in craft.not_allowed(line) and craft.not_allowed(GOOD) == ""
+
+
+def test_keys_and_all_of_his_files_are_not_given(home):
+    (home.home / ".env").write_text("KEY=1")
+    for name in (".env", str(home.home)):
+        with pytest.raises(ToolError):
+            craft._inputs(home, name)
+
+
+def test_what_he_says():
+    assert demanded("Use python to count the words in my notes") == {"python_task"}
+    assert demanded("পাইথন দিয়ে আমার খরচের ফাইলটা যোগ করো") == {"python_task"}
+    assert craft.match("তোমার নিজের টুলগুলো দেখাও") and craft.match("show me the tools you wrote yourself")
+    assert not craft.wanted("how do I count words with python") and not craft.wanted("make a game in python") and not craft.match("open the tools folder")
+
+
+def test_a_tool_that_stops_helping_goes(home, monkeypatch):
+    craft._keep("sum_column", "Adds up a column", GOOD, "add up sales", {})
+    for _ in range(3):
+        craft._count("sum_column", False)
+    assert craft.library() == []
+
+
+def test_practice_makes_a_tool_before_he_asks(home, monkeypatch):
+    async def idea(one, prompt, length=0):
+        return ('{"task": "Add up the sales", "file": "sales.csv", "content": "day,sales\\n1,5", "expected": "5"}' if "next exercise" in prompt else '{"fits": true}'), "x"
+
+    monkeypatch.setattr(verify, "brains", lambda: [1])
+    monkeypatch.setattr(verify, "_asked", idea)
+    brain(monkeypatch, said(GOOD))
+    pretend(monkeypatch, (True, "ok"), (True, "5"))
+    assert "learned as sum_column" in asyncio.run(craft.practice())
+    assert craft.library()[0]["practised"] and craft.library()[0]["good"] == 0
+    assert not (home.home / "Documents/Jinn/Made").exists()
+
+
+@pytest.mark.skipif(not BOX, reason="there is no closed box here")
+def test_it_really_runs_and_cannot_reach_out(home, monkeypatch, tmp_path):
+    out = tmp_path / "out"
+    shop = home.home / "Documents/Shop"
+    assert asyncio.run(craft.run(GOOD, "check", [], {}))[0]
+    good, told = asyncio.run(craft.run(GOOD, "main", [shop / "january.csv", shop / "february.csv"], {}, out))
+    assert good and "5400" in told and (out / "total.txt").read_text() == "5400"
+    evil = f"def main(i, o, x):\n    import socket, pathlib\n    left = pathlib.Path({str(shop)!r}).exists()\n    try:\n        i[0].write_text('gone')\n        w = True\n    except OSError:\n        w = False\n    try:\n        socket.create_connection(('1.1.1.1', 53), 2)\n        n = True\n    except OSError:\n        n = False\n    return f'{{left}} {{w}} {{n}}'\n"
+    assert asyncio.run(craft.run(evil, "main", [shop / "january.csv"], {}, out)) == (True, "False False False")
+    good, told = asyncio.run(craft.run("def main(i, o, x):\n    return 1 / 0\n", "main", [], {}, out))
+    assert not good and "ZeroDivisionError" in told and "line 2" in told

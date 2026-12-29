@@ -41,8 +41,8 @@ from .tools import TOOLS, Files, Result, Tool, ToolError
 
 ROOT = place.DATA / "lu"
 HOME_PAGE = "https://github.com/PurpleDoubleD/locally-uncensored/releases/latest"
-MAY = goal.READS | {"set_reminder"}  # and write_file, into its own folder only
-CORE = ("find_files", "list_folder", "read_file", "write_file", "web_search", "read_page", "calculate", "recall", "system_status", "ask_book")
+MAY = goal.READS | {"set_reminder"} | (set() if place.WINDOWS else {"python_task"})  # it only reads, in the closed box  # and write_file, into its own folder only
+CORE = ("find_files", "list_folder", "read_file", "write_file", "web_search", "read_page", "calculate", "python_task", "recall", "system_status", "ask_book")
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
 
 

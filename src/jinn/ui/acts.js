@@ -499,6 +499,15 @@
       g.line([[-40, 34], [-40, -8], [0, -40], [40, -8], [40, 34], [-40, 34]], ICE, 3, 0.85), g.glow(0, 8, 34, SUN, 0.45 + 0.15 * sin(t * 3)), g.node(0, 8, 12, SUN);
       for (let i = 0; i < 12; i++) { const a = i * 0.5236 - 1.571, on = (w % 6.283) > i * 0.5236; g.node(cos(a) * 76, sin(a) * 58, on ? 4.6 : 3, on ? MINT : MIST); }
     },
+    python_task(g, t, e) { // lines write themselves, run through a small wheel, and come out as a finished piece
+      const c = e ? 1 : (t % 3.2) / 3.2;
+      [40, 58, 34, 50].forEach((w, i) => { const on = smooth(span(c, i * 0.1, i * 0.1 + 0.2)); g.line([[-78 + (i % 2) * 8, -22 + i * 14], [-78 + (i % 2) * 8 + w * on, -22 + i * 14]], i % 2 ? SUN : ICE, 4, on); });
+      for (let i = 0; i < 8; i++) { const a = i * 0.785 + (e ? 0 : t * 2.4); g.line([[14 + cos(a) * 13, sin(a) * 13], [14 + cos(a) * 21, sin(a) * 21]], ICE, 5, 0.9); }
+      g.ring?.(14, 0, 13, ICE, 3), g.node(66, 0, 6 + 8 * smooth(span(c, 0.66, 0.9)), MINT), g.glow(66, 0, 26, MINT, 0.4 * smooth(span(c, 0.66, 0.9)));
+    },
+    own_tools(g, t, e) { // a shelf of small tools, each lights up in its turn
+      for (let i = 0; i < 9; i++) { const x = -44 + (i % 3) * 44, y = -34 + floor(i / 3) * 34, on = e || floor(t * 4) % 9 >= i; g.node(x, y, on ? 10 : 7, on ? [ICE, MINT, SUN][i % 3] : MIST); g.line([[x - 14, y + 15], [x + 14, y + 15]], MIST, 2, 0.6); }
+    },
     count_in(g, t, e) { // a finger goes down the lines, and what fits lights up
       const n = 7, at = e ? n : (t * 3) % (n + 1);
       for (let i = 0; i < n; i++) { const hit = i % 3 === 1, on = i < at; g.line([[-58, -42 + i * 14], [hit ? 30 : 50, -42 + i * 14]], on && hit ? SUN : MIST, 4, on ? 0.9 : 0.35), on && hit && g.node(50, -42 + i * 14, 5, SUN); }

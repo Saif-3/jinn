@@ -50,7 +50,7 @@ READS = {
     "count_in", "find_program", "installed_book", "my_log", "my_patterns", "model_ranking", "research_list",
 }  # fmt: skip
 # Not inside a goal: they begin something that goes on alone, or belong to the talk itself.
-_NOT_HERE = {"work_it_out", "brain_exam", "follow_work", "change_own_design", "fix_myself", "live_talk", "eyes_control", "hand_control", "watch_screen", "think_in_branches"}
+_NOT_HERE = {"work_it_out", "brain_exam", "follow_work", "change_own_design", "fix_myself", "live_talk", "eyes_control", "hand_control", "watch_screen", "think_in_branches", "own_tools"}
 
 Use = Callable[[str, dict[str, Any]], Awaitable[Result]]
 Say = Callable[[list[dict[str, str]], bool, str], Awaitable[str]]
@@ -218,7 +218,7 @@ How you work:
 3. Plan: two to eight steps, each something that can be seen to be done. Give "plan" in the first round and again whenever something in it changes. One step is "now". He reads the steps: a few words each, in {language}, spoken to him (“your downloads”).
 4. Do: put into "do" what comes next. Steps that only look and do not depend on each other go together, at most four. A step that changes something goes alone, and you look at its result before the next one.
 5. Read what came back. FAILED means that it did not happen: read why, and take another way; the same call again brings the same. Change the plan when what you found is not what you thought.
-   Counting in a long text, adding and comparing sizes you do not do in your head: count_in and calculate do it.
+   Counting in a long text, adding and comparing sizes you do not do in your head: count_in and calculate do it, and python_task writes and runs a program for everything that no tool does.
 6. "facts": numbers, names, paths and texts that you need later. Older results are cut short, your notes are not.
 7. "done" only when every demand is met and a result above shows it: the answer for him, in {language}, at most five short sentences to be spoken, no markdown: what is done, where it is, what he should know. If a part could not be done, say so plainly in it and why. What you did not see in a result you do not claim.
 8. "ask" only when he alone knows it and it makes a real difference (which of two people, his taste, a price). One short question in {language}, with what you would choose yourself. For everything else decide by yourself and mention it at the end.

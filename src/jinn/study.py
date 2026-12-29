@@ -592,6 +592,12 @@ async def reading(record: dict) -> str:
 
             _busy[0] = "the brains ask each other"
             return f"asked each other: {await verify.round_(2)}"
+        if steps % 12 == 5:  # it writes a program for a task that he could have, and keeps it when it is right
+            from . import craft
+
+            _busy[0] = "writing Python"
+            if (said := await craft.practice()) not in ("nothing to practise now", "no exercise came"):
+                return f"practised Python: {said}"
         if steps % 12 == 11:  # what went wrong and has no cure yet: two brains look for the way that would have been right
             from . import insight
 

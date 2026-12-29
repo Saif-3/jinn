@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, atwork, brain_exam, branches, coder, commands, console, deeds, desk, direct, follow, goal, hands, installer, journal, lu, n8n, notices, omni, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, atwork, brain_exam, branches, coder, commands, console, craft, deeds, desk, direct, follow, goal, hands, installer, journal, lu, n8n, notices, omni, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -456,6 +456,8 @@ def demanded(text: str) -> set[str]:
     text = _nfc(text)
     if coder.wanted(text) and not coder.busy():
         return {"code_project"}
+    if craft.wanted(text):
+        return {"python_task"}
     return next((names for rule, names in _DEMANDS if rule.search(text)), set())
 
 
@@ -653,7 +655,7 @@ class Brain:
             quick = commands.Quick(*asked)
         if quick is None and (asked := agenda.match(text)):
             quick = commands.Quick(*asked)
-        if quick is None and (asked := patterns.match(text) or branches.match(text) or follow.match(text) or coder.match(text)):
+        if quick is None and (asked := craft.match(text) or (craft.match(in_bangla) if in_bangla else None) or patterns.match(text) or branches.match(text) or follow.match(text) or coder.match(text)):
             quick = commands.Quick(*asked)
         if quick is None and (asked := onscreen.match(text, session.files) or (onscreen.match(in_bangla, session.files) if in_bangla else None)):
             quick = commands.Quick(*asked)
@@ -670,6 +672,8 @@ class Brain:
                     reply = patterns.spoken(result, language == "bn")
                 elif call.name in ("set_reminder", "agenda"):
                     reply = agenda.SAID[""][language != "bn"]
+                elif call.name == "own_tools" and (told := craft.say(result, language == "bn")):
+                    reply = told
                 elif call.name == "lu" and (told := lu.say(result, language == "bn")):
                     reply = told
                 elif call.name == "is_open" and len(result.items) == 3:
@@ -764,7 +768,7 @@ class Brain:
             web = "" if work or nudge else "make_page" if page.wants_page(text) else "change_page" if page.wants_change(text, session.files.page) else ""
             if coder.wanted(text):
                 web = ""  # the coding agent has it: a project is more than a program
-            elif not web and not work and not nudge and program.wanted(text):
+            elif not web and not work and not nudge and program.wanted(text) and not craft.wanted(text):
                 web = "write_program"
             if not web and not work and not nudge and not coder.wanted(text) and session.files.program and len(text) < 250 and page.WANTS_CHANGE.search(text) and not page.LOOKS_FIRST.match(text) and "program" in "".join(used + [c.name for t in session.turns[-2:] for _, calls, _ in t.work for c in calls]):
                 web = "change_program"
