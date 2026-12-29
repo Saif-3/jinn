@@ -12,6 +12,8 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
+from pathlib import Path
+
 from jinn import atwork, commands, journal, onscreen, reach, research, rooms, self as own, sight, tools
 from jinn.tools import Files, Result, ToolError
 
@@ -114,6 +116,7 @@ def test_a_mail_goes_through_the_browser_where_he_is_signed_in(desk, tmp_path, m
 
     async def browser(url):
         opened.append(url)
+        return True, "Checked on the screen."
 
     monkeypatch.setattr(reach, "in_his_browser", browser)
     desk.words = [("Send", 500, 700), ("rafi@example.com", 300, 300)]
@@ -378,10 +381,11 @@ def test_a_picture_is_asked_for_only_when_the_part_is_there_and_never_a_bad_one(
         return out.getvalue()
 
     monkeypatch.setattr(studio, "_online_picture", online)
-    monkeypatch.setitem(studio_settings(), "share", False)
+    usual = studio_settings().all()
+    monkeypatch.setattr(type(studio_settings()), "all", lambda self: usual | {"share": False})
     with pytest.raises(ToolError, match="is off"):
         asyncio.run(studio.draw_picture(Files(tmp_path), "a red boat on the Meghna at dawn"))
-    monkeypatch.setitem(studio_settings(), "share", True)
+    monkeypatch.setattr(type(studio_settings()), "all", lambda self: usual | {"share": True})
     made = asyncio.run(studio.draw_picture(Files(tmp_path), "a red boat on the Meghna at dawn", "wide"))
     assert asked == [("a red boat on the Meghna at dawn", 1152, 640)] and "Pollinations" in made.text and (tmp_path / "Pictures/Jinn/a red boat on the Meghna at.png").is_file()
     for bad in ("a naked woman", "নগ্ন ছবি"):
@@ -396,6 +400,7 @@ def test_the_right_free_ai_is_opened_with_his_words(tmp_path, monkeypatch):
 
     async def browser(url):
         opened.append(url)
+        return True, "Checked on the screen."
 
     monkeypatch.setattr(reach, "in_his_browser", browser)
     assert asyncio.run(studio.open_helper(Files(tmp_path), "draw a logo", "a blue lion")).show == {"copy": "a blue lion"} and "perchance" in opened[0]
@@ -508,3 +513,86 @@ def test_a_form_is_never_sent_off_blindly_and_an_empty_field_is_noticed(desk, tm
     finally:
         atwork.next_step = atwork_next
     assert ("click", "Create my card") not in desk.did and "cannot be read on the screen" in seen[1][0]
+
+
+# ── “It is open” is said only after a look (29 Dec 2026) ──────────────────
+
+
+class _Desk:
+    """A desktop whose windows come, stay away or stay behind."""
+
+    def __init__(self, later):
+        self.now, self.later, self.done = [], later, []
+
+
+def _window(id_, title, front=True, small=False, app="kcalc"):
+    from jinn.windows import Window
+
+    return Window(id_, title, app, small, front, 0, 0, 800, 600)
+
+
+@pytest.mark.parametrize(
+    "steps, there, words",
+    [
+        ([[], [_window("1", "KCalc")]], True, "Checked on the screen"),
+        ([[]], False, "no window of it has come"),
+        ([[], [_window("1", "KCalc", front=False), _window("2", "Firefox", app="firefox")]], False, "lies in front of it"),
+        ([[], [_window("1", "KCalc", front=False, small=True)]], False, "taskbar"),
+    ],
+)
+def test_opened_is_claimed_only_when_the_window_stands_there(monkeypatch, steps, there, words):
+    from jinn import desk, windows
+
+    left = list(steps)
+
+    async def now():
+        return left.pop(0) if len(left) > 1 else left[0]
+
+    async def nothing(*a, **k):
+        return None
+
+    class Quick:
+        t = 0.0
+
+        def time(self):
+            Quick.t += 0.5
+            return Quick.t
+
+    monkeypatch.setattr(windows.DESKTOP, "windows", now)
+    monkeypatch.setattr(windows.DESKTOP, "do", nothing)
+    monkeypatch.setattr(windows.asyncio, "get_running_loop", lambda: Quick())
+    monkeypatch.setattr(windows.asyncio, "sleep", nothing)
+    monkeypatch.setattr(desk, "show_act", nothing)
+    steps_before = [_window("2", "Firefox", app="firefox")] if any(w.id == "2" for s in steps for w in s) else []
+    ok, says = asyncio.run(desk._in_front(steps_before))
+    assert ok is there and words in says
+
+
+@pytest.mark.parametrize("said", ["I can't see it", "it is not on my screen", "is it really open?", "আমি তো দেখছি না", "খুলেছে কি?", "কিছু তো খুলে নাই"])
+def test_when_he_sees_nothing_the_screen_is_looked_at(said):
+    from jinn import brain
+
+    assert brain.demanded(said) == {"what_is_on_screen"}
+
+
+def test_one_mouth_for_both_voices():
+    app = (Path(tools.__file__).parent / "ui/app.js").read_text()
+    assert "await quietLips(speaker.signal)" in app and "settings.share !== true && !event.online" in app and "live.playing" not in app
+
+
+@pytest.mark.parametrize(
+    "said, where, words",
+    [
+        ("is KCalc open? check the screen", "behind", "KWrite"), ("KWrite কি খোলা আছে?", "front", "সামনে"), ("ব্রেভ চালু আছে কি?", "small", "টাস্কবারে"), ("Okular খুলেছে কি? আমি তো দেখছি না", "none", "খোলা নেই"), ("ক্যালকুলেটর খোলা আছে কি?", "behind", "KWrite"),
+    ],
+)
+def test_whether_something_is_open_comes_from_the_windows_themselves(tmp_path, monkeypatch, said, where, words):
+    from jinn import windows
+
+    async def now():
+        return [_window("1", "KCalc", front=False), _window("3", "News - Brave", front=False, small=True, app="brave-browser"), _window("2", "notes.txt — KWrite", app="org.kde.KWrite")]
+
+    monkeypatch.setattr(windows.DESKTOP, "windows", now)
+    tool, values, _ = onscreen.match(said, Files(tmp_path))
+    result = asyncio.run(onscreen.is_open(Files(tmp_path), values["name"]))
+    assert tool == "is_open" and result.items[1] == where and words.casefold() in onscreen.say_open(result, any("\u0980" <= c <= "\u09ff" for c in said)).casefold()

@@ -218,8 +218,8 @@ async def open_helper(files: Files, name: str, words: str = "") -> Result:
         lines = [f"{k}: {v['does']}. {v['free']}" for k, v in HELPERS.items()]
         return Result("The free AIs that you know:\n" + "\n".join(lines) + "\nAsk him which one, or for what.", title="Free AIs", items=lines)
     one = HELPERS[key]
-    await in_his_browser(one["url"])
-    return Result(f"{key} ({urlsplit(one['url']).hostname}) is open in his browser. It is for: {one['does']}. {one['free']}. {one['note']}." + (" His words are in the clipboard; he pastes them with Ctrl+V and presses the button himself." if words else ""), title=f"Opened {key}", items=[one["url"]], show={"copy": words[:4000]} if words else {})
+    there, seen = await in_his_browser(one["url"])
+    return Result(f"{key} ({urlsplit(one['url']).hostname}) was sent to his browser. {seen} It is for: {one['does']}. {one['free']}. {one['note']}." + (" His words are in the clipboard; he pastes them with Ctrl+V and presses the button himself." if words else ""), title=f"Opened {key}", items=[one["url"]], show={"copy": words[:4000]} if words else {})
 
 
 for tool in (

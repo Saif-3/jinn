@@ -103,7 +103,7 @@ async def ask(system: str, text: str, image: Any, length: int = 400) -> AsyncIte
         began = False
         try:
             async for piece in brain._nvidia(messages, brain.nvidia_key() or "", False, False, plain=True, large=True, length=length):
-                if isinstance(piece, str) and (piece := brain._FOREIGN.sub("", piece)):
+                if isinstance(piece, str) and (piece := brain._ours(piece)):
                     began = True
                     yield piece
             return

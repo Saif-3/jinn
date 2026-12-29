@@ -814,6 +814,12 @@
       }
       g.node(0, 0, 6 + c * 2.4, SUN), g.glow(0, 0, 18 + c * 10, SUN, 0.7);
     },
+    is_open(g, t, e) { // two windows, one over the other, and an eye that finds the one behind
+      const c = e ? 1 : 0.5 - 0.5 * cos(t * 2.2);
+      g.box(-62, -46, 82, 60, 8, { fill: ICE, stroke: ICE, wide: 2, alpha: 0.4 + 0.6 * c, inside: 0.1 + 0.16 * c }), g.box(-24, -16, 82, 60, 8, { fill: MIST, stroke: MIST, wide: 2, alpha: 1 - 0.45 * c, inside: 0.2 });
+      const x = mix(40, -40, c), y = mix(24, -26, c);
+      g.glow(x, y, 34, SUN, 0.6), g.ring(x, y, 13, SUN, 3), g.line([[x + 10, y + 10], [x + 22, y + 22]], SUN, 4);
+    },
     find_pattern(g, t, e) { // a row of steps that grow by a rule, and the next one falls into its place
       const c = e ? 1 : span((t % 2.6) / 2.6, 0.1, 0.75);
       for (let i = 0; i < 5; i++) {

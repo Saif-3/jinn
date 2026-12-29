@@ -286,8 +286,15 @@ def _page_result(page: Page, done: str) -> Result:
     return Result(text, title=f"{done} {page.site}", items=[page.title or page.url])
 
 
-async def in_his_browser(url: str) -> None:
-    """A new tab in the browser that is in front of him, or in the one he uses for everything."""
+_ANY_BROWSER = re.compile(r"(?i)brave|chrom|firefox|edge|vivaldi|opera|librewolf|zen|falkon|konqueror")
+
+
+async def in_his_browser(url: str) -> tuple[bool, str]:
+    """A new tab in the browser that is in front of him, or in the one he uses for everything. Then a look whether it came."""
+    try:
+        before = await DESKTOP.windows()
+    except ToolError:
+        before = None
     program = ""
     if not place.WINDOWS:
         try:
@@ -297,6 +304,14 @@ async def in_his_browser(url: str) -> None:
         except ToolError:
             pass
     machine.launch(program, url) if program else machine.open_with_default(url)
+    if before is None:
+        return False, "This desktop does not let me look at its windows, so say that you could not check it."
+    try:
+        if (window := await DESKTOP.changed(before, _ANY_BROWSER)) is None:
+            return False, "Within eight seconds nothing new came in his browser. Say that honestly; do not say that it is open."
+        return await DESKTOP.stands(window)
+    except ToolError:
+        return False, "The desktop did not answer when I looked, so say that you could not check it."
 
 
 _BROWSERS = {"brave": ("brave", "brave-browser"), "chrom": ("google-chrome-stable", "google-chrome", "chromium"), "firefox": ("firefox",), "vivaldi": ("vivaldi",), "edge": ("microsoft-edge-stable", "microsoft-edge")}
@@ -308,8 +323,8 @@ async def open_website(files: Files, url: str, where: str = "yours") -> Result:
 
     if where.strip().lower() in ("his", "saif", "his browser", "own") or INSIDE["small"] and "inside" not in where.lower():
         # Beside the small bar he works on his desktop, so the page comes into the browser that he uses there.
-        await in_his_browser(_check_url(url))
-        return Result("Opened in a new tab of his own browser. You cannot read that page.", title="Opened in your browser", items=[urlsplit(_check_url(url)).hostname or ""])
+        there, says = await in_his_browser(_check_url(url))
+        return Result(f"Sent to a new tab of his own browser. {says} You cannot read that page.", title="Opened in your browser" if there else "Sent to your browser, not seen yet", items=[urlsplit(_check_url(url)).hostname or ""], doubt=not there)
     parts = urlsplit(_check_url(url))
     if re.fullmatch(r"(?:www\.)?google\.[a-z.]+", parts.hostname or "") and (asked := parse_qs(parts.query).get("q")) and parts.path == "/search":
         return await search_in_browser(files, asked[0])  # Jinn searches with Brave Search; Google stops programs with a human check

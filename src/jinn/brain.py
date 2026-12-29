@@ -295,6 +295,15 @@ _FORGETS = re.compile(
 _NAMED_FILE = re.compile(r"\b(?:Documents|Downloads|Desktop|Pictures|Music|Videos)/[\w./-]*\w\.\w{1,5}\b")
 _SENTENCE = re.compile(r"(?<!\d)[.!?।]+(?=\s)|[.!?।](?=\s)|\n+")
 _FOREIGN = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+")  # both models slip Chinese words into Bengali
+
+
+def _ours(text: str) -> str:
+    """No signs of other scripts in an answer. Hindi letters stand in the same order as Bangla ones, so they are turned into those."""
+    text = _FOREIGN.sub("", text)
+    return text.translate(_HINDI).replace("নহীং", "না").replace("নহীঁ", "না") if any("\u0900" <= c <= "\u0963" for c in text) else text
+
+
+_HINDI = {n: n + 0x80 for n in range(0x0901, 0x0964)} | {0x0935: "ব"}
 _ONLY_A_TOOL = re.compile(r"\W*([a-z]+(?:_[a-z]+)*)\W*(?:\(.*\)|\{.*\})?\W*", re.S)
 # He asks for something that stands in a file of his. On 28 Dec 2026 the reserve brain invented an "Annual Report 2026" without opening it.
 _IN_A_FILE = re.compile(_nfc(r"(?i)\b(?:what|who|when|where|which|how (?:much|many)|summari[sz]e|read|explain|tell me)\b.{0,60}\b(?:my|the|this|that)\b.{0,40}\b(?:report|notes?|letter|resume|cv|pdf|file|essay|assignment|contract|invoice|spreadsheet|document|time ?table|syllabus|class routine)\b|(?:রিপোর্ট|নোট|চিঠি|ফাইল|পিডিএফ|সিভি|ডকুমেন্ট|ক্লাস রুটিন|সিলেবাস)(?:টা|ে|টায়|টাতে|এ)?\s.{0,20}(?:কী|কি|পড়|লেখা|সারাংশ)"))
@@ -391,6 +400,9 @@ _DEMANDS = [
         (r"\buse (?:the |my )?(?:pattern|rule)\b|\b(?:pattern|rule) \w+ (?:for|on)\b|প্যাটার্ন(?:টা)? (?:ব্যবহার|লাগা)", {"use_pattern"}),
         (r"\b(?:my|learned) (?:patterns?|habits?|routines?)\b|আমার (?:অভ্যাস|প্যাটার্ন|রুটিন)", {"my_patterns"}),
         (r"^(?!.*\b(?:3d|tree|screen ?shot|screen)\b)(?:.*(?:\b(?:draw|paint|generate|create|make|design)\b.{0,24}\b(?:pictures?|images?|illustrations?|wallpapers?|posters?|drawings?|paintings?)\b (?:of|with|showing|for|where|in which)\b|(?:ছবি|ইমেজ|পোস্টার|ওয়ালপেপার)(?:টা|টি)? (?:আঁক|এঁকে|বানা|বানিয়ে|তৈরি|জেনারেট)))", {"draw_picture"}),
+        # “I see nothing”: then the screen is looked at, and nothing is said from memory.
+        (r"\bi (?:can['’]?t|can ?not|don['’]?t|do not) see (?:it|that|this|anything|any|the)\b|\b(?:it|that|this)(?:['’]?s| is|) not (?:open|there|on (?:my|the) screen)\b|\bnothing (?:opened|is open|came)\b|\b(?:it )?did ?n['’]?o?t open\b|\b(?:is|did) (?:it|that) (?:really |actually )?open(?:ed)?\b|\bcheck (?:whether|if) (?:it|that) (?:is|has)\b.{0,12}\bopen"
+         r"|(?:দেখছি না|দেখতে (?:পাচ্ছি|পারছি|পাই) না|দেখা যাচ্ছে না|দেখা যায় না)|(?:খোলে|খুলে|খুলল|আসে) ?(?:নাই|নি)|খু(?:লেছে|লছে|লল) (?:কি|কিনা)|(?:খুলেছে|খুলছে) ?(?:কিনা|কি না) দেখ", {"what_is_on_screen"}),
         (r"\bin (?:the|my|this) (?:book|textbook)\b|\b(?:chapters?|contents) of (?:the|my|this)\b.{0,40}\b(?:book|pdf)\b|বই(?:য়ে|য়ের|টার|টাতে|টায়) .{0,40}(?:কী|কি|কোন|বোঝাও|ব্যাখ্যা|অধ্যায়|সূচি|লেখা)", {"ask_book"}),
         # Counting and chances: alone the online model was right in 4 of 8 such questions on 29 Dec 2026, in branches in 8 of 8.
         (r"^(?!.*\b(?:rain|snow|weather|storm|my|you)\b)(?:.*(?:\bin how many (?:different )?ways\b|\bhow many (?:\d+-(?:digit|letter) |positive |whole |different |prime )?(?:integers|numbers|permutations|combinations|strings|primes|arrangements)\b|\bprobability (?:of|that)\b|\bsum of (?:the|all) (?:digits|primes)\b|\b(?:solve|here is) (?:this|a) (?:riddle|puzzle)\b|ধাঁধা|সম্ভাবনা কত|কত (?:ভাবে|উপায়ে)|কতভাবে))", {"think_in_branches"}),
@@ -596,8 +608,10 @@ class Brain:
             if result.ok or result.title == "Not allowed":
                 if call.name == "find_pattern" and len(result.items) > 2:
                     reply = patterns.spoken(result, language == "bn")
+                elif call.name == "is_open" and len(result.items) == 3:
+                    reply = onscreen.say_open(result, language == "bn")
                 elif result.doubt:
-                    reply = "ক্লিক করেছি, কিন্তু স্ক্রিনে কিছু বদলাতে দেখলাম না। ঠিক জায়গাটা আরেকটু বলে দেবেন?" if language == "bn" else "I clicked it, but nothing on the screen changed. Can you tell me more exactly where it is?"
+                    reply = onscreen.not_seen(call.name, result, language == "bn")
                 elif call.name == "what_is_on_screen":
                     reply = onscreen.say(await onscreen.now(), language == "bn")
                 elif call.name == "where_is" and result.ok:
@@ -635,7 +649,7 @@ class Brain:
                 before = len(reply)
                 try:
                     async for piece in stream:
-                        if isinstance(piece, str) and (piece := _FOREIGN.sub("", piece)):
+                        if isinstance(piece, str) and (piece := _ours(piece)):
                             reply += piece
                             await emit({"type": "delta", "text": piece})
                 except BrainError:
@@ -668,7 +682,7 @@ class Brain:
                 local_model = await fitting(local_model)
                 ask_it = [{"role": "system", "content": _ON_SCREEN.format(language="everyday spoken Bengali in Bengali script" if language == "bn" else "English")}, {"role": "user", "content": f"{result.text[:3200]}\n\nHe asks: {text}"}]
                 async for piece in _ollama(ask_it, [], local_model, quick=True):
-                    if isinstance(piece, str) and (piece := _FOREIGN.sub("", piece)):
+                    if isinstance(piece, str) and (piece := _ours(piece)):
                         reply += piece
                         await emit({"type": "delta", "text": piece})
                 if reply.strip():
@@ -725,7 +739,7 @@ class Brain:
                         if event.name in TOOLS:
                             await emit({"type": "preparing", "label": TOOLS[event.name].label})
                         continue
-                    held += event if foreign else _FOREIGN.sub("", event)
+                    held += event if foreign else _ours(event)
                     # Whole sentences are passed on, so a false "I opened it" is caught before he hears it.
                     ends = [m.end() for m in _SENTENCE.finditer(held)]
                     if not ends and len(held) > 90:  # a claim stands at the start of a sentence, so this one is safe

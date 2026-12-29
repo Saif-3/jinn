@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import tempfile
 import uuid
 from dataclasses import dataclass
@@ -176,6 +177,35 @@ class Desktop:
                 return window
             await asyncio.sleep(0.25)
         return None
+
+    async def changed(self, before: list[Window], which: re.Pattern | None = None, seconds: float = 8) -> Window | None:
+        """A window that is new, or one that shows something else than before: a page opened in a browser is only a new tab."""
+        old = {w.id: w.title for w in before}
+        end = asyncio.get_running_loop().time() + seconds
+        while asyncio.get_running_loop().time() < end:
+            now = [w for w in await self.windows() if w.app != "jinn" and (which is None or which.search(f"{w.app} {w.program}"))]
+            if found := [w for w in now if w.id not in old or w.title != old[w.id]]:
+                window = next((w for w in found if w.front), found[-1])
+                if not window.front:
+                    await self.do("front", window)
+                return window
+            await asyncio.sleep(0.25)
+        return None
+
+    async def stands(self, window: Window) -> tuple[bool, str]:
+        """Looked at once more, after everything has settled: is it there, large enough to be seen, and in front?"""
+        over = ""
+        for _ in range(8):
+            now = await self.windows()
+            mine = next((w for w in now if w.id == window.id), None)
+            if mine and mine.front and not mine.small and mine.w > 60 and mine.h > 40:
+                return True, f"Checked on the screen: its window “{mine.title[:80]}” stands in front of him, {mine.w:.0f} × {mine.h:.0f}."
+            front = next((w for w in now if w.front), None)
+            over = "It was open for a moment and is gone again." if mine is None else "Its window lies in the taskbar, not on the screen." if mine.small else f"Its window is open, but {front.program if front else 'something else'} lies in front of it."
+            if mine and not mine.front:
+                await self.do("front", mine)
+            await asyncio.sleep(0.2)
+        return False, over
 
 
 class WindowsDesktop(Desktop):

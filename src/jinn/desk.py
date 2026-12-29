@@ -37,16 +37,20 @@ async def _before() -> list[Window] | None:
         return None  # another desktop than KDE: opening still works
 
 
-async def _in_front(before: list[Window] | None, hint: str = "", act: str = "open_app") -> str:
+async def _in_front(before: list[Window] | None, hint: str = "", act: str = "open_app") -> tuple[bool, str]:
+    """Whether it really stands before him now, and what was seen. “I opened it” is only said after this look (he asked for
+    it on 29 Dec 2026: “it tells me it is open, and I see nothing”)."""
     if before is None:
-        return ""
+        return False, " This desktop does not let me look at its windows, so say that you started it but could not check that it is open."
     try:
-        window = await DESKTOP.bring_new(before, hint)
-    except ToolError:
-        window = None
-    if window:
+        window = await DESKTOP.bring_new(before, hint, 9) or (await DESKTOP.changed(before, seconds=0.5) if not hint else None)
+        if window is None:
+            return False, " It was started, but no window of it has come within nine seconds. Say exactly that; do not say that it is open."
         await show_act(act, window=window, seconds=0.5)  # he sees it being put before him
-    return " Its window is in front of him now." if window else " No new window appeared within six seconds, so say that you could not confirm it."
+        there, says = await DESKTOP.stands(window)
+    except ToolError:
+        return False, " It was started, but the desktop did not answer when I looked, so say that you could not check it."
+    return there, f" {says}" + ("" if there else " Say that honestly.")
 
 
 _INSIDE = {".txt", ".md", ".csv", ".log", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".docx", ".odt", ".html", ".htm", ".mp3", ".wav", ".ogg", ".mp4", ".webm"}
@@ -68,8 +72,8 @@ async def open_file(files: Files, file: str, where: str = "") -> Result:
         raise ToolError("That file is a program, so it is not opened this way")
     else:
         machine.open_with_default(str(path))
-    seen = await _in_front(before, path.stem if path.suffix.lower() in _TEXT else "", "open_file")
-    return Result(f"Opened {files.show(path)}.{seen}", f"Opened {files.handle(path)}.{seen}", "Opened", [files.show(path)])
+    there, seen = await _in_front(before, path.stem if path.suffix.lower() in _TEXT else "", "open_file")
+    return Result(f"{files.show(path)}:{seen}", f"{files.handle(path)}:{seen}", "Opened" if there else "Started, not seen yet", [files.show(path)], doubt=not there)
 
 
 async def open_folder(files: Files, folder: str = "home", where: str = "") -> Result:
@@ -83,9 +87,9 @@ async def open_folder(files: Files, folder: str = "home", where: str = "") -> Re
             return Result(f"The folder {files.show(path)} is open in front of him inside Jinn, with {count} things in it. He sees them all, so do not list them.", "The folder is open in front of him inside Jinn.", "Opened", [files.show(path)], show={"folder": inside})
     before = await _before()
     tools._launch("dolphin", "--new-window", str(path)) if shutil.which("dolphin") else machine.open_with_default(str(path))
-    seen = await _in_front(before, "" if path == files.home else path.name, "open_folder")
+    there, seen = await _in_front(before, "" if path == files.home else path.name, "open_folder")
     usual = path.parent == files.home and path.name in tools._FOLDER_WORDS.values() or path == files.home
-    return Result(f"Opened the folder {files.show(path)}.{seen}", None if usual else f"Opened the folder.{seen}", "Opened", [files.show(path)])
+    return Result(f"The folder {files.show(path)}:{seen}", None if usual else f"The folder:{seen}", "Opened" if there else "Started, not seen yet", [files.show(path)], doubt=not there)
 
 
 async def open_app(files: Files, name: str) -> Result:
@@ -98,9 +102,11 @@ async def open_app(files: Files, name: str) -> Result:
         if open_already and name.casefold().strip() in f"{open_already.program} {open_already.app}".casefold():
             await DESKTOP.do("front", open_already)
             await show_act("open_app", window=open_already, seconds=0.5)
-            return Result(f"{open_already.program} was open already; it is in front of him now.", title="Brought to the front", items=[open_already.program])
+            there, says = await DESKTOP.stands(open_already)
+            return Result(f"{open_already.program} was open already. {says}", title="Brought to the front" if there else "Open, but not in front", items=[open_already.program], doubt=not there)
     done = await asyncio.to_thread(tools.open_app, files, re.sub(r"(?i)\bnew\b|নতুন", "", name).strip())
-    return Result(done.text + "." + await _in_front(before), title=done.title, items=done.items)
+    there, seen = await _in_front(before)
+    return Result(f"{done.items[0] if done.items else name}:{seen}", title=done.title if there else "Started, not seen yet", items=done.items, doubt=not there)
 
 
 # ── Windows ───────────────────────────────────────────────────────────────
@@ -306,8 +312,8 @@ async def search_in_browser(files: Files, query: str, site: str = "web") -> Resu
     if INSIDE["small"] and "inside" not in site.lower():
         from .reach import in_his_browser
 
-        await in_his_browser(_SEARCH[where].format(quote_plus(query)))
-        return Result(f"Searched {where} for “{query}” in a new tab of his own browser, in front of him. You cannot read that page; look_at_screen can.", title="Searched in your browser", items=[query])
+        there, says = await in_his_browser(_SEARCH[where].format(quote_plus(query)))
+        return Result(f"Searched {where} for “{query}” in a new tab of his own browser. {says} You cannot read that page; look_at_screen can.", title="Searched in your browser" if there else "Sent to your browser, not seen yet", items=[query], doubt=not there)
     page = await BROWSER.open(_SEARCH[where].format(quote_plus(query)))
     await show_browser()
     return _page_result(page, f"Searched {where} for “{query}”. He sees the results now.")

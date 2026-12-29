@@ -10,6 +10,8 @@ Everything of Beta 11 was tried for real, and what was broken there is mended. H
 - **Who holds an office** comes from Wikidata alone and twice as quickly, also where only the country names its head.
 - **Live** answers in the language of the last sentence.
 - **The room.** When the conversation goes or comes, a folder, file, page or tree beside it takes the new room, gliding. From one folder to another the light tells the way: the folder sinks into its house, a way is drawn to the other one, the light runs along it, and the new folder opens where it landed.
+- **“It is open” is said only after a look.** After opening a program, file, folder or page Jinn looks at the list of windows: is it there, large enough, in front? If not it says so. “Is KCalc open?” is answered from that list: in front, behind which window, in the taskbar, or not at all.
+- **One mouth.** The voice of this computer and the voice of Live no longer speak at the same time (measured: 1.8 seconds together before, none now).
 - **Pictures** out of words also without a graphics card, online and free (Pollinations).
 - “What time is chemistry in my timetable?” no longer gets the time of day, and “my exam was moved to …” is kept without the word “remember”.
 

@@ -152,7 +152,7 @@ async def _desktop() -> tuple[str, str, list[str], bool]:
     except (ToolError, asyncio.TimeoutError):
         return "", "", [], True
     front = next((w for w in windows if w.front and not (w.app == "jinn" and w.small)), None)
-    others = [f"{w.program}: {w.title[:70]}" for w in reversed(windows) if w.app != "jinn" and w is not front and not w.small]
+    others = [f"{w.program}: {w.title[:70]} ({w.w:.0f} × {w.h:.0f})" for w in reversed(windows) if w.app != "jinn" and w is not front and not w.small]
     if front is None or front.app == "jinn":
         return "", "", others, front is not None or INSIDE["small"] is False
     return front.program, front.title[:90], others, False
@@ -198,7 +198,7 @@ async def what_is_on_screen(files: Files) -> Result:
         lines.append(f"Put down at the bottom left: {', '.join(what['kept'])}.")
     if what["others"]:
         lines.append("Other windows that are open, not in front: " + "; ".join(what["others"]) + ".")
-    text = "Checked this moment. " + "\n".join(lines)
+    text = "Checked this moment. " + "\n".join(lines) + "\nIf what he looks for is not among these, it is NOT open: say so, open it once more, and claim it only when the answer of that tool says that it was checked on the screen."
     return Result(text, None, "Looked at what is open", [say(what, False)], show={})
 
 
@@ -331,9 +331,74 @@ _WHICH = re.compile(
 _NOT_WHICH = re.compile(r"(?i)\b(?:tabs|models?|ai|best|better|free|code|task ?bar|file|folder|door|shop|open source|openai|how|why|when|say|says|mean|written)\b")
 
 
+# “Is KCalc open?”: looked up in the desktop's own list and answered from it. A model that looked at the picture had said
+# “no, it is not open”, because another window lay over it (29 Dec 2026, on a test desktop with real windows).
+_IS_IT = re.compile(
+    _nfc(
+        r"(?i)\W*(?:(?:jinn|ok|please|check(?: (?:the|my) screen)?(?: and tell me)?|tell me|see|look|and|now|if|whether|has|is|are|did|does)[, ]+)*(?P<en>[\w .+’'-]{2,40}?)\s+(?:really |actually |still |now )*(?:open(?:ed)?|running|there|on (?:the|my) screen)(?: now| or not| on (?:the|my) screen)?\W*(?:check(?: (?:the|my) screen)?)?\W*"
+        r"|\W*(?:(?:জিন|দেখো(?: তো)?|চেক করো|এখন)[, ]+)*(?P<bn>[\w\u0980-\u09ff .+-]{2,40}?)(?:টা|টি)?\s+(?:কি\s+)?(?:এখনো?\s+)?(?:খোলা|খুলেছে|খুলছে|চালু|ওপেন)(?:\s+(?:আছে|হয়েছে|হইছে))?\s*(?:কি না|কিনা|কি|নাকি)?\W*(?:(?:আমি তো )?দেখছি না|দেখো(?: তো)?|চেক করো)?\W*"
+    )
+)
+_NOTHING = {"it", "that", "this", "the file", "everything", "anything", "the door", "the shop", "it is", "এটা", "ওটা", "সেটা", "দোকান", "দরজা", "কিছু", "সব"}
+
+
+_BONES = dict(zip("কখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযরলশষসহড়ঢ়য়ৎংঁঃ", "k k g g n c c j j n t t d d n t t d d n p f b v m j r l s s s h r r i t n - -".split()))
+_ALSO_CALLED = {_nfc("ক্যালকুলেটর"): ("calc",), "calculator": ("calc",), _nfc("ব্রাউজার"): ("brave", "firefox", "chrom", "edge"), "browser": ("brave", "firefox", "chrom", "edge"), _nfc("টার্মিনাল"): ("konsole", "terminal"), "terminal": ("konsole", "terminal"), _nfc("ফাইল ম্যানেজার"): ("dolphin", "explorer"), "file manager": ("dolphin", "explorer"), "notepad": ("notepad", "kwrite", "kate")}
+
+
+def _bones(name: str) -> str:
+    """The consonants alone, in one alphabet: ব্রেভ and Brave are both b-r-v."""
+    text = "".join(_BONES.get(c, c) for c in unicodedata.normalize("NFC", name).casefold())
+    return re.sub(r"(.)\1+", r"\1", re.sub(r"[^b-df-hj-np-tv-z]", "", re.sub("ph", "f", re.sub("ck|c(?![eihy])|q", "k", text))))
+
+
+async def is_open(files: Files, name: str) -> Result:
+    """Whether a program, file or page is open, and whether he can see it. From the list of windows, never from memory."""
+    want = _nfc(name).casefold().strip()
+    inside = [t for t in (STATE["open"] if INSIDE["small"] is False else []) if want in f"{t['name']} {_title(t)} {t['kind']}".casefold()]
+    try:
+        windows = await DESKTOP.windows()
+    except ToolError:
+        windows = None
+    if inside:
+        return Result(f"Yes: {_name(inside[0])} is open inside your own window.", title="It is open", items=[name, "front", ""])
+    if windows is None:
+        return Result("The desktop did not answer, so it cannot be said.", title="Could not look", items=[name, "unknown", ""], doubt=True)
+    squeeze = lambda t: re.sub(r"[\W_]+", "", _nfc(t).casefold())  # noqa: E731
+    hits = [w for w in windows if w.app != "jinn" and len(squeeze(want)) > 1 and squeeze(want) in squeeze(f"{w.program} {w.app} {w.title}")]
+    if not hits:  # said in Bangla letters, or heard a little wrong
+        from difflib import SequenceMatcher
+
+        from .tools import sounds
+
+        like = lambda w: max((SequenceMatcher(None, sounds(want), sounds(part)).ratio() for part in (w.program, *w.title.split()) if len(part) > 2), default=0)  # noqa: E731
+        called, bones = _ALSO_CALLED.get(want, ()), _bones(want)
+        hits = [w for w in windows if w.app != "jinn" and len(want) > 2 and (like(w) >= 0.8 or any(c in f"{w.program} {w.app}".casefold() for c in called) or len(bones) > 2 and bones in (_bones(w.program), _bones(w.title.split(" ")[0])))]
+    if not hits:
+        others = ", ".join(dict.fromkeys(w.program for w in windows if w.app != "jinn"))
+        return Result(f"No: no window of “{name}” is open. Open are: {others or 'none'}. Offer to open it.", title="Not open", items=[name, "none", others])
+    best = next((w for w in hits if w.front), None) or next((w for w in reversed(hits) if not w.small), hits[-1])
+    front = next((w.program for w in windows if w.front), "")
+    where = "front" if best.front else "small" if best.small else "behind"
+    told = {"front": "it stands in front", "small": "but it lies in the taskbar, not on the screen", "behind": f"but {front or 'another window'} lies over it"}[where]
+    return Result(f"Yes: “{best.title[:80]}” ({best.program}) is open, {told}. {best.w:.0f} × {best.h:.0f}.", title="It is open", items=[best.program, where, front if where == "behind" else f"{best.w:.0f} × {best.h:.0f}"])
+
+
+def say_open(result: Result, bengali: bool) -> str:
+    name, where, more = result.items
+    size = more.translate(str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")) if bengali else more
+    if bengali:
+        return {"front": f"হ্যাঁ, {name} খোলা আছে, একদম সামনে{f', মাপ {size}' if size else ''}।", "behind": f"হ্যাঁ, {name} খোলা আছে, কিন্তু {more or 'আরেকটা উইন্ডো'}-এর পেছনে ঢাকা পড়ে আছে, তাই দেখছেন না। সামনে আনতে বলুন: “{name} সামনে আনো”।", "small": f"{name} খোলা আছে, কিন্তু টাস্কবারে নামানো, তাই পর্দায় দেখা যাচ্ছে না। “{name} সামনে আনো” বললে আনব।", "none": f"না, {name} খোলা নেই। পর্দায় এর কোনো উইন্ডো পাইনি। খুলব?"}.get(where, "ডেস্কটপ উত্তর দিল না, তাই নিশ্চিত বলতে পারছি না।")
+    return {"front": f"Yes, {name} is open, right in front{f', {size}' if size else ''}.", "behind": f"Yes, {name} is open, but {more or 'another window'} lies over it, so you do not see it. Say “bring {name} to the front”.", "small": f"{name} is open, but it is down in the taskbar, so it is not on your screen. Say “bring {name} to the front”.", "none": f"No, {name} is not open. There is no window of it on your screen. Shall I open it?"}.get(where, "The desktop did not answer, so I cannot say for sure.")
+
+
 def match(text: str, files: Files) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """What he wants to know or see of the screen, when it needs no model."""
     plain = re.sub(r"[.!?।]+$", "", _nfc(text).strip())
+    if len(plain) < 80 and (asked := _IS_IT.fullmatch(plain)) and re.match(_nfc(r"(?i)\W*(?:(?:jinn|ok|please|now|and)[, ]+)*(?:is|are|has|did|check|tell me|see|look)\b|.*(?:কি|কিনা|কি না|নাকি|দেখছি না|চেক|দেখো)"), plain):
+        name = re.sub(_nfc(r"(?i)^(?:the|my|is|are|has|if|whether)\s+|\s+(?:app|program|window|is|are|has|did|কি)$"), "", (asked["en"] or asked["bn"] or "").strip()).strip()
+        if name and name.casefold() not in _NOTHING and not re.search(r"(?i)\b(?:tabs?|door|shop|store|source|school|office|bank|market|who|what|which|why|how|when|where|internet|wifi|bluetooth|light|you|your|anything|something|there)\b|দোকান|স্কুল|অফিস|ব্যাংক|কলেজ|বাজার|লাইট|কে |কী |কোন", name):
+            return "is_open", {"name": name}, ("", "")
     if len(plain) < 130 and _WHICH.match(plain) and not _NOT_WHICH.search(plain):
         return "what_is_on_screen", {}, ("", "")
     if wants_old(plain, files):
@@ -343,8 +408,21 @@ def match(text: str, files: Files) -> tuple[str, dict[str, str], tuple[str, str]
     return None
 
 
+def not_seen(tool: str, result: Result, bengali: bool) -> str:
+    """It was started, but the look at the screen did not find it."""
+    name = result.items[0] if result.items else ""
+    if tool in ("open_app", "open_file", "open_folder", "open_website", "search_in_browser", "open_helper"):
+        lies = re.search(r"but (.{2,40}?) lies in front of it", result.text)
+        if lies:
+            return f"{name} খুলেছে, কিন্তু সামনে আসছে না, তার উপরে {lies[1]} আছে।" if bengali else f"{name} is open, but {lies[1]} lies over it and it does not come forward."
+        return f"{name} চালু করেছি, কিন্তু পর্দায় তাকিয়ে এখনো দেখছি না। কয়েক সেকেন্ড পরে “খুলেছে কি?” বললে আবার দেখব।" if bengali else f"I started {name}, but looking at the screen I do not see it yet. Ask “is it open?” in a few seconds and I look again."
+    return "ক্লিক করেছি, কিন্তু স্ক্রিনে কিছু বদলাতে দেখলাম না। ঠিক জায়গাটা আরেকটু বলে দেবেন?" if bengali else "I clicked it, but nothing on the screen changed. Can you tell me the place a little more exactly?"
+
+
 def after(tool: str, result: Result, bengali: bool, what: dict[str, Any] | None = None) -> str:
     name = result.items[0] if result.items else ""
+    if tool == "open_app" and "Checked on the screen" in result.text:
+        return f"{name} খুলেছে, পর্দায় দেখে নিয়েছি, সামনে আছে।" if bengali else f"{name} is open. I looked: it is in front of you."
     if tool == "show_page":
         if "browser" in result.title:
             return f"“{name}” আপনার ব্রাউজারে খুলেছি।" if bengali else f"“{name}” is open in your browser."
@@ -356,6 +434,7 @@ def after(tool: str, result: Result, bengali: bool, what: dict[str, Any] | None 
 
 for tool in (
     Tool("what_is_on_screen", "Say truly what is open and visible on his screen this moment: inside your own window and on his desktop. Use it whenever he asks what, which page or which window is open, or says that something is not visible", {}, what_is_on_screen, "Checking the screen"),
+    Tool("is_open", "Whether a program, file or page is open now and whether he can see it. Always use it before saying that something is or is not open", {"name": "its name, for example KCalc or report.pdf"}, is_open, "Looking whether it is open"),
     Tool("show_page", "Open a website that you made earlier, by its name or “newest”. Use it for find, bring, open, show and refresh. It never makes a new one", {"which": "words of its name, for example Freya blog, or newest"}, show_page, "Bringing the page"),
     Tool("press_button", "Press a button or switch of your own window by the words on it, for anything that visit cannot do. The names that are there now stand in what you know about your window", {"name": "the words on it, for example Newest, Lines, Take apart"}, press_button, "Pressing it"),
     Tool("close_view", "Close something that is open inside your own window: a page, file, folder, picture or view", {"what": "its name or kind, or leave out for the one in front (optional)"}, close_view, "Closing it"),

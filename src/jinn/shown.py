@@ -215,7 +215,7 @@ async def answer(brain_: Any, session: str, text: str, picture: Any, emit: Any, 
         model = await brain.fitting(brain.MODEL)
         stream = brain._ollama([{"role": "system", "content": system}, {"role": "user", "content": ask, "images": [await asyncio.to_thread(small, image, 768)]}], [], model, quick=True)
         async for piece in stream:
-            if isinstance(piece, str) and (piece := brain._FOREIGN.sub("", piece)):
+            if isinstance(piece, str) and (piece := brain._ours(piece)):
                 said += piece
                 await emit({"type": "delta", "text": piece})
         if len(said) == before:

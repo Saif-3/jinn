@@ -932,6 +932,23 @@
     end();
   }
 
+  // ── One mouth ─────────────────────────────────────────────────────────
+  // Two voices can come from here: the one of this computer, and the one of Live. They have one mouth between them (29 Dec
+  // 2026: "two voices come at the same time"). Whoever wants to speak waits until the other has ended, and Live, which is
+  // answering him this moment, goes first. What Live was saying stays in this one row also when its line is laid anew.
+  const lips = { playing: [], ends: 0 };
+  const own = () => Boolean(out.ctx) && out.ends > out.ctx.currentTime + 0.05; // the voice of this computer is heard now
+  async function quietLips(signal) {
+    while (lips.playing.length && !signal.aborted) await new Promise((go) => setTimeout(go, 70));
+  }
+  /** While Live is on it says everything, so that there is one voice only. Gives false when Live is not there. */
+  function liveSays(text) {
+    const line = talk?.live?.ready && talk.live.line;
+    if (!line || line.readyState !== 1) return false;
+    line.send(JSON.stringify({ do: "text", text: `[program] Tell him this now, in his language, in one short sentence: ${text}` }));
+    return true;
+  }
+
   // How long making a voice takes, for each second of voice, on this laptop and right now. Learned from every piece.
   let effort = Math.min(1.5, Math.max(0.2, Number(recall("jinn.effort", "0.5")) || 0.5));
   const BREATH = { ".": 0.2, "!": 0.2, "?": 0.24, "।": 0.2, ",": 0.09, ";": 0.12, ":": 0.14 };
@@ -944,6 +961,8 @@
     unlockSound();
     if (out.ctx.state !== "running") await Promise.race([out.ctx.resume(), new Promise((go) => setTimeout(go, 1500))]);
     if (out.ctx.state !== "running") throw new Error("the sound could not be started");
+    await quietLips(speaker.signal);
+    if (speaker.signal.aborted) return;
     const buffer = out.ctx.createBuffer(1, levels.samples.length, levels.rate), source = out.ctx.createBufferSource();
     buffer.copyToChannel(levels.samples, 0);
     source.buffer = buffer;
@@ -1493,7 +1512,7 @@
         if (timer.ends > Date.now()) { const at = box.querySelector(".timer b"); if (at) at.textContent = `Timer: ${left()}`; const small_ = $("clock").querySelector("small"); if (small_) small_.textContent = `Timer ${left()}`; return; }
         stopTimer(), box.hidden || draw();
         note(`Your ${minutes} minutes are over.`);
-        if (voiceOn && !run) { const mine = (run = { abort: new AbortController(), text: "", answered: true, rows: [] }); mine.speaker = makeSpeaker(() => run === mine && setState("speak", "Speaking")), refresh(); mine.speaker.say(`Saif, your ${minutes} minutes are over.`).then(() => run === mine && ((run = null), rest(), refresh())); }
+        if (voiceOn && !run && !liveSays(`His ${minutes} minutes are over.`)) { const mine = (run = { abort: new AbortController(), text: "", answered: true, rows: [] }); mine.speaker = makeSpeaker(() => run === mine && setState("speak", "Speaking")), refresh(); mine.speaker.say(`Saif, your ${minutes} minutes are over.`).then(() => run === mine && ((run = null), rest(), refresh())); }
       }, 500) };
     }
     document.addEventListener("pointerdown", (event) => !box.hidden && !box.contains(event.target) && !$("clock").contains(event.target) && close(), { capture: true });
@@ -1556,6 +1575,7 @@
     follow();
     if (small()) unfold(true);
     if (!voiceOn || !talk) return void (small() || caption.write(text));
+    if (liveSays(text)) return;
     const mine = (run = { abort: new AbortController(), text: "", answered: true, rows: [] });
     mine.speaker = makeSpeaker(() => run === mine && setState("speak", "Speaking"));
     refresh();
@@ -1589,7 +1609,7 @@
   addEventListener("focus", () => gone && performance.now() - gone > 300000 && lookWho());
   /** One sentence by itself, also outside a conversation: the teacher's words. Never into an answer. */
   async function speakAlone(text) {
-    if (!voiceOn || (run && !run.alone) || !text) return;
+    if (!voiceOn || (run && !run.alone) || !text || liveSays(text)) return;
     run?.speaker.stop();
     unlockSound();
     const mine = (run = { abort: new AbortController(), text: "", answered: true, rows: [], alone: true });
@@ -1961,7 +1981,8 @@
         } else if (event.type === "done") {
           finished = true;
           current.turn = event.turn;
-          if (live && voiceOn && !event.online && answer.trim() && !maybeMusic) (current.speaker = makeSpeaker(() => run === current && setState("speak", "Speaking"))), current.speaker.add(answer);
+          // Live is told every answer and says it itself. Only when nothing may go online is it kept from Live, and then this computer says it.
+          if (live && voiceOn && settings.share !== true && !event.online && answer.trim() && !maybeMusic) (current.speaker = makeSpeaker(() => run === current && setState("speak", "Speaking"))), current.speaker.add(answer);
           if (!small() && !page.classList.contains("talking")) { // short answers stand under the Orb; a long one needs a page
             if (answer.length > 420 || /```|\$\$|\n\s*(?:[-*]|\d+[.)])\s/.test(answer)) converse(true);
             else if (!voiceOn) caption.write(answer.trim());
@@ -2048,10 +2069,10 @@
   // The page only carries sound: what he says goes out while he talks, what comes back is played at once.
   // A question of Jinn before something serious is still heard by the ears of this computer.
   function goLive(mine, again = 0) {
-    const line = new WebSocket(`ws://${location.host}/api/live`), live = { line, ready: false, playing: [], ends: 0, his: null, own: null, asked: new Set(), tail: 0, open: false, held: mine.live?.held || [] };
+    const line = new WebSocket(`ws://${location.host}/api/live`), live = { line, ready: false, his: null, own: null, asked: new Set(), tail: 0, open: false, held: mine.live?.held || [] };
     line.binaryType = "arraybuffer";
     mine.live = live;
-    const hush = () => { live.playing.splice(0).forEach((s) => { s.onended = null; try { s.stop(); } catch { /* over already */ } }), (live.ends = 0), (voiceLevels = null), music.room(false); };
+    const hush = () => { lips.playing.splice(0).forEach((s) => { s.onended = null; try { s.stop(); } catch { /* over already */ } }), (lips.ends = 0), (voiceLevels = null), music.room(false); };
     live.hush = hush;
     const over = (why) => {
       if (talk !== mine || mine.live !== live) return;
@@ -2113,24 +2134,25 @@
       if (!live.asked.delete(live.wish)) return go(false);
       live.later = live.wish;
       line.send(JSON.stringify({ do: "ask", id: live.wish, say }));
-      const quiet = () => (live.playing.length ? setTimeout(quiet, 120) : ((live.said = null), go(true)));
+      const quiet = () => (lips.playing.length ? setTimeout(quiet, 120) : ((live.said = null), go(true)));
       live.said = () => setTimeout(quiet, 150);
       setTimeout(() => live.said && ((live.said = null), go(true)), 7000);
     });
     function sing(pcm) {
       if (question?.ready || !voiceOn || live.mute) return;
       unlockSound();
+      if (own()) run?.speaker?.stop(), (out.ends = 0); // Live answers him now: the other voice stops in the middle of its word
       const samples = Float32Array.from(pcm, (v) => v / 32768), buffer = out.ctx.createBuffer(1, samples.length, 24000), source = out.ctx.createBufferSource();
       buffer.copyToChannel(samples, 0), (source.buffer = buffer), source.connect(out.gain);
-      const start = Math.max(out.ctx.currentTime + (live.playing.length ? 0.01 : 0.06), live.ends);
-      live.ends = start + buffer.duration, source.start(start);
+      const start = Math.max(out.ctx.currentTime + (lips.playing.length ? 0.01 : 0.06), lips.ends);
+      lips.ends = start + buffer.duration, source.start(start);
       const step = Math.floor(24000 / SOUND_FPS), loud = [], bands = [];
       for (let i = 0; i + step <= samples.length; i += step) { let sum = 0; for (let j = i; j < i + step; j += 4) sum += samples[j] ** 2; loud.push(Math.min(1, Math.sqrt((sum * 4) / step) * 4.2)), bands.push(tones(samples, i, i + step, 24000).map((v) => Math.min(1, Math.sqrt(v) * 6))); }
       const levels = { loud, bands, samples, rate: 24000, start, long: buffer.duration };
-      if (!live.playing.length) music.room(true), setState("speak", "Speaking"), hearVoice();
-      live.playing.push(source);
-      setTimeout(() => live.playing.includes(source) && ((voiceLevels = levels), hearVoice()), Math.max(0, (start - out.ctx.currentTime) * 1000));
-      source.onended = () => { live.playing.splice(live.playing.indexOf(source), 1); if (voiceLevels === levels) voiceLevels = null; if (!live.playing.length) music.room(false), run || setState("listen", "Live"); };
+      if (!lips.playing.length) music.room(true), setState("speak", "Speaking"), hearVoice();
+      lips.playing.push(source);
+      setTimeout(() => lips.playing.includes(source) && ((voiceLevels = levels), hearVoice()), Math.max(0, (start - out.ctx.currentTime) * 1000));
+      source.onended = () => { lips.playing.splice(lips.playing.indexOf(source), 1); if (voiceLevels === levels) voiceLevels = null; if (!lips.playing.length) music.room(false), run || setState("listen", "Live"); };
     }
   }
   /** One piece of sound for Live: only while somebody talks, with a little before and after it. */
@@ -2481,7 +2503,7 @@
     // is heard by the server a moment later (isVoice), so a noise that gets through here says nothing.
     const base = Math.max(mine.recent.length < frames(0.8) ? 0.024 : 0.0045, Math.min(0.045, floor * 1.75 + 0.0015)), over = Math.max(base, mine.learned > frames(1.5) ? Math.min(0.2, mine.echoes * played * 1.2) : Math.min(0.09, mine.echo * 1.7));
     // Until the line to Google stands what he says is kept and sent then, so that one brain and one voice answer.
-    if (mine.live && !question && !mine.turn) return liveFrame(mine, chunk, loudness, speaking || mine.live.playing.length ? over : base, speaking);
+    if (mine.live && !question && !mine.turn) return liveFrame(mine, chunk, loudness, speaking || lips.playing.length ? over : base, speaking);
     let turn = mine.turn;
     const limit = turn ? base * 0.7 : speaking ? over : base;
     // One hit on a key can be louder than a vowel. Until speech has begun its peak is cut down.
