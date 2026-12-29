@@ -433,7 +433,7 @@ def test_open_models_are_not_open_windows(tmp_path, said):
 @pytest.mark.parametrize(("said", "tool"), [
     ("Remember that my physics exam is on 12 February", "remember"), ("আমার প্রিয় রং নীল, মনে রাখো", "remember"), ("my exam was moved to 20 February, remember that", "remember"), ("do you remember my exam?", ""), ("What do you remember about me?", ""),
     ("forget my favourite colour", "forget"), ("research solid state batteries", "research"), ("ব্যাটারি নিয়ে রিসার্চ করো", "research"), ("I read a research paper today", ""), ("Which AI models are the best now for code that are open?", "model_ranking"),
-    ("ফ্রি AI কী কী আছে?", "open_helper"), ("memory check", "memory_check"), ("take a screenshot", "take_screenshot"), ("open my downloads", ""), ("what is the best biryani in Dhaka?", ""),
+    ("Who is the prime minister of Bangladesh now?", "web_search"), ("বাংলাদেশের প্রধানমন্ত্রী কে?", "web_search"), ("price of gold today", "web_search"), ("who is this guy?", ""), ("ফ্রি AI কী কী আছে?", "open_helper"), ("memory check", "memory_check"), ("take a screenshot", "take_screenshot"), ("open my downloads", ""), ("what is the best biryani in Dhaka?", ""),
 ])  # fmt: skip
 def test_a_plain_order_goes_to_its_own_tool(said, tool):
     from jinn import brain

@@ -839,15 +839,17 @@ def remember(files: Files, fact: str) -> Result:
 
 def forget(files: Files, about: str, forever: str = "") -> Result:
     gone = MEMORY.remove(about, forever=bool(re.search(r"(?i)yes|true|forever|complete|পুরো|চির", forever)))
-    if not gone:
-        raise ToolError("Nothing like that is in my memory")
+    if not gone:  # he said it in English and it was kept in Bangla, or in other words
+        rows = [f["fact"] for f in MEMORY.facts()][-60:]
+        raise ToolError("Nothing in memory has these words. " + (f"What is there: {' | '.join(rows)}. If one of them is what he means, call forget again with its exact words" if rows else "The memory is empty"))
     return Result(f"Forgotten: {'; '.join(gone)}", f"Forgot {len(gone)} thing(s).", "Forgotten", gone)
 
 
 def bring_back(files: Files, about: str) -> Result:
     back = MEMORY.bring_back(about)
     if not back:
-        raise ToolError("Nothing like that is in the archive")
+        rows = list(dict.fromkeys(r["fact"] for r in MEMORY.archive()))[-40:]
+        raise ToolError("Nothing in the archive has these words. " + (f"What is there: {' | '.join(rows)}. If one of them is what he means, call bring_back again with its exact words" if rows else "The archive is empty"))
     return Result(f"Remembered again: {'; '.join(back)}", title="Remembered again", items=back)
 
 

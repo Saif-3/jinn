@@ -270,7 +270,7 @@ def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
 
 
 _SEVERAL = re.compile(_nfc(r"(?i)তারপর|এরপর|দুই(?:টা|টি|টো)|তিন(?:টা|টি)|চার(?:টা|টি)|\b(?:then|two|three|four|both|each)\b"))
-_LEAK = re.compile(r"\s*\((?:Reply|Answer|Write) in (?:natural )?(?:Bengali|English)[^)]*\)")
+_LEAK = re.compile(r"^\s*বাংলা(?:য়| ভাষায়)? উত্তর[^।\n]{0,40}(?:অনুমোদিত|দেওয়া হলো|দিচ্ছি)।\s*|\s*\((?:Reply|Answer|Write) in (?:natural )?(?:Bengali|English)[^)]*\)")
 _PAST = re.compile(_nfc(r"(?i)\b(did|done|have you|has|earlier|before|previous(?:ly)?|last|repeat|again|what (?:were|was)|remember)\b|করেছ|করলা|করলে|কী কর|কি কর|আগে|আবার বল|বলছ|বলেছ"))
 # "I opened it" without having called anything: the most annoying mistake of all.
 _CLAIM = re.compile(
@@ -383,6 +383,8 @@ _DEMANDS = [
         (r"\b(?:free|other) ai(?:s| tools?| apps?| sites?)?\b|(?:ফ্রি|অন্য) (?:এ ?আই|ai)|\bopen (?:freebuff|pinokio|clip ?champ|perchance|duck\.?ai|lm ?studio|whisper ?web|upscayl|meta ai)\b", {"open_helper"}),
         (r"\bmemory (?:check|test)\b|\bcheck (?:your|the) memory\b|মেমোরি (?:চেক|টেস্ট|পরীক্ষা)", {"memory_check"}),
         (r"\b(?:examine|test) (?:your|yourself|your own)(?: brain| mind)?\b|\bblind (?:exam|test)\b|নিজের পরীক্ষা|(?:ব্রেইন|ব্রেন) ?(?:টেস্ট|পরীক্ষা)", {"brain_exam"}),
+        (r"\bwho(?:['’]?s| is| are)\b.{0,40}\b(?:prime minister|president|chief (?:adviser|advisor|minister|justice)|minister|ceo|king|queen|captain|coach|governor|mayor|champion|chairman|owner)\b|\b(?:current|latest|newest|today['’]?s|right now)\b.{0,40}\b(?:price|version|rate|score|ranking|law|rule|record|release|news|prime minister|president)\b|\b(?:price|rate) of .{2,40}\b(?:now|today)\b"
+         r"|(?:প্রধানমন্ত্রী|রাষ্ট্রপতি|প্রধান উপদেষ্টা|মন্ত্রী|অধিনায়ক|ক্যাপ্টেন|সিইও|মেয়র) (?:এখন )?কে\b|(?:এখন|বর্তমান|আজকের|সর্বশেষ).{0,30}(?:প্রধানমন্ত্রী|রাষ্ট্রপতি|দাম|রেট|ভার্সন|স্কোর|আইন|খবর)", {"web_search"}),
         (r"\b(?:take|make|capture)\b.{0,16}\bscreen ?shot\b|স্ক্রিনশট (?:নাও|তোলো|তুলো|নিয়ে)", {"take_screenshot"}),
     )
 ]
