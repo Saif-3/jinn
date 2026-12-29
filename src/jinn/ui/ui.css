@@ -877,7 +877,7 @@ body.roomy > #sheet::after { content: ""; position: absolute; inset: 0; z-index:
 #bench > header b { font-size: 20px; }
 #bench input[type="range"] { appearance: none; height: 26px; background: linear-gradient(90deg, #f6e7c8, #7cd8ff) 0 50% / 100% 4px no-repeat; border-radius: 9px; cursor: ew-resize; }
 #bench input[type="range"]::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border: 5px solid #0a1a33; border-radius: 50%; background: #fff8e8; box-shadow: 0 0 0 1.5px #f6e7c8, 0 3px 12px #000a; }
-#bench .parts { top: 104px; bottom: 26px; left: 18px; width: 220px; padding: 13px 8px 10px 13px; border-radius: 18px; background: linear-gradient(165deg, #11274ab3, #071327cc); box-shadow: inset 0 0 0 1px #a9d2ff21; }
+#bench .parts { top: 104px; bottom: auto; max-height: calc(100% - 130px); left: 18px; width: 220px; padding: 13px 8px 10px 13px; border-radius: 18px; background: linear-gradient(165deg, #11274ab3, #071327cc); box-shadow: inset 0 0 0 1px #a9d2ff21; }
 #bench .parts > b { display: flex; justify-content: space-between; padding: 0 11px 3px 4px; color: var(--text); font-size: 15px; font-weight: 610; } #bench .parts > b small { color: #8fb4dc; font-size: 14px; font-weight: 560; }
 #bench .one button { min-height: 34px; } #bench .one button:first-child { display: flex; align-items: center; gap: 10px; padding: 4px 8px; font-size: 14.5px; }
 #bench .one i, #bench .tags i { flex: none; width: 9px; height: 9px; border-radius: 3px; box-shadow: inset 0 0 0 1px #ffffff52; }
