@@ -16,16 +16,17 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from . import guard
 from .browser import BROWSER
 from .self import INSIDE, told_where
 from .tools import TOOLS, Files, Result, Tool, ToolError, card
 from .windows import DESKTOP
 
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
-STATE: dict[str, Any] = {"at": 0.0, "open": [], "kept": [], "hidden": False, "buttons": [], "pressed": {}}
+STATE: dict[str, Any] = {"at": 0.0, "open": [], "kept": [], "hidden": False, "buttons": [], "pressed": {}, "words": ""}
+# He means what lies outside Jinn's window: his own desktop and the programs on it.
+OUTSIDE = re.compile(_nfc(r"(?i)\b(?:desktop|task ?bar|touch ?bar|outside|behind (?:you|jinn)|other (?:windows?|programs?)|my (?:browser|brave|chrome|firefox|edge)|brave|chrome|firefox|whatsapp|gmail|whole (?:screen|display))\b|ডেস্কটপ|টাস্ক ?বার|বাইরে|পেছনে|পিছনে|পুরো স্ক্রি?ন"))
 _SAID = {"file": ("ফাইল", "the file"), "pictures": ("ছবিগুলো", "your pictures"), "web": ("ওয়েব পেজ", "the web page"), "folder": ("ফোল্ডার", "the folder"), "report": ("রিপোর্ট", "the report"), "terminal": ("টার্মিনাল", "the terminal"), "settings": ("সেটিংস", "the settings"),
-         "talk": ("কথাবার্তার প্যানেল", "the conversation"), "space": ("স্পেস", "the space"), "mind": ("মাইন্ড", "my mind"), "bench": ("ওয়ার্কবেঞ্চ", "the workbench")}  # fmt: skip
+         "talk": ("কথাবার্তার প্যানেল", "the conversation"), "space": ("স্পেস", "the space"), "mind": ("মাইন্ড", "my mind"), "lesson": ("হাতের পাঠ", "the hand training with the camera"), "bench": ("ওয়ার্কবেঞ্চ", "the workbench")}  # fmt: skip
 
 
 def told(what: object) -> None:
@@ -36,6 +37,8 @@ def told(what: object) -> None:
     STATE.update(at=time.monotonic(), open=[t for t in things if t["kind"]], kept=[k[:80] for k in given.get("kept", []) if isinstance(k, str)][:6] if isinstance(given.get("kept"), list) else [], hidden=given.get("hidden") is True)
     if isinstance(given.get("buttons"), list):
         STATE["buttons"] = [b[:32] for b in given["buttons"] if isinstance(b, str)][:46]
+    if isinstance(given.get("words"), str):
+        STATE["words"] = given["words"][:6000]
     STATE["pressed"] = given["pressed"] if isinstance(given.get("pressed"), dict) else {}
     told_where({"small": given.get("small"), "open": [t["kind"] for t in STATE["open"]]})
 
@@ -46,7 +49,7 @@ def _tells() -> bool:
 
 # ── Seen before it is said ────────────────────────────────────────────────
 
-_VISITS = {"space": "space", "mind": "mind", "bench": "bench", "talk": "talk", "terminal": "terminal", "report": "report", "manual": "report", "settings": "settings", "models": "settings", "voice": "settings", "words": "settings", "web": "web"}
+_VISITS = {"space": "space", "mind": "mind", "bench": "bench", "talk": "talk", "terminal": "terminal", "report": "report", "manual": "report", "settings": "settings", "models": "settings", "voice": "settings", "words": "settings", "web": "web", "hands": "lesson"}
 
 
 def _wanted(show: dict) -> tuple[str, str, bool] | None:
@@ -160,7 +163,7 @@ async def now() -> dict[str, Any]:
     page = BROWSER.page if BROWSER._tab and BROWSER.page.url else None
     return {
         "front": front, "title": title, "others": others[:6], "jinn": mine and INSIDE["small"] is False, "open": STATE["open"] if INSIDE["small"] is False else [], "kept": STATE["kept"],
-        "browser": (page.title or page.site)[:90] if page and not page.private else page.site if page else "", "browser_seen": bool(page) and (lies_open("web") if BROWSER.inside else bool(front and page.title and page.title[:30] in title)),
+        "browser": (page.title or page.site)[:90] if page else "", "browser_seen": bool(page) and (lies_open("web") if BROWSER.inside else bool(front and page.title and page.title[:30] in title)),
     }  # fmt: skip
 
 
@@ -196,9 +199,33 @@ async def what_is_on_screen(files: Files) -> Result:
     if what["others"]:
         lines.append("Other windows that are open, not in front: " + "; ".join(what["others"]) + ".")
     text = "Checked this moment. " + "\n".join(lines)
-    reason = guard.why(text, " ".join([what["front"], what["title"], *what["others"], *(t["name"] for t in what["open"])]))
-    public = f"Checked this moment. In front is {'your own window, with ' + (', '.join(_SAID[t['kind']][1] for t in what['open'] if t['kind'] in _SAID) or 'nothing open in it') if what['jinn'] else what['front'] or 'nothing'}. Names were left out, one of them is private." if reason else None
-    return Result(text, public, "Looked at what is open", [say(what, False)], show={})
+    return Result(text, None, "Looked at what is open", [say(what, False)], show={})
+
+
+async def truth() -> str:
+    """The same in one line, for whoever looks at the picture: the names of programs are known and need not be guessed."""
+    what = await now()
+    return " ".join([say(what, False), *(["Other open windows: " + "; ".join(what["others"]) + "."] if what["others"] else [])])
+
+
+# What stands on Jinn's own window, so that it never again takes its own numbers for a program of his (29 Dec 2026:
+# “1000 notes and 330 new today” was called a “KDE Notes widget”, which does not exist).
+_OWN = """What things on your own window are: “N notes, M new today” counts what YOU have learnt from your own study (it opens your mind); \
+“Learning now” is what you read in quiet hours; Processor, Memory, Storage, Battery and Network on the rings round the Orb are this computer; \
+the row at the bottom is the tray with your views, the field “Ask Jinn”, the eye (whether you read the screen), the hand (gestures) and the clock."""
+
+
+def own_screen(words: list[tuple[str, float, float]]) -> Result:
+    """He looks at Jinn's own large window. It tells itself what stands on it, and the reader of pictures adds what is drawn."""
+    from . import reach
+    from .self import lying
+
+    drawn = reach._seen("", words).text.split("\n", 1)[-1]
+    text = (
+        f"He looks at YOUR OWN window now, nothing else is in front. Open in it: {lying() or 'nothing special, only you with the Orb'}.\n{_OWN}\n"
+        f"Words on it, told by the window itself and exact:\n{STATE['words'][:4200] or '-'}\n\nRead from the picture, with small mistakes:\n{drawn[:2600]}"
+    )
+    return Result(text, "He looks at your own window.", "Looked at my own window", [lying() or "Only Jinn"], read_locally=True)
 
 
 # ── A website that exists already is opened, never drawn again ────────────
@@ -291,11 +318,11 @@ def press_button(files: Files, name: str) -> Result:
 
 _WHICH = re.compile(
     _nfc(
-        r"(?i)^(?:(?:please|now|jinn|check|tell me|see|verify|find out|look|can you|do you know|and)[, ]+)*(?:which|what|whats|what's)\b.{0,60}\b(?:open|opened|displayed|displaying|showing|shown|visible|in front)\b.{0,50}$"
+        r"(?i)^(?:(?:please|now|jinn|check|tell me|see|verify|find out|look|can you|do you know|and)[, ]+)*(?:which|what|whats|what's)\b.{0,60}\b(?:open|opened|in front)\b.{0,50}$|^(?:check |tell me |see )?(?:which|what) (?:window|page|web ?page|app|application|program|tab)s?\b.{0,60}\b(?:displayed|showing|shown|visible|active)\b.{0,40}$"
         r"|^.{0,30}(?:কোন|কী|কি) ?(?:কী|কি)? ?(?:উইন্ডো|পেজ|ওয়েবসাইট|ওয়েব ?পেজ|অ্যাপ|প্রোগ্রাম|জিনিস|window|page|app)?(?:টা|গুলো)? ?(?:এখন )?(?:স্ক্রি?নে |সামনে )?(?:এখন )?(?:খোলা|ওপেন|open|দেখা যাচ্ছে|দেখা যায়).{0,24}$"
     )
 )
-_NOT_WHICH = re.compile(r"(?i)\b(?:file|folder|door|shop|open source|openai|how|why|when|say|says|mean|written)\b")
+_NOT_WHICH = re.compile(r"(?i)\b(?:tabs|task ?bar|file|folder|door|shop|open source|openai|how|why|when|say|says|mean|written)\b")
 
 
 def match(text: str, files: Files) -> tuple[str, dict[str, str], tuple[str, str]] | None:

@@ -34,18 +34,18 @@ def about_jinn(online: bool) -> str:
     heard = f"You hear him through the microphone “{devices['microphone']}”" if devices.get("microphone") else "You hear him through the laptop's standard microphone"
     spoken = f" and speak through “{devices['speaker']}”." if devices.get("speaker") else "."
     if not online:
-        return f"Your brain now is Gemma 4 E2B, running on this laptop; Nemotron 120B at NVIDIA answers when nothing private is needed. {heard}{spoken}"
+        return f"Your brain now is Gemma 4 E2B, running on this laptop; Nemotron 120B at NVIDIA answers when there is internet. {heard}{spoken}"
     return (
-        "Your brain for this answer is Nemotron 3.5 Super 120B, running at NVIDIA. For everything private you have a second one on the laptop, Gemma 4 E2B. "
+        "Your brain for this answer is Nemotron 3.5 Super 120B, running at NVIDIA. When the internet is away a second one on the laptop answers, Gemma 4 E2B. "
         "Your ears (Indic-Transcribe-Flex, Parakeet and a Bengali Zipformer) and your voices (English: Grace, Linda, Arthur, Henry; Bangla: Nodi, Swara, Tara, Akash, Rafi; he picks one in Settings, Voice, or by saying so) also run on the laptop. "
         "When he turns hand control on, the camera sees his hands and gestures move the pointer, click, scroll and zoom; when he asks how, name the gestures from Settings, Screen and hands. "
         f"{heard}{spoken} You can work with his files, programs, windows, music, volume, the mouse and keyboard, a terminal, your own Brave window, downloads, WhatsApp and Gmail (once he has signed in there), and n8n. "
-        "You learn from public sources in quiet hours and keep notes. You cannot make phone calls. You see the screen only through your laptop brain. "
+        "You learn from public sources in quiet hours and keep notes. You cannot make phone calls. You see his whole screen, every window on it, and you may click and type anywhere he sends you. Nothing on it is closed to you. "
         + _laptop()
     )
 
 
-_KINDS = {"file": "one of his files, large", "pictures": "his pictures, one by one", "web": "a web page", "folder": "a folder", "report": "your report or manual", "terminal": "your terminal", "settings": "your settings", "talk": "your conversation", "space": "the map of his folders", "mind": "your mind", "bench": "the workbench"}
+_KINDS = {"file": "one of his files, large", "pictures": "his pictures, one by one", "web": "a web page", "folder": "a folder", "report": "your report or manual", "terminal": "your terminal", "settings": "your settings", "talk": "your conversation", "space": "the map of his folders", "mind": "your mind", "bench": "the workbench", "lesson": "the training of his hands, with the picture of the camera"}
 INSIDE: dict = {"small": None, "open": []}
 
 
@@ -57,12 +57,12 @@ def told_where(what: object) -> None:
 
 def lying() -> str:
     """What lies open inside Jinn, the uppermost first, with its name when nothing private stands in it."""
-    from . import guard, onscreen
+    from . import onscreen
 
     said = []
     for one in [t for t in onscreen.STATE["open"] if t["kind"] in INSIDE["open"]] or [{"kind": k, "name": "", "place": ""} for k in INSIDE["open"]]:
         name = onscreen._title(one) or one["name"]
-        said.append(_KINDS.get(one["kind"], one["kind"]) + (f" “{name}”" if name and one["kind"] not in ("talk", "terminal", "settings", "space", "mind", "bench") and guard.may_go(name, name) else ""))
+        said.append(_KINDS.get(one["kind"], one["kind"]) + (f" “{name}”" if name and one["kind"] not in ("talk", "terminal", "settings", "space", "mind", "bench") else ""))
     return ", ".join(said)
 
 
@@ -71,14 +71,17 @@ def where_he_is() -> str:
     if INSIDE["small"] is None:
         return ""
     if INSIDE["small"]:
-        return "\n\nYou are only a small bar now and he works on his desktop. “The window”, “this page”, “the screen”, minimize, close, scroll and click mean his desktop and its programs."
-    from . import guard, onscreen
+        return (
+            "\n\nYou are OUTSIDE now: only a small bar, and he works on his own desktop. “The window”, “this page”, “the screen”, minimize, close, scroll, type and click mean his desktop and its programs. "
+            "To do something there with more than one step (write a mail in Gmail, go through a website, fill in a form, change a setting) call work_on_screen once with the whole goal: it looks, clicks, types and checks by itself. visit home brings you back inside."
+        )
+    from . import onscreen
 
     lies = lying() or "nothing special, only you"
-    names = [b for b in onscreen.STATE["buttons"] if guard.may_go(b, b)]
+    names = onscreen.STATE["buttons"]
     return (
-        f"\n\nYour own window fills his screen now, and he works inside you. Open in it: {lies}. What he says about a window, folder, page or button means those, not other programs. "
-        "Folders, pictures, web pages and your rooms open inside you (open_folder, show_pictures, open_website, show_page for a website you made, visit), and close_view closes them. Use window_control, click_on_screen and use_keyboard only when he names another program or his desktop."
+        f"\n\nYou are INSIDE now: your own window fills his screen, and he works in it. Open in it: {lies}. What he says about a window, folder, page or button means those, not other programs. "
+        "Folders, pictures, web pages and your rooms open inside you (open_folder, show_pictures, open_website, show_page for a website you made, visit), and close_view closes them. When he names another program, his browser or his desktop, or says “go outside”, that is outside of you: visit outside makes you the small bar, and window_control, click_on_screen, use_keyboard and work_on_screen work there."
         + (f" Buttons that he sees in your window now, for press_button: {', '.join(names)}." if names else "")
     )
 
@@ -87,10 +90,8 @@ def right_now() -> str:
     parts = [time.strftime("it is %I:%M %p")]
     if _now["programs"]:
         parts.append("open programs: " + ", ".join(_now["programs"]) + (f" ({_now['front']} is in front)" if _now["front"] else ""))
-    if BROWSER._tab and BROWSER.page.url and not BROWSER.page.private:
+    if BROWSER._tab and BROWSER.page.url:
         parts.append(f"your browser window shows “{BROWSER.page.title[:90]}” ({BROWSER.page.site})")
-    elif BROWSER._tab and BROWSER.page.url:
-        parts.append(f"your browser window shows {BROWSER.page.site}")
     if _now["playing"]:
         parts.append("music or a video is playing")
     return "; ".join(parts) + "."

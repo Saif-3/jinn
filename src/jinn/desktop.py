@@ -162,6 +162,12 @@ class Window(QWebEngineView):
         elif what == "region" and self.shape == "small":
             left, top, width, height = wish["region"]
             self.setMask(QRegion(left, top, width, height))  # clicks beside the bar go to what lies under it
+        elif what == "down":  # into the taskbar
+            self.showMinimized()
+            kwin(_OURS + "for (const w of mine) if (w.caption.startsWith('Jinn') && !w.caption.startsWith('Jinn mark')) w.minimized = true;")
+        elif what == "up":
+            if self.isMinimized() or not self.isVisible():
+                self.called()
         elif what == "paste":
             self.paste()
         elif what == "again":  # another way of drawing: start.py opens the window once more

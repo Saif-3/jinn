@@ -532,6 +532,7 @@
         if (lie?.file) lie.model = `/api/file?session=${session}&n=${lie.file}&large=1`;
         if (event.show?.key) setTimeout(() => showKey(event.show.key), 500);
         if (event.show?.view) setTimeout(() => look(event.show.view, lie || true), 700);
+        if (event.show?.copy) navigator.clipboard.writeText(event.show.copy).then(() => note("The path is copied.", true)).catch(() => {});
         if (event.show?.press) inside.push(event.show.press);
         if (event.show?.shut) inside.shut(event.show.shut);
         if (event.show?.visit) visit(event.show.visit, event.show.close);
@@ -548,6 +549,12 @@
         if (event.items.length && !one) line.append(h("details", null, h("summary", null, `Show ${event.items.length} lines`), h(".", null, event.items.join("\n"))));
         if (line.tool === "run_command" && event.ok) terminal.show(event.title.replace(/^\$ /, ""), event.items.join("\n"));
         follow(near);
+      },
+      /** How far a long piece of work is. */
+      progress(event) {
+        const line = rows[event.id];
+        if (line) line.children[1].textContent = `${event.title}…`;
+        if (event.visit) visit(event.visit);
       },
       /** It was done, but the server does not see it on this screen. */
       unseen(event) {
@@ -1148,6 +1155,7 @@
         rooms.gallery.on && { kind: "pictures", name: "Pictures", words: "pictures?|photos?|images?|screen ?shots?|gallery|folder|ছবি|স্ক্রিনশট|গ্যালারি", back: rooms.gallery.keep(), close: () => rooms.gallery.close() },
         rooms.web.on && { kind: "web", name: rooms.web.now.title || "Web", url: rooms.web.now.url, words: "web(?: ?(?:page|site))?|browser|internet|page|site|youtube|ওয়েব|ব্রাউজার|ইন্টারনেট|পেজ", close: () => rooms.web.close(), back: () => rooms.web.open() },
         shelf.on && { kind: "folder", name: place.split("/").at(-1) || "Home", place, words: FOLDER, close: () => shelf.close(), back: () => shelf.open(place || "home") },
+        coach.on && { kind: "lesson", name: "Hand training", words: "camera|instructions?|instruction (?:and camera )?section|lesson|training|hand training|gestures?|signs|ক্যামেরা|ট্রেনিং|পাঠ|নির্দেশনা", close: () => coach.close(), back: () => coach.open() },
         ["settings", "key"].includes(sheetKind) && { kind: "settings", name: "Settings", words: "settings?|sheet|সেটিংস|সেটিং", close: closeSheet, back: () => go("main") },
         !paper.hidden && { kind: "report", name: paper.getAttribute("aria-label") || "Report", words: "report|manual|paper|রিপোর্ট|ম্যানুয়াল", close: () => (paper.hidden = true), back: () => (paper.hidden = false) },
         !$("terminal").hidden && { kind: "terminal", name: "Terminal", words: "terminal|টার্মিনাল", close: showTerminal, back: showTerminal },
@@ -1189,7 +1197,7 @@
         if (!list.length && PLAIN.test(what)) return drop(kept.at(-1)), show(), bn ? "বন্ধ করেছি।" : "Closed.";
       }
       if (/^(?:jinn|yourself|জিন|নিজেকে)$/.test(what)) return ""; // his own window: the desktop does that
-      if (put && !list.length && PLAIN.test(what)) return setTimeout(() => setShape("small"), 500), bn ? "আমি ছোট হয়ে যাচ্ছি।" : "I make myself small."; // nothing lies open: he means Jinn
+      if (put && !list.length && PLAIN.test(what)) return setTimeout(goAway, 400), bn ? "টাস্কবারে নেমে গেলাম। ডাকলেই আসব।" : "I am down in the taskbar. Call me and I come."; // nothing lies open: he means Jinn
       const one = list.find((o) => new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা|\\s|$)`.normalize("NFC")).test(what) || what && o.name.toLowerCase() === what) || (PLAIN.test(what) && list[0]);
       if (!one) return "";
       if (put) return down(one), bn ? `${one.name} নামিয়ে রেখেছি। নিচে বাঁয়ে নাম চাপলে আবার আসবে।` : `${one.name} is put down. Its name is at the bottom left.`;
@@ -1250,7 +1258,13 @@
     /** What really stands here now, for the server: it says "open" and "closed" only from this. */
     const report = () => ({ small: small(), hidden: document.hidden, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind, name, place, url })), kept: kept.map((k) => k.name), tray: tray.open, pressed: pressing || undefined });
     /** For the brain: also the names of the buttons that he sees now. Names of his files are not buttons. */
-    const all = () => ({ ...report(), buttons: small() ? [] : [...new Set(buttons().filter((b) => !b.closest(".tile, .card, .win, #chat, #found, #tucked, .places, .way, #output") && !HEAVY.test(b.textContent)).map((b) => (b.getAttribute("aria-label") || b.textContent || "").split(/[.|]/)[0].trim()).filter((t) => t.length > 1 && t.length < 32))].slice(0, 46) });
+    const all = () => ({ ...report(), buttons: small() ? [] : [...new Set(buttons().filter((b) => !b.closest(".tile, .card, .win, #chat, #found, #tucked, .places, .way, #output") && !HEAVY.test(b.textContent)).map((b) => (b.getAttribute("aria-label") || b.textContent || "").split(/[.|]/)[0].trim()).filter((t) => t.length > 1 && t.length < 32))].slice(0, 46), words: words() });
+    /** Everything that can be read on this window, as it stands there: no guess from a picture. */
+    function words() {
+      if (small()) return "";
+      const lies = [board.lens.card && board.lens.glass, coach.on && $("coach"), sheetKind && sheet, !paper.hidden && paper, rooms.web.on && $("web"), board.shelf.on && board.shelf.glass, stage.now === "bench" && $("bench"), !$("terminal").hidden && $("terminal"), stage.now === "mind" && $("yours"), $("hearth"), $("side"), $("corner")];
+      return lies.filter((n) => n && !n.hidden && n.getClientRects?.().length).map((n) => n.innerText.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim().slice(0, 2600)).filter(Boolean).join("\n──\n").slice(0, 6000);
+    }
     let told = "";
     const tell = () => { const now = report(), text = JSON.stringify(now); if (text !== told) (told = text), post("/api/screen", now).catch(() => (told = "")); };
     setInterval(tell, 500);
@@ -1923,6 +1937,8 @@
           steps.start(event);
         } else if (event.type === "scan") {
           stage.scan(event);
+        } else if (event.type === "progress") {
+          steps.progress(event);
         } else if (event.type === "unseen") {
           steps.unseen(event);
         } else if (event.type === "result") {
@@ -3085,8 +3101,14 @@
     if (page.classList.contains("talking")) converse(false);
     stage.aside(false);
   }
+  /** Down into the taskbar, as any window. The microphone stays with him, so a word brings it back. */
+  const goAway = () => (inWindow ? tellWindow("down") : setShape("small"));
+  const comeBack = () => inWindow && document.hidden && tellWindow("up");
   function visit(name, close = false) {
+    if (name === "away") return close ? comeBack() : void setTimeout(goAway, 700);
+    if (name === "outside") return setTimeout(() => setShape(close ? "full" : "small"), 300);
     if (small() && name !== "small") setShape("full");
+    comeBack();
     if (name === "home") return goHome();
     if (name === "tray") return tray.toggle(!close);
     if (["space", "mind", "bench"].includes(name)) return close ? stage.now === name && look(name) : (rooms.gallery.close(), rooms.web.close(), stage.now !== name && look(name));

@@ -70,7 +70,7 @@ class Learning:
         with os.fdopen(os.open(self.folder / name, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    def recent(self, count: int = 4, hours: float = 12) -> list[dict]:
+    def recent(self, count: int = 16, hours: float = 36) -> list[dict]:
         """The last turns of the latest conversation, if it was not long ago."""
         try:
             lines = (self.folder / "turns.jsonl").read_text("utf-8").splitlines()[-count:]
@@ -90,7 +90,7 @@ class Learning:
         turns = [t for t in turns if not before or t["time"] < before]
         return {"turns": turns[-most:], "more": len(turns) > most}
 
-    def record(self, turn: str, question: str, answer: str, brain: str, tools: list[str]) -> None:
+    def record(self, turn: str, question: str, answer: str, brain: str, tools: list[str], here: bool = False) -> None:
         # What he says next is the best judge of an answer. A complaint is kept for the quiet
         # hours, when study.look_back makes a lesson of it.
         from .review import asked
@@ -99,13 +99,20 @@ class Learning:
         if before and not asked(question) and time.time() - self.turns[before].get("time", 0) < 240 and protests(question) and not self.turns[before].get("judged"):
             seen = self.turns[before]
             seen["judged"] = True
+            from .journal import JOURNAL
+
+            JOURNAL.add("complaint", asked=seen["question"], answer=seen["answer"], why=question)
             self._append("mistakes.jsonl", {"id": before, "time": int(time.time()), "question": seen["question"], "answer": seen["answer"], "complaint": question})
+        elif before and time.time() - self.turns[before].get("time", 0) < 240 and praises(question):
+            from .journal import JOURNAL
+
+            JOURNAL.add("praise", asked=self.turns[before]["question"], why=question)
         self.turns[turn] = {"question": question, "answer": answer, "brain": brain, "time": time.time()}
         while len(self.turns) > 200:
             self.turns.pop(next(iter(self.turns)))
         self._append(
             "turns.jsonl",
-            {"id": turn, "time": int(time.time()), "question": question, "answer": answer, "brain": brain, "tools": tools},
+            {"id": turn, "time": int(time.time()), "question": question, "answer": answer, "brain": brain, "tools": tools, **({"here": True} if here else {})},
         )
 
     def feedback(self, turn: str, good: bool, correction: str = "") -> bool:

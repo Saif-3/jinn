@@ -26,6 +26,7 @@ import tempfile
 import time
 import unicodedata
 from collections import deque
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from difflib import SequenceMatcher
@@ -62,6 +63,11 @@ def sounds(name: str) -> str:
     for heard, letter in (("ph", "f"), ("ck", "k"), ("c", "k"), ("q", "k"), ("z", "s"), ("x", "ks"), ("w", "v"), ("y", "i"), ("ee", "i"), ("oo", "u"), ("aa", "a")):
         text = text.replace(heard, letter)
     return re.sub(r"(.)\1+", r"\1", text)
+
+
+# A long tool tells how far it is (the page shows it), and may ask him in the middle of its work.
+TELL: ContextVar[Any] = ContextVar("jinn_tell", default=None)
+ASK: ContextVar[Any] = ContextVar("jinn_ask", default=None)
 
 
 @dataclass

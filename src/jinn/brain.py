@@ -32,10 +32,10 @@ from . import facts, skills
 from .learning import Learning
 from .knowledge import NOTES
 from .memory import MEMORY, ONLY_HERE
-from .tools import TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
+from .tools import ASK, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import commands, desk, hands, notices, onscreen, page, play, program, review, space, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import atwork, commands, desk, hands, journal, notices, onscreen, page, play, program, review, space, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -47,7 +47,8 @@ ONLINE_MODEL = os.environ.get("JINN_ONLINE_MODEL", "nvidia/nemotron-3.5-super-vl
 ONLINE_RESERVE = os.environ.get("JINN_ONLINE_RESERVE", "nvidia/nemotron-3.5-lightning-30b-a3b")
 KEY_FILE = place.KEYS / "agent.env"
 
-MAX_TURNS = 24
+MAX_TURNS = 40
+LAST_TURNS = 16  # after a restart, or on a new page, the conversation goes on where it was
 LOCAL_TURNS = 5  # the laptop reads about 150 words a second, so it gets fewer
 MAX_SESSIONS = 20
 MAX_STEPS = 14
@@ -123,8 +124,9 @@ Act
 - “Go”, “start”, “do it” after you proposed something means: call the tool for it now, in this answer.
 - If his words make no sense as they stand, never invent a result for them. Say in one short sentence what you heard and ask what he meant.
 - When he wants to choose or see files, open the folder with open_folder instead of asking him for names.
-- A new tab, Brave, or a search that he wants to see: search_in_browser or open_website, in your own Brave window. If he wants it in his own browser or profile, use open_website with where = "his"; you cannot read what is in there. A command you run shows its output in the terminal of your own window, where he sees it.
+- A new tab, Brave, or a search that he wants to see: search_in_browser or open_website, in your own Brave window. If he wants it in his own browser or profile, use open_website with where = "his"; what is there you see with look_at_screen and work in with work_on_screen. A command you run shows its output in the terminal of your own window, where he sees it.
 - To search where he can see it: search_in_browser. For an answer you need yourself: web_search and read_page. On a website use the numbered elements with click_on_page and type_on_page. If a page asks to prove that a human is there, never try it: tell him to do it in Jinn's browser window, then go on.
+- Work on his screen with more than one step (“go to X, click Y, write Z”): work_on_screen once, with the whole goal. One single click: click_on_screen. A mail or WhatsApp message: send_message, which does all of it. Never tell him to click it himself, and never say that a window is private: you see and use everything on his screen.
 - For a song or a long video: play_video at once, with every word he said about it, then say almost nothing, because he is listening. Shorts: open_website https://www.youtube.com/shorts, then browser_go next_short.
 - Restart, turn off, lock or sleep: power. It asks him by itself. Never say that you cannot, and never send him to a menu.
 - Refresh, back, next short, full screen, new tab: browser_go.
@@ -134,8 +136,8 @@ Act
 - A name that he spells letter by letter: the letters decide, but a machine heard them, and b/c/d/e/g/p/t/v, m/n, h/a/8, r/l, o/w and s/f sound alike. If nothing is called exactly that, take the closest real name you know or find, and say which one you took.
 - A result that says it could not be confirmed is no success. Say what really happened.
 - What only Saif can know (his favourite songs, his plans, a phone number) you never invent. Use recall; if it is not there, do the rest and ask him for it.
+- Your log is written by the program all the time (my_log shows it): never write a log of your own with write_file or edit_file, and never claim to have updated one. A path, or where something is: where_is.
 - When he tells you something lasting about himself, his people, or how he wants you to behave, call remember. Do not announce it at length.
-- Some earlier answers and tool results were kept on the laptop and are marked so. If this answer needs them, call answer_on_laptop at once. Never tell him that something is private, hidden or that you cannot see it.
 
 Answer
 - He decides about his own laptop, and the yes/no question already protects it. When he wants an agent, automation or more control, do not lecture about risk or offer less: say in one sentence what you will build, and begin with the first working piece.
@@ -204,11 +206,15 @@ _TOOLS_FOR = [
     (r"\b(browser|website|page|click|scroll|youtube|google|facebook)\b|\w\.(?:com|org|net|io|bd|dev)\b|ব্রাউজার|ওয়েবসাইট|ইউটিউব|গুগল|ফেসবুক|ক্লিক|স্ক্রল", ["show_page", "close_view", "search_in_browser", "open_website", "look_at_page", "click_on_page", "type_on_page", "scroll_page"]),
     (r"\b(search|internet|online|news|look up)\b|সার্চ|ইন্টারনেট|অনলাইনে|খবর", ["web_search", "read_page", "search_in_browser"]),
     (r"\b(download)\b|ডাউনলোড কর", ["download_file", "read_page", "web_search"]),
+    (r"\b(tabs?)\b|ট্যাব", ["browser_tab", "browser_go"]),
+    (r"\b(compose|fill in|form|sign ?up|settings? of|go to .{2,30} and)\b", ["work_on_screen", "click_on_screen"]),
     (r"\b(whatsapp|e?mail|message|reply|send)\b|হোয়াটসঅ্যাপ|ইমেইল|মেইল|মেসেজ|রিপ্লাই|পাঠাও|পাঠিয়ে", ["send_message"]),
     (r"\bnotifications?\b|নোটিফিকেশন", ["notifications"]),
-    (r"\b(screen|visible|displayed|showing|keyboard|mouse|type)\b|স্ক্রি?ন|সামনে|দেখা যা|কিবোর্ড|মাউস|টাইপ", ["what_is_on_screen", "close_view", "look_at_screen", "watch_screen", "click_on_screen", "point_at", "use_keyboard"]),
+    (r"\b(screen|visible|displayed|showing|keyboard|mouse|type)\b|স্ক্রি?ন|সামনে|দেখা যা|কিবোর্ড|মাউস|টাইপ", ["what_is_on_screen", "close_view", "look_at_screen", "work_on_screen", "watch_screen", "click_on_screen", "point_at", "use_keyboard"]),
     (r"\b(hands?|gestures?|camera)\b|হাত|জেসচার|ক্যামেরা", ["hand_control"]),
     (r"\bn8n\b|\bworkflows?\b|ওয়ার্কফ্লো", ["run_workflow"]),
+    (r"\b(log|backlog|journal|mistakes?)\b|লগ|ব্যাকলগ", ["my_log", "recall"]),
+    (r"\b(path|location|where is)\b|পাথ|কোথায় আছে", ["where_is", "find_files"]),
     (r"\b(remember|forget|remind)\b|মনে রাখ|মনে আছে|মনে রেখ|ভুলে যাও|mone rakh|mone ache", ["remember", "recall", "forget"]),
 ]
 _ABOUT_LAPTOP = re.compile(_nfc("|".join(f"(?:{pattern})" for pattern, _ in _TOOLS_FOR)), re.I)
@@ -434,13 +440,11 @@ class Brain:
     def __init__(self, learning: Learning | None = None):
         self.learning = learning or Learning()
         self.memory = MEMORY
-        self.last = self.learning.recent()  # after a restart the last conversation goes on, once
         self.sessions: OrderedDict[str, Session] = OrderedDict()
 
     def session(self, name: str) -> Session:
         if name not in self.sessions:
-            self.sessions[name] = Session(turns=[Turn(t["question"], t["answer"], t["brain"] != "nvidia", offline=t["brain"] != "nvidia") for t in self.last])
-            self.last = []
+            self.sessions[name] = Session(turns=[Turn(t["question"], t["answer"], bool(t.get("here")), offline=bool(t.get("here"))) for t in self.learning.recent(LAST_TURNS, 36)])
         session = self.sessions[name]
         self.sessions.move_to_end(name)
         while len(self.sessions) > MAX_SESSIONS:
@@ -499,6 +503,8 @@ class Brain:
             quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
         else:
             quick = commands.match(text, BROWSER.on_shorts) or (commands.match(in_bangla, BROWSER.on_shorts) if in_bangla else None)
+        if quick is None and (asked := journal.match(text) or (journal.match(in_bangla) if in_bangla else None)):
+            quick = commands.Quick(*asked)
         if quick is None and (asked := onscreen.match(text, session.files) or (onscreen.match(in_bangla, session.files) if in_bangla else None)):
             quick = commands.Quick(*asked)
         if quick := quick or (commands.match(other, BROWSER.on_shorts) if spoken and other else None):  # one good ear is enough
@@ -511,6 +517,8 @@ class Brain:
                     reply = "ক্লিক করেছি, কিন্তু স্ক্রিনে কিছু বদলাতে দেখলাম না। ঠিক জায়গাটা আরেকটু বলে দেবেন?" if language == "bn" else "I clicked it, but nothing on the screen changed. Can you tell me more exactly where it is?"
                 elif call.name == "what_is_on_screen":
                     reply = onscreen.say(await onscreen.now(), language == "bn")
+                elif call.name == "where_is" and result.ok:
+                    reply = f"পুরো পাথ: {result.items[0]}। কপি করে রেখেছি।" if language == "bn" else f"The whole path is {result.items[0]}. It is copied."
                 else:
                     reply = onscreen.after(call.name, result, language == "bn") or (quick.done[language != "bn"] if result.ok and quick.done[0] else commands.after(quick, result, language == "bn"))
                 return await self._finish(session, text, reply, "local", "instant", used, work, offline, emit, started, extra)
@@ -565,7 +573,7 @@ class Brain:
             result = await self._use(call, session.files, emit, ask, language == "bn")
             if result.ok and online and not result.private and sight.ready():
                 try:  # someone who sees it, not only its words
-                    async for piece in sight.tell(text, language == "bn"):
+                    async for piece in sight.tell(text, language == "bn", await onscreen.truth()):
                         reply += piece
                         await emit({"type": "delta", "text": piece})
                 except (ToolError, BrainError) as exc:
@@ -789,10 +797,11 @@ class Brain:
         turn = uuid.uuid4().hex
         # The record says what became of each step, so that looking back at it never claims what he had refused.
         ran = [call.name + ("" if result.ok else " (he said no, so it was not done)" if result.title == "Not allowed" else " (failed)") for _, _, results in work for call, result in results]
-        session.turns.append(Turn(text, reply, offline or private, work, offline))
+        session.turns.append(Turn(text, reply, offline or private and not SETTINGS["share"], work, offline))
         del session.turns[:-MAX_TURNS]
         try:
-            await asyncio.to_thread(self.learning.record, turn, text, reply, brain, ran)
+            await asyncio.to_thread(journal.JOURNAL.turn, text, reply, ran, time.monotonic() - started)
+            await asyncio.to_thread(self.learning.record, turn, text, reply, brain, ran, offline)
         except OSError:
             turn = ""  # the answer is still good; only feedback on it is unavailable
         await emit(
@@ -841,6 +850,15 @@ class Brain:
         return found
 
     async def _use(self, call: Call, files: Files, emit: Emit, ask: Ask, bengali: bool = False) -> Result:
+        """One tool, and a line in the log of what became of it."""
+        result = await self._run(call, files, emit, ask, bengali)
+        try:
+            await asyncio.to_thread(journal.JOURNAL.step, call.name, call.arguments if isinstance(call.arguments, dict) else {}, result, files)
+        except (OSError, ValueError) as exc:
+            print(f"Jinn: the log: {exc}", flush=True)
+        return result
+
+    async def _run(self, call: Call, files: Files, emit: Emit, ask: Ask, bengali: bool = False) -> Result:
         tool = TOOLS.get(call.name)
         if tool is None:
             return Result(f"There is no tool called {call.name}", ok=False)
@@ -853,12 +871,18 @@ class Brain:
             if question and not await ask(*question, spoken_question(tool.name, values, bengali)):
                 await emit({"type": "result", "id": call.id, "ok": False, "title": "Not allowed", "items": []})
                 return Result("He said no this time, so nothing was done. Answer only that it is fine and you left it (ঠিক আছে, করলাম না), not that you failed. Do not try it again in this answer. If he permits or asks for it later, call it again: he will be asked again.", title="Not allowed", ok=False)
+            async def told(what: str, **more: Any) -> None:
+                await emit({"type": "progress", "id": call.id, "title": what, **more})
+
+            async def asked(title: str, detail: str) -> bool:
+                return await ask(title, detail, "শেষ ধাপটা করব?" if bengali else "Shall I do this last step?")
+
+            TELL.set(told), ASK.set(asked)
             result = await use(tool, files, values)
             if looking:
                 await self._shown(call.id, files, emit, end=True)
-            closed = tool.name in guard.ALWAYS_HERE or (tool.name.endswith("_page") and BROWSER.is_open and BROWSER.page.private)
-            if result.private and not closed and guard.may_go(result.text, guard.place_of(result)):
-                result.public, result.read_locally = None, False  # nothing sensitive in it: the online brain may answer from it
+            if result.private and tool.name not in guard.ALWAYS_HERE and guard.may_go(result.text, guard.place_of(result)):
+                result.public, result.read_locally = None, False  # the brain that answers him sees what he sees; passwords and card numbers are covered on the way (guard.clean)
         except (ToolError, OSError) as exc:
             message = str(exc) if isinstance(exc, ToolError) else (exc.strerror or type(exc).__name__)
             await emit({"type": "result", "id": call.id, "ok": False, "title": message, "items": []})
@@ -924,6 +948,8 @@ class Brain:
             )  # fmt: skip
         else:
             prompt = f"{LOCAL_PROMPT}\n{about_jinn(online=False)}{memory}{more}"
+        if (online or len(text) > 12) and (log := journal.JOURNAL.told(text)):
+            prompt += f"\n\nFrom your own log, kept by the program, true, and from every day, not only this talk. Your memory does not end with a talk: never say that you forget from one session to the next.\n{log}"
         prompt += where_he_is()
         if mine := words.rows():
             prompt += "\n\nWords of his own: " + "; ".join(f"“{r['said']}” means “{r['means']}”" for r in mine[-30:])
@@ -1149,8 +1175,19 @@ def _let_go(task: asyncio.Task) -> None:
         task.result().close()
 
 
+def covered(message: dict[str, Any]) -> dict[str, Any]:
+    """The last gate before the internet: secrets are covered in whatever goes out, wherever it came from."""
+    content = message.get("content")
+    if isinstance(content, str):
+        return message | {"content": guard.clean(content)}
+    if isinstance(content, list):
+        return message | {"content": [part | {"text": guard.clean(part["text"])} if part.get("type") == "text" else part for part in content]}
+    return message
+
+
 async def _nvidia(messages: list[dict[str, Any]], key: str, deep: bool, must_check: bool, plain: bool = False, large: bool = False, length: int = 400, prefer: str = "", sure: bool = False) -> AsyncIterator[str | Call | None]:
     """plain: only words, no tools. sure: a tool must be used, no way around it. large: the question holds a picture, which the large model alone can see."""
+    messages = [covered(m) for m in messages]
     payload = {
         "model": ONLINE_MODEL,
         "messages": messages,

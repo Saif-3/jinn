@@ -1,10 +1,9 @@
 """Jinn's eyes: the window Saif works in is always read, so "what is this?" is answered at once.
 
-Looking stays on this laptop: the picture and its words live in memory until the next look and are
-never written to disk. Only when he asks about his screen may an online brain see it, and only if
-nothing sensitive is on it (guard.py, sight.py). Private windows, password managers and banks are
-not read at all. A small eye in the bar shows that it is on, and one
-press there turns it off.
+Looking stays on this laptop: the picture and its words live in memory until the next look and are never written to disk.
+When he asks about his screen an online brain with eyes may see it, with passwords and numbers of cards painted over
+(guard.py, sight.py). No window is left out: he decided so on 29 Dec 2026. A small eye in the bar shows that it is on, and
+one press there turns it off.
 """
 
 from __future__ import annotations
@@ -23,13 +22,13 @@ from .windows import DESKTOP
 
 EVERY = 2.5  # seconds between glances at which window is in front; asking costs almost nothing
 AGAIN = 60 if place.WINDOWS else 12  # seconds until the same window is read again. On Windows a picture of the screen may make it blink
-_NOT = re.compile(r"(?i)private|incognito|inprivate|password|keepass|bitwarden|1password|wallet|polkit|bank|bkash|nagad|log ?in|sign ?in|tor browser")
 _THIS = re.compile(
     unicodedata.normalize(
         "NFC",
         r"(?i)\bwhat(?:'s| is| does| do) (?:this|that|it)(?: (?:say|mean|here|on (?:my|the) screen))?\W*$|\b(?:this|that|the) (?:error|warning|message|page|window|dialog|website|code) (?:here|mean|say|on (?:my|the) screen)|\bwhat (?:does|is) (?:this|that) (?:error|warning|message|page|window|dialog|website|code|button)\b"
-        r"|\b(?:explain|read|summari[sz]e|translate) (?:this|what (?:i am|i'm|is) (?:seeing|on (?:my|the) screen)|(?:this|the) (?:page|window|error|message))\W*$|\bwhat (?:am i|do you|can you) (?:looking at|see|seeing)\b.{0,24}$|\bwhat(?:'s| is) on (?:my|the) screen\b"
-        r"|^(?:এটা|এইটা|এখানে|এই (?:এরর|পেজ|উইন্ডো|লেখা|মেসেজ|কোড)(?:টা)?)[^।?]{0,20}(?:কী|কি|মানে|লেখা)|(?:স্ক্রি?নে|এখানে) (?:কী|কি) (?:আছে|লেখা|দেখ)|(?:এটা|এইটা) (?:পড়ো|বুঝাও|বুঝিয়ে)",
+        r"|\b(?:explain|read|summari[sz]e|translate) (?:this|what (?:i am|i'm|is) (?:seeing|on (?:my|the) screen)|(?:this|the) (?:page|window|error|message))\W*$|\bwhat (?:am i|do you|can you) (?:looking at|see|seeing)\b.{0,24}$|\bwhat(?:'s| is) (?:there )?(?:on|in) (?:my|the|this) (?:whole |full |entire |current )?(?:screen|display|desktop|taskbar)\b"
+        r"|^(?:(?:please|now|jinn|hey|ok|just|can you|could you)[, ]+)*(?:look at|see|read|check|watch|scan|tell me)(?: at)? (?:what(?:'s| is)? (?:visible |there |shown |open )?(?:on|in) )?(?:my|the|this) (?:whole |full |entire |current )?(?:screen|display|desktop|taskbar)\b.{0,60}$"
+        r"|^(?:এটা|এইটা|এখানে|এই (?:এরর|পেজ|উইন্ডো|লেখা|মেসেজ|কোড)(?:টা)?)[^।?]{0,20}(?:কী|কি|মানে|লেখা)|(?:স্ক্রি?নে|ডিসপ্লেতে|ডেস্কটপে|টাস্ক ?বারে|এখানে) (?:এখন )?(?:কী|কি)(?: কী| কি)? (?:আছে|লেখা|দেখ)|^(?:আমার )?(?:পুরো )?(?:স্ক্রি?ন|ডিসপ্লে)(?:টা)? (?:দেখো|দেখ|পড়ো|দেখে বলো).{0,30}$|(?:এটা|এইটা) (?:পড়ো|বুঝাও|বুঝিয়ে)",
     )
 )
 
@@ -76,9 +75,6 @@ class Eyes:
                 if self.whole and (front is None or front.app == "jinn"):  # he looks at what lies under the bar
                     front = next((w for w in reversed(windows) if w.app != "jinn" and not w.small), None)
                 if front is None or front.app == "jinn":
-                    continue
-                if _NOT.search(f"{front.title} {front.app}"):
-                    self.seen = {}
                     continue
                 known = self.seen.get("window") == front.id and self.seen.get("title") == front.title
                 if known and time.monotonic() - self.seen["at"] < AGAIN:

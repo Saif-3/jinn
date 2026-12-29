@@ -195,8 +195,8 @@ async def answer(brain_: Any, session: str, text: str, picture: Any, emit: Any, 
     ask = f"The words in the picture:\n{written or '(none)'}\n\nHe says: {text}"
     said, model = "", ""
     reason = guard.why("\n".join(w[0] for w in words)) if known is not None else "text that I cannot check"
-    if online and reason:
-        await emit({"type": "delta", "text": (said := "এতে ব্যক্তিগত তথ্য আছে, তাই ল্যাপটপেই দেখছি। " if bengali else f"There is {reason} in it, so I look at it on this computer. ")})
+    if online and reason and known is not None:  # that line is painted over, the rest is seen as it is
+        image, reason = sight.painted(image, words), ""
     away = online and not reason and sight.ready()
     if away:
         try:
