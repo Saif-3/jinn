@@ -1115,6 +1115,11 @@ _SAY = {
 
 def spoken_question(name: str, values: dict[str, str], bengali: bool) -> str:
     """The yes/no question in words. The screen always shows the exact detail."""
+    if name == "install_program":
+        from .installer import FOUND
+
+        found = next(iter(FOUND.values()), None)
+        return (f"{found.name} ইনস্টল করব?" if bengali else f"Shall I install {found.name}?") if found else ("ইনস্টল করব?" if bengali else "Shall I install it?")
     says = _SAY.get(name, ("এটা করব?", "Shall I do this?"))[0 if bengali else 1]
     short = {key: re.sub(r"[_~]", " ", Path(value).name if "/" in value else value)[:60] for key, value in values.items()}
     try:

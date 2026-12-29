@@ -73,10 +73,43 @@ def _flat(text: str) -> str:
     return " ".join(re.findall(r"[\w\u0980-\u09ff]+", _nfc(text).casefold()))
 
 
+_ALWAYS = re.compile(_nfc(r"(?i)\b(?:from now on|always|never|every ?time|in future)\b|এখন থেকে|সবসময়|সব সময়|কখনো|প্রতিবার|\b(?:ekhon theke|shobshomoy|sobsomoy)\b"))
+_TO_JINN = re.compile(_nfc(r"(?i)\b(?:you|your|yours|jinn|tumi|tomar|tomake)\b|(?:^| )(?:তুমি|তোমার|তোমাকে|তুই|আপনি|আপনার|আপনাকে)(?= |$|[।,?!])"))
+_NOW = re.compile(_nfc(r"(?i)\b(?:i )?(?:can|could|can'?t|cannot|do ?n'?t|now) (?:see|hear|find)\b|\bi (?:see|am seeing|got|am looking|was asking|said|told|asked|mean|meant|think|guess)\b|\b(?:screen|display)\b|দেখতে পা|শুনতে পা|দেখছি|বলেছি|বলছি|বললাম|পেয়েছি"))
+_VAGUE = re.compile(r"(?i)\b(?:something|someone|somebody|things?|stuff|it|this|that)\b")
+_WISH = re.compile(_nfc(r"(?i)\b(?:want|wanna|need|would like|like) to\b|\blet(?:'?s| me| us)\b|(?:চাই|চাচ্ছি|দরকার|লাগবে)(?= |$|।)|\b(?:chai|cai|lagbe|dorkar)\b"))
+_LATER = re.compile(_nfc(r"(?i)\b(?:year|month|some ?day|future|dream|goal|become|career|after my|before my|plan(?:ning)? to)\b|বছর|মাস|ভবিষ্যৎ|স্বপ্ন|লক্ষ্য|হতে চাই|\b(?:bochor|mash|hote chai)\b"))
+_ORDER = re.compile(
+    _nfc(
+        r"(?i)^\W*(?:(?:please|okay?|ok|now|then|jinn|hey|so|and|just|yes|no|well|great|good|আচ্ছা|জিন|এখন|তাহলে|হ্যাঁ)[, ]+)*(?:open|close|play|stop|pause|show|go|find|search|click|scroll|make|create|write|delete|turn|set|take|type|read|look|talk|speak|teach|help|give|tell|start|let|put|try|use|send|call|say|do|don'?t|keep|bring|move|download|remind|translate|suppose|imagine|pretend|check|change|add|remove|learn|remember)\b"
+        r"|(?:করো|কর|দাও|দেখাও|খোলো|বলো|লেখো|শেখাও|শোনাও|চালাও|থামাও|বানাও|নাও|যাও|রাখো)\W*$|\b(?:koro|dao|dekhao|kholo|bolo|chalao|banao)\W*$"
+    )
+)
+
+
+def tells(quote: str) -> bool:
+    """Does he tell something that lasts, or does he only want something now? Out of his real talks of 27 December came
+    “his language is English” (“talk to me in English”) and “he likes the song X” (“play me the song X”)."""
+    quote = _nfc(quote)
+    if _ALWAYS.search(quote):
+        return True  # a rule for all later days
+    if _ORDER.search(quote) or _TO_JINN.search(quote) or _NOW.search(quote):
+        return False
+    return not _WISH.search(quote) or bool(_LATER.search(quote))
+
+
 def proved(fact: dict, line: str) -> bool:
     """His own words carry it: the quote stands there, and every number of the fact stands in the quote or its line."""
     quote = _flat(str(fact.get("quote", "")))
     if len(quote.split()) < 3 or quote not in _flat(line):
+        return False
+    if _VAGUE.search(str(fact.get("fact", ""))) or len(_core(str(fact.get("fact", ""))) - {"has", "have"}) < 2:
+        return False  # “Saif got something” helps nobody
+    if not tells(str(fact["quote"])):
+        return False
+    start = _flat(line).find(quote)  # an order that began before the words that it quotes is still an order
+    before = re.split(r"[.!?।\n]", _nfc(line)[: max(0, _nfc(line).casefold().find(_nfc(str(fact["quote"])).casefold()[:12]))])[-1] if start > 0 else ""
+    if before.strip() and _ORDER.search(before) and not _ALWAYS.search(before):
         return False
     if _ASKS.search(_nfc(str(fact["quote"]))) or not _ABOUT_HIM.search(_nfc(str(fact["quote"]))) or not _ABOUT_HIM.search(_nfc(line)):
         return False

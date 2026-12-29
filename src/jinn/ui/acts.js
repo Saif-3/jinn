@@ -844,6 +844,22 @@
         if (!inside) x < 0 ? g.box(x - 8, -8, 16, 16, 3, { fill: ICE, stroke: ICE, wide: 2, alpha: span(x, -88, -70), inside: 0.2 }) : (g.dot(x, 0, 9, MINT, span(88 - x, 0, 18)), g.glow(x, 0, 20, MINT, 0.4 * span(88 - x, 0, 18)));
       }
     },
+    install_program(g, t, e, k) { // a parcel comes down, opens, and stands there as a program
+      const c = e ? 1 : span((t % 2.8) / 2.8, 0.04, 0.9), fall = smooth(span(c, 0, 0.45)), open_ = smooth(span(c, 0.5, 0.75)), y = mix(-70, 14, fall), bad = k.ok === false;
+      g.line([[-60, 52], [60, 52]], MIST, 2.4, 0.6);
+      g.box(-30, y - 22, 60, 60, 8, { fill: SUN, stroke: SUN, wide: 2.4, alpha: 1 - open_ * 0.75, inside: 0.2 }), g.line([[0, y - 22], [0, y + 38]], SUN, 2, 1 - open_);
+      if (open_) g.box(-26 * open_, 10 - 26 * open_, 52 * open_, 52 * open_, 12, { fill: bad ? ROSE : MINT, stroke: bad ? ROSE : MINT, wide: 2.6, alpha: open_, inside: 0.3 }), g.line(bad ? [[-9, 1], [9, 19]] : [[-11, 10], [-3, 18], [12, 0]], SNOW, 4, span(c, 0.75, 1));
+    },
+    find_program(g, t, e) { // three programs on a shelf, and a light that tries each
+      const n = e ? 1 : floor(t * 1.6) % 3;
+      g.line([[-72, 34], [72, 34]], MIST, 3, 0.8);
+      [-50, 0, 50].forEach((x, i) => { const on = i === n; g.box(x - 18, -6 - (on ? 6 : 0), 36, 36, 9, { fill: on ? SUN : ICE, stroke: on ? SUN : ICE, wide: on ? 2.6 : 1.6, alpha: on ? 1 : 0.55, inside: on ? 0.35 : 0.1 }); if (on) g.ring(x, 6, 29, SUN, 2.4, 0.8), g.line([[x + 20, 27], [x + 32, 40]], SUN, 4); });
+    },
+    installed_book(g, t, e) { // a book in which every program has its line
+      const c = e ? 5 : (t * 2) % 6.4;
+      for (const side of [-1, 1]) g.line([[0, -44], [side * 60, -50], [side * 60, 42], [0, 48]], ICE, 2.4, 0.9, true);
+      for (let i = 0; i < 5; i++) { const on = clamp(c - i), x = i % 2 ? 12 : -50, y = -30 + floor(i / 2) * 24; g.box(x, y, 11, 11, 3, { fill: MINT, stroke: MINT, wide: 1.6, alpha: on, inside: 0.4 }), g.line([[x + 17, y + 6], [x + 17 + 20 * on, y + 6]], SNOW, 3, on); }
+    },
     my_patterns(g, t, e) { // the same way, walked day after day, becomes a path
       const c = e ? 1 : span((t % 3) / 3, 0.05, 0.85);
       for (let day = 0; day < 4; day++) {

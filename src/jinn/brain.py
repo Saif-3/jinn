@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import atwork, brain_exam, branches, commands, desk, follow, hands, journal, notices, onscreen, page, patterns, play, program, research, review, space, studio, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import atwork, brain_exam, branches, commands, desk, follow, hands, installer, journal, notices, onscreen, page, patterns, play, program, research, review, space, studio, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -127,6 +127,7 @@ Act
 - Do every part of the request, one tool after another, then answer. Work out sensible details yourself (a .txt ending, real content). Changes show Saif a yes/no question automatically, so do not ask first.
 - If a tool fails, read the reason and try another way. If nothing works, say plainly what stopped you and what he can do.
 - To change or add to a file that exists: edit_file. For a new file: write_file (it makes the folders too, and checks code for mistakes).
+- Installing: install_program with the name, or with what he wants to do; it asks him itself. Never with run_command, never a file from a website.
 - A website, landing page or portfolio: make_page, and change_page to alter it. A program, script, game or small web app: write_program, and change_program to alter it. Both are tried before he sees them.
 - Where is a button, what should he click: point_at draws a ring around it. You do not need to see the screen for that; it finds the words itself.
 - To show something on his screen: open_file, open_folder or open_app; they come to the front. If something is hidden in the taskbar: window_control with "show". "Go to Downloads" in the file manager means open_folder.
@@ -212,7 +213,8 @@ _TOOLS_FOR = [
     (r"\b(move|rename|soraw|shorao)\b|সরাও|সরিয়ে|নাম বদল", ["find_files", "move_file", "rename_file"]),
     (r"\b(delete|remove|trash|muche)\b|মুছে|মোছ|ডিলিট", ["find_files", "trash_file"]),
     (r"\b(open|launch|start|apps?|applications?|kholo|khulo|khule)\b|অ্যাপ|খোলো|খুলে|খুলো|খোলেন|খুলুন|ওপেন", ["open_app", "open_folder", "open_file", "search_in_browser"]),
-    (r"\b(run|execute|command|terminal|install|chalao)\b|কমান্ড|টার্মিনাল|চালাও|চালু কর", ["run_command", "open_app"]),
+    (r"\b(?:install|setup)\b|ইনস্টল|ইন্সটল|সফটওয়্যার", ["install_program", "find_program"]),
+    (r"\b(run|execute|command|terminal|chalao)\b|কমান্ড|টার্মিনাল|চালাও|চালু কর", ["run_command", "open_app"]),
     (r"\b(browser|website|page|click|scroll|youtube|google|facebook)\b|\w\.(?:com|org|net|io|bd|dev)\b|ব্রাউজার|ওয়েবসাইট|ইউটিউব|গুগল|ফেসবুক|ক্লিক|স্ক্রল", ["show_page", "close_view", "search_in_browser", "open_website", "look_at_page", "click_on_page", "type_on_page", "scroll_page"]),
     (r"\b(search|internet|online|news|look up)\b|সার্চ|ইন্টারনেট|অনলাইনে|খবর", ["web_search", "read_page", "search_in_browser"]),
     (r"\b(download)\b|ডাউনলোড কর", ["download_file", "read_page", "web_search"]),
@@ -400,6 +402,9 @@ _DEMANDS = [
         (r"\b(?:what|which)(?:['’]?s| is| comes| number| letter| would)?\b.{0,30}\bnext\b.{0,60}(?:\d+\s*[,;]\s*){2}|(?:\d+\s*[,;]\s*){2,}\d*\s*(?:\?|_+|…|\.\.\.)|\b(?:find|see|what is|what['’]?s|detect) (?:the|a) (?:pattern|rule)\b.{0,40}\d|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:কী|কি|বের|খুঁজ|ধর)|(?:এরপর|এর পরে|পরের).{0,14}(?:কত|কী|কি|সংখ্যা)", {"find_pattern"}),
         (r"\blearn (?:a |this |the |my )?(?:new )?(?:pattern|rule)\b|(?:=>|->|→).{1,80}(?:=>|->|→)|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:শেখ|শিখ)", {"learn_pattern"}),
         (r"\buse (?:the |my )?(?:pattern|rule)\b|\b(?:pattern|rule) \w+ (?:for|on)\b|প্যাটার্ন(?:টা)? (?:ব্যবহার|লাগা)", {"use_pattern"}),
+        (r"^(?!.*(?:how (?:do|can|to|should)|repair|মেরামত|did you|have you|what .{0,20}installed|is .{0,30}installed|uninstall)).*?(?:\b(?:re)?install\b|(?:ইনস্টল|ইন্সটল)\S* (?:করো|কর|করে দাও|করুন|দাও)|\b(?:instal|install|setup) (?:koro|kore dao)\b|(?:নামিয়ে|ডাউনলোড করে) (?:বসাও|বসিয়ে দাও|সেটআপ))", {"install_program"}),
+        (r"\bwhat (?:did|have) you install|\bwhich programs? (?:did|have) you install|(?:কী কী|কি কি|কোন) .{0,20}(?:ইনস্টল|ইন্সটল) কর(?:েছ|লে|ছিলে)", {"installed_book"}),
+        (r"\b(?:need|want|is there|which|find(?: me)?|suggest) (?:a |an |any |some |good |the |best )*(?:program|software|app)(?:s|lication)? (?:to|for|that|which|with)\b|(?:প্রোগ্রাম|সফটওয়্যার|অ্যাপ) (?:লাগবে|দরকার|আছে কি|চাই)", {"find_program"}),
         (r"\b(?:learn|study) from (?:what i do|my (?:work|clicks?|mouse|screen))|\b(?:follow|watch) (?:my (?:work|clicks?|mouse)|what i do)\b|\bstop (?:learning|following)\b|\bforget what i did\b|আমার (?:কাজ|ক্লিক|মাউস)\S*(?: ক্লিক)?(?: গুলো)? (?:দেখে|থেকে) (?:শেখো|শেখা|শিখ)|(?:কাজ|ক্লিক) দেখে শেখা (?:বন্ধ|থামা)|amar (?:kaj|click|mouse)\S* (?:dekhe|theke) (?:shekh|sikh)", {"follow_work"}),
         (r"\bwhat am i (?:trying to do|doing(?! wrong))\b|\bwhat (?:was i doing|should i do next)\b|আমি (?:এখন )?(?:কী|কি) করতে (?:চাচ্ছি|চাইছি|যাচ্ছি)|আমি (?:কী|কি) করছিলাম|\bami ki korte (?:chacc?hi|cai|jacc?hi)|\bami ki korchilam", {"what_am_i_doing"}),
         (r"\b(?:my|learned) (?:patterns?|habits?|routines?)\b|আমার (?:অভ্যাস|প্যাটার্ন|রুটিন)", {"my_patterns"}),
@@ -1006,6 +1011,8 @@ class Brain:
             question = await question_for(tool, files, values)
             KIND.set(tool.name)
             if question and not await ask(*question, spoken_question(tool.name, values, bengali)):
+                if tool.name == "install_program":
+                    await asyncio.to_thread(installer.refused, str(values.get("what", "")))
                 await emit({"type": "result", "id": call.id, "ok": False, "title": "Not allowed", "items": []})
                 return Result("He said no this time, so nothing was done. Answer only that it is fine and you left it (ঠিক আছে, করলাম না), not that you failed. Do not try it again in this answer. If he permits or asks for it later, call it again: he will be asked again.", title="Not allowed", ok=False)
 

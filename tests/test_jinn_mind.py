@@ -142,10 +142,13 @@ def test_facts_come_out_of_his_talks_only_with_his_own_words(tmp_path):
 
 def test_a_question_or_an_order_tells_nothing_about_him():
     """Out of his real talks of 27 December the first version made four such facts."""
-    for quote in ("what s inside my numbers folder", "Okay now tell me what can I improve from myself", "Great I like it", "Tell me what can you do for Game Alistafda", "আমার ফোল্ডারে কী আছে", "Rafi lives in Dhaka"):
+    for quote in ("what s inside my numbers folder", "Okay now tell me what can I improve from myself", "Great I like it", "Tell me what can you do for Game Alistafda", "আমার ফোল্ডারে কী আছে", "Rafi lives in Dhaka", "talk to me with English obviously okay", "I want to make a blog website", "I am helping you", "Teach me how to speak and gesture", "I want to learn more about Sheikh Hasina", "play a song for me", "I am giving you a task right now", "আমার একটা ওয়েবসাইট বানাও", "I don't like your vanilla voice"):
         assert not tending.proved({"quote": quote, "fact": "Saif has a folder"}, quote), quote
-    for quote in ("I don't like your vanilla voice", "My brother Rafi studies in Rajshahi", "আমার বোন মিতু ডাক্তারি পড়ে", "ami dhaka te thaki ekhon"):
-        assert tending.proved({"quote": quote, "fact": "Saif has a sister"}, "well, " + quote + " you know"), quote
+    for quote, fact in (("So I got my answer", "Saif got something"), ("আমি আমার display-তে দেখতে পাচ্ছি ১০০০টা note", "Saif has 1000 notes"), ("I can see my folder there", "Saif has a folder")):
+        assert not tending.proved({"quote": quote, "fact": fact}, quote), quote
+    assert not tending.proved({"quote": "my song Tumi Robe Nirobe", "fact": "His song is Tumi Robe Nirobe"}, "Okay play my song Tumi Robe Nirobe")  # inside an order
+    for quote in ("From now on call me Boss at night", "I want to learn Japanese this year", "এখন থেকে আমাকে বাংলায় উত্তর দাও", "I really hate coffee and never drink it", "My brother Rafi studies in Rajshahi", "আমার বোন মিতু ডাক্তারি পড়ে", "ami dhaka te thaki ekhon"):
+        assert tending.proved({"quote": quote, "fact": "Saif has a sister Mitu"}, "well, " + quote + " you know"), quote
 
 
 def test_what_is_typed_for_this_computer_only_does_not_go_online(tmp_path, monkeypatch):

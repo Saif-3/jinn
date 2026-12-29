@@ -1,5 +1,10 @@
 # What changed
 
+## Beta 14, 29 December 2026
+
+- **Installing programs** (installer.py): by name, or from what he wants to do. Only from the computer's own shop (winget, pacman, Flathub), only with his yes to name, maker, source and size, and “installed” is said only when the shop and the disk both show it. What worked, what failed and why, and what he refused is kept for good and goes first the next time.
+- **The memory is stricter.** Out of his real talks Beta 13 had made facts of orders (“talk to me in English” became “his language is English”). Now only what he states about himself counts, never an order, a wish of the moment or something he sees.
+
 ## Beta 13, 29 December 2026
 
 - **The memory looks after itself** (tending.py). In quiet minutes it lifts out of the talks what he told about himself, each fact with his own words as proof; gives it a branch and other words in Bangla and English; lays aside what was true for a day only; writes two lines for every day. Tried with hidden facts: 14 of 15 found, none made up. Asked in quite other words: 3 of 40 found before, 39 now (words and meaning together, all on this computer).
