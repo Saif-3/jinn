@@ -1,5 +1,19 @@
 # What changed
 
+## Beta 15, 30 December 2026
+
+Made out of the log of one night of real use (350 talks), where the same few faults came again and again.
+
+- **Live does what it says.** It answered “I cannot see your screen” about two dozen times, and “I am trying” or “I will remember” without doing anything. Now its orders say that its hand is Jinn, and when it still only talks, the program notices and has it done. Tried with the real Google Live. What was done is not done twice.
+- **Tabs** (tabs.py) are read from the browser's own files (Brave, Chrome, Edge, Firefox) instead of a picture: number, name, site. Go, find, list, close, each looked at afterwards.
+- **A terminal of its own** (console.py): a window that he sees, commands go in, and what was printed is really read. With his permission common commands run at once; deleting, administrator rights, sending away and running things from the internet are always asked.
+- **Understood without a model** (direct.py): small and large, closing windows, its own settings, back from the trash, what computer this is.
+- **Edith** (coder.py), the coding agent, named and made ready: works on a copy, in a closed box, runs the tests before and after, asks before anything goes in. In trials with the real brain most of its edits had failed, because the brain closed its tags with the wrong word; now they are understood.
+- **Questions of the Mind are checked online** (verify.py, n8n.py): his own n8n gathers the sources, two brains read them, and only what both say and what really stands in the source counts. The brains also ask each other, and what stands the check becomes a new note.
+- **A page for every task** (deeds.py): done well and went wrong, apart, with the way it was done. Out of it grows a tree of ways (insight.py): first this, if that fails that, this one never. For what never worked two brains look for a way in quiet hours; it counts as proved only when it worked for him.
+- **OmniRoute** (omni.py, MIT) as a further door to free models, on this computer only. He connects the providers himself.
+- Several alarms in a row and several tasks at once; “write on my list: …” in Bangla; the same thing is not put on the list twice.
+
 ## Beta 14, 29 December 2026
 
 - **Alarms, reminders, timers and things to do** (agenda.py), in Bangla, English or both, without a brain and without the internet. The time is read out of his own sentence and said back in full. What “this” was is kept with it. When it is set a card shows it and flies to the clock; when it is due it comes from there to the middle of the screen, rings and is spoken, also when Jinn is small, behind another window or in the taskbar. They outlive a restart; what was missed is told at the next start.
