@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, atwork, brain_exam, branches, coder, commands, console, deeds, desk, direct, follow, hands, installer, journal, n8n, notices, omni, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, atwork, brain_exam, branches, coder, commands, console, deeds, desk, direct, follow, goal, hands, installer, journal, n8n, notices, omni, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -641,6 +641,8 @@ class Brain:
         elif commands.MEND.search(text) and not session.files.program:
             told = text if len(text) > 45 or not session.turns else f"{text} (This was just before: he said “{session.turns[-1].user[:300]}”, Jinn did {used_before(session.turns[-1])} and answered “{'(private)' if session.turns[-1].stays_here else session.turns[-1].reply[:300]}”)"
             quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
+        elif online and not bench and ((meant := goal.about(text)) or goal.wanted(text) and not coder.wanted(text) and not demanded(text) & {"install_program"}):
+            return await self._pursue(session, text, meant, language, emit, ask, extra, work, used, started)
         elif asked := direct.match(text) or (direct.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
         else:
@@ -857,6 +859,8 @@ class Brain:
                 online, went_private, must_check, nudge, force = False, True, False, "", False
                 await emit({"type": "private"})
                 continue
+            if online and not bench and any(call.name == "work_it_out" for call in calls):  # the brain itself found that this needs a plan
+                return await self._pursue(session, text, "", language, emit, ask, extra, work, used, started)
             if claimed and not calls:
                 reply += said
                 if picks and picks[0][0] in TOOLS and picks[0][1] > 0.35 and not online:
@@ -954,6 +958,54 @@ class Brain:
         if not reply.strip():
             raise BrainError("The model returned an empty reply")
         await self._finish(session, text, reply.strip(), "nvidia" if online else "local", (_BUSY["answered"] if online else local_model).split("/")[-1], used, work, offline, emit, started, extra, private=went_private, said=bool(reply))
+
+    async def _pursue(self, session: Session, text: str, meant: str, language: str, emit: Emit, ask: Ask, extra: dict[str, Any], work: list, used: list[str], started: float) -> None:
+        """A whole task, worked out by goal.py: looked at, planned, done, examined."""
+        bengali, mine = language == "bn", goal.current()
+        if meant in ("status", "drop") and mine:
+            if meant == "drop":
+                mine.state = "dropped"
+                await asyncio.to_thread(mine.save)
+                await emit({"type": "goal", **mine.shown()})
+            reply = ("ঠিক আছে, কাজটা বাদ দিলাম।" if bengali else "All right, I leave it.") if meant == "drop" else goal.told(mine, bengali)
+            return await self._finish(session, text, reply, "local", "instant", used, work, False, emit, started, extra)
+        if meant and mine:
+            mine.notes += [] if meant == "go on" else [text]
+            mine.exams = []
+        else:
+            mine = goal.STATE["goal"] = goal.Goal(text, language)
+
+        async def use(name: str, given: dict[str, Any]) -> Result:
+            call = Call(name, given)
+            result = await self._use(call, session.files, emit, ask, bengali)
+            used.append(name)
+            work.append(("", [call], [(call, result)]))
+            return result
+
+        async def say(messages: list[dict[str, str]], deep: bool, role: str) -> str:
+            said, key = "", nvidia_key() or ""
+            for again in range(3):
+                try:
+                    # Whoever examines is another brain than the one that did it, where there are two.
+                    async for piece in _nvidia(messages, key, deep and not again, False, plain=True, length=7000 if deep and not again else 3000, prefer="gemini" if gemini.usable() and (role == "examiner") != bool(again % 2) else ""):
+                        said += piece if isinstance(piece, str) else ""
+                except (BrainError, asyncio.TimeoutError):
+                    await asyncio.sleep(1.5 + 3 * again)
+                    continue
+                if said.strip():
+                    return said
+            raise ToolError("ইন্টারনেটের ব্রেইন এখন উত্তর দিচ্ছে না" if bengali else "the online brains do not answer now")
+
+        parts = [right_now() + where_he_is()]
+        if known := self.memory.known(True, 40, text):
+            parts.append("What you know about Saif: " + " | ".join(known))
+        if log := journal.JOURNAL.told(text):
+            parts.append("From your own log:\n" + log)
+        parts += [f"What he and you spoke of just before:\n{talk}"] if (talk := "\n".join(f"He: {t.user[:300]}\nYou: {t.reply[:300]}" for t in session.turns[-3:] if not t.stays_here)) else []
+        parts += [once] if (once := await asyncio.to_thread(goal.before, text)) else []
+        parts += ["From your log of tasks:\n- " + "\n- ".join(extra["before"])] if extra.get("before") else []
+        reply = await goal.pursue(mine, use, say, emit, "\n\n".join(parts))
+        await self._finish(session, text, reply, "nvidia", _BUSY["answered"].split("/")[-1], used, work, False, emit, started, extra)
 
     async def _finish(
         self, session: Session, text: str, reply: str, brain: str, model: str, used: list[str], work: list, offline: bool, emit: Emit, started: float, extra: dict[str, Any], private: bool = False, said: bool = False

@@ -1950,7 +1950,7 @@
       const say = (words) => run === current && !answer && !question && current.speaker?.filler(words[Number(bangla)][told % words[0].length]);
       waiting.push(setTimeout(say, 1400, FILLERS.soon), setTimeout(say, 9000, FILLERS.long), setTimeout(say, 24000, FILLERS.long));
     }
-    current.abort.signal.addEventListener("abort", () => waiting.forEach(clearTimeout));
+    current.abort.signal.addEventListener("abort", () => (waiting.forEach(clearTimeout), window.jinn.goal?.paused()));
     let maybeMusic = false; // it opened something that may be playing now
     if (person.who !== "guest" && !live && !picture.picture && ownWords(text, reply, current)) return;
     // What goes through the gate on the map is this question itself, on its way to the large model.
@@ -1995,6 +1995,9 @@
           steps.start(event);
         } else if (event.type === "scan") {
           stage.scan(event);
+        } else if (event.type === "goal") {
+          if (!small()) window.jinn.goal.show(event);
+          if (event.say) setState("tool", event.say);
         } else if (event.type === "progress") {
           steps.progress(event);
         } else if (event.type === "unseen") {

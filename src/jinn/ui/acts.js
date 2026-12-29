@@ -489,6 +489,11 @@
       at.forEach(([x, y], i) => g.box(x - 11, y - 11, 22, 22, 6, { fill: i <= c + 0.6 ? (k.ok === false ? ROSE : MINT) : SKY, stroke: SNOW, inside: i <= c + 0.6 ? 0.85 : 0.2 }));
       if (!e) for (const [a, b] of wires) { const s = c - (a === 0 ? 0 : a < 3 ? 1.2 : 2.4); if (s > 0 && s < 1) g.node(at[a][0] + (at[b][0] - at[a][0]) * s, at[a][1] + (at[b][1] - at[a][1]) * s, 5, SUN); }
     },
+    work_it_out(g, t, e) { // a path of stations: each lights up when the one before it is done
+      const at = [[-62, 30], [-26, -14], [16, 18], [58, -26]], c = e ? 4 : (t % 4.4) / 1.1;
+      at.forEach(([x, y], i) => { i && g.line([at[i - 1], [x, y]], i < c ? MINT : MIST, 3, i < c ? 0.95 : 0.35); });
+      at.forEach(([x, y], i) => { const on = i < c - 0.4; i === floor(c) && !e && g.glow(x, y, 26, SUN, 0.5), g.node(x, y, on ? 11 : 8, on ? MINT : i === floor(c) ? SUN : MIST); });
+    },
     more_brains(g, t, e) { // many small lights, and one line after the other reaches the middle
       const n = e ? 9 : floor((t * 2.2) % 10);
       g.node(0, 0, 13, SUN), g.glow(0, 0, 34, SUN, 0.5);

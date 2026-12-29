@@ -1131,3 +1131,20 @@ body[data-shape="full"][data-shape] #caption { left: var(--middle, 50%); max-wid
 .written h3 { margin-top: 1.5em; font-size: 1.2em; font-weight: 620; color: #9fe0ff; } .written h4 { margin-top: 1.2em; font-size: 1.05em; font-weight: 620; color: #fff; }
 .written :is(ul, ol) { padding-left: 1.4em; } .written li { margin-bottom: 0.3em; } .written a { color: #8fd3ff; }
 .written table { width: 100%; border-collapse: collapse; } .written :is(th, td) { padding: 7px 12px; border-bottom: 1px solid #9fc4f026; text-align: left; } .written th { color: #9fe0ff; font-weight: 600; }
+
+/* The plan of a whole task (goal.js) */
+#goal { position: fixed; z-index: 24; top: 22px; width: min(350px, 34vw); max-height: 56vh; overflow: auto; padding: 16px 18px 15px; border-radius: 14px; background: #0a1c3af2; color: #e6f0ff; opacity: 0; transform: translateX(-14px); transition: opacity 0.24s, transform 0.24s cubic-bezier(0.2, 0.9, 0.25, 1); }
+#goal.on { opacity: 1; transform: none; }
+#goal b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-right: 26px; font-size: 16px; font-weight: 620; line-height: 1.35; }
+#goal ol { margin: 11px 0 0; padding: 0; list-style: none; }
+#goal li { position: relative; padding: 5px 62px 5px 24px; font-size: 14.5px; line-height: 1.4; color: #c3d5ec; }
+#goal li::before { content: ""; position: absolute; left: 3px; top: 10px; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px #7f9dc4; }
+#goal li i { position: absolute; right: 0; top: 6px; font-style: normal; font-size: 12.5px; color: #9db6d4; }
+#goal li.now { color: #fff; font-weight: 560; } #goal li.now::before { background: #ffd9a0; box-shadow: 0 0 0 4px #ffd9a02e; } #goal li.now i { color: #ffd9a0; }
+#goal li.done { color: #9db6d4; } #goal li.done::before { background: #8fe6b4; box-shadow: none; } #goal li.done i { color: #8fe6b4; }
+#goal li.failed::before { background: #ff9fae; box-shadow: none; } #goal li.failed i { color: #ff9fae; }
+#goal li.fresh::before { animation: goal-done 0.5s cubic-bezier(0.18, 1.35, 0.36, 1); }
+#goal p { margin: 11px 0 0; padding-top: 10px; border-top: 1px solid #ffffff17; font-size: 14.5px; line-height: 1.45; color: #dbe9fb; } #goal p:empty { display: none; }
+#goal .shut { position: absolute; right: 8px; top: 8px; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: #b4cbe8; font-size: 20px; line-height: 1; cursor: pointer; } #goal .shut:hover { background: #ffffff14; color: #fff; } #goal .shut:focus-visible { outline: 2px solid #7cd8ff; }
+@keyframes goal-done { from { transform: scale(0.2); } }
+@media (prefers-reduced-motion: reduce) { #goal, #goal li.fresh::before { transition: none; animation: none; } }
