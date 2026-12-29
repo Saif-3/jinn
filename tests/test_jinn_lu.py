@@ -88,7 +88,7 @@ def test_a_rule_comes_out_of_a_fault_is_used_and_goes_when_it_does_not_help(own,
 
 
 def test_a_smooth_run_teaches_nothing_new(own, monkeypatch):
-    seen = brain(monkeypatch, do("list_folder", folder="Documents"), {"done": "Done."}, PROVED)
+    seen = brain(monkeypatch, do("list_folder", folder="Documents"), {"done": "Two files are in it."}, PROVED)
     lu.add("what is in my documents")
     asyncio.run(lu.turn(own))
     assert len(seen) == 3 and lu.rules() == []
@@ -111,7 +111,7 @@ def test_the_same_twice_is_one(own):
     [
         ("LU, find the best free video editors and write a comparison", "task", "find the best free video editors and write a comparison"),
         ("এলইউ, আমার ডাউনলোডসে কী আছে তার একটা তালিকা বানাও", "task", ""), ("LU stop", "stop", ""), ("LU, do it", "yes", ""), ("LU কী করছ", "list", ""),
-        ("open Locally Uncensored", "open program", ""), ("Locally Uncensored open koro", "open program", ""), ("LU use llama3.1:8b", "model", "llama3.1:8b"),
+        ("open Locally Uncensored", "open program", ""), ("Locally Uncensored open koro", "open program", ""), ("install Locally Uncensored", "install program", ""), ("Locally Uncensored ইনস্টল করো", "install program", ""), ("LU use llama3.1:8b", "model", "llama3.1:8b"),
     ],
 )  # fmt: skip
 def test_what_he_says_to_it(said, do_, what):

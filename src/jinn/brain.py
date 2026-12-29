@@ -991,7 +991,7 @@ class Brain:
             for again in range(3):
                 try:
                     # Whoever examines is another brain than the one that did it, where there are two.
-                    async for piece in _nvidia(messages, key, deep and not again, False, plain=True, length=7000 if deep and not again else 3000, prefer="gemini" if gemini.usable() and (role == "examiner") != bool(again % 2) else ""):
+                    async for piece in _nvidia(messages, key, deep and not again, False, plain=True, length=7000 if deep and not again else 3000, prefer="gemini" if gemini.usable() and (role in ("examiner", "other worker")) != bool(again % 2) else ""):
                         said += piece if isinstance(piece, str) else ""
                 except (BrainError, asyncio.TimeoutError):
                     await asyncio.sleep(1.5 + 3 * again)

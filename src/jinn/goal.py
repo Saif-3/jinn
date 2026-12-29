@@ -39,7 +39,7 @@ from .system import place
 from .tools import TOOLS, Files, Result, Tool, ToolError
 
 FOLDER = place.DATA / "goals"
-ROUNDS, SECONDS, EXAMS = 36, 900, 3
+ROUNDS, SECONDS, EXAMS = 36, 900, 2
 SHOWN = 2600  # so much of a result stands before it in full; the rest is kept and can be read
 RECENT = 5  # the last results in full, the older ones in one line
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
@@ -234,7 +234,7 @@ _SCOUT = """You are a scout for Jinn. You find out one thing by looking, and cha
 Your tools:
 {tools}"""
 
-_EXAMINER = """You examine whether a task was really finished. You did not do the work, and you trust nobody's word: only the record of tool calls and their results counts. Take the wish apart into its single demands, the small ones too. For each: "proved" when a result shows it, "missing" when it was not done or a result speaks against it, "unproved" when it is only claimed. That he was asked and said no counts as proved. What is only “noted as a proposal” has not happened: it counts as proved when the answer says that it waits for his yes, and an answer that calls it done is false. That something is not possible counts as proved when the results show that it was really tried and the answer tells him so. What was written, counted or told has to be right and whole as well: compare it with the results that it was taken from, and call it missing when something of them that belongs there was left out or is wrong. Do not add demands that he did not make, and do not ask for more proof than such a thing can have: a tool that says that it opened a window has shown it.
+_EXAMINER = """You examine whether a task was really finished. You did not do the work, and you trust nobody's word: only the record of tool calls and their results counts. Take the wish apart into its single demands, the small ones too. For each: "proved" when a result shows it, "missing" when it was not done or a result speaks against it, "unproved" when it is only claimed. That he was asked and said no counts as proved. What is only “noted as a proposal” has not happened: it counts as proved when the answer says that it waits for his yes, and an answer that calls it done is false. That something is not there or not possible counts as proved when the results show that it was really looked for and the answer tells him so; whatever depended on it (its date, a file with that date) is then proved too, and nothing may be made up in its place. What was written, counted or told has to be right and whole as well: compare it with the results that it was taken from, and call it missing when something of them that belongs there was left out or is wrong. Do not add demands that he did not make, and do not ask for more proof than such a thing can have: a tool that says that it opened a window has shown it.
 Answer with ONE JSON object: {"demands": [{"demand": "...", "state": "proved|missing|unproved", "why": "at most 15 words"}], "false": "a sentence in the answer that the record does not support, or empty"}"""
 
 
@@ -279,12 +279,19 @@ async def scout(question: str, use: Use, say: Say, rounds: int = 7) -> Result:
     return Result("The scout did not get to an end. What it noted: " + ("; ".join(small.facts) or "nothing"), ok=bool(small.facts), title="A scout came back")
 
 
+def _but(answer: str, missing: list[str], language: str) -> str:
+    if not missing:
+        return answer
+    return answer + (" তবে এগুলোর প্রমাণ পাইনি: " if language == "bn" else " I found no proof for this, though: ") + "; ".join(m.split(":")[0] for m in missing[:3]) + ("।" if language == "bn" else ".")
+
+
 async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]], Awaitable[None]], about: str = "", offered: list[str] | None = None, few: bool = False, beyond: bool = False) -> str:
     """Until it is done, he has to be asked, or it honestly does not go. Gives the sentence for him."""
     names = [n for n in (offered or list(TOOLS)) if n not in _NOT_HERE and n in TOOLS]
     language = "natural spoken Bengali in Bengali script, calling him আপনি" if goal.language == "bn" else "English"
     system = _WORKER.replace("{language}", language).replace("{tools}", _tools(names, few)) + (f"\n\n{about}" if about else "")
     goal.state, goal.question, warned, empty, word = "working", "", 0, 0, ""
+    draft, lacks = "", []  # the last answer that it had, and what the examiner missed in it
     began, spent = time.monotonic(), goal.seconds
     first = goal.rounds
 
@@ -309,9 +316,11 @@ async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]]
                 + f"\n\nWhat was done so far:\n{goal.record()}" + (f"\n\n{word}" if word else "") + ("\n\nOnly a few rounds are left. Finish what matters most, and say honestly what is left over." if left <= 4 else "")
             )  # fmt: skip
             word = ""
-            told = _json(await say([{"role": "system", "content": system}, {"role": "user", "content": asked}], goal.rounds == first + 1 and not goal.plan, "worker"))
+            raw = await say([{"role": "system", "content": system}, {"role": "user", "content": asked}], goal.rounds == first + 1 and not goal.plan, "worker" if empty < 2 else "other worker")  # when one brain only talks, the other one is asked
+            told = _json(raw)
             if not told:
                 empty += 1
+                print(f"Jinn's plan: no step in this answer: {raw[:160]!r} … {raw[-120:]!r}", flush=True)
                 if empty > 3:
                     raise ToolError("The online brain gives no step that can be carried out")
                 word = "Your last answer was not one JSON object. Answer only with the object."
@@ -332,8 +341,15 @@ async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]]
                 goal.state, goal.question = "asks", question[:400]
                 await show()
                 return goal.question
+            if told.get("done") and not calls and str(told["done"]).strip(" .!").lower() in ("true", "yes", "done", "ok", "1"):  # “done”: true, and not a word for him
+                empty += 1
+                if empty > 3:
+                    raise ToolError("It says that it is done, but not what")
+                word = f"“done” has to be the answer itself, the sentences for him in {language}, not {str(told['done'])[:8]!r}. Write it, with what you found and where it lies."
+                continue
             if (answer := str(told.get("done") or "").strip()) and not calls:
                 missing = await examine(goal, answer, say) if len(goal.exams) < EXAMS else []
+                draft, lacks = answer, missing
                 if not missing:
                     goal.state, goal.said = "done", answer
                     for p in goal.plan:
@@ -343,7 +359,7 @@ async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]]
                 if len(goal.exams) >= EXAMS:
                     goal.state, goal.said = "partly", answer
                     await show(missing=missing[:5])
-                    return answer + (" তবে এগুলোর প্রমাণ পাইনি: " if goal.language == "bn" else " I found no proof for this, though: ") + "; ".join(m.split(":")[0] for m in missing[:3]) + ("।" if goal.language == "bn" else ".")
+                    return _but(answer, missing, goal.language)
                 word = "You said done. Somebody who sees only the record examined it, and this is missing or not shown:\n- " + "\n- ".join(missing[:8]) + "\nDo it now, or look at the real state with a tool so that it is shown. If it cannot be done, say so in “done”."
                 await show(missing=missing[:5])
                 continue
@@ -396,8 +412,17 @@ async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]]
         goal.save()
         raise
     except ToolError as exc:
-        goal.state = "failed"
+        if draft:  # it had an answer already and only could not better it
+            goal.state, goal.said = "partly", _but(draft, lacks, goal.language)
+            await show(missing=lacks[:5])
+            return goal.said
         done = [p["step"] for p in goal.plan if p["state"] == "done"]
+        if done and len(done) == len(goal.plan) and any(r["ok"] for r in goal.log):  # all of it is done; only the closing words were missing
+            goal.state = "partly"
+            goal.said = (f"ধাপগুলো হয়েছে: {'; '.join(map(_short, done[:5]))}। শেষ যাচাইটা হয়নি, একবার দেখে নিন।" if goal.language == "bn" else f"The steps are done: {'; '.join(map(_short, done[:5]))}. The last check was not made, so please have a look.")
+            await show()
+            return goal.said
+        goal.state = "failed"
         done, open_ = [_short(s) for s in done], [_short(p["step"]) for p in goal.plan if p["state"] != "done"]
         goal.said = (
             (f"পুরোটা করতে পারিনি। {'হয়েছে: ' + '; '.join(done[:4]) + '। ' if done else ''}বাকি: {'; '.join(open_[:3])}। কারণ: {exc}।") if goal.language == "bn" else f"I could not finish it. {'Done: ' + '; '.join(done[:4]) + '. ' if done else ''}Not done: {'; '.join(open_[:3])}. The reason: {exc}."

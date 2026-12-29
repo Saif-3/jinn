@@ -178,7 +178,7 @@ async def _online(messages: list[dict[str, str]], deep: bool, role: str) -> str:
     for again in range(3):
         said = ""
         try:
-            async for piece in brain._nvidia(messages, brain.nvidia_key() or "", False, False, plain=True, length=2600, prefer="gemini" if gemini.usable() and (role == "examiner") != bool(again % 2) else ""):
+            async for piece in brain._nvidia(messages, brain.nvidia_key() or "", False, False, plain=True, length=2600, prefer="gemini" if gemini.usable() and (role in ("examiner", "other worker")) != bool(again % 2) else ""):
                 said += piece if isinstance(piece, str) else ""
         except (brain.BrainError, asyncio.TimeoutError):
             await asyncio.sleep(3 + 6 * again)
@@ -338,6 +338,72 @@ def program() -> str:
     return ""
 
 
+RELEASE = "https://api.github.com/repos/PurpleDoubleD/locally-uncensored/releases/latest"
+
+
+async def _release() -> dict[str, Any]:
+    """The newest file of its makers for this computer: name, size, address and fingerprint."""
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as http:
+            async with http.get(RELEASE, headers={"Accept": "application/vnd.github+json"}) as reply:
+                told = await reply.json(content_type=None)
+                end = "_x64-setup.exe" if place.WINDOWS else "_amd64.AppImage"
+                one = next(a for a in told["assets"] if a["name"].endswith(end))
+                return {"name": one["name"], "size": int(one["size"]), "url": one["browser_download_url"], "sha256": str(one.get("digest") or "").removeprefix("sha256:"), "version": told["tag_name"]}
+    except (aiohttp.ClientError, asyncio.TimeoutError, StopIteration, KeyError, ValueError, TypeError):
+        raise ToolError("The page of Locally Uncensored on GitHub does not answer now") from None
+
+
+async def _install_program(files: Files) -> Result:
+    """The whole program as its makers give it out, unchanged and with its licence; the fingerprint has to be theirs."""
+    import hashlib
+
+    from .system import machine
+    from .tools import TELL
+
+    if where := program():
+        return Result("It is installed already.", title="Installed already", items=[where])
+    one, tell = await _release(), TELL.get()
+    if not one["url"].startswith("https://github.com/PurpleDoubleD/locally-uncensored/releases/download/") or not re.fullmatch(r"[0-9a-f]{64}", one["sha256"]):
+        raise ToolError("GitHub gives no fingerprint for the file, so it is not taken")
+    room = Path.home() / ("Downloads" if place.WINDOWS else "Applications")
+    room.mkdir(parents=True, exist_ok=True)
+    part, print_, got, told_ = room / (one["name"] + ".part"), hashlib.sha256(), 0, 0.0
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=60)) as http:
+            async with http.get(one["url"]) as reply:
+                reply.raise_for_status()
+                with part.open("wb") as out:
+                    async for piece in reply.content.iter_chunked(1 << 18):
+                        out.write(piece), print_.update(piece)
+                        got += len(piece)
+                        if tell and time.monotonic() - told_ > 2:
+                            told_ = time.monotonic()
+                            await tell(f"{got // 1_000_000} of {one['size'] // 1_000_000} MB")
+        if print_.hexdigest() != one["sha256"]:
+            raise ToolError("The file that came is not the one of its makers (the fingerprint is another), so it was thrown away")
+        target = room / one["name"]
+        part.replace(target)
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
+        raise ToolError(f"The download broke off ({type(exc).__name__})") from None
+    finally:
+        part.unlink(missing_ok=True)
+    (room / "Locally Uncensored - licence.txt").write_text(f"Locally Uncensored {one['version']}, (c) its makers, GNU Affero General Public License 3.0.\nIts source: https://github.com/PurpleDoubleD/locally-uncensored\nThe licence: https://www.gnu.org/licenses/agpl-3.0.txt\nJinn fetched it unchanged. It is a program of its own beside Jinn.\n", "utf-8")
+    if place.WINDOWS:
+        machine.open_with_default(str(target))
+        return Result(f"{one['name']} is there, with the fingerprint of its makers, and its installer has opened. He goes through it; Windows may warn because the installer is not signed.", title="Its installer is open", items=[str(target)])
+    target.chmod(0o755)
+    await _open_program(files)
+    return Result(f"Locally Uncensored {one['version']} is installed ({files.show(target)}) and starting. The first start asks for the engine: he chooses Ollama, which is here already.", title="Installed", items=[str(target)])
+
+
+async def _question(files: Files, do: str = "task", what: str = "", when: str = "") -> tuple[str, str] | None:
+    if "install" not in do.lower() or program():
+        return None
+    one = await _release()
+    return "Install Locally Uncensored?", f"{one['name']} ({one['size'] // 1_000_000} MB), version {one['version']}\nFrom its makers on GitHub, free, licence AGPL-3.0\nIt is a program of its own and works with the models that are here already"
+
+
 async def _open_program(files: Files) -> Result:
     from .system import machine
 
@@ -369,6 +435,8 @@ async def lu(files: Files, do: str = "task", what: str = "", when: str = "") -> 
 
     do, what = do.strip().lower(), what.strip()
     rows = tasks()
+    if "install" in do:
+        return await _install_program(files)
     if re.search(r"open|program|app", do):
         return await _open_program(files)
     if re.search(r"stop|cancel|halt", do):
@@ -429,8 +497,8 @@ async def lu(files: Files, do: str = "task", what: str = "", when: str = "") -> 
 TOOLS["lu"] = Tool(
     "lu",
     "LU, the agent that works alone in the background with the brain on this computer (private, also without the internet), also at a set time or again and again. Only when he names LU or Locally Uncensored, or wants something done in the background or privately on this computer",
-    {"do": "task, list, stop, yes (carry out what LU proposed), model, or open program (the whole program Locally Uncensored)", "what": "for task: the whole wish in his words; for model: its name", "when": "for task, optional: the time in his words, for example “every day at 9 pm”"},
-    lu, "LU",
+    {"do": "task, list, stop, yes (carry out what LU proposed), model, open program or install program (the whole program Locally Uncensored)", "what": "for task: the whole wish in his words; for model: its name", "when": "for task, optional: the time in his words, for example “every day at 9 pm”"},
+    lu, "LU", confirm=_question,
 )  # fmt: skip
 
 _NAME = r"(?:LU|L\.U\.|el ?you|lu agent|এল ?ইউ|এলইউ|লু|locally uncensored|লোকালি আনসেন্সর্ড|লোকাল এজেন্ট|local agent)"
@@ -440,7 +508,7 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """“LU, …”: said to it by its name."""
     said = " ".join(_nfc(text).split())
     if re.fullmatch(_nfc(r"(?i)\W*(?:open|start|launch|run|install|খোলো|চালু করো)? ?(?:the )?(?:program |app )?(?:locally uncensored|লোকালি আনসেন্সর্ড)(?: (?:app|program))?(?: (?:খোলো|চালু করো|চালাও|ইনস্টল করো|ওপেন করো|kholo|chalu koro|open koro|calu koro))?\W*"), said):
-        return "lu", {"do": "open program"}, ("", "")
+        return "lu", {"do": "install program" if re.search(_nfc(r"(?i)install|ইনস্টল"), said) else "open program"}, ("", "")
     if not (m := re.match(_nfc(rf"(?i)\W*(?:hey |ok |jinn,? )?(?:(?:tell|ask|let|give) )?{_NAME}(?:কে|-কে| ke)?(?![\w\u0980-\u09ff])[\s,:]*(?:to |বলো |bolo )?(?P<x>.*)$"), said)):
         return None
     what = m["x"].strip(" .।!")
@@ -474,6 +542,10 @@ def say(result: Result, bengali: bool) -> str:
         return f"LU এখন {first} দিয়ে ভাবে।" if bengali else f"LU thinks with {first}."
     if result.title == "Opened":
         return "Locally Uncensored চালু হচ্ছে।" if bengali else "Locally Uncensored is starting."
+    if result.title == "Installed":
+        return "Locally Uncensored বসে গেছে, এখন চালু হচ্ছে। প্রথমবার ইঞ্জিন জিজ্ঞেস করলে Ollama বেছে নিন।" if bengali else "Locally Uncensored is installed and starting. Choose Ollama when it asks for an engine."
+    if result.title == "Its installer is open":
+        return "ফাইলটা নেমেছে, আসল কি না মিলিয়ে দেখেছি। ইনস্টলার খুলে দিয়েছি, ধাপগুলো আপনি শেষ করুন।" if bengali else "The file is here and is the real one. Its installer is open; please go through it."
     if result.title == "Not installed yet":
         return f"প্রোগ্রামটা এখনো বসানো নেই। ওটার ডাউনলোড পাতা খুলে দিয়েছি, {'setup.exe' if place.WINDOWS else 'AppImage'} ফাইলটা নিন।" if bengali else f"It is not installed yet. Its download page is open; take the {'setup.exe' if place.WINDOWS else 'AppImage'}."
     return ""

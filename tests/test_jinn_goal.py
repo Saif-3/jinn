@@ -25,6 +25,7 @@ def run(wish, answers, results=None, language="en", old=None):
 
     async def say(messages, deep, role):
         seen["asked"].append((role, messages[1]["content"], deep))
+        role = role.removeprefix("other ")
         one = next((a for a in answers if a[0] == role), None)
         assert one, f"nothing prepared for the {role}"
         answers.remove(one)
@@ -79,8 +80,8 @@ def test_done_is_not_believed_without_proof():
 
 
 def test_an_examiner_that_cannot_be_understood_proves_nothing_and_the_end_is_honest():
-    seen = run("write it", [do(("write_file", {"file": "a", "content": "b"})), *[DONE, ("examiner", "hm"), ("examiner", "well")] * 3, DONE])
-    assert seen["goal"].state in ("partly", "done") and seen["goal"].exams == [[], [], []]
+    seen = run("write it", [do(("write_file", {"file": "a", "content": "b"})), *[DONE, ("examiner", "hm"), ("examiner", "well")] * 2, DONE])
+    assert seen["goal"].state in ("partly", "done") and seen["goal"].exams == [[], []]
 
 
 def test_only_one_change_at_a_time_and_looking_comes_first():
@@ -197,3 +198,8 @@ def test_what_is_not_there_is_a_finding_and_no_failure():
     other = do(("list_folder", {"folder": "Documents"}))
     seen = run("find the contract and tell me its date", [look, other, look, other, look, ("worker", {"done": "There is no contract of 2019 in Documents."}), ("examiner", PROVED)], {"find_files": "nothing", "list_folder": "notes.txt"})
     assert seen["goal"].state == "done" and "is not there" in seen["asked"][5][1]
+
+
+def test_done_true_is_no_answer():
+    seen = run("write it", [do(("write_file", {"file": "a", "content": "b"})), ("worker", {"done": True}), DONE, ("examiner", PROVED)])
+    assert seen["said"] == DONE[1]["done"] and "has to be the answer itself" in seen["asked"][2][1]
