@@ -89,6 +89,7 @@ class Branch:
     marks: float = 0.0  # 0 to 1, from the critic
     fault: str = ""
     computed: str = ""  # what the program in the closed box gave
+    lost: bool = False  # it had a program, but that did not run
     of: int = -1  # the branch it grew out of
     children: list[int] = field(default_factory=list)
 
@@ -111,11 +112,22 @@ async def _compute(code: str) -> str:
 
     with tempfile.TemporaryDirectory(prefix="jinn-branch-") as folder:
         Path(folder, "try.py").write_text(code, "utf-8")
+        status, out = 1, ""
         try:
-            status, out = await boxed(["python3", "try.py"], Path(folder), seconds=12)
-        except ToolError:
-            return ""
-    return out.strip().splitlines()[-1][:200] if status == 0 and out.strip() else ""
+            status, out = await boxed(["python3", "try.py"], Path(folder), seconds=25)
+        except (ToolError, OSError):
+            pass
+        if (status or not out.strip()) and harmless(code):  # a crowded computer, or no closed box: a program that can only reckon may run beside it
+            from .desk import _with_limits
+
+            try:
+                status, out = await _with_limits(["python3", "try.py"], Path(folder), "", 25)
+            except (ToolError, OSError):
+                pass
+    if status or not out.strip():
+        print(f"Jinn: a small program of a branch did not run ({status}): {out.strip()[-200:]}", flush=True)
+        return ""
+    return out.strip().splitlines()[-1][:200]
 
 
 async def _grow(question: str, b: Branch, before: str = "") -> Branch:
@@ -128,6 +140,7 @@ async def _grow(question: str, b: Branch, before: str = "") -> Branch:
     b.text, b.final = str(told.get("text", ""))[:2500], str(told.get("final", ""))[:300]
     if told.get("program"):
         b.computed = await _compute(re.sub(r"^```(?:python)?\s*|\s*```$", "", str(told["program"]).strip()))
+        b.lost = not b.computed
         if b.computed and plain(b.computed) != plain(b.final) and len(plain(b.computed)) < 60:
             # Measured on 29 Dec 2026: the model writes a right program and beside it a number that it only guessed
             # (3333 where its own program gives 3010). What was really computed is the answer of this branch.
@@ -164,8 +177,8 @@ def standing(branches: list[Branch]) -> dict[str, float]:
 
 def settled(branches: list[Branch]) -> bool:
     marks = sorted(standing(branches).values(), reverse=True)
-    if not marks:
-        return False
+    if not marks or any(b.lost for b in branches) and not any(b.computed for b in branches):
+        return False  # it could have been reckoned out and was not: three heads that agree were once all wrong (393 for 602)
     best = max(standing(branches), key=standing(branches).get)  # type: ignore[arg-type]
     ours = [b for b in branches if plain(b.final) == best]
     backed = any(plain(b.computed) == best for b in branches if b.computed)

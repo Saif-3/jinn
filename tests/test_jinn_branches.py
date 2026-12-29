@@ -172,3 +172,21 @@ def test_a_row_is_answered_at_once_in_his_language(tmp_path):
     assert name == "find_pattern" and patterns.spoken(r, True).startswith("এরপর ৪২।") and "127" in patterns.spoken(asyncio.run(patterns.find_pattern(Files(tmp_path), "3, 7, 15, 31, 63")), False)
     for other in ("buy milk, eggs, rice, tea?", "17, 4, 23, 9, 40, 2, ?", "my numbers are 1, 2, 3, 4"):
         assert patterns.match(other) is None
+
+
+def test_heads_that_agree_are_not_enough_when_it_could_have_been_reckoned():
+    three = [branches.Branch("w", "t", "393", 0.9, lost=True) for _ in range(3)]
+    assert not branches.settled(three)
+    three[0].computed = "393"
+    assert branches.settled(three)
+
+
+def test_a_small_program_runs_and_a_dangerous_one_does_not(monkeypatch):
+    from jinn import desk
+
+    async def no_box(*a, **k):
+        raise ToolError("no box here")
+
+    monkeypatch.setattr(desk, "boxed", no_box)
+    assert asyncio.run(branches._compute("print(sum(str(i).count('7') for i in range(1, 2027)))")) == "602"
+    assert asyncio.run(branches._compute("import os\nprint(os.listdir('/'))")) == ""
