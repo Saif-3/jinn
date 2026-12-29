@@ -328,7 +328,7 @@ _WHICH = re.compile(
         r"|^.{0,30}(?:কোন|কী|কি) ?(?:কী|কি)? ?(?:উইন্ডো|পেজ|ওয়েবসাইট|ওয়েব ?পেজ|অ্যাপ|প্রোগ্রাম|জিনিস|window|page|app)?(?:টা|গুলো)? ?(?:এখন )?(?:স্ক্রি?নে |সামনে )?(?:এখন )?(?:খোলা|ওপেন|open|দেখা যাচ্ছে|দেখা যায়).{0,24}$"
     )
 )
-_NOT_WHICH = re.compile(r"(?i)\b(?:tabs|task ?bar|file|folder|door|shop|open source|openai|how|why|when|say|says|mean|written)\b")
+_NOT_WHICH = re.compile(r"(?i)\b(?:tabs|models?|ai|best|better|free|code|task ?bar|file|folder|door|shop|open source|openai|how|why|when|say|says|mean|written)\b")
 
 
 def match(text: str, files: Files) -> tuple[str, dict[str, str], tuple[str, str]] | None:

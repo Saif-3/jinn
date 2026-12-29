@@ -413,3 +413,18 @@ def test_the_file_he_means_is_the_last_one_that_was_made(tmp_path, own_log):
         own_log.file(tmp_path / name, "made", "")
     own_log.file(tmp_path, "opened", "")
     assert journal.where_is(Files(tmp_path), "the text file you made").items == [str(tmp_path / "b.txt")]
+
+
+@pytest.mark.parametrize(("said", "wrong"), [
+    ("Jinn does not retain memory from one session to the next.", False), ("I don't retain memory from one session to the next.", True), ("I cannot remember our previous conversations.", True),
+    ("আমি আপনার আগের কথা থেকে মনে রাখতে পারি না, কারণ", True), ("I don't remember that you told me what you ate.", False), ("আপনার প্রিয় রং নীল, মনে রেখেছি।", False), ("You have not told me that yet.", False),
+])  # fmt: skip
+def test_it_never_says_that_it_forgets_everything(said, wrong):
+    from jinn import brain
+
+    assert bool(brain._FORGETS.search(brain._nfc(said))) is wrong
+
+
+@pytest.mark.parametrize("said", ["Which AI models are the best now for code that are open?", "which free apps are open source"])
+def test_open_models_are_not_open_windows(tmp_path, said):
+    assert onscreen.match(said, Files(tmp_path)) is None

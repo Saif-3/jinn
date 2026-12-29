@@ -282,6 +282,14 @@ _CLAIM = re.compile(
         r"|(?:তৈরি|ওপেন|সেভ|সার্চ|ডাউনলোড|প্লে|চালু|বন্ধ|পরিবর্তন|ক্লিক|open|create|play|search|save|download) কর(?:েছি|ছি|লাম)|খুলছি|খুলেছি|বানাচ্ছি|বানিয়েছি|সাজাচ্ছি|সাজিয়েছি|গুছিয়েছি|মনে রাখ(?:লাম|ব|ছি|া গেল|া হলো)|পাঠাচ্ছি|পাঠিয়েছি|চালাচ্ছি|চালিয়েছি"
     )
 )
+# “I do not keep anything from one session to the next”: it was told so in its training, and it is not true here.
+_FORGETS = re.compile(
+    _nfc(
+        r"(?i)\bI (?:do(?:n['’]t| not)|can(?:not|['’]t| not)) (?:actually |really )?(?:remember|recall|retain|store|keep|have (?:any |a )?(?:memory|access to (?:our |your |any )?(?:past|previous|earlier)))\b.{0,60}\b(?:session|conversation|chat|past|previous|earlier|before|between|across)"
+        r"|\b(?:no|without) (?:any )?memory of (?:past|previous|earlier)|\beach (?:session|conversation) (?:starts|begins) (?:fresh|new)"
+        r"|(?:আগের|পুরোনো|পুরনো|গত).{0,40}(?:মনে রাখতে পারি না|মনে রাখি না|মনে থাকে না|মনে নেই আমার)|মনে রাখতে পারি না|(?:স্মৃতি|মেমোরি) (?:নেই|থাকে না|রাখি না)"
+    )
+)
 _NAMED_FILE = re.compile(r"\b(?:Documents|Downloads|Desktop|Pictures|Music|Videos)/[\w./-]*\w\.\w{1,5}\b")
 _SENTENCE = re.compile(r"(?<!\d)[.!?।]+(?=\s)|[.!?।](?=\s)|\n+")
 _FOREIGN = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+")  # both models slip Chinese words into Bengali
@@ -649,7 +657,7 @@ class Brain:
             hold = must_check and not online and not reminded or unread
             if unread and reminded:
                 messages.append({"role": "user", "content": "(This stands in a file on his computer. You have not opened it. Call find_files or read_file now; do not answer from what you think.)"})
-            said, calls, held, claimed = "", [], "", False
+            said, calls, held, claimed, forgets = "", [], "", False, False
             try:
                 async for event in stream:
                     if isinstance(event, Call):
@@ -674,8 +682,8 @@ class Brain:
                     if not ready:
                         await emit({"type": "writing"})
                         continue
-                    if not used and not nudge and not claims_allowed and _CLAIM.search(ready):
-                        claimed = True
+                    if not used and not nudge and (not claims_allowed and _CLAIM.search(ready) or _FORGETS.search(ready)):
+                        claimed, forgets = True, bool(_FORGETS.search(ready))
                         break
                     said += (ready := _LEAK.sub("", ready))
                     if not hold:
@@ -690,8 +698,8 @@ class Brain:
                                 await emit({"type": "delta", "text": held})
                         else:
                             claimed = True
-                    elif held and not used and not nudge and not claims_allowed and not calls and _CLAIM.search(held):
-                        claimed = True
+                    elif held and not used and not nudge and not calls and (not claims_allowed and _CLAIM.search(held) or _FORGETS.search(held)):
+                        claimed, forgets = True, bool(_FORGETS.search(held))
                     elif held := _LEAK.sub("", held):
                         said += held
                         if not hold:
@@ -715,7 +723,7 @@ class Brain:
                 reply += said
                 if picks and picks[0][0] in TOOLS and picks[0][1] > 0.35 and not online:
                     offered = [picks[0][0]]  # its own trained layer knows which one
-                nudge = "(You were about to say that you did something, but you called no tool, so nothing happened. Call the right tool now. If no tool can do it, tell him honestly that you cannot and what he can do.)"
+                nudge = "(You were about to say that you cannot remember. That is wrong: your memory lasts from day to day. Call recall with the words of his question. If nothing is there, say only that he has not told you that yet.)" if forgets else "(You were about to say that you did something, but you called no tool, so nothing happened. Call the right tool now. If no tool can do it, tell him honestly that you cannot and what he can do.)"
                 force = True
                 if not online:
                     offered, may_need_tools = offered or list(BASIC_TOOLS), True
