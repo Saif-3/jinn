@@ -4458,7 +4458,7 @@
     act: (card, what) => post("/api/file", { session, n: card.n, do: what }).then((r) => r.ok || note("That did not work.", true)).catch(() => {}),
     minus,
     outside: (url) => (inWindow ? post("/api/outside", { url }).catch(() => {}) : open(url, "_blank", "noreferrer")),
-    bn: () => lastLanguage === "-bn", known: () => (person = { ...person, learned: true, on: true, who: "owner" }), say: speakAlone,
+    bn: () => lastLanguage === "-bn", known: () => (person = { ...person, learned: true, on: true, who: "owner" }), say: speakAlone, ask: (text) => send(text),
   };
   page.insertBefore(inside.keys, $("corner")), page.insertBefore(inside.bar, $("corner")), (inside.bar.hidden = true);
   rooms.give(tools), coach.give(tools), window.jinn.agenda.give(tools);

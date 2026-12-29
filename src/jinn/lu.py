@@ -338,19 +338,28 @@ def program() -> str:
     return ""
 
 
-RELEASE = "https://api.github.com/repos/PurpleDoubleD/locally-uncensored/releases/latest"
+RELEASES = "https://github.com/PurpleDoubleD/locally-uncensored/releases"
+
+
+def _read_release(html: str, end: str) -> dict[str, Any]:
+    """The file that ends so, with the size and the fingerprint that stand beside it on the page."""
+    m = re.search(rf'releases/download/(?P<v>[^/"]+)/(?P<n>[^"/]+{re.escape(end)})"(?P<rest>.*?)(?=releases/download/|\Z)', html, re.S)
+    if not m or not (print_ := re.search(r"sha256:([0-9a-f]{64})", m["rest"])):
+        raise ToolError("GitHub gives no fingerprint for the file, so it is not taken")
+    size = re.search(r"([\d.]+) (MB|GB|KB)", m["rest"])
+    return {"name": m["n"], "version": m["v"], "url": f"{RELEASES}/download/{m['v']}/{m['n']}", "sha256": print_[1], "size": int(float(size[1]) * {"KB": 1e3, "MB": 1e6, "GB": 1e9}[size[2]]) if size else 0}
 
 
 async def _release() -> dict[str, Any]:
-    """The newest file of its makers for this computer: name, size, address and fingerprint."""
+    """The newest one of its makers for this computer. Out of the page, because the other door of GitHub is closed after sixty
+    questions an hour from one address, and many people share his."""
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as http:
-            async with http.get(RELEASE, headers={"Accept": "application/vnd.github+json"}) as reply:
-                told = await reply.json(content_type=None)
-                end = "_x64-setup.exe" if place.WINDOWS else "_amd64.AppImage"
-                one = next(a for a in told["assets"] if a["name"].endswith(end))
-                return {"name": one["name"], "size": int(one["size"]), "url": one["browser_download_url"], "sha256": str(one.get("digest") or "").removeprefix("sha256:"), "version": told["tag_name"]}
-    except (aiohttp.ClientError, asyncio.TimeoutError, StopIteration, KeyError, ValueError, TypeError):
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25)) as http:
+            async with http.get(f"{RELEASES}/latest", allow_redirects=False) as reply:
+                version = reply.headers["Location"].rsplit("/", 1)[1]
+            async with http.get(f"{RELEASES}/expanded_assets/{version}") as reply:
+                return _read_release(await reply.text(), "_x64-setup.exe" if place.WINDOWS else "_amd64.AppImage")
+    except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, IndexError):
         raise ToolError("The page of Locally Uncensored on GitHub does not answer now") from None
 
 
@@ -364,8 +373,6 @@ async def _install_program(files: Files) -> Result:
     if where := program():
         return Result("It is installed already.", title="Installed already", items=[where])
     one, tell = await _release(), TELL.get()
-    if not one["url"].startswith("https://github.com/PurpleDoubleD/locally-uncensored/releases/download/") or not re.fullmatch(r"[0-9a-f]{64}", one["sha256"]):
-        raise ToolError("GitHub gives no fingerprint for the file, so it is not taken")
     room = Path.home() / ("Downloads" if place.WINDOWS else "Applications")
     room.mkdir(parents=True, exist_ok=True)
     part, print_, got, told_ = room / (one["name"] + ".part"), hashlib.sha256(), 0, 0.0

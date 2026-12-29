@@ -129,3 +129,12 @@ def test_a_time_in_the_sentence(own):
     asyncio.run(lu.lu(own, **values))
     (task,) = lu.tasks()
     assert task["repeat"] and datetime.fromtimestamp(task["at"]).hour == 21 and "cricket" in task["wish"]
+
+
+def test_the_file_of_its_makers_and_its_fingerprint():
+    a, b = "a" * 64, "b" * 64
+    html = f'<a href="/x/releases/download/v3.1.9/App_3.1.9_amd64.AppImage.tar.gz">..</a> sha256:{a} 90 MB <a href="/x/releases/download/v3.1.9/App_3.1.9_amd64.AppImage">.. sha256:{b} sha256:{b} 128 MB <a href="/x/releases/download/v3.1.9/App_3.1.9_amd64.AppImage.sig">sha256:{a}'
+    one = lu._read_release(html, "_amd64.AppImage")
+    assert one["sha256"] == b and one["size"] == 128_000_000 and one["url"].startswith("https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.9/")
+    with pytest.raises(lu.ToolError):
+        lu._read_release(html.replace("sha256", "md5"), "_amd64.AppImage")
