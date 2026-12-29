@@ -283,6 +283,7 @@ _CLAIM = re.compile(
     )
 )
 # “I do not keep anything from one session to the next”: it was told so in its training, and it is not true here.
+_KEPT = re.compile(_nfc(r"(?i)\bI(?:['’]ll| will) remember\b|\bI(?:['’]ve| have) (?:remembered|forgotten|noted|memori[sz]ed|saved|kept)\b|মনে রাখলাম|মনে রেখেছি|মনে রাখব|ভুলে গে(?:ছি|লাম)|নোট করেছি"))
 _FORGETS = re.compile(
     _nfc(
         r"(?i)\bI (?:do(?:n['’]t| not)|can(?:not|['’]t| not)) (?:actually |really )?(?:remember|recall|retain|store|keep|have (?:any |a )?(?:memory|access to (?:our |your |any )?(?:past|previous|earlier)))\b.{0,60}\b(?:session|conversation|chat|past|previous|earlier|before|between|across)"
@@ -367,6 +368,33 @@ def hint(picks: list[tuple[str, float]]) -> str:
     if not picks or picks[0][1] < (0.4 if ahead else 0.7) or picks[0][0] not in TOOLS:
         return ""
     return f"\n(This is a wish for the tool {picks[0][0]}. Call it now.)"
+
+
+# What he plainly orders is done with its tool, first of all. Tried on 29 Dec 2026 with the real brain and an empty memory:
+# to “remember that …” it only said “I have kept it in mind”, and the best models it named from its training two years ago.
+_DEMANDS = [
+    (re.compile(_nfc(pattern), re.I), names)
+    for pattern, names in (
+        (r"^(?!.*(?:do|did|can|will) you remember)(?:.{0,60}\b)?(?:remember|keep in mind|do ?n['’]?o?t forget|note down)[, ]+(?:that|this|it|my|i)\b|, ?remember\b|\bremember (?:that|this|it)[.! ]*$|মনে রাখ(?:ো|বা|বে|বেন|ুন|িও|িয়ো)|\bmone rakh(?:o|ba|ben|io)\b", {"remember"}),
+        (r"^\W*(?:(?:please|jinn|now|ok) )*forget (?:that|this|my|about|the|what|everything)\b|ভুলে যাও|ভুলে যান", {"forget"}),
+        (r"\bbring back\b.{0,40}\b(?:forgot|forgotten|memory|remembered)\b|(?:ভুলে|মনে|মেমোরি).{0,30}ফিরিয়ে আনো", {"bring_back"}),
+        (r"^\W*(?:(?:please|jinn|now|ok|can you) )*(?:do (?:some |a |deep |real |more )*)?re-?search\b(?! (?:paper|center|centre)s?\b)|(?:রিসার্চ|গবেষণা|research) ?কর(?:ো|ে|েন|ুন)", {"research"}),
+        (r"\b(?:best|top|strongest|newest|latest|leading)\b.{0,34}\b(?:ai|llm|language|coding|vision|open|image|video) ?models?\b|\b(?:ai|llm)s? models?\b.{0,40}\b(?:best|top|leading|ranking|newest)\b|সেরা (?:এ ?আই|ওপেন|ai).{0,12}মডেল|(?:মডেল|ai)(?:ের)? (?:র‍্যাঙ্কিং|ranking)", {"model_ranking"}),
+        (r"\b(?:free|other) ai(?:s| tools?| apps?| sites?)?\b|(?:ফ্রি|অন্য) (?:এ ?আই|ai)|\bopen (?:freebuff|pinokio|clip ?champ|perchance|duck\.?ai|lm ?studio|whisper ?web|upscayl|meta ai)\b", {"open_helper"}),
+        (r"\bmemory (?:check|test)\b|\bcheck (?:your|the) memory\b|মেমোরি (?:চেক|টেস্ট|পরীক্ষা)", {"memory_check"}),
+        (r"\b(?:examine|test) (?:your|yourself|your own)(?: brain| mind)?\b|\bblind (?:exam|test)\b|নিজের পরীক্ষা|(?:ব্রেইন|ব্রেন) ?(?:টেস্ট|পরীক্ষা)", {"brain_exam"}),
+        (r"\b(?:take|make|capture)\b.{0,16}\bscreen ?shot\b|স্ক্রিনশট (?:নাও|তোলো|তুলো|নিয়ে)", {"take_screenshot"}),
+    )
+]
+# A question whose answer may lie in what he told before: it is looked up before the brain speaks. Asked “what did I tell you
+# last week about my car?” with nothing in memory, it had invented a knocking engine.
+_OF_HIS = re.compile(_nfc(r"(?i)\b(?:my|i|me|mine|we|our|us)\b|আমার|আমি|আমাকে|আমাদের|আমরা|\b(?:amar|ami|amake|amra)\b"))
+_ASKED = re.compile(_nfc(r"(?i)\?|^\W*(?:what|when|which|where|who|whose|how|did|do|does|have|is|are|was|tell me)\b|\b(?:did i|have i|do i)\b|কী|কি\b|কবে|কখন|কোথায়|কত|কোন|কে\b|কেমন|\b(?:ki|kobe|kothay|koto|kon)\b"))
+
+
+def demanded(text: str) -> set[str]:
+    text = _nfc(text)
+    return next((names for rule, names in _DEMANDS if rule.search(text)), set())
 
 
 def tools_for(text: str) -> list[str]:
@@ -519,6 +547,10 @@ class Brain:
         picks = extra.get("picks") or []
         if picks and picks[0][0] in TOOLS and picks[0][1] > 0.35:  # Jinn's own trained layer has read the wish
             offered, may_need_tools = narrowed(offered or [], picks), True
+        only = demanded(text) if online and not bench else set()
+        if len(text) < 400 and _OF_HIS.search(text) and _ASKED.search(text) and not only:
+            known = (await asyncio.to_thread(self.memory.search, text))[1 if online else 0]
+            extra["known"] = known[:2600] or "(nothing at all)"
         finished: dict[str, Result] = {}  # calls that worked, so a confused model cannot do them twice
         failed: list[str] = []
         repeats = 0
@@ -645,7 +677,8 @@ class Brain:
             elif looks_up:
                 stream = _just(Call(tool, {}))  # nothing to choose, so save the model's time
             elif online:
-                stream = _nvidia(messages, key, deep, force or in_a_file and used in ([], ["find_files"]), prefer=prefer, sure=in_a_file and not used)
+                first = only if only and not used and not nudge else set()
+                stream = _nvidia(messages, key, deep and not first, bool(first) or force or in_a_file and used in ([], ["find_files"]), prefer=prefer, sure=bool(first) or in_a_file and not used, **({"only": first} if first else {}))
             else:
                 if reminded:
                     messages.append({"role": "user", "content": "Do not describe it. Call the right tool now."})
@@ -682,7 +715,7 @@ class Brain:
                     if not ready:
                         await emit({"type": "writing"})
                         continue
-                    if not used and not nudge and (not claims_allowed and _CLAIM.search(ready) or _FORGETS.search(ready)):
+                    if not used and not nudge and (not claims_allowed and (_CLAIM.search(ready) or _KEPT.search(ready)) or _FORGETS.search(ready)):
                         claimed, forgets = True, bool(_FORGETS.search(ready))
                         break
                     said += (ready := _LEAK.sub("", ready))
@@ -698,7 +731,7 @@ class Brain:
                                 await emit({"type": "delta", "text": held})
                         else:
                             claimed = True
-                    elif held and not used and not nudge and not calls and (not claims_allowed and _CLAIM.search(held) or _FORGETS.search(held)):
+                    elif held and not used and not nudge and not calls and (not claims_allowed and (_CLAIM.search(held) or _KEPT.search(held)) or _FORGETS.search(held)):
                         claimed, forgets = True, bool(_FORGETS.search(held))
                     elif held := _LEAK.sub("", held):
                         said += held
@@ -961,6 +994,8 @@ class Brain:
         known = self.memory.known(online, 60 if online else 8, text)
         memory = "\nWhat you know about Saif: " + " | ".join(known) if known else ""
         more = ""
+        if extra.get("known"):
+            more += f"\n\nLooked up for this question in your memory and in all earlier talks, just now (some of it may not belong to the question):\n{extra['known']}\nWhat he said, did, has or likes you know only from here and from this talk. If it is not there, say that he has not told you that yet. Never invent it."
         if extra.get("skill"):
             more += f"\n\nFor this kind of work you are the {extra['agent']}:\n{extra['skill']}"
         if extra.get("notes"):
@@ -1249,13 +1284,13 @@ async def _nvidia(messages: list[dict[str, Any]], key: str, deep: bool, must_che
             await stream.aclose()
 
 
-async def _online(messages: list[dict[str, Any]], key: str, deep: bool, must_check: bool, plain: bool = False, large: bool = False, length: int = 400, prefer: str = "", sure: bool = False) -> AsyncIterator[str | Call | None]:
-    """plain: only words, no tools. sure: a tool must be used, no way around it. large: the question holds a picture, which the large model alone can see."""
+async def _online(messages: list[dict[str, Any]], key: str, deep: bool, must_check: bool, plain: bool = False, large: bool = False, length: int = 400, prefer: str = "", sure: bool = False, only: set[str] | None = None) -> AsyncIterator[str | Call | None]:
+    """only: nothing but these tools. plain: only words, no tools. sure: a tool must be used, no way around it. large: the question holds a picture, which the large model alone can see."""
     messages = [covered(m) for m in messages]
     payload = {
         "model": ONLINE_MODEL,
         "messages": messages,
-        "tools": [tool.schema() for tool in TOOLS.values()] + ([] if SETTINGS["share"] else [_HERE]) + ([_NO_TOOL] if must_check and not sure else []),
+        "tools": [tool.schema() for tool in TOOLS.values() if not only or tool.name in only] + ([] if SETTINGS["share"] else [_HERE]) + ([_NO_TOOL] if must_check and not sure else []),
         "tool_choice": "required" if must_check else "auto",
         "stream": True,
         "temperature": 0.3,
