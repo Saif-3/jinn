@@ -827,6 +827,12 @@
       for (const [r, w, k] of [[66, 5, 1], [46, 3, 1.6], [28, 2, 2.3]]) { const end = -PI / 2 - TAU * c * 0.86 * (e ? 1.16 : 1); g.ring(0, 0, r, MIST, w, 0.25), g.ring(0, 0, r, ICE, w, 1, end, -PI / 2), k === 1 && !e && g.line([[cos(end) * r - cos(end - 0.5) * 17, sin(end) * r - sin(end - 0.5) * 17], [cos(end) * r, sin(end) * r], [cos(end) * r + cos(end + 0.5) * 17, sin(end) * r + sin(end + 0.5) * 17]], SNOW, 5); }
       g.glow(0, 0, 26, e ? MINT : ICE, 0.8), g.dot(0, 0, 6);
     },
+    press_button(g, t, e) { // a key goes down under a light, and its ring runs out
+      const c = e ? 1 : (t * 0.9) % 1.3, d = Math.sin(clamp(c / 0.5) * PI) * 9;
+      g.box(-58, -22 + d, 116, 44 - d * 0.6, 14, { stroke: SNOW, fill: ICE, inside: 0.16 + d * 0.02, wide: 2.6 }), g.line([[-26, d], [26, d]], SNOW, 5, 0.9);
+      if (c > 0.4) g.ring(0, 0, 34 + (c - 0.4) * 66, ICE, 2.6, clamp(1.2 - c));
+      g.glow(0, d, 60, ICE, 0.35);
+    },
     show_page(g, t, e) { // a page that lay behind the others comes to the front
       const c = e ? 1 : smooth(clamp((t * 0.7) % 1.4));
       windowed(g, -80, -66, 104, 78, MIST, 0.4 * (1 - 0.5 * c), 0.05), windowed(g, -58, -52, 104, 78, MIST, 0.5 * (1 - 0.5 * c), 0.05);

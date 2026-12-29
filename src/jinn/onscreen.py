@@ -23,7 +23,7 @@ from .tools import TOOLS, Files, Result, Tool, ToolError, card
 from .windows import DESKTOP
 
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
-STATE: dict[str, Any] = {"at": 0.0, "open": [], "kept": [], "hidden": False}
+STATE: dict[str, Any] = {"at": 0.0, "open": [], "kept": [], "hidden": False, "buttons": [], "pressed": {}}
 _SAID = {"file": ("ফাইল", "the file"), "pictures": ("ছবিগুলো", "your pictures"), "web": ("ওয়েব পেজ", "the web page"), "folder": ("ফোল্ডার", "the folder"), "report": ("রিপোর্ট", "the report"), "terminal": ("টার্মিনাল", "the terminal"), "settings": ("সেটিংস", "the settings"),
          "talk": ("কথাবার্তার প্যানেল", "the conversation"), "space": ("স্পেস", "the space"), "mind": ("মাইন্ড", "my mind"), "bench": ("ওয়ার্কবেঞ্চ", "the workbench")}  # fmt: skip
 
@@ -34,6 +34,9 @@ def told(what: object) -> None:
     text = lambda one, key, most=160: one[key][:most] if isinstance(one.get(key), str) else ""  # noqa: E731
     things = [{"kind": text(o, "kind", 20), "name": text(o, "name"), "place": text(o, "place", 400), "url": text(o, "url", 400)} for o in ({"kind": o} if isinstance(o, str) else o for o in given.get("open", [])[:12]) if isinstance(o, dict)] if isinstance(given.get("open"), list) else []
     STATE.update(at=time.monotonic(), open=[t for t in things if t["kind"]], kept=[k[:80] for k in given.get("kept", []) if isinstance(k, str)][:6] if isinstance(given.get("kept"), list) else [], hidden=given.get("hidden") is True)
+    if isinstance(given.get("buttons"), list):
+        STATE["buttons"] = [b[:32] for b in given["buttons"] if isinstance(b, str)][:46]
+    STATE["pressed"] = given["pressed"] if isinstance(given.get("pressed"), dict) else {}
     told_where({"small": given.get("small"), "open": [t["kind"] for t in STATE["open"]]})
 
 
@@ -88,7 +91,15 @@ async def _jinn_in_front() -> bool:
 
 async def seen(show: dict, longest: float = 3.2) -> str:
     """Waits until the page says that it is so. Gives nothing when it is, otherwise what is wrong, in a sentence."""
-    if not _tells() or (want := _wanted(show)) is None:
+    if not _tells():
+        return ""
+    if name := show.get("press"):
+        for _ in range(25):
+            if STATE["pressed"].get("name") == name and STATE["pressed"].get("at", 0) > time.time() * 1000 - 6000:
+                return "" if STATE["pressed"].get("ok") else f"There is no button “{name}” in your window now that you may press. Those there: {', '.join(STATE['buttons'][:30])}"
+            await asyncio.sleep(0.08)
+        return f"The button “{name}” did not answer"
+    if (want := _wanted(show)) is None:
         return ""
     kind, place, open_ = want
     began, first = time.monotonic(), STATE["at"]
@@ -271,6 +282,13 @@ async def close_view(files: Files, what: str = "") -> Result:
     return Result(f"Closed {_name(one)}.", title="Closed", items=[_title(one) or one["name"]], show={"shut": one["kind"]})
 
 
+def press_button(files: Files, name: str) -> Result:
+    """A button of Jinn's own window, by the words on it. What deletes, allows or downloads needs his own hand."""
+    if INSIDE["small"] is not False:
+        raise ToolError("Your window is only the small bar now. Open it first with visit")
+    return Result(f"Pressed “{name.strip()}” in your own window.", title="Pressed", items=[name.strip()], show={"press": name.strip()})
+
+
 _WHICH = re.compile(
     _nfc(
         r"(?i)^(?:(?:please|now|jinn|check|tell me|see|verify|find out|look|can you|do you know|and)[, ]+)*(?:which|what|whats|what's)\b.{0,60}\b(?:open|opened|displayed|displaying|showing|shown|visible|in front)\b.{0,50}$"
@@ -306,6 +324,7 @@ def after(tool: str, result: Result, bengali: bool, what: dict[str, Any] | None 
 for tool in (
     Tool("what_is_on_screen", "Say truly what is open and visible on his screen this moment: inside your own window and on his desktop. Use it whenever he asks what, which page or which window is open, or says that something is not visible", {}, what_is_on_screen, "Checking the screen"),
     Tool("show_page", "Open a website that you made earlier, by its name or “newest”. Use it for find, bring, open, show and refresh. It never makes a new one", {"which": "words of its name, for example Freya blog, or newest"}, show_page, "Bringing the page"),
+    Tool("press_button", "Press a button or switch of your own window by the words on it, for anything that visit cannot do. The names that are there now stand in what you know about your window", {"name": "the words on it, for example Newest, Lines, Take apart"}, press_button, "Pressing it"),
     Tool("close_view", "Close something that is open inside your own window: a page, file, folder, picture or view", {"what": "its name or kind, or leave out for the one in front (optional)"}, close_view, "Closing it"),
 ):  # fmt: skip
     TOOLS[tool.name] = tool

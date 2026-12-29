@@ -280,6 +280,22 @@
     return plate;
   }
 
+  /** The floor of the workshop: a wide drawing sheet of fine squares that is lost in the dark, and the shadow of the thing on it. */
+  function floor() {
+    const draw_ = (size, paint) => { const c = document.createElement("canvas"); c.width = c.height = size; paint(c.getContext("2d"), size); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace, t.anisotropy = 8; return t; };
+    const sheet = draw_(2048, (p, n) => {
+      for (let i = 0; i <= 64; i++) { const at = (i / 64) * n, main = i % 8 === 0; p.strokeStyle = main ? "#7cd8ff66" : "#5aa2ff24", p.lineWidth = main ? 2.2 : 1.2, p.beginPath(), p.moveTo(at, 0), p.lineTo(at, n), p.moveTo(0, at), p.lineTo(n, at), p.stroke(); }
+      for (let i = 0; i <= 8; i++) for (let k = 0; k <= 8; k++) { p.fillStyle = "#cfeeffb0", p.beginPath(), p.arc((i / 8) * n, (k / 8) * n, 4.5, 0, 7), p.fill(); }
+      const fade = p.createRadialGradient(n / 2, n / 2, n * 0.08, n / 2, n / 2, n * 0.5);
+      fade.addColorStop(0, "#000"), fade.addColorStop(0.45, "#000a"), fade.addColorStop(1, "#0000"), (p.globalCompositeOperation = "destination-in"), (p.fillStyle = fade), p.fillRect(0, 0, n, n);
+    });
+    const dark = draw_(256, (p, n) => { const g = p.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); g.addColorStop(0, "#000814e0"), g.addColorStop(0.5, "#00081480"), g.addColorStop(1, "#00081400"), (p.fillStyle = g), p.fillRect(0, 0, n, n); });
+    const flat = (map, wide, y, more) => { const m = new T.Mesh(new T.PlaneGeometry(wide, wide), new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, ...more })); (m.rotation.x = -Math.PI / 2), (m.position.y = y); return m; };
+    const group = new T.Group();
+    group.add(flat(sheet, 4.6, -0.012, { blending: T.AdditiveBlending, opacity: 0.8 }), flat(dark, 0.62, -0.006, {}));
+    return group;
+  }
+
   // ── Real models (.glb, .gltf, .stl, .obj) ─────────────────────────────
   const DULL = /^(?:object|mesh|node|polygon|cube|cylinder|sphere|plane|group|default|material|untitled|obj|sm|geo|part|lambert|phong|blinn|initialshadinggroup|scene|root|sketchfab|model|collada|visual|mat|none|null)?[\W_\d]*(?:material|mat|\d|sg|group|_|\W)*$/i;
   async function fromModel(what) {
@@ -470,6 +486,7 @@
     seen("solid");
     view.plate.scale.setScalar(view.under.wide * 2);
     view.plate.position.set(middle.x, view.under.y, middle.z);
+    view.ground.scale.setScalar(view.under.wide * 2), view.ground.position.copy(view.plate.position);
     ui.name.textContent = what.name;
     ui.about.textContent = what.about || "";
     ui.other.hidden = !what.asked;
@@ -491,7 +508,7 @@
   }
   /** The free part of the picture: between the head line, the tray and the card of a part. */
   function room_() {
-    const W = view.wide || 1000, H = view.tall || 700, top = 84, bottom = 104, right = chosen && W > 900 ? 300 : 24, left = ui.list && !ui.list.hidden && W > 1100 ? 226 : 24;
+    const W = view.wide || 1000, H = view.tall || 700, top = 84, bottom = 104, names_ = apartTo > 0.3 && W > 1200 ? 150 : 0, right = (chosen && W > 900 ? 300 : 24) + names_, left = (ui.list && !ui.list.hidden && W > 1100 ? 240 : 24) + names_;
     return { x: ((left + W - right) / 2 / W) * 2 - 1, y: 1 - ((top + H - bottom) / 2 / H) * 2, w: Math.max(0.3, (W - left - right) / W), h: Math.max(0.3, (H - top - bottom) / H) };
   }
   /** From how far the camera sees all of it inside that room. */
@@ -499,7 +516,7 @@
     if (!view.need) return view.size * 2.3;
     const tan = Math.tan((view.camera.fov * Math.PI) / 360), free = room_(), [a, b] = view.need, wide = a.wide + (b.wide - a.wide) * open, high = a.high + (b.high - a.high) * open;
     const lean = Math.abs(Math.sin(turn.x)), tall = high * Math.abs(Math.cos(turn.x)) + wide * lean;
-    return Math.max(tall / (tan * free.h), wide / (tan * view.camera.aspect * free.w)) * 1.04 + wide * 0.55;
+    return Math.max(tall / (tan * free.h), wide / (tan * view.camera.aspect * free.w)) * 0.93 + wide * 0.42;
   }
   const target = (p) => (p.free ? p.away : new T.Vector3().copy(p.home).addScaledVector(p.way, apart).add(p.away));
   function opened(x) {
@@ -661,9 +678,49 @@
     const { h } = app, shown = parts.filter((p) => !p.out);
     if (ui.list.count !== shown.length + thing.name) {
       ui.list.count = shown.length + thing.name;
-      ui.list.replaceChildren(h("b", null, "Parts"), h(".all", null, ...shown.map((p) => (p.line = h(".one", null, h("button", { onclick: () => choose(chosen === p ? null : p), onpointerenter: () => ((over = p), go()), onpointerleave: () => over === p && ((over = null), go()) }, p.spec.name), h("button.wheel", { "aria-label": `Turn ${p.spec.name}`, "data-tip": "Turns by itself", onclick: () => ((p.turns = !p.turns), choose(p)) }, "⟳"))))));
+      ui.list.replaceChildren(h("b", null, "Parts", h("small", null, String(shown.length))), h(".all", null, ...shown.map((p) => (p.line = h(".one", null, h("button", { onclick: () => choose(chosen === p ? null : p), onpointerenter: () => ((over = p), go()), onpointerleave: () => over === p && ((over = null), go()) }, h("i", { style: `background:${p.spec.color || "#8fb4e8"}` }), p.spec.name), h("button.wheel", { "aria-label": `Turn ${p.spec.name}`, "data-tip": "Turns by itself", onclick: () => ((p.turns = !p.turns), choose(p)) }, "⟳"))))));
     }
     for (const p of shown) p.line?.classList.toggle("on", p === chosen), p.line?.lastChild.setAttribute("aria-pressed", String(Boolean(p.turns)));
+  }
+  // ── Names beside the parts, as on an exploded drawing ─────────────────
+  /** The parts that get a name in the picture: one of each kind, the largest first, not more than fit. */
+  function tagged() {
+    const seen_ = new Set(), list = parts.filter((p) => !p.out && !seen_.has(p.spec.name) && seen_.add(p.spec.name));
+    return list.sort((p, q) => Math.max(...q.spec.size) - Math.max(...p.spec.size)).slice(0, Math.min(16, Math.floor(((view.tall || 700) - 210) / 17)));
+  }
+  function drawTags(box) {
+    const { h } = app, now_ = ui.only || look.solid < 0.02 && ui.kind === "solid" ? 0 : Math.max(0, Math.min(1, (apart - 0.28) / 0.25));
+    ui.tags.style.opacity = ui.ties.style.opacity = now_;
+    ui.tags.inert = now_ < 0.5;
+    if (now_ < 0.02) return 0;
+    const key = parts.filter((p) => !p.out).length + thing.name + Math.round((view.tall || 0) / 40);
+    if (ui.tags.key !== key) {
+      ui.tags.key = key;
+      ui.tags.list = tagged();
+      ui.tags.replaceChildren(...ui.tags.list.map((p) => (p.tag = h("button", { onclick: () => choose(chosen === p ? null : p), onpointerenter: () => ((over = p), go()), onpointerleave: () => over === p && ((over = null), go()) }, h("i", { style: `background:${p.spec.color || "#8fb4e8"}` }), p.spec.name))));
+      ui.ties.replaceChildren(...ui.tags.list.map((p) => ((p.tie = document.createElementNS("http://www.w3.org/2000/svg", "path")), (p.tagY = undefined), p.tie)));
+      ui.tags.list.forEach((p) => (p.tagW = p.tag.offsetWidth));
+    }
+    const list = ui.tags.list, right_ = chosen ? 312 : 26, left_ = ui.list.hidden || box.width <= 1100 ? 26 : 252;
+    for (const p of list) { const at = p.group.getWorldPosition(new T.Vector3()).project(view.camera); (p.sx = ((at.x + 1) / 2) * box.width), (p.sy = ((1 - at.y) / 2) * box.height); }
+    const xs = list.map((p) => p.sx), mid = [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? box.width / 2, low = Math.min(...xs), high = Math.max(...xs);
+    let sides = [list.filter((p) => p.sx < mid), list.filter((p) => p.sx >= mid)], moving = 0;
+    sides.forEach((side, s) => {
+      side.sort((p, q) => p.sy - q.sy);
+      const top = 104, bottom = box.height - 128, gap = Math.min(40, (bottom - top) / Math.max(1, side.length)), ys = side.map((p) => Math.max(top, Math.min(bottom, p.sy)));
+      for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + gap);
+      const over_ = (ys.at(-1) ?? 0) - bottom;
+      if (over_ > 0) for (let i = ys.length - 1; i >= 0; i--) ys[i] = Math.min(ys[i], bottom - (ys.length - 1 - i) * gap);
+      side.forEach((p, i) => {
+        const x = s ? Math.min(box.width - right_ - p.tagW, high + 92) : Math.max(left_, low - 92 - p.tagW), before = p.tagY;
+        p.tagY = before === undefined ? ys[i] : before + (ys[i] - before) * 0.2, p.tagX = p.tagX === undefined || before === undefined ? x : p.tagX + (x - p.tagX) * 0.2;
+        moving += Math.abs(ys[i] - p.tagY) + Math.abs(x - p.tagX);
+        const on = p === chosen || p === over, edge = s ? p.tagX - 6 : p.tagX + p.tagW + 6, knee = edge + (s ? -22 : 22);
+        p.tag.style.transform = `translate(${p.tagX.toFixed(1)}px, ${(p.tagY - 16).toFixed(1)}px)`, p.tag.classList.toggle("on", on);
+        p.tie.setAttribute("d", `M${p.sx.toFixed(1)} ${p.sy.toFixed(1)} L${knee.toFixed(1)} ${p.tagY.toFixed(1)} L${edge.toFixed(1)} ${p.tagY.toFixed(1)}`), p.tie.classList.toggle("on", on);
+      });
+    });
+    return moving / 400;
   }
   function tray() {
     const { h } = app;
@@ -818,12 +875,13 @@
       moving += p.speed.length() / 200 + Math.abs(p.bigTo - p.big) + Math.abs(glow - p.lift);
     });
     view.pen.render(view.world, view.camera);
+    moving += drawTags(box);
     if (chosen) { // the line from the part to its name
       const at = chosen.group.getWorldPosition(new T.Vector3()).project(view.camera), x = ((at.x + 1) / 2) * box.width, y = ((1 - at.y) / 2) * box.height, card = ui.card.getBoundingClientRect();
       ui.line.setAttribute("d", `M${x} ${y} L${card.left - box.left - 26} ${card.top - box.top + 26} L${card.left - box.left - 6} ${card.top - box.top + 26}`);
       ui.spot.setAttribute("cx", x), ui.spot.setAttribute("cy", y);
     }
-    ui.lines.style.opacity = chosen ? 1 : 0;
+    ui.spot.style.opacity = chosen ? 1 : 0, ui.line.style.opacity = chosen && !(Number(ui.tags.style.opacity) > 0.5 && chosen.tag?.isConnected) ? 1 : 0; // its own name is lit already
     if (held) { const at = held.group.getWorldPosition(new T.Vector3()).project(view.camera); ui.grip.style.transform = `translate(${((at.x + 1) / 2) * box.width}px, ${((1 - at.y) / 2) * box.height}px)`; }
     ui.grip.classList.toggle("on", Boolean(held));
     view.count++;
@@ -848,8 +906,8 @@
     ui.box.id = "bench";
     const canvas = h("canvas", { "aria-label": "A thing that can be taken apart" });
     ui.lines = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    ui.lines.innerHTML = '<path fill="none" stroke="#7cd8ff" stroke-width="1.6"/><circle r="4" fill="#fff" stroke="#7cd8ff" stroke-width="3"/><g class="grip"><circle r="30" fill="none" stroke="#7cd8ff" stroke-width="2.4"/><circle r="38" fill="none" stroke="#f6e7c8" stroke-width="3" stroke-dasharray="9 7"/></g>';
-    [ui.line, ui.spot, ui.grip] = ui.lines.children; // the ring of light round his hand while it holds something
+    ui.lines.innerHTML = '<g class="ties"></g><path fill="none" stroke="#7cd8ff" stroke-width="1.6"/><circle r="4" fill="#fff" stroke="#7cd8ff" stroke-width="3"/><g class="grip"><circle r="30" fill="none" stroke="#7cd8ff" stroke-width="2.4"/><circle r="38" fill="none" stroke="#f6e7c8" stroke-width="3" stroke-dasharray="9 7"/></g>';
+    [ui.ties, ui.line, ui.spot, ui.grip] = ui.lines.children; // the ring of light round his hand while it holds something
     ui.name = h("b"), ui.about = h("small");
     ui.range = h("input", { type: "range", min: "0", max: "100", value: "0", "aria-label": "How far apart" });
     ui.range.oninput = () => opened(ui.range.value / 100);
@@ -861,29 +919,33 @@
         ...[["↶", "To the left", 0, -1], ["↷", "To the right", 0, 1], ["⤒", "Over the top", -1, 0], ["⤓", "Downwards", 1, 0], ["⟳", "Like a wheel", 0, 0, -1]].map(([sign, tip, x, y, z = 0]) => h("button.rnd", { "data-tip": tip, "aria-label": tip, onclick: () => spinBy(chosen, x * 0.3927, y * 0.3927, z * 0.3927) }, sign)),
         (ui.selfturn = h("button.btn.sec.sm", { "aria-pressed": "false", "data-tip": "By itself|This part turns slowly all the way round until you press again", onclick: () => ((chosen.turns = !chosen.turns), choose(chosen)) }, "Keep turning")), h("button.btn.sec.sm", { "data-tip": "As it was", onclick: () => ((chosen.turns = false), chosen.spinTo.identity(), choose(chosen), go()) }, "Upright")),
       (ui.close = h("button.btn.sec.sm", { "aria-pressed": "false", "data-tip": "Only this one|Turn it all the way round", onclick: () => closely(!ui.only) }, "Look closely")), round("close", "Let go of it", () => choose(null))));
-    ui.tray = h(".tray");
+    ui.tray = h(".tray"), ui.tags = h(".tags", { "aria-label": "Names of the parts" });
+    if (app.ask) ui.text.after(h("button.btn.pri.sm.asks", { onclick: () => app.ask("What is this part, and what does it do?") }, "Tell me about it"));
     ui.ways = h(".seg", { role: "radiogroup", "aria-label": "How it is shown" }, ...[["solid", "As it is"], ["lines", "Lines"], ["dust", "Particles"]].map(([kind, word]) => h("button", { role: "radio", "data-kind": kind, onclick: () => seen(kind) }, word)));
     ui.top = h("header", null, h("div", null, ui.name, ui.about), h("label", null, h("span", null, "Together"), ui.range, h("span", null, "Apart")), ui.open, ui.ways, (ui.turnkey = h("button.btn.sec.sm", { "aria-pressed": "false", "data-tip": "Turn parts|Then pulling a part turns it. The right mouse button does the same", onclick: () => turning() }, "Turn parts")), h("button.btn.sec.sm", { onclick: () => lay(thing) }, "Start again"));
     ui.hint = h("p.hint", null, HINT);
     ui.list = h("nav.parts", { "aria-label": "Parts" });
     ui.other = h("button.btn.sec.sm", { "data-tip": "Another model|The next best one of the same thing", onclick: another }, "Another model");
     ui.top.append(ui.other, h("button.btn.sec.sm", { "data-tip": "From a picture|A photo or drawing of one thing becomes something to take apart", onclick: () => app.picture?.() }, "From a picture"));
-    ui.box.append(canvas, ui.lines, ui.top, ui.list, ui.card, ui.hint, ui.tray);
+    ui.box.append(canvas, ui.lines, ui.tags, ui.top, ui.list, ui.card, ui.hint, ui.tray);
     document.body.insertBefore(ui.box, document.getElementById("bar"));
     const pen = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     pen.toneMapping = T.ACESFilmicToneMapping;
     pen.toneMappingExposure = 1.15;
-    const world = new T.Scene(), table = new T.Group(), stand = new T.Group(), plate = plateUnder();
-    stand.add(plate);
+    const world = new T.Scene(), table = new T.Group(), stand = new T.Group(), plate = plateUnder(), ground = floor();
+    stand.add(ground, plate);
     const soft = new T.PMREMGenerator(pen);
     world.environment = soft.fromScene(new T.RoomEnvironment(), 0.04).texture;
     world.environmentIntensity = 1.35;
     const lamp = new T.DirectionalLight("#cfe4ff", 1.6);
     lamp.position.set(60, 120, 160);
+    // Two lights from behind, one cool and one warm: every edge stands out against the dark.
+    const cool = new T.DirectionalLight("#4fa8ff", 2.6), warm = new T.DirectionalLight("#ffc58a", 1.7);
+    cool.position.set(-190, 60, -140), warm.position.set(200, -20, -110);
     const tilt = new T.Group(); // both hands twist it like a steering wheel, whichever way it is turned
     tilt.add(stand, table);
-    world.add(lamp, tilt);
-    view = { canvas, pen, world, tilt, table, stand, plate, camera: new T.PerspectiveCamera(34, 1, 1, 4000), ray: new T.Raycaster(), size: 150, quality: 1, count: 0, since: 0 };
+    world.add(lamp, cool, warm, tilt);
+    view = { canvas, pen, world, tilt, table, stand, plate, ground, camera: new T.PerspectiveCamera(34, 1, 1, 4000), ray: new T.Raycaster(), size: 150, quality: 1, count: 0, since: 0 };
     canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
     listen(canvas);
     addEventListener("resize", go);

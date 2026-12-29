@@ -26,9 +26,9 @@
       </form>
     </main>
     <section id="terminal" class="surface" aria-label="Terminal" hidden>
-      <header><span>Terminal<small>runs as you, on this laptop</small></span></header>
+      <header><span>Terminal</span></header>
       <div id="output"></div>
-      <form id="shell"><label id="where" for="command-line">~ $</label><input id="command-line" autocomplete="off" spellcheck="false" placeholder="type a command" /></form>
+      <form id="shell"><label id="where" for="command-line">~</label><b aria-hidden="true">❯</b><span class="t-field"><input id="command-line" autocomplete="off" spellcheck="false" placeholder="Type a command" /></span></form>
       <i class="size" aria-hidden="true"></i>
     </section>
     <div id="tie" aria-hidden="true" hidden></div>
@@ -57,6 +57,7 @@
     <script src="/ui/rooms.js"></script>
     <script src="/ui/coach.js"></script>
     <script src="/ui/tray.js"></script>
+    <script src="/ui/terminal.js"></script>
     <script src="/ui/app.js"></script>
   </body>
 </html>

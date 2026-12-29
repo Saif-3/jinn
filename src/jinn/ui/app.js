@@ -532,6 +532,7 @@
         if (lie?.file) lie.model = `/api/file?session=${session}&n=${lie.file}&large=1`;
         if (event.show?.key) setTimeout(() => showKey(event.show.key), 500);
         if (event.show?.view) setTimeout(() => look(event.show.view, lie || true), 700);
+        if (event.show?.press) inside.push(event.show.press);
         if (event.show?.shut) inside.shut(event.show.shut);
         if (event.show?.visit) visit(event.show.visit, event.show.close);
         if (event.show?.live !== undefined) (settings.live = event.show.live), talk && setTimeout(() => (stopTalk(), setTimeout(startTalk, 500)), 4200);
@@ -1143,7 +1144,7 @@
     const open = () => {
       const { lens, shelf } = board, card = lens.card, place = shelf.path, view = stage.now, names = { space: "Space", mind: "Mind", bench: "Bench" };
       return [
-        card && { kind: "file", name: card.title || card.name, place: card.folder ? `${card.folder}/${card.name}` : card.name, words: `file|picture|photo|image|document|card|page|video|ফাইল|ছবি|কার্ড${/^html?$/.test(card.kind) ? "|web ?(?:page|site)|site|blog|portfolio|ওয়েব ?(?:সাইট|পেজ)|পেজ" : ""}`, close: () => lens.close(), back: () => lens.open(card, shelf.on ? shelf.files() : null) },
+        card && { kind: "file", name: card.title || card.name, place: card.folder ? `${card.folder}/${card.name}` : card.name, words: `file|picture|photo|image|document|card|page|video|ফাইল|ছবি|কার্ড${/^html?$/.test(card.kind) ? "|web ?(?:page|site)|site|blog|portfolio|ওয়েব ?(?:সাইট|পেজ)|পেজ" : ""}`, close: () => lens.close(), gone: () => (lens.close(), !shelf.on && board.alone && setTimeout(() => lens.card || board.clear(), 260)), back: () => lens.open(card, shelf.on ? shelf.files() : null) }, // closed by a word: the card that it lay on goes too
         rooms.gallery.on && { kind: "pictures", name: "Pictures", words: "pictures?|photos?|images?|screen ?shots?|gallery|folder|ছবি|স্ক্রিনশট|গ্যালারি", back: rooms.gallery.keep(), close: () => rooms.gallery.close() },
         rooms.web.on && { kind: "web", name: rooms.web.now.title || "Web", url: rooms.web.now.url, words: "web(?: ?(?:page|site))?|browser|internet|page|site|youtube|ওয়েব|ব্রাউজার|ইন্টারনেট|পেজ", close: () => rooms.web.close(), back: () => rooms.web.open() },
         shelf.on && { kind: "folder", name: place.split("/").at(-1) || "Home", place, words: FOLDER, close: () => shelf.close(), back: () => shelf.open(place || "home") },
@@ -1192,22 +1193,30 @@
       const one = list.find((o) => new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা|\\s|$)`.normalize("NFC")).test(what) || what && o.name.toLowerCase() === what) || (PLAIN.test(what) && list[0]);
       if (!one) return "";
       if (put) return down(one), bn ? `${one.name} নামিয়ে রেখেছি। নিচে বাঁয়ে নাম চাপলে আবার আসবে।` : `${one.name} is put down. Its name is at the bottom left.`;
-      return one.close(), bn ? "বন্ধ করেছি।" : "Closed.";
+      return (one.gone || one.close)(), bn ? "বন্ধ করেছি।" : "Closed.";
     }
     /** Any button of Jinn's own window by the words on it. What removes something, and a yes to a question, needs his hand or its own words. */
     const HEAVY = /^(?:remove|forget|delete|allow|yes|disconnect|really|get all|download)/i;
     function press(said) {
       const found = /^(?:click|press|tap|push|select|choose|open|turn on|turn off|switch on|switch off)(?: on)?(?: the)? (.+?)(?: button| tab| switch| option)?$/.exec(said) || /^(.+?) ?(?:এ|তে|টা|টায়)? ?(?:ক্লিক|চাপ|প্রেস|সিলেক্ট|click|press|select)(?: ?(?:করো|কর|দাও|ো|koro|dao))*$/.exec(said);
       if (!found) return "";
-      const plain = (t) => t.toLowerCase().replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim(), want = plain(found[1]), loose = !/^open/.test(said);
-      if (want.length < 2) return "";
-      const seen = [...document.querySelectorAll("button, [role=button], [role=switch], input[type=checkbox]")].filter((b) => !b.disabled && !b.closest(".ask") && b.getClientRects().length && b.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false);
+      return pressed(found[1], !/^open/.test(said)) ? (/[\u0980-\u09ff]/.test(said) ? "চেপেছি।" : "Pressed.") : "";
+    }
+    const plain = (t) => t.toLowerCase().replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
+    const buttons = () => [...document.querySelectorAll("button, [role=button], [role=switch], input[type=checkbox]")].filter((b) => !b.disabled && !b.closest(".ask, [inert]") && b.getClientRects().length && b.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false);
+    function pressed(name, loose) {
+      const want = plain(name);
+      if (want.length < 2) return false;
+      const seen = buttons();
       const names = (b) => [b.getAttribute("aria-label"), b.querySelector(":scope > .t, :scope > span, :scope > div")?.firstChild?.textContent, b.firstChild?.nodeType === 3 ? b.firstChild.textContent : "", b.textContent.length < 40 ? b.textContent : "", b.dataset.tip?.split("|")[0]].filter(Boolean).map(plain);
       const one = seen.find((b) => names(b).includes(want)) || (loose && want.length > 3 && seen.find((b) => names(b).some((n) => n.startsWith(want))));
-      if (!one || HEAVY.test(names(one)[0] || "")) return "";
+      if (!one || HEAVY.test(names(one)[0] || "")) return false;
       one.scrollIntoView({ block: "nearest" }), one.click(), one.animate?.([{ boxShadow: "0 0 0 3px #7cd8ff" }, { boxShadow: "0 0 0 14px #7cd8ff00" }], { duration: 520 });
-      return /[\u0980-\u09ff]/.test(said) ? "চেপেছি।" : "Pressed.";
+      return true;
     }
+    /** The brain presses a button of this window, and hears whether it was there. */
+    let pressing = null;
+    const push = (name) => ((pressing = { name, ok: pressed(name, true), at: Date.now() }), tell());
     /** Up and down in what lies on top. A web page is moved by the server, which holds it. */
     function move(said) {
       const down = /^(?:scroll|go|move)(?: a (?:bit|little))? down\b|নিচে (?:যাও|নামাও|স্ক্রল|নামো)|স্ক্রল (?:করো|ডাউন)/.test(said), up_ = /^(?:scroll|go|move)(?: a (?:bit|little))? up\b|উপরে (?:যাও|ওঠাও|স্ক্রল|ওঠো)/.test(said), top = /\b(?:to the top|very top)\b|একদম উপরে/.test(said), end = /\b(?:to the (?:bottom|end))\b|একদম নিচে/.test(said);
@@ -1239,16 +1248,18 @@
     }
     const kinds = () => open().map((o) => o.kind).filter(Boolean);
     /** What really stands here now, for the server: it says "open" and "closed" only from this. */
-    const report = () => ({ small: small(), hidden: document.hidden, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind, name, place, url })), kept: kept.map((k) => k.name) });
+    const report = () => ({ small: small(), hidden: document.hidden, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind, name, place, url })), kept: kept.map((k) => k.name), tray: tray.open, pressed: pressing || undefined });
+    /** For the brain: also the names of the buttons that he sees now. Names of his files are not buttons. */
+    const all = () => ({ ...report(), buttons: small() ? [] : [...new Set(buttons().filter((b) => !b.closest(".tile, .card, .win, #chat, #found, #tucked, .places, .way, #output") && !HEAVY.test(b.textContent)).map((b) => (b.getAttribute("aria-label") || b.textContent || "").split(/[.|]/)[0].trim()).filter((t) => t.length > 1 && t.length < 32))].slice(0, 46) });
     let told = "";
     const tell = () => { const now = report(), text = JSON.stringify(now); if (text !== told) (told = text), post("/api/screen", now).catch(() => (told = "")); };
     setInterval(tell, 500);
     /** The server asks for something to be closed, by its kind. */
-    const shut = (kind) => (open().find((o) => o.kind === kind)?.close(), setTimeout(tell, 60));
+    const shut = (kind) => { const one = open().find((o) => o.kind === kind); (one?.gone || one?.close)?.(), setTimeout(tell, 60); };
     /** The key beside every "Close": puts it down to the bottom left, as it is. */
     const put = (kind) => { const one = open().find((o) => o.kind === kind); if (one) down(one); };
     const keys = h("div", { id: "viewkeys" }, round("minus", "Put it down|Its name stays at the bottom left. Or say “minimize”", () => put(stage.now), "large"), round("close", "Close", () => stage.now && look(stage.now), "large"));
-    return { bar, hear: obey, open, kinds, put, keys, flick, report, shut };
+    return { bar, hear: obey, open, kinds, put, keys, flick, report: all, shut, push };
   })();
   function ownWords(text, reply, current) {
     const said = text.normalize("NFC");
@@ -3102,7 +3113,7 @@
     showMind(next === "mind");
     if (next === "bench") {
       for (const file of window.jinn.bench ? [] : ["three.js", "bench.js"]) await new Promise((ok, no) => page.append(h("script", { src: `/ui/${file}`, onload: ok, onerror: no })));
-      window.jinn.bench.open({ h, round, note, post, picture: () => rooms.sculpt.open() }, typeof what === "object" ? what : undefined);
+      window.jinn.bench.open({ h, round, note, post, picture: () => rooms.sculpt.open(), ask: (text) => send(text) }, typeof what === "object" ? what : undefined);
     }
     refresh();
   }
@@ -3588,8 +3599,21 @@
         looks = new IntersectionObserver((seen) => seen.forEach((one) => one.isIntersecting && (looks.unobserve(one.target), one.target.see?.())), { root: null, rootMargin: "120px" });
         const sorted = [...items].sort((a, b) => (b.kind === "folder") - (a.kind === "folder") || (how === "name" ? a.name.localeCompare(b.name) : how === "kind" ? a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name) : 0));
         items = sorted;
-        const find = h("input", { type: "search", placeholder: "Find in this folder", "aria-label": "Find in this folder", oninput: () => { const word = find.value.trim().toLowerCase(); for (const one of items) one.node.hidden = Boolean(word) && !one.name.toLowerCase().includes(word); } });
-        const grid = h(".grid", { role: "list" }, ...sorted.map((one, i) => (one.node = tile(one, i))));
+        // Folders lie first, small and by themselves; the files after them under what they share: the day, the kind or the letter.
+        const DAY = 864e5, today = new Date().setHours(0, 0, 0, 0), KINDS = { picture: "Pictures", video: "Films", audio: "Sound", pdf: "PDF", text: "Texts", table: "Tables", code: "Code", packed: "Packed", app: "Programs", html: "Web pages", slides: "Slides", book: "Books", model3d: "3D" };
+        const under = (one) => {
+          if (one.kind === "folder") return "Folders";
+          if (how === "name") return (one.name[0] || "").toUpperCase().replace(/[^\p{L}]/u, "0–9");
+          if (how === "kind") return KINDS[forms.of(one.kind)] || "Other files";
+          const age = (today - new Date(one.when).setHours(0, 0, 0, 0)) / DAY;
+          return age <= 0 ? "Today" : age <= 1 ? "Yesterday" : age < 7 ? "This week" : age < 31 ? "This month" : "Earlier";
+        };
+        const groups = new Map();
+        for (const one of sorted) { const name = under(one); groups.has(name) || groups.set(name, []), groups.get(name).push(one); }
+        const find = h("input", { type: "search", placeholder: "Find in this folder", "aria-label": "Find in this folder", oninput: () => { const word = find.value.trim().toLowerCase(); for (const one of items) one.node.hidden = Boolean(word) && !one.name.toLowerCase().includes(word); glass.querySelectorAll(".band").forEach((band) => (band.hidden = groups.get(band.dataset.of).every((one) => one.node.hidden))); } });
+        let turn_ = 0;
+        const grid = h(".grid", { role: "list" }, ...[...groups].flatMap(([name, list]) => [h("h4.band", { "data-of": name }, h("span", { dir: "auto" }, name), h("small", null, list.length.toLocaleString("en"))), ...list.map((one) => (one.node = tile(one, turn_++)))]));
+        const folders_ = items.filter((one) => one.kind === "folder").length, files_ = items.length - folders_, count_ = [folders_ && `${folders_.toLocaleString("en")} ${folders_ === 1 ? "folder" : "folders"}`, files_ && `${files_.toLocaleString("en")} ${files_ === 1 ? "file" : "files"}`].filter(Boolean).join(" and ");
         glass.replaceChildren(
           h("nav.places", { "aria-label": "Places" }, h("button.place", { "aria-pressed": String(!path), onclick: () => open("home") }, icon("home"), h("span", null, "Home")),
             ...places.map((p) => h("button.place", { "aria-pressed": String(steps[0] === p.name), onclick: () => open(p.name) }, sign(EMBLEM.find(([rule]) => rule.test(p.name))?.[1] || "folder", 30), h("span", { dir: "auto" }, p.name), h("small", null, p.files ? p.files.toLocaleString("en") : "")))),
@@ -3598,7 +3622,7 @@
               h(".sort", { role: "group", "aria-label": "Order" }, ...[["new", "Newest"], ["name", "Name"], ["kind", "Kind"]].map(([id, label]) => h("button", { "aria-pressed": String(how === id), onclick: () => (remember("jinn.sort", (how = id)), id === "new" ? open(path || "home", { back: true }) : draw(places)) }, label))), find,
               minus("folder", "large"), round("close", "Close the folder", () => close(), "large")),
             items.length ? grid : h("p.empty", null, "Nothing lies in this folder yet."),
-            h("footer", null, h("span", null, `${items.length.toLocaleString("en")} ${items.length === 1 ? "thing" : "things"}. Press one to see it large.`), pill("sec", "Open in the file manager", () => post("/api/file", { session, do: "outside", path: path || "home" }).catch(() => {})))));
+            h("footer", null, h("span", null, count_ ? `${count_}. Press one to open it.` : ""), pill("sec", "Open in the file manager", () => post("/api/file", { session, do: "outside", path: path || "home" }).catch(() => {})))));
         const deep = steps.length - (draw.deep ?? 0);
         draw.deep = steps.length;
         if (!first && !STILL) glass.querySelector(".grid")?.animate([{ opacity: 0, transform: `scale(${deep > 0 ? 0.93 : deep < 0 ? 1.06 : 1})` }, { opacity: 1, transform: "none" }], { duration: 300, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" }); // deeper comes from behind, back comes from before
@@ -3611,8 +3635,9 @@
         Object.assign(glass.style, { left: `${(left + right) / 2}px`, top: `${bottom * 0.5}px`, width: `${Math.min(right - left - 48, 1320)}px`, height: `${bottom - 44}px` });
       }
       function tile(one, i) {
-        const kind = forms.of(one.kind), look = h(".look", null, sign(one.kind, 84));
-        const node = h("button.tile", { role: "listitem", "data-kind": kind, "aria-label": one.name, style: `--i:${Math.min(i, 26)}`, onclick: () => (one.kind === "folder" ? open(whole(one)) : lens.open(one, files())) }, look, h("b", { dir: "auto" }, one.name), h("small", null, one.kind === "folder" ? "Folder" : `${one.size}, ${one.when}`));
+        const kind = forms.of(one.kind), look = h(".look", null, sign(one.kind, one.kind === "folder" ? 46 : 84));
+        if (one.kind !== "folder") look.append(h("em", null, one.kind.slice(0, 5)));
+        const node = h(`button.tile${one.kind === "folder" ? ".fold" : ""}`, { role: "listitem", "data-kind": kind, "aria-label": one.name, style: `--i:${Math.min(i, 26)}`, onclick: () => (one.kind === "folder" ? open(whole(one)) : lens.open(one, files())) }, look, h("b", { dir: "auto" }, one.name), h("small", null, one.kind === "folder" ? "Folder" : `${one.size}, ${one.when}`));
         if (one.face === "picture") (node.see = () => { const img = h("img", { alt: "", draggable: "false", decoding: "async" }); img.onload = () => (look.append(img), look.classList.add("real")); img.src = `/api/file?session=${session}&n=${one.n}`; }), looks.observe(node);
         return node;
       }
@@ -3678,6 +3703,7 @@
     }
     return {
       deal, clear, space, hear, shelf, lens,
+      get alone() { return cards.length === 1; },
       /** One file, opened large in front of him inside Jinn: a report, a picture, a page. */
       show(card) {
         if (small()) setShape("full");
@@ -3768,53 +3794,39 @@
     const output = $("output");
     const input = $("command-line");
     const prompt = $("where");
-    const print = (text, name) => {
-      const near = output.scrollHeight - output.scrollTop - output.clientHeight < 60;
-      const last = output.lastElementChild;
-      if (!name && last?.dataset.stream) last.append(text);
-      else {
-        const line = h(".", { class: name || "" }, text);
-        if (!name) line.dataset.stream = "1";
-        output.append(line);
-      }
-      while (output.children.length > 400) output.firstChild.remove();
-      if (near) output.scrollTop = output.scrollHeight;
-    };
+    const run = (text) => !terminal.run && (terminal.history.push(text), (terminal.at = terminal.history.length), execute(text));
+    const paper_ = window.jinn.makeTerminal({ h, icon, output, prompt, input, run });
     const execute = async (command) => {
-      if (command === "clear") return output.replaceChildren();
-      print(`${prompt.textContent} ${command}`, "typed");
-      const mine = (terminal.run = new AbortController());
+      if (/^(?:clear|cls)$/.test(command)) return paper_.empty();
+      const mine = (terminal.run = new AbortController()), block = paper_.block("you", command, prompt.textContent.replace(/ ?[$❯]$/, "") || "~");
+      let code = null;
       try {
         const response = await post("/api/terminal", { text: command, session }, mine.signal);
         if (!response.ok) throw await failure(response);
         for await (const event of events(response)) {
-          if (event.type === "out") print(event.text.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r(?!\n)/g, ""));
-          else {
-            prompt.textContent = `${event.folder} $`;
-            if (event.code) print(`exit code ${event.code}`, "dim");
-          }
+          if (event.type === "out") block.write(event.text);
+          else (prompt.textContent = event.folder), (code = event.code || 0);
         }
+        block.end(code ?? 1, code === null ? "stopped" : "");
       } catch (error) {
-        print(mine.signal.aborted ? "^C" : error.message, "dim");
+        if (!mine.signal.aborted) block.write(`${error.message}\n`);
+        block.end(1, mine.signal.aborted ? "stopped by you" : "did not run");
       }
       terminal.run = null;
     };
     /** A command that Jinn ran, where he can see it. */
     terminal.show = (command, text) => {
       if (!small() && $("terminal").hidden) ($("terminal").hidden = false), dockTerminal(recall("jinn.dock", "right"));
-      print(`jinn $ ${command}`, "typed");
-      print(`${text}\n`);
-      output.scrollTop = output.scrollHeight;
+      const block = paper_.block("jinn", command, prompt.textContent.replace(/ ?[$❯]$/, "") || "~");
+      block.write(`${text}\n`), block.end(0, "done");
       refresh();
     };
     $("shell").addEventListener("submit", (event) => {
       event.preventDefault();
       const command = input.value.trim();
       if (!command || terminal.run) return;
-      terminal.history.push(command);
-      terminal.at = terminal.history.length;
-      input.value = "";
-      execute(command);
+      input.value = "", paper_.paint();
+      run(command);
     });
     input.addEventListener("keydown", (event) => {
       if (event.ctrlKey && event.key === "c" && terminal.run) terminal.run.abort();
@@ -3823,6 +3835,7 @@
       event.preventDefault();
       terminal.at = Math.max(0, Math.min(terminal.history.length, terminal.at + step));
       input.value = terminal.history[terminal.at] || "";
+      paper_.paint();
     });
   }
   const showTerminal = () => {

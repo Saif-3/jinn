@@ -144,3 +144,22 @@ def test_the_brain_brings_the_old_page_without_a_model(files, monkeypatch):
     told = "".join(e.get("text", "") for e in said if e["type"] == "delta")
     assert "Freya Modern Trends" in told and "in front of you now" in told
     assert [e["name"] for e in said if e["type"] == "tool"] == ["show_page"]
+
+
+def test_a_button_of_its_own_window_is_pressed_and_heard_back(files):
+    lie(buttons=["Newest", "Kind", "bKash wallet"])
+    assert "Newest" in own.where_he_is() and "bKash" not in own.where_he_is()
+    show = onscreen.press_button(files, "Kind").show
+
+    async def press(ok):
+        lie(buttons=["Newest", "Kind"])
+        import time
+
+        asyncio.get_running_loop().call_later(0.1, lambda: lie(pressed={"name": "Kind", "ok": ok, "at": time.time() * 1000}))
+        return await onscreen.seen(show)
+
+    assert asyncio.run(press(True)) == ""
+    assert "There is no button" in asyncio.run(press(False))
+    lie(small=True)
+    with pytest.raises(tools.ToolError, match="small bar"):
+        onscreen.press_button(files, "Kind")

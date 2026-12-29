@@ -72,10 +72,14 @@ def where_he_is() -> str:
         return ""
     if INSIDE["small"]:
         return "\n\nYou are only a small bar now and he works on his desktop. “The window”, “this page”, “the screen”, minimize, close, scroll and click mean his desktop and its programs."
+    from . import guard, onscreen
+
     lies = lying() or "nothing special, only you"
+    names = [b for b in onscreen.STATE["buttons"] if guard.may_go(b, b)]
     return (
         f"\n\nYour own window fills his screen now, and he works inside you. Open in it: {lies}. What he says about a window, folder, page or button means those, not other programs. "
         "Folders, pictures, web pages and your rooms open inside you (open_folder, show_pictures, open_website, show_page for a website you made, visit), and close_view closes them. Use window_control, click_on_screen and use_keyboard only when he names another program or his desktop."
+        + (f" Buttons that he sees in your window now, for press_button: {', '.join(names)}." if names else "")
     )
 
 
