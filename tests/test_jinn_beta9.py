@@ -159,7 +159,7 @@ def test_the_part_is_explained_and_his_own_model_stays_here(tmp_path, monkeypatc
     assert where == ("here" if own else "online")
     assert "PICTURE" not in str(messages) and PICTURE.split(",")[1] in json.dumps(messages)
     assert "".join(e["text"] for e in events if e["type"] == "delta") == "That is the front suspension."
-    assert jinn.sessions["s"].turns[-1].stays_here is own
+    assert jinn.sessions["s"].turns[-1].stays_here is False  # he may come back to it with any brain
 
 
 @pytest.mark.parametrize(("name", "asked"), [("Front wheel", ["online with picture", "online"]), ("Object 12", ["online with picture", "here with picture"])])

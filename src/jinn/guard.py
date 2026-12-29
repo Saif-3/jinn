@@ -26,7 +26,7 @@ PLACE = re.compile(
 # Words and numbers that give something away, wherever they stand.
 _GIVES = [
     ("a password", re.compile(r"(?i)\b(?:password|passwd|passphrase|passcode|pwd|pin(?: ?code)?)\b\s*(?:is\b|[:=])\s*\S{3,}|পাসওয়ার্ড\s*[:=হলো]+\s*\S{3,}")),
-    ("a one-time code", re.compile(r"(?i)\b(?:otp|one[- ]time (?:code|password)|verification code|security code|2fa|cvv|cvc)\b.{0,40}?\b\d{3,8}\b|\b\d{4,8}\b.{0,30}\b(?:otp|verification code|is your .{0,20}code)\b|ওটিপি.{0,20}[\d০-৯]{4,8}")),
+    ("a one-time code", re.compile(r"(?i)\b(?:otp|one[- ]time (?:code|password)|verification code|security code|2fa|cvv|cvc)\b.{0,40}?\b\d{3,8}\b|\b\d{4,8}\b.{0,30}\b(?:otp|verification code|is your .{0,20}code)\b|ওটিপি.{0,20}[\d০-৯]{4,8}|\b(?:locker|door|gate|safe|lock|unlock|bkash|nagad|rocket|sim|atm|login|access)\b.{0,14}\b(?:code|pin|number)\b.{0,8}?\b\d{3,8}\b")),
     ("a key", re.compile(r"\b(?:sk-[\w-]{16,}|nvapi-[\w-]{16,}|AIza[\w-]{20,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|xox[abprs]-[\w-]{10,}|AKIA[A-Z0-9]{12,}|eyJ[\w-]{20,}\.[\w-]{10,})|-----BEGIN [A-Z ]*PRIVATE KEY|(?i:\b(?:api[_ -]?key|secret|token)\b\s*[:=]\s*[\w-]{12,})")),
     ("a recovery phrase", re.compile(r"(?i)\b(?:seed|recovery|secret) phrase\b\W*(?:\w+[ ,]+){5,}")),
     ("an account number", re.compile(r"(?i)\b(?:account|a/c|acct|iban|routing)\b\s*(?:no|number|#|num)?\.?\s*[:#]?\s*[A-Z]{0,4}\d[\d -]{7,}")),

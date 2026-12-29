@@ -182,6 +182,8 @@ def match(text: str, on_shorts: bool = False) -> Quick | None:
         return None
     from . import rooms
 
+    if rooms.sent_away(text):
+        return Quick("visit", {"place": "away"}, rooms.ROOMS["away"][1:3])
     if found := rooms.match(said):
         return Quick(*found)
     if folder := rooms.pictures_wanted(said):

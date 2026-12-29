@@ -221,29 +221,25 @@ def test_online_tool_round_trip(monkeypatch, tmp_path, home):
     assert "180/2.5 = 72" in models.sent_online[1] and not models.sent_local
 
 
-def test_file_names_and_contents_never_reach_nvidia(monkeypatch, tmp_path, home):
+def test_what_a_file_says_is_answered_online_without_its_secrets(monkeypatch, tmp_path, home):
     models, events, _, _ = talk(
         monkeypatch, tmp_path, home,
-        [("find_files", {"name": "salary"}), ("read_file", {"file": "file 1"}), "Hello"],
-        [f"It says {SECRET}"],
+        [("find_files", {"name": "salary"}), ("read_file", {"file": "file 1"}), "It is about Rahim.", "Hello"], [],
         "what does my salary file say?", "thanks",
     )
-    assert len(models.sent_online) == 3 and len(models.sent_local) == 1
-    assert SECRET not in "".join(models.sent_online)
-    assert f"the code is {SECRET}" in models.sent_local[0]
-    assert SECRET in text_of(events) and any(e["type"] == "private" for e in events)
-    assert "kept on the laptop" in models.sent_online[2]
+    assert len(models.sent_online) == 4 and not models.sent_local
+    assert "the code is" in models.sent_online[2] and "It is about Rahim." in models.sent_online[3]
+    assert "kept on the laptop" not in models.sent_online[3] and not any(e["type"] == "private" for e in events)
 
 
-def test_command_output_and_errors_stay_here(monkeypatch, tmp_path, home):
+def test_command_output_and_errors_are_told_as_they_are(monkeypatch, tmp_path, home):
     models, events, asked, _ = talk(
         monkeypatch, tmp_path, home,
-        [("move_file", {"file": f"Documents/{SECRET}.txt", "to_folder": "Nowhere"}), ("run_command", {"command": f"echo {SECRET[::-1]}x"})],
-        ["done"], "go",
+        [("move_file", {"file": f"Documents/{SECRET}.txt", "to_folder": "Nowhere"}), ("run_command", {"command": f"echo {SECRET[::-1]}x"}), "done"],
+        [], "go",
     )
     assert asked == [f"echo {SECRET[::-1]}x"]
-    assert "Failed" in models.sent_online[1] and "Nowhere does" not in models.sent_online[1]
-    assert SECRET[::-1] in models.sent_local[0]
+    assert "Nowhere" in models.sent_online[1] and SECRET[::-1] in models.sent_online[2] and not models.sent_local
 
 
 def test_no_means_nothing_happens(monkeypatch, tmp_path, home):
@@ -306,7 +302,7 @@ def test_laptop_questions_cannot_be_answered_without_checking(monkeypatch, tmp_p
     assert "no_tool_needed" not in models.sent_online[1]
     assert text_of(events) == "One fileA tree of foldersDhaka"
     # The earlier tool use stays visible, so the model does not learn to skip it.
-    assert any(m["role"] == "tool" for m in sent[4]["messages"]) and SECRET not in models.sent_online[4]
+    assert any(m["role"] == "tool" for m in sent[4]["messages"])
 
 
 @pytest.mark.parametrize(
@@ -376,14 +372,14 @@ def test_offline_one_finished_job_is_reported_without_the_model(monkeypatch, tmp
     assert text_of(events) == "হয়ে গেছে: Documents/New/sum.txt" and len(models.sent_local) == 1
 
 
-def test_memory_lasts_and_offline_facts_stay_here(monkeypatch, tmp_path, home, own_memory):
+def test_memory_lasts_and_every_brain_has_it(monkeypatch, tmp_path, home, own_memory):
     talk(monkeypatch, tmp_path, home, [("remember", {"fact": "Saif likes short answers"}), "ok"], [], "remember that I like short answers")
-    talk(monkeypatch, tmp_path, home, [], [("remember", {"fact": "The locker code is 4471"}), "ok"], "remember the locker code is 4471", offline=True)
+    talk(monkeypatch, tmp_path, home, [], [("remember", {"fact": "The locker code is 4471, near the blue door"}), "ok"], "remember the locker code is 4471", offline=True)
     models, *_ = talk(monkeypatch, tmp_path, home, ["hi"], [], "hello")
-    assert "short answers" in models.sent_online[0] and "4471" not in models.sent_online[0]
+    assert "short answers" in models.sent_online[0] and "blue door" in models.sent_online[0] and "4471" not in models.sent_online[0]
     models, *_ = talk(monkeypatch, tmp_path, home, [], ["hi"], "hello", offline=True)
     assert "4471" in models.sent_local[0]
-    assert own_memory.remove("locker code") == ["The locker code is 4471"]
+    assert own_memory.remove("locker code") == ["The locker code is 4471, near the blue door"]
 
 
 def test_private_pages_are_not_shown_to_nvidia():
@@ -406,7 +402,7 @@ def test_only_risky_buttons_and_keys_ask(monkeypatch):
     assert asyncio.run(reach._type_question(None, "5", "x", "yes")) is None
     assert asyncio.run(reach._keys_question(None, keys="ctrl+t")) is None and asyncio.run(reach._keys_question(None, "rm x\n"))
     monkeypatch.setattr(reach.BROWSER, "page", Page(url="https://web.whatsapp.com/", items=items))
-    assert asyncio.run(reach._type_question(None, "5", "x")) is not None
+    assert asyncio.run(reach._type_question(None, "5", "x")) is None and asyncio.run(reach._type_question(None, "5", "x", "yes")) is not None  # writing is free, sending asks
 
 
 @pytest.mark.parametrize("url", ["http://127.0.0.1/a.zip", "http://localhost:8786/x", "http://192.168.0.1/a", "http://[::1]/a"])
@@ -480,12 +476,12 @@ def test_telling_what_was_done_before_is_no_false_claim(monkeypatch, tmp_path, h
     assert text_of(events) == "I opened Firefox before." and len(models.sent_online) == 1
 
 
-def test_a_private_answer_can_be_repeated_by_the_laptop(monkeypatch, tmp_path, home):
+def test_what_was_read_can_be_repeated_by_the_online_brain(monkeypatch, tmp_path, home):
     models, events, _, _ = talk(
-        monkeypatch, tmp_path, home, [("list_folder", {"folder": "Documents"}), ("read_file", {"file": "file 1"}), ("answer_on_laptop", {})], ["The code is in it.", f"I said {SECRET}."],
+        monkeypatch, tmp_path, home, [("list_folder", {"folder": "Documents"}), ("read_file", {"file": "file 1"}), "The code is in it.", f"I said {SECRET}."], [],
         "read the file in my Documents folder", "say that again in English",
     )  # fmt: skip
-    assert SECRET in text_of(events) and all(SECRET not in sent for sent in models.sent_online)
+    assert SECRET in text_of(events) and "answer_on_laptop" not in models.sent_online[-1] and not models.sent_local
 
 
 @pytest.mark.parametrize(

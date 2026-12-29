@@ -198,7 +198,7 @@ def test_he_does_not(said):
     assert not eyes.about_this(said)
 
 
-def test_the_eyes_do_not_read_private_windows(monkeypatch):
+def test_the_eyes_read_every_window(monkeypatch):
     read = []
 
     class Window:
@@ -225,7 +225,8 @@ def test_the_eyes_do_not_read_private_windows(monkeypatch):
         assert not e.seen
         return seen
 
-    assert asyncio.run(look("Inbox - Private Browsing")) == {} and not read
+    assert asyncio.run(look("Inbox - Private Browsing"))["words"]
+    read.clear()
     assert asyncio.run(look("notes.txt"))["words"] and len(read) == 1  # and the same window is not read again at once
 
 

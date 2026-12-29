@@ -13,36 +13,40 @@ from PIL import Image, ImageDraw
 
 from jinn import brain, gemini, guard, reach, shown, sight
 from jinn.settings import SETTINGS
-from jinn.tools import Result, ToolError
+from jinn.tools import ToolError
 
 
 @pytest.mark.parametrize("text", [
     "Your OTP is 482913", "482913 is your bKash verification code", "Password: hunter2x", "PIN: 4821", "CVV 123", "Card 4111 1111 1111 1111 valid thru",
-    "Account No: 1234 5678 9012", "Available balance BDT 12,300", "NID 1234567890123", "api_key=abcdef1234567890", "nvapi-abcdefghijklmnop1234", "Write down your recovery phrase",
-    "-----BEGIN OPENSSH PRIVATE KEY-----", "আপনার ব্যালেন্স ৫০০ টাকা",
+    "Account No: 1234 5678 9012", "NID 1234567890123", "api_key=abcdef1234567890", "nvapi-abcdefghijklmnop1234", "recovery phrase: apple river stone cloud table lamp",
+    "-----BEGIN OPENSSH PRIVATE KEY-----", "The locker code is 4471",
 ])
-def test_sensitive_words_stay_here(text):
-    assert guard.why(text) and not guard.may_go(text)
+def test_secrets_are_covered_and_the_rest_goes(text):
+    """29 Dec 2026: nothing is refused any more. Only the secret itself is taken out before it goes online."""
+    said = guard.clean(f"The form is open. {text}")
+    assert guard.why(text) and guard.may_go(text) and "The form is open." in said
+    assert not any(n in said for n in ("482913", "hunter2x", "4821", "123", "4111", "5678", "abcdef", "apple", "4471"))
 
 
-@pytest.mark.parametrize("text", ["File Edit View  Save As  Sign in  Create account", "error: expected ';' at line 118", "Order 2024-11-02, 3 items", "Password reset is possible in the settings", "The bank of the river", "Total 1234567 rows in 0.3 s", "আজকের আবহাওয়া"])
+@pytest.mark.parametrize("text", ["File Edit View  Save As  Sign in  Create account", "error: expected ';' at line 118", "Order 2024-11-02, 3 items", "Password reset is possible in the settings", "Available balance BDT 12,300", "error code 12345", "আপনার ব্যালেন্স ৫০০ টাকা", "The bank of the river", "Total 1234567 rows in 0.3 s", "আজকের আবহাওয়া"])
 def test_ordinary_words_may_go(text):
     assert guard.why(text) == ""
 
 
-@pytest.mark.parametrize("place", ["Brave: bKash | Login", "Firefox: (3) WhatsApp", "Gmail - Inbox", "KeePassXC", "Contents of Documents/.env", "Islami Bank iBanking", "Documents/NID front.jpg", "New Incognito tab", "$ cat ~/.ssh/config"])
-def test_private_places_stay_here(place):
-    assert guard.why("hello", place)
+@pytest.mark.parametrize("place", ["KeePassXC", "Contents of Documents/.env", "$ cat ~/.ssh/config", "Bitwarden"])
+def test_places_that_hold_only_secrets_stay_here(place):
+    assert guard.why("hello", place) and not guard.may_go("hello", place)
+
+
+@pytest.mark.parametrize("place", ["Brave: bKash | Login", "Firefox: (3) WhatsApp", "Gmail - Inbox", "Islami Bank iBanking", "New Incognito tab"])
+def test_no_ordinary_window_is_private(place):
+    """Eight times on 29 Dec 2026 Jinn would not press Compose, because “Gmail” stood in the name of the window."""
+    assert guard.why("hello", place) == "" and guard.may_go("hello", place)
 
 
 def test_he_can_close_the_door(monkeypatch):
     monkeypatch.setattr(type(SETTINGS), "all", lambda self: {"share": False})
     assert not guard.may_go("hello") and not sight.ready()
-
-
-def test_the_names_of_all_windows_count():
-    said = Result("Everything on his screen\n── Brave: news ──\nhello\n── Brave: WhatsApp ──\nhi", "x", "Read", ["Brave: news"])
-    assert guard.why(said.text, guard.place_of(said))
 
 
 def _window(title, app="brave", x=0, y=0, w=1000, h=800):
@@ -109,17 +113,24 @@ def test_a_dangerous_thing_is_not_pressed_by_a_harmless_name(monkeypatch, screen
     assert not screen.did
 
 
-def test_a_private_window_is_never_shown_and_one_beside_it_is_cut_away(monkeypatch, screen):
+def test_every_window_is_seen_and_clicked_and_only_secrets_are_painted_over(monkeypatch, screen):
     asked = []
-    _eyes(monkeypatch, '{"found": true, "x": 500, "y": 500, "label": "a picture"}', asked)
-    screen.windows[:] = [_window("(2) WhatsApp", w=400), _window("Pictures", x=400, w=600)]
-    asyncio.run(reach.click_on_screen(None, "the green picture"))
-    assert asked[0][1] == (600, 800)  # only his own window went out
-    assert next(e for e in screen.did if e.kind == "mouse_down").x == 700  # and the place is still right
-    screen.windows[:] = [_window("bKash login")]
-    with pytest.raises(ToolError, match="private"):
+    _eyes(monkeypatch, '{"found": true, "x": 700, "y": 275, "label": "a picture"}', asked)
+    for title in ("(2) WhatsApp", "Inbox - Gmail", "bKash login"):
+        screen.windows[:] = [_window(title)]
+        screen.did.clear()
         asyncio.run(reach.click_on_screen(None, "the green picture"))
-    assert len(asked) == 1
+        assert asked[-1][1] == (1000, 800) and any(e.kind == "mouse_down" for e in screen.did)
+
+    async def go(words):
+        sight.SHOT.update(image=screen.image, words=words, front=False, at=time.monotonic())
+        return (await sight.picture())[0]
+
+    seen = asyncio.run(go([("Your OTP is 482913", 300, 100), ("Compose", 300, 400)]))
+    assert seen.getpixel((300, 100)) == (16, 20, 24) and seen.getpixel((300, 400)) == (255, 255, 255)
+    screen.windows[:] = [_window("Passwords - KeePassXC", app="keepassxc", w=400)]
+    seen = asyncio.run(go([("Entry", 100, 100)]))
+    assert seen.getpixel((200, 500)) == (16, 20, 24) and seen.getpixel((700, 700)) == (255, 255, 255)
 
 
 def test_each_gemini_model_has_its_own_rest(monkeypatch):
@@ -199,11 +210,11 @@ def _show(monkeypatch, words, text, online=True):
     return told[-1], went
 
 
-def test_his_picture_goes_online_only_without_secrets(monkeypatch):
+def test_his_picture_goes_online_with_its_secrets_covered(monkeypatch):
     done, went = _show(monkeypatch, [("Save", 10, 10)], "what is wrong here?")
     assert went == ["online"] and done["where"] == "nvidia" and done["reply"] == "A form is open."
     done, went = _show(monkeypatch, [("Your OTP is 482913", 10, 10)], "what is wrong here?")
-    assert went == ["here"] and done["where"] == "local" and "one-time code" in done["reply"]
+    assert went == ["online"] and done["where"] == "nvidia"
     assert _show(monkeypatch, [("Save", 10, 10)], "what is wrong here?", online=False)[1] == ["here"]
     done, went = _show(monkeypatch, None, "what is wrong here?")  # the reader is broken: nobody knows what stands in it
     assert went == ["here"] and "cannot check" in done["reply"]

@@ -442,12 +442,20 @@ def _fresh(files: Files, words: list[str]) -> list[Path]:
     return found
 
 
+def _open(files: Files, path: Path) -> bool:
+    try:
+        files.check(path.resolve())
+    except (ToolError, OSError):
+        return False
+    return True
+
+
 def _walk_for(files: Files, root: Path, words: list[str]) -> list[Path]:
     deadline, found = time.monotonic() + SEARCH_SECONDS, []
     for current, folders, names in os.walk(root):
         folders[:] = [f for f in folders if not f.startswith(".") and f not in _SKIP_FOLDERS and not _heavy(current, f)]
         before = len(found)
-        found += [Path(current, entry) for entry in folders + names if not entry.startswith(".") and all(w in _nfc(entry).casefold() for w in words)]
+        found += [p for entry in folders + names if not entry.startswith(".") and all(w in _nfc(entry).casefold() for w in words) and _open(files, p := Path(current, entry))]
         where = Path(current).relative_to(files.home).parts[:2] if files.home == Path(current) or files.home in Path(current).parents else ()
         if where:
             files.trace.append(("/".join(where), len(names), len(found) - before))
@@ -492,16 +500,10 @@ def find_files(files: Files, name: str, folder: str = "home") -> Result:
             if files.home in path.parents and (where := path.relative_to(files.home).parts[:2]):
                 files.trace.append(("/".join(where), 1, 1))
     found = [p for p in dict.fromkeys(found) if p.exists() and (root == files.home or root in p.parents)]
-    if not found:
-        found = _walk_for(files, root, words)
+    if not found or not NAMES.ready(files.home):  # the first search of all, or a name that is not in the list
+        found = list(dict.fromkeys([*found, *_walk_for(files, root, words)]))
     NAMES.refresh(files.home)
-    good = []
-    for path in found:
-        try:
-            files.check(path.resolve())
-        except (ToolError, OSError):
-            continue
-        good.append(path)
+    good = [p for p in found if _open(files, p)]
 
     def rank(path: Path) -> tuple:
         try:
@@ -512,13 +514,7 @@ def find_files(files: Files, name: str, folder: str = "home") -> Result:
 
     good.sort(key=rank)
     if not good:
-        near = []
-        for path in _alike(files, name):
-            try:
-                files.check(path.resolve())
-                near += [path] if path.exists() else []
-            except (ToolError, OSError):
-                continue
+        near = [p for p in _alike(files, name) if p.exists() and _open(files, p)]
         if near:
             result = _listing(files, f"Nothing is called “{name}”; these sound alike", near, False)
             result.text = f"No file is called “{name}”. The microphone may have heard it wrongly: these names sound alike. Ask him whether he means one of them, the first fits best.\n{result.text}"

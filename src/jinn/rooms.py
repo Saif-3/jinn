@@ -36,7 +36,7 @@ ROOMS: dict[str, tuple[str, str, str, str]] = {
     "web": (r"(?:the |your )?(?:web|internet|browser)(?: page| room| view| window)?|(?:ইন্টারনেট|ব্রাউজার|ওয়েব)(?:টা|ে)?", "ব্রাউজার আমার ভেতরেই খুলেছি।", "The web, here inside.", "a browser inside Jinn's own window"),
     "calendar": (r"(?:the |my )?(?:calendar|timer|clock)|ক্যালেন্ডার(?:টা)?|টাইমার(?:টা)?|ঘড়ি(?:টা)?", "এই যে ক্যালেন্ডার।", "The calendar.", "days and a timer"),
     "tray": (r"(?:the |your |all (?:the |your )?)?(?:tray|views|(?:main |view )?menu)|(?:ট্রে|মেনু)(?:টা)?", "এই যে ট্রে, এখান থেকে সব খোলা যায়।", "The tray. Everything opens from here.", "the tray at the bottom left with all views"),
-    "small": (r"(?:the )?(?:small|mini|little) (?:bar|window|mode|size)|small|ছোট (?:বার|উইন্ডো|মোড)(?:ে|টা)?", "ছোট হয়ে গেলাম।", "I am the small bar now.", "only a small bar over his other programs"),
+    "small": (r"(?:the |a )?(?:small|mini|little) (?:bar|window|mode|size|one)|(?:a )?small|(?:be|become|make yourself|get) small|ছোট (?:বার|উইন্ডো|মোড)(?:ে|টা)?|ছোট (?:হও|হয়ে যাও|হয়ে থাকো)", "ছোট হয়ে গেলাম।", "I am the small bar now.", "only a small bar over his other programs"),
     "outside": (r"(?:my |the )?(?:own )?(?:desktop|main screen|outside)(?: of (?:you|jinn))?|out(?: of (?:you|jinn|here|your (?:window|screen|interface)|jinn'?s? (?:window|screen|interface)))?|(?:জিনের |তোমার )?(?:স্ক্রি?নের |ইন্টারফেসের |ভেতর থেকে )?বাইরে|(?:আমার )?(?:মেইন |মেন )?ডেস্কটপ(?:ে|টা)?", "বাইরে এলাম। এখন আপনার ডেস্কটপে কাজ করব।", "I am outside now. We work on your desktop.", "you become the small bar and work with him on his own desktop, outside your window"),
     "away": (r"(?:to )?(?:the )?task ?bar|minimi[sz]ed?(?: mode)?|away|টাস্ক ?বারে", "টাস্কবারে নেমে গেলাম। ডাকলেই আসব।", "I am down in the taskbar. Call me and I come.", "your window goes down into the taskbar, as minimise does"),
 }
@@ -61,6 +61,11 @@ _SENSES = {
 _ON = r"(?:turn|switch) on|open|start|enable|use"
 _OFF = r"(?:turn|switch) (?:off|of)|close|stop|disable|shut"
 _ON_BN, _OFF_BN = r"খোলো|খুলো|চালু করো|চালু কর|অন করো|অন কর|মেলো", r"বন্ধ করো|বন্ধ কর|অফ করো|অফ কর|বোজো"
+
+
+def sent_away(said: str) -> bool:
+    """“Minimise Jinn”: asked with his whole words, because the name is left out of a plain sentence."""
+    return bool(_MINIMISE.fullmatch(re.sub(r"[-–.!?।,]", " ", _nfc(said).lower()).strip()))
 
 
 def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:

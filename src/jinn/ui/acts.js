@@ -710,6 +710,85 @@
       for (const y of [58, 66]) g.line([[-15 * c, y], [15 * c, y]], SNOW, 3, c);
     },
     // ── Memory ──────────────────────────────────────────────────────────
+    work_on_screen(g, t, e, k) { // eyes, then a hand, then eyes again
+      screen(g, -8, ICE);
+      const spots = [[-38, -30], [30, -34], [-14, 2], [38, 18]], c = e ? 4 : (t * 0.8) % 4.4, i = min(3, floor(c)), part = clamp(c - i);
+      spots.forEach(([x, y], n) => (g.box(x - 13, y - 7, 26, 14, 4, { fill: n < c ? MINT : ICE, stroke: n < c ? MINT : ICE, wide: 1.6, alpha: n < c ? 0.95 : 0.35, inside: n < c ? 0.45 : 0.08 }), n && g.line([spots[n - 1], spots[n]], MIST, 1.2, 0.25)));
+      if (e) return void g.glow(0, -6, 46, k.ok === false ? ROSE : MINT, 0.5);
+      const from = spots[max(0, i - 1)], to = spots[i], m = smooth(part * 1.5), x = mix(from[0], to[0], m), y = mix(from[1], to[1], m);
+      g.line([[x, y], [x + 7, y + 15], [x + 10, y + 9], [x + 16, y + 8], [x, y]], SNOW, 2.4);
+      if (part > 0.66) g.ring(to[0], to[1], (part - 0.66) * 62, SUN, 2.4, 1 - (part - 0.66) * 2.9);
+      g.line([[-58, -48 + ((t * 40) % 76)], [58, -48 + ((t * 40) % 76)]], ICE, 1.4, 0.35);
+    },
+    browser_tab(g, t, e) {
+      windowed(g, -70, -42, 140, 92, ICE, 1);
+      const n = e ? 2 : floor(t * 1.1) % 3, slide = e ? 1 : smooth((t * 1.1) % 1 * 1.8);
+      for (let i = 0; i < 3; i++) g.box(-64 + i * 42, -60, 38, 18, 6, { fill: i === n ? SUN : ICE, stroke: i === n ? SUN : ICE, wide: i === n ? 2.2 : 1.3, alpha: i === n ? 1 : 0.4, inside: i === n ? 0.35 : 0.08 });
+      for (let i = 0; i < 4; i++) g.line([[-54, -20 + i * 16], [mix(-54, 48 - i * 17, slide), -20 + i * 16]], i ? MIST : SNOW, 3, 0.75);
+    },
+    my_log(g, t, e) { // a page that writes itself, with a mark for what went right and what went wrong
+      sheet(g, -46, -68, 92, 136, SNOW);
+      const c = e ? 7 : (t * 1.6) % 8;
+      for (let i = 0; i < 6; i++) {
+        const y = -46 + i * 19, on = clamp(c - i), bad = i === 2 || i === 4;
+        if (!on) continue;
+        g.dot(-33, y, 3.6, bad ? ROSE : MINT, on);
+        g.line([[-22, y], [mix(-22, 34 - rnd(i) * 22, on), y]], SNOW, 2.6, 0.9);
+        if (on < 1) g.node(mix(-22, 34 - rnd(i) * 22, on), y, 3.4, SUN);
+      }
+      g.line([[-33, -46], [-33, 49]], MIST, 1.2, 0.3);
+    },
+    where_is(g, t, e) { // through one folder after the other to the place itself
+      const c = e ? 3 : (t * 1.2) % 3.6, at = [[-54, -34, 30], [-14, -4, 30], [26, 26, 30]];
+      at.forEach(([x, y, s], i) => folder(g, x, y, s, i < c ? SUN : ICE, i < c ? 1 : 0.35, clamp(c - i)));
+      for (let i = 0; i < 2; i++) g.drawn([[at[i][0] + 14, at[i][1] + 16], [at[i][0] + 14, at[i + 1][1]], [at[i + 1][0] - 18, at[i + 1][1]]], clamp(c - i - 0.4) * 1.7, SUN, 2.4, 0.9);
+      if (c > 2.6) g.ring(26, 26, 26 + 5 * sin(t * 5), MINT, 2.6, 0.9), g.node(26, 26, 5, MINT);
+    },
+    unpack(g, t, e) {
+      const c = e ? 1 : smooth(span((t % 2.4) / 2.4, 0.08, 0.7));
+      g.box(-30, 4, 60, 48, 8, { fill: SUN, stroke: SUN, wide: 2.4, alpha: 1, inside: 0.22 });
+      g.line([[-30, 18], [30, 18]], SUN, 1.6, 0.6);
+      g.line([[-30, 4], [mix(-30, -52, c), mix(4, -14, c)]], SUN, 2.6), g.line([[30, 4], [mix(30, 52, c), mix(4, -14, c)]], SUN, 2.6);
+      [[-50, -44], [-18, -66], [18, -62], [50, -40]].forEach(([x, y], i) => { const m = back(clamp(c * 1.6 - i * 0.18)); if (m > 0.02) sheet(g, mix(-9, x - 11, m), mix(10, y - 14, m), 22, 28, [ICE, MINT, LILAC, SNOW][i], min(1, m * 1.4), 5); });
+    },
+    take_screenshot(g, t, e) {
+      screen(g, -8, ICE);
+      const c = e ? 1 : (t % 1.9) / 1.9, s = mix(1.18, 0.84, smooth(c * 2.4)), w = 60 * s, h = 38 * s;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.line([[a * w, -8 + b * (h - 13)], [a * w, -8 + b * h], [a * (w - 15), -8 + b * h]], SNOW, 3.2);
+      const flash = e ? 0 : clamp(1 - abs(c - 0.5) * 9);
+      if (flash) g.box(-64, -50, 128, 84, 10, { fill: SNOW, stroke: SNOW, wide: 1, alpha: flash, inside: flash * 0.8 });
+      g.glow(0, -8, 40, SNOW, 0.18 + flash * 0.6);
+    },
+    bring_back(g, t, e) { // a star comes back out of the drawer
+      g.box(-52, 26, 104, 36, 8, { fill: LILAC, stroke: LILAC, wide: 2.2, alpha: 0.95, inside: 0.16 }), g.line([[-14, 44], [14, 44]], LILAC, 3);
+      const c = e ? 1 : smooth(span((t % 2.3) / 2.3, 0.1, 0.72)), y = mix(30, -40, c);
+      g.drawn([[0, 26], [0, y]], 1, LILAC, 1.6, 0.4), g.node(0, y, 5 + c * 5, SUN), g.glow(0, y, 24 + c * 22, SUN, 0.7);
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.3, r = mix(4, 30, clamp(c * 1.5 - 0.5)); g.line([[cos(a) * 14, y + sin(a) * 14], [cos(a) * r, y + sin(a) * r]], SUN, 2, c); }
+    },
+    memory_check(g, t, e, k) { // each star is looked at, one by one
+      const c = e ? 10 : (t * 5) % 11.5;
+      TIES.forEach(([a, b]) => g.line([SKY_OF_STARS[a], SKY_OF_STARS[b]], MIST, 1.3, 0.35));
+      SKY_OF_STARS.forEach(([x, y], i) => (i < c ? (g.line([[x - 6, y], [x - 1.5, y + 5], [x + 7, y - 6]], k.ok === false && i === 6 ? ROSE : MINT, 2.8)) : g.dot(x, y, 2.8, MIST, 0.7)));
+      if (e || c >= 10) return;
+      const [x, y] = SKY_OF_STARS[floor(c)];
+      g.ring(x, y, 15, SUN, 2.4, 0.95), g.line([[x + 11, y + 11], [x + 21, y + 21]], SUN, 3.4);
+    },
+    research(g, t, e) { // three rounds, each wider, and what is found is carried to the middle
+      const c = e ? 3 : (t * 0.75) % 3.3, turn = t * 0.5;
+      for (let r = 0; r < 3; r++) {
+        const on = clamp(c - r), R = 26 + r * 20;
+        g.ring(0, 0, R, [ICE, LILAC, MINT][r], 2, on * 0.8);
+        for (let i = 0; i < 3 + r; i++) { const a = (i / (3 + r)) * TAU + turn * (r % 2 ? -1 : 1) + r, give = clamp(on * 2 - 1), q = mix(R, 10, give * give); if (on > 0.15) g.node(cos(a) * q, sin(a) * q, 3.6 - give, [ICE, LILAC, MINT][r]); }
+      }
+      g.node(0, 0, 6 + c * 2.4, SUN), g.glow(0, 0, 18 + c * 10, SUN, 0.7);
+    },
+    research_list(g, t, e) {
+      for (let i = 0; i < 3; i++) {
+        const c = e ? 1 : back(clamp(t * 1.5 - i * 0.3)), y = -50 + i * 38;
+        g.box(mix(-110, -60, c), y, 120, 29, 7, { fill: ICE, stroke: ICE, wide: 1.8, alpha: c, inside: 0.12 });
+        g.ring(mix(-96, -44, c), y + 14.5, 7, [MINT, SUN, LILAC][i], 2.4, c), g.line([[mix(-76, -28, c), y + 10], [mix(-10, 42, c), y + 10]], SNOW, 2.6, c), g.line([[mix(-76, -28, c), y + 19], [mix(-40, 14 - i * 8, c), y + 19]], MIST, 2, c * 0.7);
+      }
+    },
     remember(g, t, e) {
       TIES.forEach(([a, b]) => g.line([SKY_OF_STARS[a], SKY_OF_STARS[b]], MIST, 1.3, 0.35));
       SKY_OF_STARS.forEach(([x, y], i) => i !== 5 && g.dot(x, y, 2.6, MIST, 0.7));

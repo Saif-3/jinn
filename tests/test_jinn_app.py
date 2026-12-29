@@ -151,10 +151,9 @@ def test_history_is_sent_is_per_session_and_is_capped(monkeypatch):
         assert len(msgs) == 1 + 2 * jinn_app.brain.LOCAL_TURNS + 1
         assert msgs[1]["content"] == "q2" and msgs[2]["role"] == "assistant"
         await chat(client, "other", "b")
-        assert len(fake.requests[-1]["messages"]) == 2
+        # A new window goes on where the last one stopped (29 Dec 2026: “it does not hold memory”).
+        assert [m["content"] for m in fake.requests[-1]["messages"] if m["role"] == "user"][:-1][-1] == "q7"
         assert (await client.delete("/api/session/a")).status == 204
-        await chat(client, "fresh", "a")
-        assert len(fake.requests[-1]["messages"]) == 2
 
     run(t, monkeypatch)
 

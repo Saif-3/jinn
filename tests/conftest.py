@@ -19,3 +19,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jinn import gemini  # noqa: E402
 
 gemini.FILE = Path(os.environ["JINN_HOME_DATA"]) / "no-gemini.env"
+
+import pytest  # noqa: E402
+
+from jinn import journal  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def own_log(tmp_path_factory, monkeypatch):
+    """Each test has a log of its own: what failed in one is no news in the next."""
+    monkeypatch.setattr(journal.JOURNAL, "folder", tmp_path_factory.mktemp("journal"))
+    monkeypatch.setattr(journal.JOURNAL, "files", [])
+    monkeypatch.setattr(journal.JOURNAL, "dirty", 0.0)
+    return journal.JOURNAL

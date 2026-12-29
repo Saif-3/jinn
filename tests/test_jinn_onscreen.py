@@ -107,10 +107,10 @@ def test_closing_is_checked_too(files):
     assert asyncio.run(onscreen.close_view(files, "downloads")).show == {"shut": "folder"}
 
 
-def test_names_go_online_only_when_nothing_private_stands_in_them(files):
+def test_what_lies_open_is_known_by_its_name(files):
     lie(("file", "bank statement.pdf", "Documents/bank statement.pdf"), ("folder", "Downloads", "Downloads"))
-    assert "bank" not in own.where_he_is() and "Downloads" in own.where_he_is()
-    assert "bank" not in asyncio.run(onscreen.what_is_on_screen(files)).public
+    assert "bank statement.pdf" in own.where_he_is() and "Downloads" in own.where_he_is()
+    assert "bank statement" in asyncio.run(onscreen.what_is_on_screen(files)).text
 
 
 def test_only_pages_of_jinn_may_move(files, tmp_path):
@@ -148,7 +148,9 @@ def test_the_brain_brings_the_old_page_without_a_model(files, monkeypatch):
 
 def test_a_button_of_its_own_window_is_pressed_and_heard_back(files):
     lie(buttons=["Newest", "Kind", "bKash wallet"])
-    assert "Newest" in own.where_he_is() and "bKash" not in own.where_he_is()
+    assert "Newest" in own.where_he_is()
+    with pytest.raises(tools.ToolError, match="no button"):  # “Hide the camera” pressed “Put together” and said Done
+        onscreen.press_button(files, "Hide the camera")
     show = onscreen.press_button(files, "Kind").show
 
     async def press(ok):

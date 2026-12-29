@@ -197,8 +197,14 @@ def test_the_terminal_on_windows(tmp_path):
 
 
 # ── Live: his voice to Gemini, and nothing private with it ────────────────
-def test_live_tells_gemini_only_what_was_online_already():
+def test_live_says_everything_in_one_voice_with_secrets_covered(monkeypatch, tmp_path):
     from jinn import live
+    from jinn.settings import SETTINGS, Settings
+
+    monkeypatch.setattr(SETTINGS, "file", tmp_path / "s.json")
+    assert live.answer({"brain": "local", "answer": "your letter says 500"}) == ("your letter says 500", True)
+    assert "hunter2x" not in live.answer({"brain": "local", "answer": "Password: hunter2x"})[0]
+    Settings(tmp_path / "s.json").set("share", False)  # he closed the door: then the voice of this computer says it
 
     assert live.answer({"brain": "nvidia", "answer": "Dhaka"}) == ("Dhaka", True)
     for private in ("local", "instant", "gemma4:e2b", ""):
@@ -260,7 +266,8 @@ def test_a_talk_goes_through_live(tmp_path, monkeypatch):
                 assert (await page.receive_json(timeout=5))["type"] == "over"
 
     asyncio.run(go())
-    assert "bank" not in json.dumps(heard) and heard[-1]["toolResponse"]["functionResponses"][0]["scheduling"] == "SILENT"
+    told = heard[-1]["toolResponse"]["functionResponses"][0]
+    assert told["scheduling"] == "WHEN_IDLE" and "bank wants 500" in told["response"]["result"]
 
 
 def test_a_slow_online_brain_gets_a_rival(monkeypatch):
