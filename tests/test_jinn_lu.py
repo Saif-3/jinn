@@ -59,6 +59,7 @@ def test_what_it_may_not_do_waits_for_his_yes(own, monkeypatch):
     lu.add("remove the old iso from downloads")
     asyncio.run(lu.turn(own))
     assert not done and lu.tasks()[0]["wants"] == [{"tool": "trash_file", "with": {"file": "old.iso"}}]
+    assert "Not done yet, it waits for your yes: trash file old.iso" in lu.tasks()[0]["said"]
     asyncio.run(lu.lu(own, "yes"))
     assert done == ["old.iso"] and lu.tasks()[0]["wants"] == []
 

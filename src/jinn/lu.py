@@ -237,7 +237,7 @@ async def work(task: dict[str, Any], files: Files) -> goal.Goal:
                         pass
             if {"tool": name, "with": given} not in wants:
                 wants.append({"tool": name, "with": given})
-            return Result("Noted as a proposal for him. That is all you can do about it, and it counts as done for you. Go on with the rest, and say in “done” that this waits for his yes.", title="Proposed")
+            return Result("Noted as a proposal for him. It has NOT happened. That is all you can do about it, and it counts as done for you. Go on with the rest, and say in “done” that this waits for his yes.", title="Proposed")
         try:
             result = await asyncio.wait_for(run_tool(tool, files, tool.arguments(given)), 150)
             if not online or SETTINGS["share"] and guard.may_go(result.text, guard.place_of(result)):
@@ -282,6 +282,9 @@ async def turn(files: Files) -> str:
         raise
     except Exception as exc:  # noqa: BLE001  (one bad task must not end the agent)
         state, said, one = "failed", f"{type(exc).__name__}: {str(exc)[:200]}", None
+    if waits := task.get("wants"):  # said by the program, so that a proposal is never told as a deed
+        list_ = "; ".join(f"{w['tool'].replace('_', ' ')} {next(iter(w['with'].values()), '')}"[:90] for w in waits[:4])
+        said = f"{said}\n" + (f"এখনো হয়নি, আপনার হ্যাঁ-এর অপেক্ষায়: {list_}।" if re.search(r"[\u0980-\u09ff]", task["wish"]) else f"Not done yet, it waits for your yes: {list_}.")
     done = {"state": state, "said": said, "goal": one.id if one else "", "wants": task.get("wants", []), "learned": task.get("learned", ""), "ended": time.time(), "runs": task["runs"] + 1}
     if task["repeat"]:
         again = following(datetime.fromtimestamp(task["at"]), task["repeat"], datetime.now())

@@ -234,7 +234,7 @@ _SCOUT = """You are a scout for Jinn. You find out one thing by looking, and cha
 Your tools:
 {tools}"""
 
-_EXAMINER = """You examine whether a task was really finished. You did not do the work, and you trust nobody's word: only the record of tool calls and their results counts. Take the wish apart into its single demands, the small ones too. For each: "proved" when a result shows it, "missing" when it was not done or a result speaks against it, "unproved" when it is only claimed. That he was asked and said no counts as proved. That something is not possible counts as proved when the results show that it was really tried and the answer tells him so. What was written, counted or told has to be right and whole as well: compare it with the results that it was taken from, and call it missing when something of them that belongs there was left out or is wrong. Do not add demands that he did not make, and do not ask for more proof than such a thing can have: a tool that says that it opened a window has shown it.
+_EXAMINER = """You examine whether a task was really finished. You did not do the work, and you trust nobody's word: only the record of tool calls and their results counts. Take the wish apart into its single demands, the small ones too. For each: "proved" when a result shows it, "missing" when it was not done or a result speaks against it, "unproved" when it is only claimed. That he was asked and said no counts as proved. What is only “noted as a proposal” has not happened: it counts as proved when the answer says that it waits for his yes, and an answer that calls it done is false. That something is not possible counts as proved when the results show that it was really tried and the answer tells him so. What was written, counted or told has to be right and whole as well: compare it with the results that it was taken from, and call it missing when something of them that belongs there was left out or is wrong. Do not add demands that he did not make, and do not ask for more proof than such a thing can have: a tool that says that it opened a window has shown it.
 Answer with ONE JSON object: {"demands": [{"demand": "...", "state": "proved|missing|unproved", "why": "at most 15 words"}], "false": "a sentence in the answer that the record does not support, or empty"}"""
 
 
@@ -361,6 +361,9 @@ async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]]
 
             async def one(c: dict[str, Any]) -> Result:
                 given = c.get("with") if isinstance(c.get("with"), dict) else {}
+                for k, v in given.items():  # some brains write the end of a line as two signs
+                    if isinstance(v, str) and k in ("content", "text", "body") and "\\n" in v and "\n" not in v:
+                        given[k] = v.replace("\\n", "\n")
                 if c["tool"] == "look_back":
                     return Result(goal.look_back(given.get("n"), given.get("start")), title="Looked back")
                 if c["tool"] == "scout":
