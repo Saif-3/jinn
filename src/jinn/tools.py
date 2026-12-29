@@ -22,9 +22,12 @@ import re
 import shutil
 import signal
 import subprocess
+import tarfile
 import tempfile
+import threading
 import time
 import unicodedata
+import zipfile
 from collections import deque
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -68,6 +71,7 @@ def sounds(name: str) -> str:
 # A long tool tells how far it is (the page shows it), and may ask him in the middle of its work.
 TELL: ContextVar[Any] = ContextVar("jinn_tell", default=None)
 ASK: ContextVar[Any] = ContextVar("jinn_ask", default=None)
+KIND: ContextVar[str] = ContextVar("jinn_kind", default="")  # which tool asks: some may be allowed for always
 
 
 @dataclass
@@ -362,7 +366,7 @@ def card(files: Files, path: Path, info: os.stat_result | None = None) -> dict:
     folder = path.parent
     return {
         "n": int(files.handle(path).split()[1]), "name": path.name, "folder": "" if folder == files.home else folder.relative_to(files.home).as_posix(), "kind": "folder" if path.is_dir() else path.suffix.lower().lstrip(".") or "file",
-        "size": "" if path.is_dir() else _size(info.st_size), "when": f"{datetime.fromtimestamp(info.st_mtime):%d %b %Y}", "face": _face(path), **_as_page(files, path),
+        "size": "" if path.is_dir() else _size(info.st_size), "when": f"{datetime.fromtimestamp(info.st_mtime):%d %b %Y}", "path": str(path), "face": _face(path), **_as_page(files, path),
     }  # fmt: skip
 
 
@@ -379,38 +383,147 @@ def _as_page(files: Files, path: Path) -> dict:
     return {"made": True, "title": title_of(path)}
 
 
-def find_files(files: Files, name: str, folder: str = "home") -> Result:
-    words = [w for w in re.split(r"[\s*]+", name.lower()) if w]
-    if not words:
-        raise ToolError("Say what to look for")
-    root, deadline = files.path(folder), time.monotonic() + SEARCH_SECONDS
-    found: list[Path] = []
+class _Names:
+    """The names of all his files, kept in memory, so that a search does not walk through the whole disk each time
+    (29 Dec 2026: "it starts searching from the beginning every time"). Only names and places, nothing of what is inside."""
+
+    OLD = 900.0
+    MOST = 400_000
+
+    def __init__(self) -> None:
+        self.home: Path | None = None
+        self.rows: list[tuple[str, str]] = []  # the name in small letters, the whole path
+        self.at = 0.0
+        self.busy = threading.Lock()
+
+    def ready(self, home: Path) -> bool:
+        return self.home == home and bool(self.rows)
+
+    def refresh(self, home: Path, wait: bool = False) -> None:
+        if self.home == home and time.monotonic() - self.at < self.OLD:
+            return
+        work = threading.Thread(target=self._walk, args=(home,), daemon=True)
+        work.start()
+        if wait:
+            work.join(SEARCH_SECONDS)
+
+    def _walk(self, home: Path) -> None:
+        if not self.busy.acquire(blocking=False):
+            return
+        try:
+            rows: list[tuple[str, str]] = []
+            for current, folders, names in os.walk(home):
+                folders[:] = [f for f in folders if not f.startswith(".") and f not in _SKIP_FOLDERS and not _heavy(current, f)]
+                rows += [(_nfc(n).casefold(), os.path.join(current, n)) for n in (*folders, *names) if not n.startswith(".")]
+                if len(rows) > self.MOST:
+                    break
+                time.sleep(0)  # others may work meanwhile
+            self.home, self.rows, self.at = home, rows, time.monotonic()
+        finally:
+            self.busy.release()
+
+
+def _heavy(current: str, name: str) -> bool:
+    return place.WINDOWS and name.lower() == "appdata"
+
+
+NAMES = _Names()
+_nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
+
+
+def _fresh(files: Files, words: list[str]) -> list[Path]:
+    """What lies directly in the usual folders now: a file that came a minute ago is not in the list of names yet."""
+    found = []
+    for folder in (files.home, *(files.home / d for d in ("Downloads", "Documents", "Desktop", "Pictures", "Music", "Videos", "Documents/Jinn"))):
+        try:
+            found += [p for p in folder.iterdir() if not p.name.startswith(".") and all(w in _nfc(p.name).casefold() for w in words)]
+        except OSError:
+            continue
+    return found
+
+
+def _walk_for(files: Files, root: Path, words: list[str]) -> list[Path]:
+    deadline, found = time.monotonic() + SEARCH_SECONDS, []
     for current, folders, names in os.walk(root):
-        folders[:] = [f for f in folders if not f.startswith(".") and f not in _SKIP_FOLDERS]
+        folders[:] = [f for f in folders if not f.startswith(".") and f not in _SKIP_FOLDERS and not _heavy(current, f)]
         before = len(found)
-        for entry in folders + names:
-            if not entry.startswith(".") and all(w in entry.lower() for w in words):
-                path = Path(current, entry)
-                try:
-                    files.check(path.resolve())
-                except (ToolError, OSError):
-                    continue
-                found.append(path)
-        place = Path(current).relative_to(files.home).parts[:2] if files.home == Path(current) or files.home in Path(current).parents else ()
-        if place:
-            files.trace.append(("/".join(place), len(names), len(found) - before))
+        found += [Path(current, entry) for entry in folders + names if not entry.startswith(".") and all(w in _nfc(entry).casefold() for w in words)]
+        where = Path(current).relative_to(files.home).parts[:2] if files.home == Path(current) or files.home in Path(current).parents else ()
+        if where:
+            files.trace.append(("/".join(where), len(names), len(found) - before))
         if time.monotonic() > deadline or len(found) > 500:
             break
+    return found
+
+
+def _alike(files: Files, name: str) -> list[Path]:
+    """Names that sound like what the microphone wrote: "log.txt" for "jog.txt"."""
+    from .journal import JOURNAL
+
+    asked = Path(name.strip())
+    wanted, kind = sounds(asked.stem if re.fullmatch(r"\.\w{1,5}", asked.suffix) else name), asked.suffix.casefold() if re.fullmatch(r"\.\w{1,5}", asked.suffix) else ""
+    if len(wanted) < 2:
+        return []
+    found: dict[Path, float] = {}
+    for at, path in [(1.12, Path(f["path"])) for f in JOURNAL.files] + [(1.0, Path(p)) for n, p in NAMES.rows if not kind or n.endswith(kind)]:
+        if kind and path.suffix.casefold() != kind:
+            continue
+        stem = sounds(path.stem)
+        if abs(len(stem) - len(wanted)) > max(2, len(wanted) // 2):
+            continue
+        near = SequenceMatcher(None, wanted, stem).ratio() * at
+        if near >= (0.62 if len(wanted) < 5 else 0.74):
+            found[path] = max(near, found.get(path, 0))
+    return [p for p, _ in sorted(found.items(), key=lambda f: -f[1])[:8]]
+
+
+def find_files(files: Files, name: str, folder: str = "home") -> Result:
+    from .journal import JOURNAL
+
+    words = [w for w in re.split(r"[\s*]+", _nfc(name).casefold()) if w]
+    if not words:
+        raise ToolError("Say what to look for")
+    root = files.path(folder)
+    mine = [Path(f["path"]) for f in JOURNAL.known(name, 6, 0.95)] if root == files.home else []
+    found = [*mine, *_fresh(files, words)]
+    if NAMES.ready(files.home):
+        found += [Path(p) for n, p in NAMES.rows if all(w in n for w in words)][:500]
+        for path in found[:60]:
+            if files.home in path.parents and (where := path.relative_to(files.home).parts[:2]):
+                files.trace.append(("/".join(where), 1, 1))
+    found = [p for p in dict.fromkeys(found) if p.exists() and (root == files.home or root in p.parents)]
+    if not found:
+        found = _walk_for(files, root, words)
+    NAMES.refresh(files.home)
+    good = []
+    for path in found:
+        try:
+            files.check(path.resolve())
+        except (ToolError, OSError):
+            continue
+        good.append(path)
 
     def rank(path: Path) -> tuple:
         try:
             modified = path.stat().st_mtime
         except OSError:
             modified = 0
-        return (path.stem.lower() != " ".join(words), len(path.parts), -modified)
+        return (path not in mine, path.stem.casefold() != " ".join(words) and path.name.casefold() != " ".join(words), len(path.parts), -modified)
 
-    found.sort(key=rank)
-    return _listing(files, f"Files matching “{name}”", found[:MAX_FOUND], len(found) > MAX_FOUND)
+    good.sort(key=rank)
+    if not good:
+        near = []
+        for path in _alike(files, name):
+            try:
+                files.check(path.resolve())
+                near += [path] if path.exists() else []
+            except (ToolError, OSError):
+                continue
+        if near:
+            result = _listing(files, f"Nothing is called “{name}”; these sound alike", near, False)
+            result.text = f"No file is called “{name}”. The microphone may have heard it wrongly: these names sound alike. Ask him whether he means one of them, the first fits best.\n{result.text}"
+            return result
+    return _listing(files, f"Files matching “{name}”", good[:MAX_FOUND], len(good) > MAX_FOUND)
 
 
 def list_folder(files: Files, folder: str = "home") -> Result:
@@ -798,6 +911,107 @@ async def run_command(files: Files, command: str) -> Result:
     )
 
 
+_LOOKS = re.compile(
+    r"(?i)^(?:ls|dir|pwd|df|du|free|uname|date|uptime|whoami|hostname|lscpu|lsblk|lsusb|lspci|nproc|sensors|ip addr|ip a|tree|wc|stat|file|which|where|ver|systeminfo|tasklist|ipconfig|nvidia-smi|"
+    r"ps|get-(?:childitem|process|date|volume|location|computerinfo|psdrive|netadapter|package|disk|ciminstance|service)|git (?:status|log|diff|show)|(?:python3?|node|npm|pip3?|ollama|git|java|gcc|rustc|go) (?:--version|-v|-V|version|list))\b[^;|&<>`$(){}\n]*$"
+)
+
+
+def only_looks(command: str) -> bool:
+    """A command that shows something and changes nothing. For those he need not say yes."""
+    return bool(_LOOKS.match(command.strip())) and not re.search(r"(?i)-(?:delete|exec|o|output|D|d)\b|--(?:output|delete|force|ext-diff)", command)
+
+
+def _command_question(files: Files, command: str) -> tuple[str, str] | None:
+    return None if only_looks(command) else ("Run this command?", command)
+
+
+def unpack(files: Files, file: str, to_folder: str = "") -> Result:
+    """Everything out of a packed file, into a folder of its own beside it. The packed file stays."""
+    path = files.path(file)
+    name = re.sub(r"(?i)\.(?:tar\.\w+|\w+)$", "", path.name)
+    base = files.path(to_folder, must_exist=False) if to_folder.strip() else path.parent
+    target, n = base / name, 2
+    while target.exists():
+        target, n = base / f"{name} {n}", n + 1
+    files.check(target)
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as packed:
+            size = sum(i.file_size for i in packed.infolist())
+            if any(i.flag_bits & 1 for i in packed.infolist()):
+                raise ToolError("It is locked with a password. Only he can open it")
+            if size > shutil.disk_usage(base if base.exists() else path.parent).free - 2 * 10**9:
+                raise ToolError(f"It would need {_size(size)}, and there is not that much room")
+            target.mkdir(parents=True)
+            packed.extractall(target)
+    elif tarfile.is_tarfile(path):
+        target.mkdir(parents=True)
+        with tarfile.open(path) as packed:
+            packed.extractall(target, filter="data")
+    elif tool := next((t for t in ("7z", "bsdtar", "tar") if shutil.which(t)), "") if path.suffix.lower() in (".rar", ".7z") else "":
+        target.mkdir(parents=True)
+        done = subprocess.run([tool, "x", str(path), f"-o{target}", "-y"] if tool == "7z" else [tool, "-xf", str(path), "-C", str(target)], capture_output=True, timeout=600, stdin=subprocess.DEVNULL, **machine.NO_WINDOW)
+        if done.returncode:
+            shutil.rmtree(target, ignore_errors=True)
+            raise ToolError("This packed file could not be opened")
+    else:
+        raise ToolError("That is no packed file that I can open (zip, tar, 7z, rar)")
+    inside = list(target.iterdir())
+    if len(inside) == 1 and inside[0].is_dir() and inside[0].name == name:  # a folder in a folder of the same name
+        inner = inside[0].rename(target.with_name(f".{name}.jinn"))
+        target.rmdir()
+        inner.rename(target)
+    count = sum(1 for p in target.rglob("*") if p.is_file())
+    return Result(f"Unpacked {count} files into {files.show(target)} [{files.handle(target)}]. The packed file is still there.", title="Unpacked", items=[f"{files.show(target)} · {count} files"], show={"folder": target.relative_to(files.home).as_posix()} if files.home in target.parents else {})
+
+
+async def take_screenshot(files: Files, why: str = "") -> Result:
+    """Saved where screenshots are kept, and looked at with the same eyes as the screen."""
+    from . import atwork, onscreen, reach, sight
+
+    if re.search(r"(?i)desktop|outside|behind|whole|ডেস্কটপ|বাইরে", why):
+        await atwork.outside()
+    words = await reach.read_screen()
+    image = sight.SHOT["image"]
+    folder = files.home / "Pictures" / "Screenshots"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"Jinn {datetime.now():%Y-%m-%d %H.%M.%S}.png"
+    await asyncio.to_thread(image.convert("RGB").save, path)
+    files.mine.add(path)
+    seen, truth = "", await onscreen.truth()
+    if sight.ready():
+        try:
+            async with asyncio.timeout(30):
+                async for piece in sight.tell(why or "What is on this screenshot? If there is an error or a problem on it, name it word for word.", False, truth):
+                    seen += piece
+        except Exception as exc:  # the words that were read are still there  # noqa: BLE001
+            print(f"Jinn: the screenshot was not looked at online: {type(exc).__name__}", flush=True)
+    read = " | ".join(w[0] for w in words)[:3500]
+    return Result(f"Saved as {files.show(path)} [{files.handle(path)}]. What is on it: {seen or '(only the words were read)'}\nWords on it: {read}\n{truth}\nIf he has a problem that can be seen there, tell him the cause, look for the solution with web_search when you are not sure, and do what you can do yourself.", title="Took a screenshot", items=[files.show(path)], cards=[card(files, path)])
+
+
+ALWAYS_OK = {"create_folder", "write_file", "edit_file", "move_file", "rename_file", "sort_folder", "make_page", "write_program", "download_file", "download_picture", "window_control", "run_workflow"}
+_ALLOWED = place.DATA / "allowed.json"
+
+
+def allowed() -> set[str]:
+    """What he said “always” to. Never sending, paying, deleting, commands that change something, or the power."""
+    try:
+        return set(json.loads(_ALLOWED.read_text("utf-8"))) & ALWAYS_OK
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def allow_always(name: str, on: bool = True) -> None:
+    now = allowed()
+    if name in ALWAYS_OK:
+        now = now | {name} if on else now - {name}
+    elif not name:
+        now = set()
+    _ALLOWED.parent.mkdir(parents=True, exist_ok=True)
+    _ALLOWED.write_text(json.dumps(sorted(now)), "utf-8")
+
+
 def _ask(title: str, detail: Callable[..., str]) -> Callable[..., tuple[str, str]]:
     return lambda files, **values: (title, detail(files, **values))
 
@@ -828,8 +1042,10 @@ TOOLS = {
         Tool("rename_file", "Rename a file or folder", {"file": _FILE, "new_name": "new name"}, rename_file, "Renaming", _ask("Rename this?", _rename_detail)),
         Tool("create_folder", "Create a folder", {"folder": "new folder path under home"}, create_folder, "Creating", _folder_question),
         Tool("write_file", "Save text as a new file. Makes the folders in its path too", {"file": "new file path under home, for example Downloads/New/sum.txt", "content": "the real, useful text for it (optional: leave out for an empty file)"}, write_file, "Saving", _write_question),
+        Tool("unpack", "Unzip or unpack a packed file (zip, tar, 7z, rar) into a folder of its own beside it", {"file": _FILE, "to_folder": "where to (optional)"}, unpack, "Unpacking"),
+        Tool("take_screenshot", "Take a picture of his whole screen, save it, show it to him and look at it yourself", {"why": "what to look for on it (optional)"}, take_screenshot, "Taking a screenshot"),
         Tool("trash_file", "Move a file or folder to Trash", {"file": _FILE}, trash_file, "Moving to Trash", _ask("Move this to Trash?", lambda files, file: files.show(files.path(file)))),
-        Tool("run_command", f"Run a {'PowerShell' if place.WINDOWS else 'Linux shell'} command when no other tool fits. No sudo. Never for downloads or files: those have their own tools", {"command": "PowerShell command" if place.WINDOWS else "bash command"}, run_command, "Running the command", _ask("Run this command?", lambda files, command: command)),
+        Tool("run_command", f"Run a {'PowerShell' if place.WINDOWS else 'Linux shell'} command when no other tool fits. No sudo. Never for downloads or files: those have their own tools", {"command": "PowerShell command" if place.WINDOWS else "bash command"}, run_command, "Running the command", _command_question),
     )
 }
 
@@ -840,6 +1056,8 @@ _STEPS = {"open_file", "open_folder", "open_app", "open_website", "search_in_bro
 
 async def question_for(tool: Tool, files: Files, values: dict[str, str]) -> tuple[str, str] | None:
     question = await _costly(tool, files, values)
+    if question and tool.name in allowed():
+        return None  # he said “always” to this kind. The plan was still checked above
     if question is None and tool.name in _STEPS and SETTINGS["ask"] == "all":
         return f"{tool.label}?", "\n".join(f"{name}: {value[:300]}" for name, value in values.items()) or tool.description
     return question
@@ -888,5 +1106,9 @@ async def use(tool: Tool, files: Files, values: dict[str, str]) -> Result:
         if inspect.iscoroutinefunction(tool.run):
             return await tool.run(files, **values)
         return await asyncio.to_thread(tool.run, files, **values)
+    except PermissionError as exc:
+        thing = files.show(Path(exc.filename)) if exc.filename and files.home in Path(exc.filename).parents else exc.filename or "that"
+        why = "Another program holds it open, it belongs to the administrator, or “Controlled folder access” of Windows Security keeps Jinn out" if place.WINDOWS else "It belongs to another user or may only be read"
+        raise ToolError(f"{'Windows' if place.WINDOWS else 'The system'} refused access to {thing}. {why}") from exc
     except (OSError, subprocess.SubprocessError, shutil.Error) as exc:
         raise ToolError(f"It did not work: {getattr(exc, 'strerror', None) or type(exc).__name__}") from exc

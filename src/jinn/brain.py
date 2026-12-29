@@ -32,7 +32,7 @@ from . import facts, skills
 from .learning import Learning
 from .knowledge import NOTES
 from .memory import MEMORY, ONLY_HERE
-from .tools import ASK, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
+from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
 from . import atwork, commands, desk, hands, journal, notices, onscreen, page, play, program, review, space, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
@@ -214,6 +214,8 @@ _TOOLS_FOR = [
     (r"\b(hands?|gestures?|camera)\b|হাত|জেসচার|ক্যামেরা", ["hand_control"]),
     (r"\bn8n\b|\bworkflows?\b|ওয়ার্কফ্লো", ["run_workflow"]),
     (r"\b(log|backlog|journal|mistakes?)\b|লগ|ব্যাকলগ", ["my_log", "recall"]),
+    (r"\b(?:un ?zip|unpack|extract|zip file)\b|আনজিপ|এক্সট্রাক্ট", ["unpack", "find_files", "open_folder"]),
+    (r"\bscreen ?shots?\b|স্ক্রিনশট", ["take_screenshot", "look_at_screen", "web_search", "fix_myself"]),
     (r"\b(path|location|where is)\b|পাথ|কোথায় আছে", ["where_is", "find_files"]),
     (r"\b(remember|forget|remind)\b|মনে রাখ|মনে আছে|মনে রেখ|ভুলে যাও|mone rakh|mone ache", ["remember", "recall", "forget"]),
 ]
@@ -868,13 +870,16 @@ class Brain:
         try:
             values = tool.arguments(call.arguments)
             question = await question_for(tool, files, values)
+            KIND.set(tool.name)
             if question and not await ask(*question, spoken_question(tool.name, values, bengali)):
                 await emit({"type": "result", "id": call.id, "ok": False, "title": "Not allowed", "items": []})
                 return Result("He said no this time, so nothing was done. Answer only that it is fine and you left it (ঠিক আছে, করলাম না), not that you failed. Do not try it again in this answer. If he permits or asks for it later, call it again: he will be asked again.", title="Not allowed", ok=False)
+
             async def told(what: str, **more: Any) -> None:
                 await emit({"type": "progress", "id": call.id, "title": what, **more})
 
             async def asked(title: str, detail: str) -> bool:
+                KIND.set("")
                 return await ask(title, detail, "শেষ ধাপটা করব?" if bengali else "Shall I do this last step?")
 
             TELL.set(told), ASK.set(asked)

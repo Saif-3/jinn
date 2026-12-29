@@ -419,12 +419,17 @@ void main() {
     goal.top = 0;
     goal.height = Math.min(bottom, dock === "bottom" ? term.getBoundingClientRect().top : bottom);
     goal.x = (goal.left + goal.right) / 2;
+    // The words under the Orb stand under it, wherever it is: one measure for both, so they can never lean to a side alone.
+    const middle = `${Math.round(goal.x)}px`, room = `${Math.round(goal.right - goal.left)}px`, css = document.documentElement.style;
+    if (css.getPropertyValue("--middle") !== middle) css.setProperty("--middle", middle);
+    if (css.getPropertyValue("--room") !== room) css.setProperty("--room", room);
     goal.y = goal.height * 0.44;
     goal.r = Math.max(70, Math.min((goal.right - goal.left) * 0.34, goal.height * 0.335)) * large;
   }
   let lookSoon = 0;
   const lookAgain = () => (lookSoon ||= setTimeout(() => ((lookSoon = 0), look()), 0));
-  new MutationObserver(lookAgain).observe(document.body, { attributes: true, attributeFilter: ["class", "data-shape"] });
+  new MutationObserver(lookAgain).observe(document.body, { attributes: true, attributeFilter: ["class", "data-shape", "data-dock"] });
+  addEventListener("DOMContentLoaded", () => $("terminal") && new MutationObserver(lookAgain).observe($("terminal"), { attributes: true, attributeFilter: ["hidden", "data-dock"] }));
   addEventListener("resize", lookAgain);
   setInterval(look, 1000);
 

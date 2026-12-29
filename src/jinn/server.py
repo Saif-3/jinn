@@ -82,7 +82,7 @@ class _State:
         self.brain_lock = asyncio.Lock()
         self.speech_lock = asyncio.Lock()
         self.hearing_lock = asyncio.Lock()
-        self.questions: dict[str, asyncio.Future[bool]] = {}
+        self.questions: dict[str, asyncio.Future[Any]] = {}
         self.folders: dict[str, Path] = {}  # where each terminal is
         self.heard: OrderedDict[str, tuple[bytes, str]] = OrderedDict()  # the last recordings, by the words found in them
 
@@ -245,8 +245,12 @@ async def _chat(request: web.Request) -> web.StreamResponse:
         question = uuid.uuid4().hex
         answer = state.questions[question] = asyncio.get_running_loop().create_future()
         try:
-            await emit({"type": "confirm", "id": question, "title": title, "detail": detail, "say": say})
-            return await asyncio.wait_for(answer, CONFIRM_SECONDS)
+            kind = tools.KIND.get()
+            await emit({"type": "confirm", "id": question, "title": title, "detail": detail, "say": say, "always": kind in tools.ALWAYS_OK})
+            said = await asyncio.wait_for(answer, CONFIRM_SECONDS)
+            if said == "always":
+                await asyncio.to_thread(tools.allow_always, kind)
+            return bool(said)
         except asyncio.TimeoutError:
             return False
         finally:
@@ -553,7 +557,7 @@ async def _file(request: web.Request) -> web.Response:
         if folder := body.get("folder"):
             at = files.path(str(folder))
             inside = "" if at == files.home else at.relative_to(files.home).as_posix()
-            return web.json_response({"cards": await space.lay_out(files, str(folder)), "path": inside, "places": [{"name": f["name"], "files": f["files"] + sum(d["files"] for d in f["folders"])} for f in await asyncio.to_thread(space.folders)]}, headers=_NO_STORE)
+            return web.json_response({"cards": await space.lay_out(files, str(folder)), "path": inside, "full": str(at), "places": [{"name": f["name"], "files": f["files"] + sum(d["files"] for d in f["folders"])} for f in await asyncio.to_thread(space.folders)]}, headers=_NO_STORE)
         what, name = body.get("do"), f"file {int(body.get('n', 0))}"
         if what == "open":
             await brain.desk.open_file(files, name, "program")
@@ -802,6 +806,9 @@ async def _vitals(request: web.Request) -> web.Response:
 
 async def _confirm(request: web.Request) -> web.Response:
     body = await _read_object(request)
+    if body.get("forget") is True:
+        await asyncio.to_thread(tools.allow_always, "")
+        return web.Response(status=204)
     answer = request.app[_STATE].questions.get(body.get("id"))
     if answer is None or answer.done():
         return _error(404, "that question is no longer open")
@@ -809,7 +816,7 @@ async def _confirm(request: web.Request) -> web.Response:
         return _error(400, "'allow' must be true or false")
     if body.get("allow") is True and HANDS.clicked():
         return _error(409, "A hand gesture cannot say yes. Use the mouse, or say it")
-    answer.set_result(body.get("allow") is True)
+    answer.set_result("always" if body["allow"] and body.get("always") is True else body["allow"])
     return web.Response(status=204)
 
 

@@ -47,6 +47,7 @@
 
   // ── Parts ─────────────────────────────────────────────────────────────
   const ICON = {
+    dictate: "M4 7h9M4 12h6M4 17h5M17 5.500a2 2 0 0 1 2 2v4a2 2 0 0 1-4 0v-4a2 2 0 0 1 2-2ZM13 11.500a4 4 0 0 0 8 0M17 15.500v3.500",
     mic: "M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3",
     send: "M12 19V5M6 11l6-6 6 6",
     stop: "M8 8h8v8H8Z",
@@ -567,10 +568,10 @@
         stage.step.ask(true);
         const opened = performance.now();
         let answered = false;
-        const answer = async (allow) => {
+        const answer = async (allow, always = false) => {
           if (answered) return;
           answered = true;
-          const response = await post("/api/confirm", { id: event.id, allow }).catch(() => null);
+          const response = await post("/api/confirm", { id: event.id, allow, always }).catch(() => null);
           if (response?.status === 409) {
             answered = false; // a hand gesture pressed it: the question stays open
             if (!card.querySelector(".by-hand")) card.append(h("p.tip.by-hand", null, "A hand gesture cannot say yes. Use the mouse, or say it."));
@@ -588,11 +589,12 @@
         };
         const no = pill("sec", "Don’t", () => answer(false));
         const yes = pill("pri", "Allow", () => performance.now() - opened > 400 && answer(true)); // a stray double click is no yes
-        const card = h(".ask", { role: "alertdialog", "aria-label": event.title }, h("h3", null, event.title), event.detail && h("pre", { dir: "auto" }, event.detail), h(".two", null, no, yes), talk && tip("Say “yes” or “no”."));
+        const every = event.always && pill("ghost", "Always allow this", () => performance.now() - opened > 400 && answer(true, true));
+        const card = h(".ask", { role: "alertdialog", "aria-label": event.title }, h("h3", null, event.title), event.detail && h("pre", { dir: "auto" }, event.detail), h(".two", null, no, yes), every && h(".every", null, every), talk && tip(event.always ? "Say “yes”, “no” or “always”." : "Say “yes” or “no”."));
         openSheet("ask", card);
         openCard = { answer, card };
         no.focus({ preventScroll: true }); // Enter by accident means no
-        askAloud(card, event.say, answer);
+        askAloud(card, event.say, answer, event.always);
       },
       finish() {
         stage.step.finish();
@@ -780,6 +782,7 @@
   const FINE = /(?:কোনো |কোন )?(?:সমস্যা|অসুবিধা|প্রবলেম|problem|আপত্তি) ?(?:নাই|নেই|না)|\bno (?:problem|issues?|worries)\b|\bwhy not\b|\bi (?:do not|don ?'?t) mind\b|\bnot a problem\b/giu;
   const ALLOWS = /অনুমতি|পার?মিশ[নয]|সম্মতি|রাজি|অ্যাল[াো]?উ|এলাউ|এলাও|আলাও|অ্যাপ্রুভ|এগিয়ে যা|করে ফেল|করতে পার|করতে পারে|করে দাও|করে দে|চালিয়ে যা|\b(?:permission|permit\w*|permitted|approv\w*|go ahead|go on|proceed|do it|do that|do this|you can|you may|carry on|confirm\w*|accept\w*|agree\w*|allow\w*|correct|right|fine|sounds good|of course|absolutely|definitely)\b|লা[ওউ]|\b(?:al+aw|ela[wou])/iu;
   const REFUSES = /[ডদ][িে] ?ন ?[আা]?ই|ডেন আই|(?:দিব|দেব|দিচ্ছি|দিবো|করব|করবা|করবে|করবেন|কইরো|করো|কোরো|দিও|দিয়ো|লাগবে|চাই|দরকার|পাঠি?ও|পাঠাবা) ?না|\b(?:then i|the ni|den[iy]|di ?nai|den+ai|tonight|refus\w*|reject\w*|leave it|forget it|not now|don ?t|do not)\b/iu;
+  const ALWAYS = new RegExp("\\balways\\b|every ?time|সব ?সময়|সবসময়|সর্বদা|প্রতিবার|অলওয়েজ".normalize("NFC"), "iu");
   /** true, false, or null when it was neither. A real no wins over everything. */
   function verdict(heard) {
     const said = heard.join(" ").normalize("NFC");
@@ -789,10 +792,10 @@
     if (REFUSES.test(rest) || rest.split(" ").some((word) => NO.has(word))) return false;
     return fine || ALLOWS.test(rest) || heard.some((word) => YES.has(word)) ? true : null;
   }
-  async function askAloud(card, say, answer) {
+  async function askAloud(card, say, answer, always = false) {
     if (!talk || !say) return;
     const bangla = /[\u0980-\u09ff]/.test(say);
-    const open = (question = { card, answer, bangla, ready: false, unclear: 0 });
+    const open = (question = { card, answer, bangla, always, ready: false, unclear: 0 });
     if (!(talk.live?.ready && await talk.live.ask(`${say} ${bangla ? "করব?" : "Is that all right?"}`))) await run?.speaker?.say(`${say} ${bangla ? "করব?" : "Is that all right?"}`);
     if (question !== open || !talk) return;
     open.ready = true;
@@ -802,6 +805,7 @@
   async function decide(heard) {
     const open = question;
     const allow = verdict(heard);
+    if (allow !== false && open.always && ALWAYS.test(heard.join(" ").normalize("NFC"))) return open.answer(true, true);
     if (allow !== null) return open.answer(allow);
     if (heard.length >= 5) {
       // Not an answer but something else he wants, for example another name: leave this and do that.
@@ -1150,6 +1154,7 @@
     if (!tray.panel.isConnected) return;
     if (small()) tray.toggle(false), tray.quiet();
     const paper_ = (which) => !paper.hidden && paper.dataset.is === which && paper;
+    $("near-talk")?.setAttribute("aria-pressed", String(page.classList.contains("talking")));
     tray.see({ space: stage.now === "space", mind: stage.now === "mind", bench: stage.now === "bench", talk: page.classList.contains("talking") && $("talk"), report: paper_("report"), manual: paper_("manual"), terminal: !$("terminal").hidden && $("terminal"), web: rooms.web.on && document.getElementById("web") });
   }
   setInterval(trayNow, 160);
@@ -2169,7 +2174,8 @@
     window.jinn.pasteImage = (data) => fetch(data).then((r) => r.blob()).then(take).catch(() => {}); // from the window's own clipboard
     return { box, choose, pick: () => choose.click(), get has() { return Boolean(picture); }, use() { const told = picture ? { picture, picture_online: online } : {}; if (picture) (picture = ""), show(); return told; } };
   })();
-  function submit() {
+  async function submit() {
+    if (writing) await endWriting();
     if (!field.value.trim() && shown.has && !talk && !run) field.value = lastLanguage === "-bn" ? "এটা দেখো, কী আছে এখানে?" : "Look at this. What is it?";
     const text = field.value.trim();
     if (text && openCard?.card.isConnected) {
@@ -2253,7 +2259,73 @@
     return text;
   }
 
+  // ── Writing with the voice: he speaks, the words stand in the field, he changes them, and he sends ──
+  // Nothing is sent and nothing is done by it. The words of the last seconds are read again while he goes on speaking.
+  let writing = null;
+  async function dictate() {
+    if (writing) return endWriting();
+    if (talk || run) return;
+    const mine = (writing = { chunks: [], before: [], quiet: 0, loud: 0, floor: 0.004, base: field.value.trim(), busy: false, fresh: 0, words: "" });
+    refresh(), field.focus();
+    const lay = (text) => { if (writing !== mine && !mine.last) return; field.value = [mine.base, text].filter(Boolean).join(" "), fit(), refresh(), field.setSelectionRange(field.value.length, field.value.length); };
+    const read = async (chunks, whole) => {
+      mine.busy = true;
+      const text = await recognise(chunks).catch(() => "");
+      mine.busy = false;
+      if (field.value.trim() !== [mine.base, mine.words].filter(Boolean).join(" ")) mine.base = field.value.trim(), mine.words = "", mine.edited = true; // he has changed something: his words stay
+      if (mine.edited) return whole && ((mine.edited = false), lay((mine.words = "")));
+      lay((mine.words = text));
+      if (whole) (mine.base = field.value.trim()), (mine.words = "");
+    };
+    mine.read = read;
+    try {
+      mine.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...(recall("jinn.mic", "") ? { deviceId: { ideal: recall("jinn.mic", "") } } : {}) } }).catch((error) => { if (error.name === "NotAllowedError") throw error; return navigator.mediaDevices.getUserMedia({ audio: true }); });
+      mine.audio = new AudioContext({ sampleRate: RATE, latencyHint: "playback" });
+      const code = URL.createObjectURL(new Blob([TAP], { type: "text/javascript" }));
+      await mine.audio.audioWorklet.addModule(code), URL.revokeObjectURL(code);
+      if (writing !== mine) return shut(mine);
+      const tap = new AudioWorkletNode(mine.audio, "jinn-tap", { numberOfOutputs: 0 });
+      tap.port.onmessage = ({ data }) => {
+        if (writing !== mine) return;
+        let sum = 0;
+        for (const x of data) sum += x * x;
+        const loudness = Math.sqrt(sum / data.length), limit = Math.max(0.0045, Math.min(0.045, mine.floor * 1.9 + 0.0015));
+        $("write").style.setProperty("--loud", Math.min(1, loudness * 14).toFixed(2));
+        if (loudness < mine.floor * 1.6 || loudness < 0.003) mine.floor += (loudness - mine.floor) * 0.03;
+        if (!mine.chunks.length) { // nobody speaks yet
+          mine.before.push(data), mine.before.length > frames(0.5) && mine.before.shift();
+          mine.loud = loudness > limit ? mine.loud + 1 : Math.max(0, mine.loud - 1);
+          if (mine.loud >= 3) (mine.chunks = mine.before.splice(0)), (mine.quiet = mine.fresh = 0);
+          return;
+        }
+        mine.chunks.push(data), mine.fresh++;
+        mine.quiet = loudness > limit * 0.75 ? 0 : mine.quiet + 1;
+        if (mine.busy) return;
+        if (mine.quiet > frames(0.9) || mine.chunks.length > frames(24)) read(mine.chunks.splice(0), true), (mine.loud = 0);
+        else if (mine.fresh > frames(1.5) && mine.quiet < frames(0.5)) (mine.fresh = 0), read(mine.chunks.slice(), false);
+      };
+      mine.audio.createMediaStreamSource(mine.stream).connect(tap);
+      note("Speak. Your words appear here. Change what you like, then press Enter to send.");
+    } catch (error) {
+      writing = null, shut(mine), refresh();
+      if (!(await explain("microphone"))) note(micProblem(error), true);
+    }
+  }
+  const shut = (mine) => (mine.stream?.getTracks().forEach((track) => track.stop()), mine.audio?.close().catch(() => {}));
+  /** Over. What he said last is still read, except when he sends at once: then it is waited for. */
+  async function endWriting() {
+    const mine = writing;
+    if (!mine) return;
+    writing = null, shut(mine), refresh();
+    mine.last = true;
+    for (let i = 0; i < 60 && mine.busy; i++) await new Promise((go) => setTimeout(go, 100));
+    if (mine.chunks.length > frames(0.6)) await mine.read(mine.chunks.splice(0), true);
+    mine.last = false;
+    refresh(), field.focus();
+  }
+
   async function startTalk() {
+    if (writing) await endWriting();
     if (talk) return stopTalk();
     const mine = { stream: null, audio: null, level: 0, recent: [], echo: 0.01, echoes: Number(recall("jinn.echoes", "0.03")) || 0.03, learned: recall("jinn.echoes", "") ? 130 : 0, before: [], loud: 0, peak: 0.01, bands: null, turn: null };
     talk = mine;
@@ -2796,6 +2868,7 @@
     ],
     ask: () => [
       choices("Ask before", [["matters", ASK.matters, "Sending, deleting, moving, commands, downloads, restarting.", "Suggested"], ["all", ASK.all, "Slower. Also before every click, every program and every page."]], settings.ask, (value) => setting("ask", value)),
+      h(".every", null, pill("ghost", "Ask again for everything", () => post("/api/confirm", { forget: true }).then(() => note("Jinn asks again for everything that matters.", true)))),
       toggle("New files in Documents/Jinn", "Pages and programs are made there without asking", settings.own_folder, (on) => setting("own_folder", on)),
       tip("You can always say or press Stop."),
     ],
@@ -3527,6 +3600,13 @@
     }
     // One of them large, to see whether it is the one: the picture, the pages, the words, the sound,
     // the film, the web page as it looks. Then: this one, smaller again, or not this one.
+    /** The whole place of a file or folder, to read and to copy. A press copies all of it. */
+    function wholePath(where) {
+      if (!where) return null;
+      const copy = () => navigator.clipboard.writeText(where).then(() => { box_path.classList.add("done"), (says.textContent = "Copied"), setTimeout(() => (box_path.classList.remove("done"), (says.textContent = "Copy path")), 1500); }).catch(() => note("It could not be copied.", true));
+      const says = h("em", null, "Copy path"), box_path = h("button.path", { title: where, "aria-label": `Copy the path ${where}`, onclick: copy }, h("bdi", { dir: "ltr" }, where), says);
+      return box_path;
+    }
     const lens = (() => {
       const glass = h("section.glass", { id: "lens", role: "dialog", hidden: "" });
       let card = null, from_ = null, zoom = 1, at = [0, 0], page_ = 1, held = null, view = null;
@@ -3579,6 +3659,7 @@
         const site = /^html?$/.test(one.kind);
         glass.replaceChildren(
           h("header", null, h("b", { dir: "auto" }, one.title || one.name), h("small", null, `${one.folder || "Home"}, ${one.size || ""} ${one.when || ""}`), minus("file"), round("close", "Smaller again|It goes back to the others", () => close())),
+          wholePath(one.path),
           h(".window"),
           h("footer", null, h(".pages", { hidden: "" }, round("back", "Page before", () => turn(-1)), h("span"), round("next", "Next page", () => turn(1))),
             from_ ? pill("sec", "Back to the folder", () => close()) : pill("sec", "Not this one", () => { const c = card; close(); throwAway(c); }), pill("sec", "Open", () => act(card, "open")), pill("pri", "This one", () => mine())),
@@ -3632,7 +3713,7 @@
       const glass = h("section.glass", { id: "shelf", "aria-label": "Folder", hidden: "" });
       const EMBLEM = [[/^download/i, "packed"], [/^document/i, "text"], [/^picture|^photo/i, "picture"], [/^music/i, "audio"], [/^video/i, "video"], [/^desktop/i, "app"], [/develop|project|code/i, "code"], [/book/i, "book"]];
       const sign = (kind, size) => { const c = h("canvas", { width: size * 1.5, height: size * 1.5, style: `width:${size}px;height:${size}px` }); forms.draw(kind, c.getContext("2d"), size * 0.75, size * 0.75, size * 1.4, 1.3); return c; };
-      let path = "", items = [], past = [], how = recall("jinn.sort", "new"), looks = null, asked = 0;
+      let path = "", told_full = "", items = [], past = [], how = recall("jinn.sort", "new"), looks = null, asked = 0;
       const files = () => items.filter((one) => one.kind !== "folder");
       const whole = (one) => (one.folder ? `${one.folder}/${one.name}` : one.name);
       async function open(to, { back = false } = {}) {
@@ -3654,7 +3735,7 @@
         if (!reply?.ok) return note(told?.error || "That folder could not be opened.", true), close();
         if (!glass.hidden && !back) past.push(path);
         if (glass.hidden) past = [];
-        path = told.path, items = told.cards;
+        path = told.path, items = told.cards, told_full = told.full || "";
         been({ kind: "folder", file: "", at: path.split("/").slice(0, 2).join("/") });
         draw(told.places);
       }
@@ -3683,6 +3764,7 @@
           h("nav.places", { "aria-label": "Places" }, h("button.place", { "aria-pressed": String(!path), onclick: () => open("home") }, icon("home"), h("span", null, "Home")),
             ...places.map((p) => h("button.place", { "aria-pressed": String(steps[0] === p.name), onclick: () => open(p.name) }, sign(EMBLEM.find(([rule]) => rule.test(p.name))?.[1] || "folder", 30), h("span", { dir: "auto" }, p.name), h("small", null, p.files ? p.files.toLocaleString("en") : "")))),
           h(".inside", null,
+            wholePath(told_full),
             h("header", null, round("back", "Back", goBack, "large"), h(".way", null, h("button", { onclick: () => open("home") }, "Home"), ...steps.map((step_, i) => h("button", { dir: "auto", "aria-current": i === steps.length - 1 ? "page" : undefined, onclick: () => i < steps.length - 1 && open(steps.slice(0, i + 1).join("/")) }, step_))),
               h(".sort", { role: "group", "aria-label": "Order" }, ...[["new", "Newest"], ["name", "Name"], ["kind", "Kind"]].map(([id, label]) => h("button", { "aria-pressed": String(how === id), onclick: () => (remember("jinn.sort", (how = id)), id === "new" ? open(path || "home", { back: true }) : draw(places)) }, label))), find,
               minus("folder", "large"), round("close", "Close the folder", () => close(), "large")),
@@ -3845,6 +3927,8 @@
     $("gear").hidden = Boolean(talk) || Boolean(run) || typed;
     $("fold").hidden = !small() || !showing || Boolean(sheetKind) || Boolean(run) || Boolean(talk);
     $("mic").hidden = Boolean(talk || run) || typed;
+    $("write").hidden = Boolean(talk || run) || small() && typed && !writing;
+    $("write").classList.toggle("on", Boolean(writing));
     $("send").hidden = Boolean(talk || (run && !typed)) || !typed;
     $("stop").hidden = !run;
     $("end").hidden = !talk;
@@ -3985,13 +4069,17 @@
     put("clip", "picture", "Give Jinn a picture|Or paste a screenshot with Ctrl+V, or drop it here", () => shown.pick());
     $("command").before(shown.box), page.append(shown.choose);
     put("mic", "mic", "Talk with Jinn|Then just speak. Nothing more to press", () => startTalk(), "mic");
+    put("write", "dictate", "Write what I say|Speak, look it over, change it, then send", () => dictate(), "write");
     put("send", "send", "Send|Enter", submit, "white");
     put("stop", "stop", "Stop|Esc", stop, "white.square");
     put("end", "close", "End the talk|Esc", () => stopTalk());
     // Every view lies in the tray (tray.js), and the same word opens it when he says it.
     $("corner").append(tray.key), page.insertBefore(tray.panel, $("corner"));
     const corner = tray.add;
-    corner("talk", "Talk", "Conversation|Everything that was said", () => converse(!page.classList.contains("talking")), "talk");
+    // The conversation and the small bar are used all day, so they stand beside the tray, one press away.
+    const aside = (id, sign, word, title, onclick) => h(`button.near`, { id, "aria-label": word, "data-tip": title, onclick }, icon(sign), h("span", null, word));
+    $("corner").append(h(".pair", null, aside("near-talk", "talk", "Talk", "Conversation|Everything that was said", () => converse(!page.classList.contains("talking"))),
+      inWindow && aside("near-small", "small", "Small", "Small bar|Lies over your other programs", () => setShape("small"))));
     corner("space", "Space", "Your space|Folders and open windows. Say “show my space”", () => look("space"), "space");
     corner("mind", "Mind", "Jinn’s mind|What it knows, and who teaches whom. Say “show your mind”", () => look("mind"), "mind");
     corner("bench", "Bench", "Workbench|Any thing in 3D, taken apart with your hands. Say “draw a 3D car”", () => look("bench"), "bench");
@@ -3999,7 +4087,6 @@
     corner("report", "Report", "What Jinn has learned|Day by day, with the marks of every exam", () => showReport(), "report"); // the page of today
     corner("book", "Manual", "Manual|How everything is used and tested", showManual, "manual");
     corner("terminal", "Terminal", "Terminal|Type commands yourself", showTerminal, "terminal");
-    if (inWindow) corner("small", "Small", "Small bar|Lies over your other programs", () => setShape("small"), "small");
     const dock = (where, name, title) => {
       const node = round(name, title, () => dockTerminal(where));
       node.dataset.dock = where;

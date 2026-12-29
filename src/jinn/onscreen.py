@@ -313,6 +313,12 @@ def press_button(files: Files, name: str) -> Result:
     """A button of Jinn's own window, by the words on it. What deletes, allows or downloads needs his own hand."""
     if INSIDE["small"] is not False:
         raise ToolError("Your window is only the small bar now. Open it first with visit")
+    names, want = STATE["buttons"], _nfc(name).casefold().strip()
+    if names and len(names) < 46:  # the page has told all of them, so what is not there is said, and nothing else is pressed
+        fits = [b for b in names if want == b.casefold()] or [b for b in names if len(want) > 3 and re.search(rf"\b{re.escape(want)}\b", b.casefold())]
+        if not fits:
+            raise ToolError(f"There is no button “{name.strip()}” in your window. There are: {', '.join(names)}. To put something down or away use close_view or visit")
+        name = fits[0]
     return Result(f"Pressed “{name.strip()}” in your own window.", title="Pressed", items=[name.strip()], show={"press": name.strip()})
 
 
