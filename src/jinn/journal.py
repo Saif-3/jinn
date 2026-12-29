@@ -222,7 +222,7 @@ class Journal:
             out += ["## What was done", *[f"- {at(e)} {e['what']}" for e in did], ""]
         if slow := by("slow"):
             out += ["## What took too long", *[f"- {at(e)} {e['seconds']} s: “{e['asked'][:120]}”" for e in slow], ""]
-        out += ["## The talk", *[f"- {at(e)} **He:** {e['he']}  \n  **Jinn:** {e['jinn']}" + (f"  \n  _{', '.join(e['tools'])}_" if e.get("tools") else "") for e in said], ""]
+        out += ["## The talk", *[f"- {at(e)} **He:** {' '.join(e['he'].split())} **Jinn:** {' '.join(e['jinn'].split())}" + (f" ({', '.join(e['tools'])}, {e['seconds']} s)" if e.get("tools") else f" ({e['seconds']} s)") for e in said], ""]
         return "\n".join(out)
 
     def backlog(self) -> str:

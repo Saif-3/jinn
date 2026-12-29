@@ -986,3 +986,11 @@ body[data-shape="full"][data-shape] #caption { left: var(--middle, 50%); max-wid
 .ask .every, .sheet .every { margin-top: 9px; } .ask .every .btn { width: 100%; }
 .btn.ghost { background: none; box-shadow: inset 0 0 0 1px #dbe7ff24; color: #b9c9e4; } .btn.ghost:hover { background: #dbe7ff12; color: #fff; }
 #shelf .path { width: calc(100% - 36px); margin: 14px 18px 4px; }
+
+/* A page in Markdown, read inside Jinn. */
+#lens .written { align-self: stretch; justify-self: stretch; padding: 26px clamp(24px, 6%, 72px) 60px; overflow: auto; color: #dcebfd; font-size: calc(16px * var(--words, 1)); line-height: 1.62; overflow-wrap: anywhere; user-select: text; }
+.written > * { max-width: 780px; margin: 0 auto 0.65em; }
+.written h2 { margin-top: 0.1em; font-size: 1.62em; font-weight: 620; line-height: 1.25; color: #fff; }
+.written h3 { margin-top: 1.5em; font-size: 1.2em; font-weight: 620; color: #9fe0ff; } .written h4 { margin-top: 1.2em; font-size: 1.05em; font-weight: 620; color: #fff; }
+.written :is(ul, ol) { padding-left: 1.4em; } .written li { margin-bottom: 0.3em; } .written a { color: #8fd3ff; }
+.written table { width: 100%; border-collapse: collapse; } .written :is(th, td) { padding: 7px 12px; border-bottom: 1px solid #9fc4f026; text-align: left; } .written th { color: #9fe0ff; font-weight: 600; }

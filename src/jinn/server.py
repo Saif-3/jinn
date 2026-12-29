@@ -796,7 +796,7 @@ async def _memory(request: web.Request) -> web.Response:
     if request.method == "POST":
         body = await _read_object(request)
         brain.MEMORY.drop(str(body.get("forget", "")))
-    return web.json_response({"facts": brain.MEMORY.known(online=False, limit=200)[::-1]}, headers=_NO_STORE)
+    return web.json_response({"facts": brain.MEMORY.known(online=False, limit=1000)[::-1]}, headers=_NO_STORE)
 
 
 async def _vitals(request: web.Request) -> web.Response:

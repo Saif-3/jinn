@@ -376,8 +376,8 @@
   function inline(text) {
     const parts = text.split(/(\\\(.+?\\\)|\$[^$\n]*[\\^_=][^$\n]*\$)/);
     if (parts.length > 1) return parts.flatMap((part, i) => (i % 2 ? [formula(part.replace(/^(?:\\\(|\$)|(?:\\\)|\$)$/g, ""), false)] : part ? inline(part) : []));
-    return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|https?:\/\/[^\s<>"”)\]]+[^\s<>"”)\].,;:!?।])/).filter(Boolean).map((part) =>
-      /^\*\*.+\*\*$/.test(part) ? h("b", null, part.slice(2, -2)) : /^`.+`$/.test(part) ? h("code", null, part.slice(1, -1)) : /^https?:/.test(part) ? h("a", { href: part, target: "_blank", rel: "noreferrer" }, part) : part,
+    return text.split(/(\[[^\]\n]+\]\(https?:[^)\s]+\)|\*\*[^*\n]+\*\*|`[^`\n]+`|https?:\/\/[^\s<>"”)\]]+[^\s<>"”)\].,;:!?।])/).filter(Boolean).map((part) =>
+      /^\[.+\]\(https?:/.test(part) ? h("a", { href: part.slice(part.lastIndexOf("](") + 2, -1), target: "_blank", rel: "noreferrer" }, part.slice(1, part.lastIndexOf("]("))) : /^\*\*.+\*\*$/.test(part) ? h("b", null, part.slice(2, -2)) : /^`.+`$/.test(part) ? h("code", null, part.slice(1, -1)) : /^https?:/.test(part) ? h("a", { href: part, target: "_blank", rel: "noreferrer" }, part) : part,
     );
   }
   function format(text) {
@@ -415,6 +415,28 @@
       const plain = line.trim().replace(/^#{1,6}\s+/, "");
       if (plain) out.push(h("p", null, ...inline(plain)));
     }
+    return out;
+  }
+  /** A page in Markdown as a page: headings, lists, tables and links. For Jinn's log, its research and its examinations. */
+  function written(text) {
+    const out = [], lines = text.split("\n");
+    let part = [], table = null;
+    const rest = () => (part.length && out.push(...format(part.join("\n"))), (part = []));
+    for (const line of lines) {
+      const cells = /^\s*\|(.+)\|\s*$/.exec(line), head = /^(#{1,6})\s+(.+)/.exec(line);
+      if (cells) {
+        rest();
+        if (/^[\s|:-]+$/.test(cells[1])) continue;
+        if (!table) out.push((table = h("table")));
+        table.append(h("tr", null, ...cells[1].split("|").map((cell) => h(table.childNodes.length ? "td" : "th", null, ...inline(cell.trim())))));
+        continue;
+      }
+      table = null;
+      if (head) rest(), out.push(h(`h${Math.min(5, head[1].length + 1)}`, null, ...inline(head[2])));
+      else if (line.trim()) part.push(line);
+      else rest();
+    }
+    rest();
     return out;
   }
   const atEnd = () => chat.scrollHeight - chat.scrollTop - chat.clientHeight < 90;
@@ -1308,6 +1330,7 @@
     const bench_ = stage.now === "bench" && window.jinn.bench?.hear(said);
     if (bench_) return sayMyself(bench_, reply, current);
     if (said.length < 60 && HERE.test(said)) return sayMyself(whereWeAre(bn), reply, current);
+    if (small() && said.length < 40 && COMES_IN.test(said.normalize("NFC").replace(/[.!?।]+$/, "").trim())) return setShape("full"), goHome(), sayMyself(bn ? "ভেতরে এলাম।" : "I am back inside.", reply, current);
     const side = said.length < 40 && ASIDE.find(([rule]) => rule.test(said));
     if (side) {
       if (stage.now) look(stage.now);
@@ -3216,6 +3239,7 @@
     if (page.classList.contains("talking")) converse(false);
     stage.aside(false);
   }
+  const COMES_IN = new RegExp("^(?:(?:please|now|jinn) )*(?:come|get|go)(?: back)? (?:in|inside)(?: (?:your|jinn).{0,24})?(?: please| now)?$|^(?:জিন |এখন |আবার )*(?:জিনের |তোমার )?(?:ভেতরে|ভিতরে) (?:আসো|আয়|যাও|চলো|ফিরে আসো)$".normalize("NFC"), "iu");
   /** Down into the taskbar, as any window. The microphone stays with him, so a word brings it back. */
   const goAway = () => (inWindow ? tellWindow("down") : setShape("small"));
   const comeBack = () => inWindow && document.hidden && tellWindow("up");
@@ -3644,7 +3668,7 @@
           if (kind === "pdf") { const total = +(await fetch(`${from}&count=1`).then((r) => r.text()).catch(() => 1)) || 1; one.pages = total; pages.querySelector("span").textContent = `Page ${page_} of ${total}`; pages.hidden = total < 2; }
         } else if (one.face === "text") {
           const text = await fetch(from).then((r) => (r.ok ? r.text() : "")).catch(() => "");
-          if (card === one && text.trim()) window_.replaceChildren(h("pre", { dir: "auto", tabindex: "0" }, text));
+          if (card === one && text.trim()) window_.replaceChildren(/^(?:md|markdown)$/.test(one.kind) ? h(".written", { dir: "auto", tabindex: "0" }, ...written(text)) : h("pre", { dir: "auto", tabindex: "0" }, text));
         }
       }
       function open(one, list = null) {

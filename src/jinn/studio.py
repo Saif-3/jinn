@@ -105,7 +105,7 @@ async def sharpen_picture(files: Files, file: str, times: str = "4") -> Result:
     if not target.is_file():
         raise ToolError("No picture came out of it")
     files.mine.add(target)
-    return Result(f"{files.show(path)} was {wide} × {high}, and {files.show(target)} [{files.handle(target)}] is {wide * scale} × {high * scale}. The old one is still there.", title="Larger and clearer", items=[files.show(target)], cards=[card(files, target)], show={"look": card(files, target)})
+    return Result(f"{files.show(path)} was {wide} × {high}, and {files.show(target)} [{files.handle(target)}] is {wide * scale} × {high * scale}. The old one is still there. What cannot be seen in the small one is guessed: letters that were unreadable stay unreadable, so do not promise otherwise.", title="Larger and clearer", items=[files.show(target)], cards=[card(files, target)], show={"look": card(files, target)})
 
 
 # ── The best models of today ──────────────────────────────────────────────

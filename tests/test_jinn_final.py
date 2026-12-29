@@ -350,3 +350,49 @@ def test_a_silent_camera_is_opened_again_and_only_the_newest_picture_counts(monk
 
 def test_outside_and_away_are_places():
     assert {"outside", "away"} <= set(rooms.ROOMS)
+
+
+# ── Pictures and the other free AIs ───────────────────────────────────────
+
+
+def test_a_picture_is_asked_for_only_when_the_part_is_there_and_never_a_bad_one(tmp_path, monkeypatch):
+    from jinn import store, studio
+
+    monkeypatch.setattr(store, "MODELS", tmp_path / "models")
+    with pytest.raises(ToolError, match="not installed"):
+        asyncio.run(studio.draw_picture(Files(tmp_path), "a red boat on the Meghna at dawn"))
+    for bad in ("a naked woman", "নগ্ন ছবি"):
+        with pytest.raises(ToolError, match="do not draw"):
+            asyncio.run(studio.draw_picture(Files(tmp_path), bad))
+
+
+def test_the_right_free_ai_is_opened_with_his_words(tmp_path, monkeypatch):
+    from jinn import studio
+
+    opened = []
+
+    async def browser(url):
+        opened.append(url)
+
+    monkeypatch.setattr(reach, "in_his_browser", browser)
+    assert asyncio.run(studio.open_helper(Files(tmp_path), "draw a logo", "a blue lion")).show == {"copy": "a blue lion"} and "perchance" in opened[0]
+    assert "duck.ai" in asyncio.run(studio.open_helper(Files(tmp_path), "Duck.ai")).items[0] and len(opened) == 2
+    listed = asyncio.run(studio.open_helper(Files(tmp_path), "what is there"))
+    assert len(listed.items) == 12 and len(opened) == 2
+
+
+def test_a_packed_program_is_laid_out_flat_and_can_run(tmp_path):
+    from jinn import store
+
+    with zipfile.ZipFile(tmp_path / "x.zip", "w") as z:
+        z.writestr("a/tool", "x"), z.writestr("a/models/m.bin", "y"), z.writestr("input.jpg", "z"), z.writestr("../../out.txt", "no")
+    store.unpack(tmp_path / "x.zip", tmp_path / "in")
+    assert {p.name for p in (tmp_path / "in").iterdir()} == {"tool", "m.bin", "out.txt"} and not (tmp_path.parent / "out.txt").exists()
+
+
+def test_days_are_counted_not_guessed(tmp_path):
+    files = Files(tmp_path)
+    assert "Sunday, 10 January 2027" in tools.calculate(files, "2027-01-01 + 9 days").text
+    assert "45 days" in tools.calculate(files, "2026-12-29 to 2027-02-12").text and "= 12" in tools.calculate(files, "3*4").text
+    with pytest.raises(ToolError):
+        tools.calculate(files, "2027-02-31 + 1 day")

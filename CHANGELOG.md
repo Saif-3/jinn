@@ -10,6 +10,7 @@
 - **Files.** A list of names in memory instead of a walk through the disk, and names that sound alike. Unpacking without questions. The whole path on top of every folder and file, to copy.
 - **Research** (research.py): smaller questions, up to three rounds, sources with their kind and date, contradictions, how sure each answer is. It can be continued later.
 - **A blind examination** (brain_exam.py) with marks, speed and cost.
+- **Pictures** made (Z-Image Turbo) and sharpened (Real-ESRGAN) on this computer; Arena's ranking of models; the other free AIs by their name or by the task (studio.py).
 - **Live** goes on by itself when Google ends a line, keeps what he says meanwhile, asks its questions in the same voice, and the voice of this computer is of the same kind.
 - **Writing with the voice:** speak, change the text, send.
 - **Camera:** a thread of its own keeps only the newest picture, a silent camera is opened again, and Windows may no longer put the program on its slow cores.
