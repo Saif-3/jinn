@@ -945,7 +945,9 @@ def only_looks(command: str) -> bool:
 
 
 def _command_question(files: Files, command: str) -> tuple[str, str] | None:
-    return None if only_looks(command) else ("Run this command?", command)
+    from .console import question
+
+    return question(files, command)
 
 
 def unpack(files: Files, file: str, to_folder: str = "") -> Result:

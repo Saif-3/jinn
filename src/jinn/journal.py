@@ -257,7 +257,9 @@ class Journal:
     def write(self) -> list[Path]:
         self.dirty = 0.0
         self.shelf.mkdir(parents=True, exist_ok=True)
-        pages = {self.shelf / f"{time.strftime('%Y-%m-%d')}.md": self.day(), self.shelf / "Backlog.md": self.backlog()}
+        from .deeds import DEEDS
+
+        pages = {self.shelf / f"{time.strftime('%Y-%m-%d')}.md": self.day(), self.shelf / "Backlog.md": self.backlog()} | {self.shelf / name: text for name, text in DEEDS.pages().items()}
         for path, text in pages.items():
             new = path.with_suffix(".new")
             new.write_text(text, "utf-8")

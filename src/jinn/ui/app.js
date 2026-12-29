@@ -562,6 +562,8 @@
         if (event.show?.visit) visit(event.show.visit, event.show.close);
         if (event.show?.live !== undefined) (settings.live = event.show.live), talk && setTimeout(() => (stopTalk(), setTimeout(startTalk, 500)), 4200);
         if (event.show?.eyes !== undefined) showEyes(event.show.eyes);
+        if (event.show?.setting) Object.assign(settings, event.show.setting), sheetKind === "settings" && go(sheet.querySelector(".page")?.dataset.page || "ready");
+        if (event.show?.section) setTimeout(() => [...document.querySelectorAll(".rail .way")].find((n) => n.textContent.trim() === event.show.section)?.click(), 700);
         if (event.show?.gallery) setTimeout(() => rooms.gallery.open(event.show.gallery), 350);
         if (event.show?.agenda) window.jinn.agenda.did(event.show.agenda);
         if (event.show?.tree) setTimeout(() => rooms.tree.open(event.show.tree), 350);
@@ -2093,6 +2095,7 @@
       } else if (now.type === "again") live.ready = false;
       else if (now.type === "end") over(now.why.replace(/[.?]$/, "")), (live.ended = true), line.close();
       else if (now.type === "hush") hush(), (live.own = null);
+      else if (now.type === "amiss") live.own?.reply?.tell("Live only said so. Now it is really done"), (live.own = null);
       else if (now.type === "he") {
         live.own = null;
         live.his ||= { text: "", node: null };
@@ -3340,7 +3343,7 @@
       s.ask && s.right && h("p.right", null, h("i", null, "Right"), h("span", { dir: "auto" }, s.right)),
       s.ask && s.by && h("p", null, h("i", null, "Decided by"), h("span", null, s.by === "Saif" ? "you" : s.by)),
       s.rule && h("p", null, h("i", null, s.kind === "study" ? "The note" : `${NAMED[s.from] || "The"} rule`), h("span", { dir: "auto" }, s.rule)),
-      s.ask && s.ok !== undefined && h("p.end", null, s.kept ? "It helped with the next task, so it stays in the brain." : s.ok ? "It was right. The brain knew this already." : s.kind === "judge" ? "It has to learn this." : "It did not help with the next task, so it was thrown away."));
+      s.ask && s.ok !== undefined && h("p.end", null, s.kind === "check" ? (s.kept ? "Checked against the source, and kept in the Mind." : "Checked against the source. The Mind knew it already.") : s.kept ? "It helped with the next task, so it stays in the brain." : s.ok ? "It was right. The brain knew this already." : s.kind === "judge" ? "It has to learn this." : "It did not help with the next task, so it was thrown away."));
     box.replaceChildren(...[
       h("header", null, h("h3", null, "What they say to each other"), h("button.btn.sec.sm", { onclick: learnNow }, grown.studying ? "Stop" : "Learn now")),
       h("p.state", null, h("i", { "data-on": String(Boolean(grown.studying)) }), grown.studying ? `Now: ${grown.studying}` : `Resting. ${grown.waits || "It learns when you are away"}.`),
@@ -3371,7 +3374,7 @@
   async function nextCard() {
     const told = await fetch("/api/judge").then((r) => r.json()).catch(() => null), box = $("yours").querySelector(".verdicts");
     if (!told) return box.replaceChildren(h("p", null, "The questions could not be loaded."));
-    const one = told.cards[0], head = h("header", null, h("h3", null, "You are the judge"), h("small", null, told.waiting ? `${told.waiting} waiting, ${told.judged} done` : `${told.judged} done`));
+    const one = told.cards[0], head = h("header", null, h("h3", null, "You are the judge"), h("small", null, told.waiting ? `${told.waiting} waiting, ${told.judged} done` : `${told.judged} done`, told.checked ? `, ${told.checked} checked online` : ""));
     /** In his own words: what he writes counts more than any choice. */
     const own = (hint) => {
       const text = h("textarea", { rows: "3", dir: "auto", maxlength: "1200", placeholder: hint, "aria-label": "Your own answer" });
@@ -3390,7 +3393,7 @@
         if (said) sound("yes"), nextCard();
         else claude.textContent = "Ask Claude";
       } }, "Ask Claude");
-      return h(".own", null, one.idea && h("p.idea", { dir: "auto" }, h("b", null, "Claude’s idea"), one.idea), h("small", null, one.idea ? "Now say it in your own words. Only yours is learned" : "Or tell it yourself: Bangla, English or Banglish"), text, h(".two", null, keep, claude || ""));
+      return h(".own", null, one.found && h("p.idea", { dir: "auto" }, h("b", null, "Found online, not settled"), one.found), one.idea && h("p.idea", { dir: "auto" }, h("b", null, "Claude’s idea"), one.idea), h("small", null, one.idea ? "Now say it in your own words. Only yours is learned" : "Or tell it yourself: Bangla, English or Banglish"), text, h(".two", null, keep, claude || ""));
     };
     const about = one && (one.why || one.book) && h("p.why", { dir: "auto" }, [one.why, one.book && `The page says: ${one.book}`].filter(Boolean).join(". "));
     if (!one) {

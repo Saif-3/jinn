@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, atwork, brain_exam, branches, commands, desk, follow, hands, installer, journal, notices, onscreen, page, patterns, play, program, research, review, space, studio, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, atwork, brain_exam, branches, commands, console, deeds, desk, direct, follow, hands, installer, journal, n8n, notices, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -127,6 +127,8 @@ Act
 - Do every part of the request, one tool after another, then answer. Work out sensible details yourself (a .txt ending, real content). Changes show Saif a yes/no question automatically, so do not ask first.
 - If a tool fails, read the reason and try another way. If nothing works, say plainly what stopped you and what he can do.
 - To change or add to a file that exists: edit_file. For a new file: write_file (it makes the folders too, and checks code for mistakes).
+- Commands: run_in_terminal, in a window that he sees, and you get the output word for word. If it waits for his password, tell him to type it there. Never say that you cannot run a command or see its output. computer_info tells everything about this computer. Tabs: browser_tab knows their true numbers; never count tabs from a picture. Your own settings: own_setting. n8n is on his computer: use the tool n8n.
+- You see his screen (look_at_screen, what_is_on_screen, take_screenshot), and he has allowed it. Never say that you cannot see it. Look anew each time; what you saw a minute ago is old. What he asks for again is done again: an answer without a tool means that nothing was done.
 - Alarms, timers, reminders and things to do: set_reminder with the time in his own words, and agenda to list, finish or take away. Say the day and hour exactly as the tool gives them. When he tells you of an appointment or a deadline with a day, ask once whether you should remind him.
 - Installing: install_program with the name, or with what he wants to do; it asks him itself. Never with run_command, never a file from a website.
 - A website, landing page or portfolio: make_page, and change_page to alter it. A program, script, game or small web app: write_program, and change_program to alter it. Both are tried before he sees them.
@@ -215,7 +217,10 @@ _TOOLS_FOR = [
     (r"\b(delete|remove|trash|muche)\b|মুছে|মোছ|ডিলিট", ["find_files", "trash_file"]),
     (r"\b(open|launch|start|apps?|applications?|kholo|khulo|khule)\b|অ্যাপ|খোলো|খুলে|খুলো|খোলেন|খুলুন|ওপেন", ["open_app", "open_folder", "open_file", "search_in_browser"]),
     (r"\b(?:install|setup)\b|ইনস্টল|ইন্সটল|সফটওয়্যার", ["install_program", "find_program"]),
-    (r"\b(run|execute|command|terminal|chalao)\b|কমান্ড|টার্মিনাল|চালাও|চালু কর", ["run_command", "open_app"]),
+    (r"\b(run|execute|command|terminal|konsole|chalao)\b|কমান্ড|টার্মিনাল|কনসোল|চালাও|চালু কর", ["run_in_terminal", "run_command", "open_app"]),
+    (r"\b(specs?|hardware|configuration|graphics|kernel)\b|কনফিগারেশন|স্পেসিফিকেশন|হার্ডওয়্যার", ["computer_info"]),
+    (r"\bsettings?\b|সেটিং", ["own_setting", "visit"]),
+    (r"\b(?:trash|recycle)\b|ট্র্যাশ", ["out_of_bin", "trash_file", "find_files"]),
     (r"\b(browser|website|page|click|scroll|youtube|google|facebook)\b|\w\.(?:com|org|net|io|bd|dev)\b|ব্রাউজার|ওয়েবসাইট|ইউটিউব|গুগল|ফেসবুক|ক্লিক|স্ক্রল", ["show_page", "close_view", "search_in_browser", "open_website", "look_at_page", "click_on_page", "type_on_page", "scroll_page"]),
     (r"\b(search|internet|online|news|look up)\b|সার্চ|ইন্টারনেট|অনলাইনে|খবর", ["web_search", "read_page", "search_in_browser"]),
     (r"\b(download)\b|ডাউনলোড কর", ["download_file", "read_page", "web_search"]),
@@ -225,7 +230,7 @@ _TOOLS_FOR = [
     (r"\bnotifications?\b|নোটিফিকেশন", ["notifications"]),
     (r"\b(screen|visible|displayed|showing|keyboard|mouse|type)\b|স্ক্রি?ন|সামনে|দেখা যা|কিবোর্ড|মাউস|টাইপ", ["what_is_on_screen", "close_view", "look_at_screen", "work_on_screen", "watch_screen", "click_on_screen", "point_at", "use_keyboard"]),
     (r"\b(hands?|gestures?|camera)\b|হাত|জেসচার|ক্যামেরা", ["hand_control"]),
-    (r"\bn8n\b|\bworkflows?\b|ওয়ার্কফ্লো", ["run_workflow"]),
+    (r"\bn8n\b|\bworkflows?\b|ওয়ার্কফ্লো", ["n8n", "run_workflow"]),
     (r"\b(log|backlog|journal|mistakes?)\b|লগ|ব্যাকলগ", ["my_log", "recall"]),
     (r"\b(?:un ?zip|unpack|extract|zip file)\b|আনজিপ|এক্সট্রাক্ট", ["unpack", "find_files", "open_folder"]),
     (r"\bscreen ?shots?\b|স্ক্রিনশট", ["take_screenshot", "look_at_screen", "web_search", "fix_myself"]),
@@ -433,6 +438,10 @@ _DEMANDS = [
         (r"\bwho(?:['’]?s| is| are)\b.{0,40}\b(?:prime minister|president|chief (?:adviser|advisor|minister|justice)|minister|ceo|king|queen|captain|coach|governor|mayor|champion|chairman|owner)\b|\b(?:current|latest|newest|today['’]?s|right now)\b.{0,40}\b(?:price|version|rate|score|ranking|law|rule|record|release|news|prime minister|president)\b|\b(?:price|rate) of .{2,40}\b(?:now|today)\b"
          r"|(?:প্রধানমন্ত্রী|রাষ্ট্রপতি|প্রধান উপদেষ্টা|মন্ত্রী|অধিনায়ক|ক্যাপ্টেন|সিইও|মেয়র) (?:এখন )?কে(?![\u0980-\u09ff])|(?:এখন|বর্তমান|আজকের|সর্বশেষ).{0,30}(?:প্রধানমন্ত্রী|রাষ্ট্রপতি|দাম|রেট|ভার্সন|স্কোর|আইন|খবর)", {"web_search"}),
         (r"^\W*(?:(?:please|jinn|now|ok|can you) )*(?:sort|organi[sz]e|tidy(?: up)?|clean up) (?:(?:my|the|this|all) )*(?:downloads?|documents?|pictures?|desktop|folder|files)\b|(?:ডাউনলোডস?|ফোল্ডার|ডকুমেন্টস?).{0,14}(?:সাজাও|গুছাও|গুছিয়ে|সাজিয়ে|সর্ট)", {"sort_folder"}),
+        # In the terminal, before his eyes. Typing into a foreign Konsole had failed five times in one night.
+        (r"^(?!.*(?:how (?:do|can|to)|কীভাবে|কিভাবে)).*(?:\b(?:type|run|write|execute|enter|start|put|use)\b.{1,120}\b(?:in|into|on|from|with) (?:the |my |a |jinn'?s? )*(?:terminal|konsole|console|command line|shell)\b|\bopen (?:the |jinn'?s? )*(?:terminal|konsole|console)\b.{0,20}\b(?:and|then)\b|\brun (?:the |this )?command\b|(?:টার্মিনাল|কনসোল)(?:ে|টাতে|টায়|-এ)? .{1,80}(?:লেখ|লিখ|চালাও|টাইপ|রান))", {"run_in_terminal"}),
+        (r"^(?!.*(?:how (?:do|can|to)|কীভাবে|কিভাবে|install)).*\bn8n\b", {"n8n"}),
+        (r"\b(?:switch|go|click|jump|move)\b.{0,30}\btabs?\b|\bclose\b.{0,40}\btabs?\b|\b(?:which|what|list|find|how many|check|title of|number of)\b.{0,50}\btabs?\b|ট্যাব.{0,30}(?:যাও|খোলো|বন্ধ|আছে|কোন|কয়টা|দেখাও)", {"browser_tab"}),
         (r"\b(?:take|make|capture)\b.{0,16}\bscreen ?shot\b|স্ক্রিনশট (?:নাও|তোলো|তুলো|নিয়ে)", {"take_screenshot"}),
     )
 ]
@@ -623,11 +632,14 @@ class Brain:
         asks_back = bool(_ASKED.search(text)) or bool(re.search(_nfc(r"(?i)\b(?:did|have) you\b|করেছ"), text))  # “is my alarm set” may be answered with “it is set”
         nudge, force = "", bool(_ABOUT_FILES.search(text)) or bool(picks and picks[0][0] in TOOLS and picks[0][1] > (0.4 if len(picks) < 2 or picks[0][1] > 3 * picks[1][1] else 0.6) and picks[0][0] != "talk")  # force: it has to choose a tool now, or say that none fits
 
+        force = force or deeds.wants_deed(text)  # “Switched to the eighth tab”, and nothing had been done (30 Dec 2026)
         if lesson := words.taught(text):
             quick = commands.Quick("learn_word", {"said": lesson[0], "means": lesson[1]}, ("শিখে নিলাম। এখন থেকে ওটাই বুঝব।", "Learned. From now on I understand it that way."))
         elif commands.MEND.search(text) and not session.files.program:
             told = text if len(text) > 45 or not session.turns else f"{text} (This was just before: he said “{session.turns[-1].user[:300]}”, Jinn did {used_before(session.turns[-1])} and answered “{'(private)' if session.turns[-1].stays_here else session.turns[-1].reply[:300]}”)"
             quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
+        elif asked := direct.match(text) or (direct.match(in_bangla) if in_bangla else None):
+            quick = commands.Quick(*asked)
         else:
             quick = commands.match(text, BROWSER.on_shorts) or (commands.match(in_bangla, BROWSER.on_shorts) if in_bangla else None)
         if quick is None and (asked := journal.match(text) or (journal.match(in_bangla) if in_bangla else None)):
@@ -653,6 +665,8 @@ class Brain:
                     reply = agenda.SAID[""][language != "bn"]
                 elif call.name == "is_open" and len(result.items) == 3:
                     reply = onscreen.say_open(result, language == "bn")
+                elif result.ok and (told := direct.say(call.name, result, language == "bn", quick.values)):
+                    reply = told
                 elif result.doubt:
                     reply = onscreen.not_seen(call.name, result, language == "bn")
                 elif call.name == "what_is_on_screen":
@@ -951,6 +965,7 @@ class Brain:
         try:
             await asyncio.to_thread(journal.JOURNAL.turn, text, reply, ran, time.monotonic() - started)
             await asyncio.to_thread(self.learning.record, turn, text, reply, brain, ran, offline)
+            await asyncio.to_thread(deeds.DEEDS.add, turn, text, reply, work, model, time.monotonic() - started)
         except OSError:
             turn = ""  # the answer is still good; only feedback on it is unavailable
         await emit(
@@ -998,6 +1013,7 @@ class Brain:
                 found["ways"] = ways
         if not online:
             await self.memory.think_of(text)  # it gets eight facts, so they have to be the right eight
+        found["before"] = await asyncio.to_thread(deeds.DEEDS.advice, text)
         found["lessons"] = self.learning.relevant(text) or ((bangla := words.banglish(text)) and self.learning.relevant(bangla)) or []
         if session.files.held and session.files.held.exists():
             found["held"] = session.files.handle(session.files.held)
@@ -1106,6 +1122,8 @@ class Brain:
             more += "\n\nWhat earlier mistakes taught you:\n" + "\n".join(
                 f"- When he said “{x['question'][:200]}”: {'' if x.get('from') == 'advice' else 'the right answer was: '}{x['answer'][:500]}" for x in lessons
             )
+        if extra.get("before"):
+            more += "\n\nFrom your log of tasks, about this very wish:\n- " + "\n- ".join(extra["before"])
         if extra.get("review"):
             more += "\n\nHe asks you to look at your own work. This is the true record, kept by the program and not by you. Speak only from it, never from what you believe you did. Name one thing that went well and the mistakes that really happened, then say what you will do differently, and keep that with remember:\n" + extra["review"]
         if extra.get("rule"):

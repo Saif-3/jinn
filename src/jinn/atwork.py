@@ -355,26 +355,7 @@ async def send_whatsapp(files: Files, to: str, text: str) -> Result:
 
 
 
-async def browser_tab(files: Files, which: str) -> Result:
-    """Another tab of the browser he works in: by its place, or by its name through the browser's own list of tabs."""
-    await outside()
-    window = await reach.work_window()
-    said = which.strip().lower()
-    order = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "last": 9, "প্রথম": 1, "দ্বিতীয়": 2, "তৃতীয়": 3, "শেষ": 9}
-    number = next((n for word, n in order.items() if re.search(rf"\b{word}\b", said) or word in said and not word.isascii()), 0) or (int(m[0]) if (m := re.search(r"\b[1-9]\b", said)) else 0)
-    if number or re.search(r"next|পরের", said) or re.search(r"previous|before|আগের", said):
-        keys = f"ctrl+{number}" if number else "ctrl+shift+tab" if re.search(r"previous|before|আগের", said) else "ctrl+tab"
-        await reach.press_in(window, keys=keys)
-        await asyncio.sleep(0.6)
-        after = next((w.title for w in await DESKTOP.windows() if w.id == window.id), "")
-        if after == window.title and not number:
-            return Result(f"Pressed {keys}, but the tab stayed the same: {after}. There may be only one tab.", title="Same tab", items=[after], doubt=True)
-        return Result(f"The tab in front is now “{after}”.", title="Changed the tab", items=[after])
-    return await reach.click_on_screen(files, re.sub(r"(?i)\b(?:the|tab|named|called)\b", "", which).strip() or which)
-
-
 for tool in (
     Tool("work_on_screen", "Reach a goal on his real screen with as many steps as it needs: it looks, clicks, types, scrolls, opens addresses and checks after every step. For anything with more than one click: writing in Gmail, filling in a form, changing a setting on a site, finding something in a program. He is asked once before something is sent, paid or deleted", {"goal": "the whole goal with every name, address and text he gave, in one or two sentences"}, work_on_screen, "Working on your screen"),
-    Tool("browser_tab", "Go to another tab in the browser he works in", {"which": "first, second, last, next, previous, a number, or words of its name"}, browser_tab, "Changing the tab"),
 ):  # fmt: skip
     TOOLS[tool.name] = tool

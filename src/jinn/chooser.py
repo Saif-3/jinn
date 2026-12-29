@@ -216,6 +216,7 @@ async def train(say=print) -> dict:
     tests = exams()
     asked = [text for rows in tests.values() for text, _ in rows]
     rows = _rows("chooser.jsonl") + await public() + [{"text": w[k], "tool": w["tool"], "from": "Nemotron"} for w in school.wishes(exam=False) for k in ("wish", "second")]
+    rows += [r | {"from": "a task that went well"} for r in _rows("proved.jsonl") if r.get("tool")]
     rows += [r | {"from": "Saif"} for r in _rows("judged.jsonl") if r.get("tool")]
     rows += [r | {"text": latin(r["text"]), "from": "in Latin letters"} for i, r in enumerate(rows) if i % 2 == 0 and re.search(r"[\u0980-\u09ff]", r["text"]) and r["from"] != "Saif"]
     rows = list({r["text"]: r for r in rows if r["text"] not in set(asked)}.values())

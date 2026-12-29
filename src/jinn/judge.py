@@ -207,9 +207,10 @@ def shown() -> dict:
     cards = _cards()
     waiting = [c for c in cards if not c.get("done")]
     out = [
-        {**{k: c[k] for k in ("id", "kind", "question", "time")}, **{k: c[k] for k in ("why", "source", "book", "idea", "asked") if c.get(k)}, "answers": [{**a, "name": school.NAMES.get(a["who"], a["who"])} for a in c.get("answers", [])], "choices": [{"tool": t, "label": TOOLS[t].label} for t in c.get("choices", []) if t in TOOLS]}
+        {**{k: c[k] for k in ("id", "kind", "question", "time")}, **{k: c[k] for k in ("why", "source", "book", "idea", "asked", "found") if c.get(k)}, "answers": [{**a, "name": school.NAMES.get(a["who"], a["who"])} for a in c.get("answers", [])], "choices": [{"tool": t, "label": TOOLS[t].label} for t in c.get("choices", []) if t in TOOLS]}
         for c in waiting[::-1]
     ]
+    checked = sum(bool(a.get("checked")) for c in cards for a in c.get("answers", []))
     marks: dict[str, list[int]] = {}
     for card in cards:
         for a in card.get("answers", []):
@@ -217,7 +218,7 @@ def shown() -> dict:
                 one = marks.setdefault(a["who"], [0, 0])
                 one[0] += a["ok"]
                 one[1] += 1
-    return {"cards": out, "waiting": len(waiting), "judged": len(cards) - len(waiting), "marks": marks, "his": len(chooser._rows("judged.jsonl"))}
+    return {"cards": out, "waiting": len(waiting), "judged": len(cards) - len(waiting), "checked": checked, "marks": marks, "his": len(chooser._rows("judged.jsonl"))}
 
 
 def _judged(text: str, tool: str) -> None:

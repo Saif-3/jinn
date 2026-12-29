@@ -40,7 +40,8 @@ _USELESS = re.compile(r"(?i)\b(?:ask (?:him )?(?:for|to) (?:clarif|be more)|be m
 
 
 def protests(said: str) -> bool:
-    return bool(_PROTEST.search(unicodedata.normalize("NFC", said)))
+    said = re.sub(r"(?i)\b(?:right or wrong|wrong or right|true or false)\b|ঠিক (?:না|নাকি|বা|আর|কি) ভুল|রাইট অর রং", " ", unicodedata.normalize("NFC", said))  # a task, not a complaint
+    return bool(_PROTEST.search(said)) and len(said) < 400
 
 
 def praises(said: str) -> bool:
@@ -109,6 +110,9 @@ class Learning:
             from .journal import JOURNAL
 
             JOURNAL.add("complaint", asked=seen["question"], answer=seen["answer"], why=question)
+            from .deeds import DEEDS
+
+            DEEDS.objected(question)
             from .reflex import REFLEX
 
             REFLEX.protest()  # that way of doing it is given up

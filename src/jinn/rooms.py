@@ -100,13 +100,14 @@ def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
 
 
 def visit(files: Files, place: str) -> Result:
-    said = place.strip().lower()
+    said, _, part = place.strip().partition(":")
+    said, part = said.strip().lower(), part.strip()
     closes = bool(re.match(r"close|leave|hide", said))
     said = re.sub(r"^(?:close|leave|hide|open|go to|show)\s+", "", said)
     name = said if said in ROOMS else next((n for n, (names, *_) in ROOMS.items() if re.fullmatch(_nfc(names), _nfc(said))), "")
     if not name:
         raise ToolError(f"There is no such place. Say one of: {', '.join(ROOMS)}")
-    return Result(f"{'Closed' if closes else 'Opened'} “{name}” in Jinn's own window: {ROOMS[name][3]}. He sees it.", title="Closed" if closes else "Here it is", items=[name], show={"visit": name, "close": closes})
+    return Result(f"{'Closed' if closes else 'Opened'} “{name}” in Jinn's own window: {ROOMS[name][3]}. He sees it.", title="Closed" if closes else "Here it is", items=[name], show={"visit": name, "close": closes, **({"section": part} if part and not closes else {})})
 
 
 async def eyes_control(files: Files, state: str = "on") -> Result:

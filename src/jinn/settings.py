@@ -11,6 +11,7 @@ from .system import place
 FILE = Path(os.environ.get("JINN_SETTINGS", place.DATA / "settings.json"))
 CHOICES = {
     "ask": ("matters", "all"),  # before what costs something, or before every step that touches the laptop
+    "shell": ("ask", "free"),  # free: commands run at once, only the dangerous ones are asked (console.py)
     "own_folder": (False, True),  # new files in Documents/Jinn without a question
     "eyes": (True, False),  # always reads the window in front
     "share": (True, False),  # online brains may see what is not sensitive (guard.py). His decision of 28 Dec 2026

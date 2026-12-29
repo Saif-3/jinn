@@ -581,6 +581,22 @@ async def reading(record: dict) -> str:
         if steps % 9 == 4:
             _busy[0] = "questions for you to judge"
             return f"judge: {await judge.step(Learning(), light=True)}"
+        if steps % 3 == 1:  # what waits in the Mind is looked up, so that he need not press the same button again and again
+            from . import verify
+
+            _busy[0] = "checking questions against sources"
+            if (said := await verify.step(2)) != "nothing waits that can be checked":
+                return f"checked online: {said}"
+        if steps % 6 == 2:
+            from . import verify
+
+            _busy[0] = "the brains ask each other"
+            return f"asked each other: {await verify.round_(2)}"
+        if steps % 24 == 8:  # what went well becomes an example for a later training
+            from .deeds import DEEDS
+
+            _busy[0] = "its own tasks of the last days"
+            return f"examples out of its own work: {await asyncio.to_thread(DEEDS.write_examples)}"
         found = _on_github(record) if steps % 3 == 0 else _next_source(record)
         if found is None and (found := _on_github(record)) is None:
             _busy[0] = "what to read next"
