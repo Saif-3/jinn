@@ -91,7 +91,7 @@ def test_only_one_change_at_a_time_and_looking_comes_first():
 def test_circles_are_seen_named_and_in_the_end_left():
     same = do(("open_file", {"file": "a"}))
     seen = run("open it", [same] * 12, {"open_file": Result("not there", ok=False)})
-    assert seen["goal"].state == "failed" and "three times" in seen["said"] and len(seen["used"]) <= 6
+    assert seen["goal"].state == "failed" and "again and again" in seen["said"] and len(seen["used"]) <= 7
     assert any("go in circles" in text for _, text, _ in seen["asked"])
 
 
@@ -190,3 +190,10 @@ def test_a_simple_wish_is_none(said):
 
 def test_the_loop_offers_no_tool_that_does_not_exist():
     assert goal.READS <= set(TOOLS) and "work_it_out" in TOOLS
+
+
+def test_what_is_not_there_is_a_finding_and_no_failure():
+    look = do(("find_files", {"name": "contract"}))
+    other = do(("list_folder", {"folder": "Documents"}))
+    seen = run("find the contract and tell me its date", [look, other, look, other, look, ("worker", {"done": "There is no contract of 2019 in Documents."}), ("examiner", PROVED)], {"find_files": "nothing", "list_folder": "notes.txt"})
+    assert seen["goal"].state == "done" and "is not there" in seen["asked"][5][1]

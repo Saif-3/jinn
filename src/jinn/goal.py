@@ -165,6 +165,10 @@ def _named(p: dict[str, Any]) -> str:
     return step if len(step) > 3 else next((_one(v) for k, v in p.items() if k not in ("step", "state", "proof") and isinstance(v, str) and len(v) > 3), "") or _one(p.get("proof") or "") or f"Step {step}"
 
 
+def _short(step: str) -> str:
+    return step.split(" (")[0][:70]
+
+
 def _one(text: str) -> str:
     return " ".join(str(text).split())
 
@@ -195,6 +199,8 @@ def stuck(log: list[dict[str, Any]]) -> str:
         return f"{log[-1]['tool']} was called three times with the same result"
     if len(keys) >= 6 and keys[-1] == keys[-3] == keys[-5] and keys[-2] == keys[-4] == keys[-6]:
         return f"{log[-1]['tool']} and {log[-2]['tool']} take turns, and nothing changes"
+    if keys and keys[-16:].count(keys[-1]) >= 3:
+        return f"{log[-1]['tool']} brought the same thing for the third time"
     lost = [r for r in log[-6:] if not r["ok"]]
     if len(lost) >= 4 and Counter(r["tool"] for r in lost).most_common(1)[0][1] >= 4:
         return f"{lost[-1]['tool']} failed four times"
@@ -209,7 +215,7 @@ _WORKER = """You are Jinn, Saif's own assistant on his computer. You have a task
 How you work:
 1. Understand. What is the end he wants to see? Every thing he named is a demand, also the small ones. Never make the task smaller so that it fits.
 2. Look first. What can be found out with a tool (which files there are, what is open, what stands in it, what is true today) you find out; you never guess it and never ask him for it.
-3. Plan: two to eight steps, each something that can be seen to be done. Give "plan" in the first round and again whenever something in it changes. One step is "now".
+3. Plan: two to eight steps, each something that can be seen to be done. Give "plan" in the first round and again whenever something in it changes. One step is "now". He reads the steps: a few words each, in {language}, spoken to him (“your downloads”).
 4. Do: put into "do" what comes next. Steps that only look and do not depend on each other go together, at most four. A step that changes something goes alone, and you look at its result before the next one.
 5. Read what came back. FAILED means that it did not happen: read why, and take another way; the same call again brings the same. Change the plan when what you found is not what you thought.
 6. "facts": numbers, names, paths and texts that you need later. Older results are cut short, your notes are not.
@@ -371,9 +377,10 @@ async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]]
                 goal.keep(c["tool"], c.get("with") if isinstance(c.get("with"), dict) else {}, await one(c))
             if circle := stuck(goal.log):
                 warned += 1
-                if warned > 2:
-                    raise ToolError(circle)
-                word = f"You go in circles: {circle}. Stop that. What do the results really say? Take a different way, with another tool, or say honestly that this part does not go and do the rest."
+                if warned > 3:
+                    raise ToolError("ঘুরেফিরে একই ফল আসছিল" if goal.language == "bn" else "the same results came again and again")
+                word = f"You go in circles: {circle}. Stop that. What do the results really say? That something is not there is a finding too: then say in “done” what you looked for, where, and that it is not there."
+                word += " Take a different way, or finish the rest." if warned < 2 else " Answer with “done” now: what is done, and plainly what is not and why. No more looking."
             await show()
         goal.state = "partly"
         open_ = [p["step"] for p in goal.plan if p["state"] != "done"]
@@ -388,7 +395,7 @@ async def pursue(goal: Goal, use: Use, say: Say, emit: Callable[[dict[str, Any]]
     except ToolError as exc:
         goal.state = "failed"
         done = [p["step"] for p in goal.plan if p["state"] == "done"]
-        open_ = [p["step"] for p in goal.plan if p["state"] != "done"]
+        done, open_ = [_short(s) for s in done], [_short(p["step"]) for p in goal.plan if p["state"] != "done"]
         goal.said = (
             (f"পুরোটা করতে পারিনি। {'হয়েছে: ' + '; '.join(done[:4]) + '। ' if done else ''}বাকি: {'; '.join(open_[:3])}। কারণ: {exc}।") if goal.language == "bn" else f"I could not finish it. {'Done: ' + '; '.join(done[:4]) + '. ' if done else ''}Not done: {'; '.join(open_[:3])}. The reason: {exc}."
         )

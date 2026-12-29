@@ -4,6 +4,8 @@
 
 Made out of the log of one night of real use (350 talks), where the same few faults came again and again.
 
+- **A mind for whole tasks** (goal.py). For three steps or more, or when the brain finds that it needs one, Jinn looks first, makes a plan that he sees, does one thing at a time, reads what came of it, keeps notes, sends scouts for long readings, notices when it goes in circles, and is examined by another brain from the record alone before it says “done”. It can be stopped and taken up again, also after a restart. The ideas come from the public guide to Claude Code and from Codex, OpenHands, Gemini CLI and OpenCode; no code was taken.
+- **LU** (lu.py): an agent that works alone in the background with a model on this computer, also at a set hour, writes only into its own folder, asks for everything else, and keeps rules out of its own mistakes as long as they help. After the idea of Locally Uncensored; the program itself can be opened from here.
 - **Live does what it says.** It answered “I cannot see your screen” about two dozen times, and “I am trying” or “I will remember” without doing anything. Now its orders say that its hand is Jinn, and when it still only talks, the program notices and has it done. Tried with the real Google Live. What was done is not done twice.
 - **Tabs** (tabs.py) are read from the browser's own files (Brave, Chrome, Edge, Firefox) instead of a picture: number, name, site. Go, find, list, close, each looked at afterwards.
 - **A terminal of its own** (console.py): a window that he sees, commands go in, and what was printed is really read. With his permission common commands run at once; deleting, administrator rights, sending away and running things from the internet are always asked.
