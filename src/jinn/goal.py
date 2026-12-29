@@ -47,7 +47,7 @@ _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
 # These only look, so several may run side by side, and a scout may use them.
 READS = {
     "system_status", "current_time", "calculate", "find_files", "list_folder", "read_file", "web_search", "read_page", "where_is", "recall", "what_is_on_screen", "is_open", "computer_info", "ask_book", "weather",
-    "find_program", "installed_book", "my_log", "my_patterns", "model_ranking", "research_list",
+    "count_in", "find_program", "installed_book", "my_log", "my_patterns", "model_ranking", "research_list",
 }  # fmt: skip
 # Not inside a goal: they begin something that goes on alone, or belong to the talk itself.
 _NOT_HERE = {"work_it_out", "brain_exam", "follow_work", "change_own_design", "fix_myself", "live_talk", "eyes_control", "hand_control", "watch_screen", "think_in_branches"}
@@ -218,6 +218,7 @@ How you work:
 3. Plan: two to eight steps, each something that can be seen to be done. Give "plan" in the first round and again whenever something in it changes. One step is "now". He reads the steps: a few words each, in {language}, spoken to him (“your downloads”).
 4. Do: put into "do" what comes next. Steps that only look and do not depend on each other go together, at most four. A step that changes something goes alone, and you look at its result before the next one.
 5. Read what came back. FAILED means that it did not happen: read why, and take another way; the same call again brings the same. Change the plan when what you found is not what you thought.
+   Counting in a long text, adding and comparing sizes you do not do in your head: count_in and calculate do it.
 6. "facts": numbers, names, paths and texts that you need later. Older results are cut short, your notes are not.
 7. "done" only when every demand is met and a result above shows it: the answer for him, in {language}, at most five short sentences to be spoken, no markdown: what is done, where it is, what he should know. If a part could not be done, say so plainly in it and why. What you did not see in a result you do not claim.
 8. "ask" only when he alone knows it and it makes a real difference (which of two people, his taste, a price). One short question in {language}, with what you would choose yourself. For everything else decide by yourself and mention it at the end.
@@ -498,6 +499,23 @@ async def work_it_out(files: Files, goal: str = "") -> Result:
     return Result("It is worked out.", title="A plan")
 
 
+async def count_in(files: Files, file: str, words: str) -> Result:
+    """How often something stands in a file, counted by the program. A brain that read 31 KB said 6, and it was 75 (30 Dec 2026)."""
+    path = files.path(file)
+    files.check(path)
+    if not path.is_file() or path.stat().st_size > 60_000_000:
+        raise ToolError("That is no file whose words can be counted")
+    want = _nfc(words).casefold().strip()
+    if not want:
+        raise ToolError("Count what?")
+    text = _nfc(await asyncio.to_thread(path.read_text, "utf-8", "replace"))
+    if "\x00" in text[:4000]:
+        raise ToolError("That is not a text file")
+    rows = [(i, line.strip()) for i, line in enumerate(text.splitlines(), 1) if want in line.casefold()]
+    return Result(f"“{words}” stands {text.casefold().count(want)} times in {files.show(path)}, in {len(rows)} of {len(text.splitlines())} lines. The first ones:\n" + "\n".join(f"{i}: {line[:160]}" for i, line in rows[:6]), "It was counted; the lines stay on the laptop.", title=f"{text.casefold().count(want)} times", items=[files.show(path)])
+
+
+TOOLS["count_in"] = Tool("count_in", "Count how often words stand in a text file (a log, a list, a table), exactly", {"file": "a number such as file 2, or its path", "words": "what is counted, exactly as it stands there"}, count_in, "Counting")
 TOOLS["work_it_out"] = Tool(
     "work_it_out",
     "For a task that needs several different steps, where you have to find something out first, decide, and check at the end (compare things and write the result down, find and tidy something, prepare something out of several sources). A plan is made and shown, carried out step by step and examined. Not for one or two simple deeds, not for questions, and not for code projects",

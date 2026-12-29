@@ -203,3 +203,11 @@ def test_what_is_not_there_is_a_finding_and_no_failure():
 def test_done_true_is_no_answer():
     seen = run("write it", [do(("write_file", {"file": "a", "content": "b"})), ("worker", {"done": True}), DONE, ("examiner", PROVED)])
     assert seen["said"] == DONE[1]["done"] and "has to be the answer itself" in seen["asked"][2][1]
+
+
+def test_counts_exactly(tmp_path):
+    from jinn.tools import Files
+
+    (tmp_path / "log.md").write_text("only said\nfine\nOnly said, only said\n")
+    told = asyncio.run(goal.count_in(Files(tmp_path), "log.md", "only said"))
+    assert "stands 3 times" in told.text and "in 2 of 3 lines" in told.text
