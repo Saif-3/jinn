@@ -192,3 +192,32 @@ def test_the_projects_own_folder_before_the_name_is_taken_off(home):
 
 def test_other_names_for_run():
     assert coder.acts("<bash>ls</bash>") == [("run", {}, "ls")]
+
+
+def test_an_answer_counts_also_when_it_wants_to_run_something_after_it(home, monkeypatch):
+    said = "The function total takes pairs of price and count, multiplies each and adds them up; for an empty list it is 0."
+    monkeypatch.setattr(coder, "online", says('<read path="shop.py"/>', said + "<bash>pytest</bash>"))
+    one = coder.Work(home / "Projects" / "shop", "How does total work?", "ask")
+    asyncio.run(one.go())
+    assert one.state == "done" and one.said == said
+    one.close()
+
+
+def test_every_line_keeps_its_depth_when_the_brain_wrote_them_all_alike():
+    text = "def find(stock, name):\n    for item in stock:\n        if item == name:\n            return item\n    return stock[0]\n"
+    out, wrong = coder.put(text, "    if item == name:\n        return item\n    return stock[0]", "    if item == name:\n        return item\n    return None")
+    assert not wrong and out == text.replace("stock[0]", "None")
+
+
+def test_tags_that_were_never_closed_or_with_the_wrong_word():
+    said = '<write path="a.css">a { b: c }\n</style>\n<write path="b.js">let x = "<b>";\n</script>\n<run>ls</write>\n<done>made'
+    assert coder.acts(said) == [("write", {"path": "a.css"}, "a { b: c }"), ("write", {"path": "b.js"}, 'let x = "<b>";'), ("run", {}, "ls"), ("done", {}, "made")]
+    assert coder.acts('<write path="a.html"><html>\n<body></body>\n</html></write>') == [("write", {"path": "a.html"}, "<html>\n<body></body>\n</html>")]
+    assert coder.acts('<write path="a.py">x = 1\ny =')[0][1]["cut"] == "yes"
+    assert coder.acts('<read path="a.py"/><read path="b.py">')[1] == ("read", {"path": "b.py"}, "")
+
+
+def test_a_remark_is_no_file(home):
+    one = coder.Work(home / "Projects" / "shop", "x")
+    assert not one._change("write", {"path": "new.js"}, "Written (overwrites previous)")[1] and not (one.copy / "new.js").exists()
+    one.close()

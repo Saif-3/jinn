@@ -362,7 +362,25 @@ def put(text: str, old: str, new: str) -> tuple[str, str]:
         first = next(k for k, x in enumerate(want) if x)
         is_, said = gap(have[i + first].rstrip("\n")), gap(old.strip("\n").splitlines()[first])
         rows = new.strip("\n").splitlines()
-        if is_ != said:  # the whole block stands deeper or less deep in the file
+        wrote = [gap(x) for x in old.strip("\n").splitlines()]
+        real = [gap(x.rstrip("\n")) for x in have[i : i + len(want)]]
+        shift = {(len(a) - len(b)) for a, b, x in zip(real, wrote, want) if x}
+        if len(shift) > 1:  # it wrote the depths as it liked: each line goes by the line whose place it takes
+            depth: list[str | None] = [None] * len(rows)
+            for tag, a, b, c, d in difflib.SequenceMatcher(None, want, [r.strip() for r in rows], autojunk=False).get_opcodes():
+                for k in range(c, d):
+                    if tag == "equal":
+                        depth[k] = real[a + k - c]
+                    elif tag == "replace" and a + k - c < b:
+                        depth[k] = " " * max(0, len(gap(rows[k])) + len(real[a + k - c]) - len(wrote[a + k - c]))
+            last = 0
+            for k, r in enumerate(rows):
+                if depth[k] is None:
+                    depth[k] = " " * max(0, len(gap(r)) + last)
+                elif r.strip():
+                    last = len(depth[k]) - len(gap(r))
+            rows = [(depth[k] or "") + r.lstrip() if r.strip() else r for k, r in enumerate(rows)]
+        elif is_ != said:  # the whole block stands deeper or less deep in the file
             rows = [(is_ + r[len(said) :] if r.startswith(said) else r) if r.strip() else r for r in rows]
         end = "\n" if have[i + len(want) - 1].endswith("\n") else ""
         return "".join(have[:i]) + "\n".join(rows) + (end if rows else "") + "".join(have[i + len(want) :]), ""
@@ -423,6 +441,8 @@ def check(path: Path) -> str:
 # ── One piece of work ─────────────────────────────────────────────────────
 
 _TAG = re.compile(r"<(plan|list|search|read|edit|write|remove|move|run|done|ask)\b([^<>]*?)(?:/>|>(.*?)</\1>)", re.S)
+_OPEN = re.compile(r"<(plan|list|search|read|edit|write|remove|move|run|done|ask)\b((?:[^<>\"']|\"[^\"]*\"|'[^']*')*?)(/?)>")
+_NEXT = re.compile(r"(?m)^[ \t]*<(?:plan|list|search|read|edit|write|remove|move|run|done|ask)(?:\s+(?:path|in|for|from)=|>|/>)")
 _AT = re.compile(r"(\w+)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')")
 
 
@@ -430,10 +450,26 @@ _OTHER_NAMES = re.compile(r"<(/?)(?:bash|shell|sh|command|terminal|execute)\b") 
 
 
 def acts(said: str) -> list[tuple[str, dict[str, str], str]]:
-    out = []
-    for m in _TAG.finditer(_OTHER_NAMES.sub(r"<\1run", re.sub(r"(?s)<think>.*?</think>", "", said))):
-        given = {a[1]: a[2] if a[2] is not None else a[3] for a in _AT.finditer(m[2])}
-        out.append((m[1], given, m[3] or ""))
+    text = _OTHER_NAMES.sub(r"<\1run", re.sub(r"(?s)<think>.*?</think>", "", said))
+    out, at = [], 0
+    while m := _OPEN.search(text, at):
+        what, given, inside, at = m[1], {a[1]: a[2] if a[2] is not None else a[3] for a in _AT.finditer(m[2])}, "", m.end()
+        if not m[3]:
+            end = text.find(f"</{what}>", at)
+            following = _NEXT.search(text, at)
+            if end >= 0 and not (following and following.start() < end and what in ("write", "edit", "run")):
+                inside, at = text[at:end], end + len(what) + 3
+            elif following or what in ("done", "ask", "plan"):  # never closed, or with another word: it goes up to the next tag
+                stop = following.start() if following else len(text)
+                inside, at = text[at:stop].rstrip(), stop
+                kind = Path(given.get("path", "")).suffix.lower()
+                if what in ("run", "edit") or kind not in (".html", ".htm", ".xml", ".svg", ".vue", ".svelte", ".jsx", ".tsx", ".php", ".md"):
+                    inside = re.sub(r"\n?</[\w-]+>\s*$", "", inside)
+            elif what in ("list", "search", "read", "remove", "move"):
+                pass
+            else:  # cut off in the middle: half a file is worse than none
+                given["cut"], at = "yes", len(text)
+        out.append((what, given, inside))
     return out
 
 
@@ -526,6 +562,8 @@ class Work:
             a.replace(b)
             return "Moved", True
         path = self._path(given.get("path", ""))
+        if given.get("cut"):
+            return f"Nothing was done: your <{what}> was not closed. Write it again, whole, with </{what}> at its end; a long file in two steps", False
         if what == "remove":
             if not path.is_file():
                 return "There is no such file", False
@@ -535,6 +573,8 @@ class Work:
             text = inside.removeprefix("\n")
             text = m[1] if (m := re.fullmatch(r"```[\w+-]*\n(.*?)\n?```\s*", text, re.S)) else text
             was = _text(path) if path.is_file() else None
+            if len(text) < 200 and re.match(r"\s*(?:Written|Changed|\(?(?:unchanged|overwrites|same as|the whole content|rest of|content))\b|\s*(?:…|\.\.\.)\s*$", text, re.I):
+                return "Not written: that is a remark and not the content of the file. Write the whole content", False
             if was and len(was.splitlines()) > 60 and len(text.splitlines()) < 0.5 * len(was.splitlines()):
                 return "That file exists and is much longer than what you wrote. Use edit, so that nothing of it is lost", False
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -654,6 +694,9 @@ class Work:
                     raise ToolError("The brain wrote no steps that could be carried out" + (f". It said: {words[:200]}" if words else ""))
                 self.talk.append({"role": "user", "content": "I found no tag in your answer, so nothing was done. Write the next step as a tag, or <done> when everything is finished and tried."})
                 continue
+            if self.mode == "ask" and len(words) > 60 and all(t[0] not in ("list", "search", "read", "done", "ask", "plan") for t in todo):  # the answer is there; it only wants to try it out as well
+                self.state, self.said = "done", words[:3000]
+                return self.note("Finished", self.said[:300])
             empty, results = 0, []
             for n, (what, given, inside) in enumerate(todo[:12], 1):
                 if what == "plan":
