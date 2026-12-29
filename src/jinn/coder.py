@@ -71,6 +71,7 @@ You act by writing tags. Several in one answer are fine when they do not depend 
 <done>what you changed and why, in two or three plain sentences for him; and what is left open or uncertain</done>
 
 How to work:
+- The box has no internet: pip install, npm install and the like cannot work there. Never try to mend the box itself. What cannot run, you say in <done>.
 - Look before you change: read the file that you change, and who uses what you change. Never guess what stands in a file.
 - The smallest change that does it. Keep the style of the project. Do not tidy up what nobody asked for, leave no debris and no comments about your change.
 - Something new or a mistake that is mended gets a test in the project's own way, if it has tests.
@@ -262,8 +263,13 @@ async def run_in(work: Path, root: Path, command: str, seconds: float = 90) -> t
         for real in {Path(sys.executable).resolve().parents[1]} - {Path("/usr")}:
             if real.is_dir() and real != Path("/"):
                 lent += ["--ro-bind", str(real), str(real)]
-        path = ":".join([*(f"/work/{v}/bin" for v in (".venv", "venv") if (root / v / "bin").is_dir()), "/work/node_modules/.bin", "/tmp/jinn-bin", "/usr/bin"])
-        start = f"mkdir -p /tmp/jinn-bin; python3 -c 'import pytest' 2>/dev/null || {{ printf '%s\\n' '#!/bin/sh' 'exec {sys.executable} \"$@\"' > /tmp/jinn-bin/python3; chmod +x /tmp/jinn-bin/python3; cp /tmp/jinn-bin/python3 /tmp/jinn-bin/python; }}; {command}"
+        path = ":".join([*(f"/work/{v}/bin" for v in (".venv", "venv") if (root / v / "bin").is_dir()), "/work/node_modules/.bin", "/usr/bin"])
+        import importlib.util
+
+        spec = importlib.util.find_spec("pytest")
+        lib = Path(spec.origin).parents[1] if spec and spec.origin else None
+        lends = f"python3 -c 'import pytest' 2>/dev/null || {{ mkdir -p /tmp/jinn-lib && for x in pytest _pytest py.py pluggy iniconfig packaging pygments; do ln -s {shlex.quote(str(lib))}/$x /tmp/jinn-lib/$x; done; export PYTHONPATH=/tmp/jinn-lib; }}; " if lib else ""
+        start = f"{lends}{command}"
         process = await asyncio.create_subprocess_exec(
             box, "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64" if os.path.realpath("/lib64") == "/usr/lib64" else "usr/lib", "/lib64", "--symlink", "usr/bin", "/bin", "--symlink", "usr/bin", "/sbin",
             "--ro-bind-try", "/etc/alternatives", "/etc/alternatives", "--ro-bind-try", "/etc/passwd", "/etc/passwd", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--bind", str(work), "/work", *lent, "--chdir", "/work", "--unshare-all", "--die-with-parent", "--new-session",
@@ -370,6 +376,26 @@ def put(text: str, old: str, new: str) -> tuple[str, str]:
             best, where = score, i
     hint = "".join(f"{k + 1}: {x}" for k, x in enumerate(have[where : where + len(want) + 2], where)) if best > 0.4 else ""
     return text, "these lines do not stand in the file" + (f". The nearest place is:\n{hint}" if hint else ". Read the file again")
+
+
+_OLD, _NEW = r"(?:old|search|find|before|original)", r"(?:new|replace|replacement|after|with)"
+
+
+def pairs_in(inside: str, given: dict[str, str]) -> list[tuple[str, str]]:
+    """(old, new) out of one edit, also in the other ways in which the models have learned to write it."""
+    if found := re.findall(rf"<{_OLD}>\n?(.*?)\n?(?:</(?:{_OLD}|{_NEW})>\s*)?<{_NEW}>\n?(.*?)\n?(?:</(?:{_OLD}|{_NEW})>|(?=<{_OLD}>)|\Z)", inside, re.S):  # Nemotron closes <new> with </old> nearly every time
+        return found
+    if m := re.fullmatch(rf"\s*<{_OLD}>\n?(.*?)\n?</{_NEW}>[ \t]*\n?<?(.*?)\s*", inside, re.S):  # closed with the wrong word, and the second one never opened
+        return [(m[1], m[2])] if m[2] else []
+    if found := re.findall(r"<{5,9} ?\w*\n(.*?)\n?={5,9}\n(.*?)\n?>{5,9}", inside, re.S):
+        return found
+    if "old" in given and "new" in given:
+        return [(given["old"].replace("\\n", "\n"), given["new"].replace("\\n", "\n"))]
+    rows = inside.strip("\n").splitlines()
+    if rows and sum(r[:1] in "+-" for r in rows if r) and all(r[:1] in ("+", "-", " ", "@", "") for r in rows) and not any(r.startswith("@@") for r in rows[1:]):  # a piece of a diff
+        rows = [r for r in rows if not r.startswith(("@@", "---", "+++"))]
+        return [("\n".join(r[1:] for r in rows if r[:1] != "+"), "\n".join(r[1:] for r in rows if r[:1] != "-"))]
+    return []
 
 
 def check(path: Path) -> str:
@@ -516,13 +542,14 @@ class Work:
         else:
             if not path.is_file() or (was := _text(path)) is None:
                 return "There is no such text file. Use write for a new one", False
-            old, new = re.search(r"<old>\n?(.*?)\n?</old>", inside, re.S), re.search(r"<new>\n?(.*?)\n?</new>", inside, re.S)
-            if not old or not new:
-                return "An edit needs <old>…</old> and <new>…</new>", False
+            if not (pairs := pairs_in(inside, given)):
+                return 'Not changed: an edit looks exactly like this: <edit path="a.py"><old>the lines as they stand</old><new>the lines that take their place</new></edit>', False
             crlf = "\r\n" in was
-            text, wrong = put(was.replace("\r\n", "\n"), old[1], new[1])
-            if wrong:
-                return f"Not changed: {wrong}", False
+            text = was.replace("\r\n", "\n")
+            for old, new in pairs:
+                text, wrong = put(text, old, new)
+                if wrong:
+                    return f"Not changed: {wrong}", False
             path.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode())
         wrong = check(path)
         return ("Written" if what == "write" else "Changed") + (f", but it has a mistake now: {wrong}" if wrong else ""), not wrong

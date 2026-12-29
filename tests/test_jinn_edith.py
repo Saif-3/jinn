@@ -166,3 +166,29 @@ def test_the_box_has_no_internet_and_none_of_his_files(home):
 
     code, out = asyncio.run(go())
     assert "Projects" not in out and "shop.py" in out and ("unreachable" in out.lower() or "Error" in out)
+
+
+@pytest.mark.parametrize(
+    "inside, given",
+    [
+        ("<old>\na = 1\n</old>\n<new>\na = 2\n</new>", {}), ("<old>a = 1</old><new>a = 2", {}), ("<old>a = 1<new>a = 2</new>", {}), ("<search>a = 1</search><replace>a = 2</replace>", {}),
+        ("<<<<<<< SEARCH\na = 1\n=======\na = 2\n>>>>>>> REPLACE", {}), ("", {"old": "a = 1", "new": "a = 2"}), ("-a = 1\n+a = 2\n", {}), ("<old>\na = 1\n</new>\n<a = 2\n", {}), ("<old>a = 1\n</old><new>a = 2\n</old>", {}),
+    ],
+)  # fmt: skip
+def test_an_edit_is_understood_however_it_is_written(inside, given):
+    assert coder.pairs_in(inside, given) == [("a = 1", "a = 2")]
+
+
+def test_several_changes_in_one_edit_and_none_at_all():
+    assert coder.pairs_in("<old>a</old><new>b</new><old>c</old><new>d</new>", {}) == [("a", "b"), ("c", "d")]
+    assert coder.pairs_in("just change it", {}) == []
+
+
+def test_the_projects_own_folder_before_the_name_is_taken_off(home):
+    one = coder.Work(home / "Projects" / "shop", "x")
+    assert one._path("shop/shop.py") == one.copy.resolve() / "shop.py"
+    one.close()
+
+
+def test_other_names_for_run():
+    assert coder.acts("<bash>ls</bash>") == [("run", {}, "ls")]
