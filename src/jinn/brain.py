@@ -970,7 +970,7 @@ class Brain:
         try:
             await asyncio.to_thread(journal.JOURNAL.turn, text, reply, ran, time.monotonic() - started)
             await asyncio.to_thread(self.learning.record, turn, text, reply, brain, ran, offline)
-            await asyncio.to_thread(deeds.DEEDS.add, turn, text, reply, work, model, time.monotonic() - started)
+            await asyncio.to_thread(deeds.DEEDS.add, turn, text, reply, work, model, time.monotonic() - started, offline)
         except OSError:
             turn = ""  # the answer is still good; only feedback on it is unavailable
         await emit(

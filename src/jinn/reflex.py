@@ -25,7 +25,7 @@ from typing import Any
 from .learning import DEFAULT_FOLDER
 
 SAFE = {
-    "open_folder", "open_app", "open_file", "open_website", "search_in_browser", "visit", "media_control", "set_volume", "show_pictures", "play_video", "take_apart", "scroll_page", "browser_go",
+    "open_folder", "open_app", "open_file", "open_website", "search_in_browser", "visit", "media_control", "set_volume", "show_pictures", "play_video", "take_apart", "scroll_page", "browser_go", "browser_tab",
 }  # fmt: skip
 PATHS = {"open_folder": "folder", "open_file": "file", "show_pictures": "folder"}
 MOST = 1500

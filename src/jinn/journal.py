@@ -272,6 +272,9 @@ class Journal:
 
         copied = ""
         await asyncio.to_thread(self.look_back, DEFAULT_FOLDER / "turns.jsonl")
+        from .deeds import DEEDS
+
+        await asyncio.to_thread(DEEDS.from_journal, self.events(24 * 60))
         while True:
             await asyncio.sleep(5)
             if copied != (today := time.strftime("%Y-%m-%d")):

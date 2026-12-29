@@ -701,6 +701,24 @@ async def _tunnel(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+async def _helpers(request: web.Request) -> web.Response:
+    """n8n and OmniRoute on this computer: are they there, and set one up when he presses the button."""
+    from jinn import n8n, omni
+
+    if request.method == "POST" and (await _read_object(request)).get("set_up") == "omniroute":
+        global _setting_up
+        if _setting_up is None or _setting_up.done():
+            _setting_up = asyncio.create_task(omni.set_up())
+    works, now = await asyncio.gather(n8n.alive(), omni.look())
+    said = ""
+    if _setting_up is not None:
+        said = "Being fetched and started. That can take ten minutes" if not _setting_up.done() else str(_setting_up.exception() or "") if not _setting_up.cancelled() else ""
+    return web.json_response({"n8n": {"works": works, "url": n8n.URL}, "omniroute": {"state": now["state"], "models": len(now["models"]), "url": omni.URL, "file": str(omni.FILE), "said": said}}, headers=_NO_STORE)
+
+
+_setting_up: asyncio.Task | None = None
+
+
 async def _claude(request: web.Request) -> web.Response:
     """His Claude account for "Ask Claude" (claude_link.py), and the Claude app on this computer (tunnel.py). Both only when he presses a button."""
     from jinn import claude_link, tunnel
@@ -1342,6 +1360,8 @@ def create_app(
     app.router.add_get("/api/coder", _coder)
     app.router.add_post("/api/coder", _coder)
     app.router.add_post("/api/tunnel", _tunnel)
+    app.router.add_get("/api/helpers", _helpers)
+    app.router.add_post("/api/helpers", _helpers)
     app.router.add_get("/api/claude", _claude)
     app.router.add_post("/api/claude", _claude)
     app.router.add_get("/api/note", _note)

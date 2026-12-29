@@ -592,6 +592,12 @@ async def reading(record: dict) -> str:
 
             _busy[0] = "the brains ask each other"
             return f"asked each other: {await verify.round_(2)}"
+        if steps % 12 == 11:  # what went wrong and has no cure yet: two brains look for the way that would have been right
+            from . import insight
+
+            _busy[0] = "what went wrong before"
+            if (said := await insight.think()) != "nothing went wrong that has no cure":
+                return f"thought over a mistake: {said}"
         if steps % 24 == 8:  # what went well becomes an example for a later training
             from .deeds import DEEDS
 

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from jinn import agenda, console, deeds, direct, live, n8n, omni, tabs, verify
+from jinn import agenda, console, deeds, direct, insight, live, n8n, omni, tabs, verify
 from jinn.brain import Call, demanded
 from jinn.tools import Files, Result, ToolError
 
@@ -351,7 +351,7 @@ def test_the_right_way_is_written_beside_the_wrong_one(log):
     assert good["good"] and good["solves"] == "1"
     first = next(r for r in log.rows() if r["id"] == "1")
     assert first["solved"]["steps"][0]["tool"] == "browser_tab"
-    assert "this worked: browser_tab" in log.advice("switch to the seventh tab in brave")[0]
+    assert "this worked: browser_tab" in " ".join(log.advice("switch to the seventh tab in brave"))
     pages = log.pages()
     assert any("done well" in n for n in pages) and "What worked later" in next(t for n, t in pages.items() if "went wrong" in n)
 
@@ -360,7 +360,7 @@ def test_his_objection_counts_more(log):
     log.add("1", "close the terminal window", "Done.", _work(("window_control", True)), "x", 1)
     log.objected("it is still open")
     row = log.rows()[0]
-    assert row["good"] is False and row["class"] == "he objected" and "still open" in log.advice("close the terminal window")[0]
+    assert row["good"] is False and row["class"] == "he objected" and "still open" in " ".join(log.advice("close the terminal window"))
 
 
 def test_only_what_was_proved_becomes_an_example(log, monkeypatch):
@@ -428,3 +428,69 @@ def test_several_tasks_and_no_doubles(list_):
 @pytest.mark.parametrize("said", ["List reminders and tasks for tomorrow", "show me all my alarms and tasks", "list all tasks"])
 def test_a_list_is_asked_for_and_nothing_is_set(list_, said):
     assert agenda.match(said)[:2] == ("agenda", {"do": "list", "about": said})
+
+
+# ── The tree of ways, and thinking over what never worked ─────────────────
+
+
+def _fail(name, why="it did not open"):
+    call = Call(name, {"which": "x"})
+    return [("", [call], [(call, Result(why, title="t", ok=False))])]
+
+
+def test_the_best_way_stands_first_and_the_bad_one_is_named(log):
+    for i in range(3):
+        log.add(f"a{i}", "show the network status", "Done.", _work(("run_in_terminal", True)), "x", 2)
+    log.add("b", "show the network status", "No.", _fail("open_app"), "x", 9)
+    log.add("c", "show network status now", "Done.", _work(("system_status", True)), "x", 1)
+    said = insight.told("show the network status", log)
+    assert said[0].startswith("First: run_in_terminal") and "3 of 3" in said[0]
+    assert said[1].startswith("If that fails: system_status") and any(x.startswith("Not again: open_app") for x in said)
+    (place,) = insight.tree(log.rows())
+    assert place["count"] == 5 and "What I do when.md" in log.pages() and "**not again**: open_app" in log.pages()["What I do when.md"]
+
+
+@pytest.fixture
+def thinkers(monkeypatch):
+    said = [{"tool": "browser_tab", "with": {"which": "3"}, "why": "It switches.", "else": "", "search": ""}] * 2
+    monkeypatch.setattr(verify, "brains", lambda: [0, 1])
+
+    async def asked(one, prompt, length=0):
+        return json.dumps(said[one]), "x"
+
+    monkeypatch.setattr(verify, "_asked", asked)
+    return said
+
+
+def test_an_idea_only_when_both_agree_on_a_tool_that_exists(log, thinkers):
+    log.add("1", "bring the third tab in brave", "Done.", [], "x", 1)
+    assert "an idea" in asyncio.run(insight.think(log))
+    assert any("not tried yet: browser_tab(which: 3)" in x for x in insight.told("bring the third tab in brave", log))
+    assert insight.waiting(log) == []
+
+
+@pytest.mark.parametrize("second", [{"tool": "open_app", "with": {"name": "brave"}}, {"tool": "magic", "with": {}}, {"tool": "browser_tab", "with": {"speed": "9"}}, {"tool": ""}])
+def test_no_idea_without_agreement(log, thinkers, second):
+    thinkers[1] = second
+    log.add("1", "bring the third tab in brave", "Done.", [], "x", 1)
+    assert "did not agree" in asyncio.run(insight.think(log)) and insight.waiting(log) == []
+
+
+def test_an_idea_that_failed_is_struck_out_and_one_that_worked_is_a_way(log, thinkers):
+    log.add("1", "bring the third tab in brave", "Done.", [], "x", 1)
+    asyncio.run(insight.think(log))
+    log.add("2", "bring the third tab in brave", "No.", _fail("browser_tab"), "x", 1)
+    assert not any("not tried yet" in x for x in insight.told("bring the third tab in brave", log))
+    log.add("3", "bring the third tab in brave", "Yes.", _work(("window_control", True)), "x", 1)
+    assert insight.told("bring the third tab in brave", log)[0].startswith("First: window_control")
+
+
+def test_what_stays_here_is_never_thought_over_online(log):
+    log.add("1", "open my bank folder now", "Done.", [], "x", 1, True)
+    assert insight.waiting(log) == []
+
+
+def test_the_days_before_are_judged_too(log):
+    old = [{"kind": "said", "time": time.time() - 500, "he": "Switch to the seventh tab in Brave", "jinn": "Switched.", "tools": [], "seconds": 2}, {"kind": "said", "time": time.time() - 400, "he": "how are you", "jinn": "Fine", "tools": []}]
+    assert log.from_journal(old) == 1 and log.from_journal(old) == 0
+    assert log.rows()[0]["class"] == "only said"

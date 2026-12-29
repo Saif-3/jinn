@@ -2884,6 +2884,8 @@
       })()),
       later("Google Gemini", geminiRow()),
       later("Claude as a friend", claudeRow()),
+      lab("Helpers on this computer"),
+      later("n8n and OmniRoute", helperRows()),
     ],
     voice: () => [
       toggle("Live: talk without waiting", "Through Google’s Gemini Live. Quick and natural, but your voice goes to Google while this is on, and with a free key Google may use it to improve its products. Files, the screen and messages still stay here", settings.live, async (on) => {
@@ -2914,8 +2916,11 @@
     ],
     ask: () => [
       choices("Ask before", [["matters", ASK.matters, "Sending, deleting, moving, commands, downloads, restarting.", "Suggested"], ["all", ASK.all, "Slower. Also before every click, every program and every page."]], settings.ask, (value) => setting("ask", value)),
-      h(".every", null, pill("ghost", "Ask again for everything", () => post("/api/confirm", { forget: true }).then(() => note("Jinn asks again for everything that matters.", true)))),
+      lab("Commands in the terminal"),
+      choices("Commands in the terminal", [["ask", "Ask before each one", "The question shows the exact command.", ""], ["free", "Run them at once", "Still asks before deleting, administrator rights, sending code away and running something from the internet.", ""]], settings.shell || "ask", (value) => setting("shell", value)),
+      lab("Beside that"),
       toggle("New files in Documents/Jinn", "Pages and programs are made there without asking", settings.own_folder, (on) => setting("own_folder", on)),
+      h(".ln", null, words("“Always” that you gave", "Jinn asks again for all of it"), h("span.r", null, h("button.btn.sec.sm", { onclick: () => post("/api/confirm", { forget: true }).then(() => note("Jinn asks again for everything that matters.", true)) }, "Ask again"))),
       tip("You can always say or press Stop."),
     ],
     async learned() {
@@ -3205,6 +3210,18 @@
     return h(".", null, mine, h(".ln", null, h(".", null, "Claude as a friend", h("small", null, now.connected ? "Connected. In the Claude app say “help Jinn with its questions”. It lays ideas on your cards, you decide" : now.app ? "The Claude app on this computer may read what Jinn is stuck on and lay ideas on your cards. It sees nothing else" : "The Claude app was not found here. “Ask Claude” on a card copies the question instead")), h("span.r", null, now.connected ? h("button.btn.sec.sm", { onclick: () => flip(false) }, "Disconnect") : now.app && h("button.btn.pri.sm", { onclick: () => flip(true) }, "Connect"))));
   }
   /** Google's Gemini, a second free brain online. */
+  /** Programs beside Jinn that make it better: n8n for work that repeats, OmniRoute for further free models. */
+  async function helperRows() {
+    const now = await fetch("/api/helpers").then((r) => r.json()).catch(() => null);
+    if (!now) return tip("Jinn could not be reached.");
+    const omni = now.omniroute, runs = omni.state === "works" || omni.state === "refused";
+    const says = omni.said || (omni.state === "works" ? (omni.models ? `Runs, ${omni.models} models. Connect providers in its page` : "Runs. Connect a provider in its page, then its models answer here") : omni.state === "refused" ? "Runs, but asks for a key" : "Further free models, when the first ones are full. Needs Docker and about 540 MB");
+    const state = h("small", null, says);
+    return h(".", null,
+      h(".ln", null, words("n8n", now.n8n.works ? "Runs. Jinn gathers sources with it and can build workflows" : "Not running here"), h("span.r", null, now.n8n.works && h("button.btn.sec.sm", { onclick: () => post("/api/outside", { url: now.n8n.url }) }, "Open"))),
+      h(".ln", null, h(".", null, "OmniRoute", state), h("span.r", null, runs ? h("button.btn.sec.sm", { onclick: () => post("/api/outside", { url: omni.url }) }, "Open") : h("button.btn.sec.sm", { onclick: async (e) => { e.target.disabled = true, state.textContent = "Being fetched and started. That can take ten minutes"; await post("/api/helpers", { set_up: "omniroute" }).catch(() => {}); } }, "Set up"))),
+      runs && tip(`The password for its page stands in ${omni.file}. What each provider gives for nothing is up to that provider; nothing there is unlimited.`));
+  }
   async function geminiRow() {
     const now = await fetch("/api/gemini").then((r) => r.json()).catch(() => ({ state: "offline" })), state = h("small", null, now.has ? now.said || now.model : "A second free brain, for when NVIDIA is full");
     const ask = async (body) => { state.textContent = "Asking…"; const then = await post("/api/gemini", body).then((r) => r.json()).catch(() => ({ said: "Jinn could not be reached." })); state.textContent = then.said || then.model; const health = await fetch("/api/health").then((r) => r.json()).catch(() => null); if (health?.models) models = health.models; };

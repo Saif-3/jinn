@@ -109,7 +109,7 @@ class Deeds:
             return False, "said it cannot"
         return True, "too slow" if seconds > 30 else ""
 
-    def add(self, id_: str, asked: str, answer: str, work: list, model: str, seconds: float) -> dict[str, Any] | None:
+    def add(self, id_: str, asked: str, answer: str, work: list, model: str, seconds: float, home: bool = False) -> dict[str, Any] | None:
         steps = []
         for _, _, results in work:
             for call, result in results:
@@ -118,9 +118,12 @@ class Deeds:
         good, class_ = self.judge(asked, answer, steps, seconds)
         if good is None and not steps:
             return None
-        row = {"id": id_, "time": int(time.time()), "asked": guard.clean(asked)[:400], "answer": guard.clean(answer)[:300], "steps": steps, "model": model, "seconds": round(seconds, 1), "good": good, "class": class_}
+        row = {"id": id_, "time": int(time.time()), "asked": guard.clean(asked)[:400], "answer": guard.clean(answer)[:300], "steps": steps, "model": model, "seconds": round(seconds, 1), "good": good, "class": class_, **({"home": True} if home else {})}
         if good and (before := self._wrong_like(asked)):
             row["solves"] = before["id"]
+        elif good is False and (before := self._wrong_like(asked)) and (idea := before.get("idea")) and not idea.get("bad") and any(s["tool"] == idea["tool"] and not s["ok"] for s in steps):
+            self._write({"id": before["id"], "idea": idea | {"bad": True}})  # it was tried now, and it is no way
+        if row.get("solves"):
             self._write({"id": before["id"], "solved": {"by": id_, "steps": steps, "time": int(time.time())}})
         self._write(row)
         self.last = [*self.last[-2:], row]
@@ -148,10 +151,32 @@ class Deeds:
                     return row
         return None
 
+    def from_journal(self, events: list[dict[str, Any]]) -> int:
+        """Once: the talks of the days before this log began are judged too, so that it does not begin with nothing."""
+        if self.file.is_file():
+            return 0
+        made = 0
+        for n, e in enumerate(events):
+            if e.get("kind") != "said" or not e.get("he"):
+                continue
+            asked, answer = e["he"], e.get("jinn", "")
+            steps = [{"tool": re.sub(r" \(.*", "", t), "with": {}, "ok": "(" not in t, **({"refused": True} if "he said no" in t else {}), **({"why": "It failed."} if "(failed)" in t else {})} for t in e.get("tools", [])]
+            good, class_ = self.judge(asked, answer, steps, e.get("seconds", 0))
+            if good is None:
+                continue
+            self._write({"id": f"old{n}", "time": int(e.get("time", 0)), "asked": guard.clean(asked)[:400], "answer": guard.clean(answer)[:300], "steps": steps, "model": "", "seconds": e.get("seconds", 0), "good": good, "class": class_, "old": True})
+            made += 1
+        return made
+
     # ── What is learned from it ───────────────────────────────────────────
 
     def advice(self, asked: str, most: int = 2) -> list[str]:
-        """For the brain, before it begins: how the same went wrong before, and what worked."""
+        """For the brain, before it begins: its own tree of ways (insight.py), and how the same went wrong before."""
+        from . import insight
+
+        return [*insight.told(asked, self), *self._cures(asked, most)]
+
+    def _cures(self, asked: str, most: int) -> list[str]:
         want, out = _core(asked), []
         if not want:
             return out
@@ -161,8 +186,6 @@ class Deeds:
                 continue
             if row.get("solved"):
                 out.append(f"The same wish went wrong before ({row['class']}); this worked: {_way(row['solved']['steps'])}")
-            elif row.get("good") is False and row["class"] != "refused by him":
-                out.append(f"The same wish went wrong before: {CLASSES.get(row['class'], ('', ''))[0]} Then: {_way(row['steps']) or 'no tool'}." + (f" He said: “{row['his'][:120]}”." if row.get("his") else "") + " Do it another way.")
             if len(out) >= most:
                 break
         return out
@@ -228,7 +251,9 @@ class Deeds:
         c += [f"- **{name}**: {n}. {CLASSES.get(name, ('', ''))[0]} {CLASSES.get(name, ('', ''))[1]}" for name, n in classes.most_common()] or ["- none"]
         c += ["", "## By tool", *([f"- {name}: failed {n} times" for name, n in tools.most_common(12)] or ["- none"]), "", "## Learned: went wrong, then worked"]
         c += [f"- “{_one(r['asked'])[:110]}”: {_way(r['steps']) or 'nothing done'} → {_way(r['solved']['steps'])}" for r in reversed(rows) if r.get("solved")][:40] or ["- nothing yet"]
-        return {f"{day} done well.md": "\n".join(a), f"{day} went wrong.md": "\n".join(b), "Patterns in mistakes.md": "\n".join(c)}
+        from . import insight
+
+        return {"What I do when.md": insight.page(rows), f"{day} done well.md": "\n".join(a), f"{day} went wrong.md": "\n".join(b), "Patterns in mistakes.md": "\n".join(c)}
 
 
 def _one(text: str) -> str:
