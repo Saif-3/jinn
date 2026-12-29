@@ -449,6 +449,46 @@
       if (c < 1.4 && floor(t * 4) % 2) g.box(-34 + typed, -41, 8, 14, 1, { fill: SNOW, stroke: null, inside: 1 });
       for (let i = 0; i < 5; i++) if (c > 1.4 + i * 0.6) g.line([[-60, -14 + i * 15], [-60 + (40 + rnd(i * 3) * 70) * out((c - 1.4 - i * 0.6) * 2.4), -14 + i * 15]], e && i === 4 ? (k.ok === false ? ROSE : MINT) : MIST, 3.6, 0.75);
     },
+    run_in_terminal(g, t, e, k) { // the letters go into the window, and what it says comes back out of it to Jinn
+      g.box(-70, -62, 140, 92, 9, { fill: SKY, stroke: ICE, inside: 0.12 }), g.line([[-70, -44], [70, -44]], ICE, 2, 0.7);
+      for (let i = 0; i < 3; i++) g.node(-60 + i * 11, -53, 3, [ROSE, SUN, MINT][i]);
+      g.line([[-58, -30], [-50, -23], [-58, -16]], MINT, 3.4);
+      const c = e ? 6 : (t * 1.4) % 6;
+      g.line([[-42, -23], [-42 + clamp(c) * 78, -23]], SNOW, 4.4);
+      for (let i = 0; i < 3; i++) if (c > 1.3 + i * 0.4) g.line([[-58, -4 + i * 12], [-58 + 46 + rnd(i * 5) * 58, -4 + i * 12]], e && k.ok === false ? ROSE : MIST, 3.4, 0.8);
+      for (let i = 0; i < 4; i++) { const p = (c * 0.5 + i / 4) % 1; if (c > 2.4 || e) g.node(sin(i * 2.4) * 22, 32 + p * 34, 3.4 * (1 - p * 0.6), MINT); }
+    },
+    own_setting(g, t, e) { // a slider of its own is pushed over, and the light in it goes on
+      const c = e ? 1 : smooth(span((t % 2.4) / 2.4, 0.2, 0.7));
+      for (let i = 0; i < 3; i++) { const y = -34 + i * 34, p = i === 1 ? c : i ? 0.25 : 0.7; g.line([[-56, y], [56, y]], MIST, 5, 0.45), g.line([[-56, y], [-56 + 112 * p, y]], i === 1 ? SUN : ICE, 5, 0.95), g.node(-56 + 112 * p, y, i === 1 ? 11 : 8, i === 1 ? SUN : SNOW); }
+      g.glow(-56 + 112 * c, 0, 30, SUN, 0.5 * c);
+    },
+    out_of_bin(g, t, e) { // the sheet rises out of the basket and stands again
+      const c = e ? 1 : smooth(span((t % 2.6) / 2.6, 0.1, 0.8)), y = 26 - c * 62;
+      g.box(-19, y - 24, 38, 48, 5, { fill: SKY, stroke: SNOW, inside: 0.3 });
+      for (let i = 0; i < 3; i++) g.line([[-10, y - 10 + i * 10], [10, y - 10 + i * 10]], MIST, 2.6);
+      g.line([[-40, 16], [-32, 66], [32, 66], [40, 16]], ICE, 4), g.line([[-46, 16], [46, 16]], ICE, 4);
+      for (const x of [-14, 0, 14]) g.line([[x, 28], [x * 0.9, 56]], ICE, 2.4, 0.6);
+    },
+    computer_info(g, t, e) { // a light goes over the chip and reads its legs one by one
+      const c = e ? 7 : floor((t * 4) % 8);
+      g.box(-30, -30, 60, 60, 7, { fill: SKY, stroke: ICE, inside: 0.25 }), g.box(-13, -13, 26, 26, 4, { fill: SUN, stroke: null, inside: 0.9 });
+      for (let i = 0; i < 4; i++) for (const [a, b, n] of [[-21 + i * 14, -30, i], [-21 + i * 14, 30, i + 4]]) g.line([[a, b], [a, b + Math.sign(b) * 20]], n <= c ? MINT : MIST, 4), n <= c && g.node(a, b + Math.sign(b) * 24, 4, MINT);
+      for (let i = 0; i < 3; i++) g.line([[-30, -15 + i * 15], [-52, -15 + i * 15]], MIST, 4), g.line([[30, -15 + i * 15], [52, -15 + i * 15]], MIST, 4);
+    },
+    close_front(g, t, e) { // the front one of two windows folds down to a line and is gone
+      const c = e ? 1 : smooth(span((t % 2.2) / 2.2, 0.25, 0.75));
+      g.box(-62, -46, 96, 70, 8, { fill: SKY, stroke: MIST, inside: 0.14 });
+      const k = 1 - c; g.box(-26, -16 + 34 * c, 90, 68 * k + 2, 8 * k + 1, { fill: SKY, stroke: ROSE, inside: 0.3 });
+      if (k > 0.3) g.line([[46, -6 + 34 * c], [54, 2 + 34 * c]], SNOW, 3), g.line([[54, -6 + 34 * c], [46, 2 + 34 * c]], SNOW, 3);
+    },
+    n8n(g, t, e, k) { // a spark runs from node to node along the wires
+      const at = [[-60, 0], [-20, -30], [-20, 30], [22, 0], [62, 0]], wires = [[0, 1], [0, 2], [1, 3], [2, 3], [3, 4]];
+      for (const [a, b] of wires) g.line([at[a], [(at[a][0] + at[b][0]) / 2, at[a][1]], [(at[a][0] + at[b][0]) / 2, at[b][1]], at[b]], MIST, 3, 0.7);
+      const c = e ? 4 : (t * 1.5) % 4;
+      at.forEach(([x, y], i) => g.box(x - 11, y - 11, 22, 22, 6, { fill: i <= c + 0.6 ? (k.ok === false ? ROSE : MINT) : SKY, stroke: SNOW, inside: i <= c + 0.6 ? 0.85 : 0.2 }));
+      if (!e) for (const [a, b] of wires) { const s = c - (a === 0 ? 0 : a < 3 ? 1.2 : 2.4); if (s > 0 && s < 1) g.node(at[a][0] + (at[b][0] - at[a][0]) * s, at[a][1] + (at[b][1] - at[a][1]) * s, 5, SUN); }
+    },
     run_code(g, t, e, k) {
       const color = e ? (k.ok === false ? ROSE : MINT) : ICE; // a closed glass box, and what goes on in it
       const f = [[-46, -22], [22, -22], [22, 48], [-46, 48]], d = [26, -30];
@@ -901,6 +941,24 @@
         if (!lost) g.drawn(Array.from({ length: 10 }, (_, k) => curve([-2, y], [38, y], [58, 0], k / 9)), b, MINT, 3, b);
       });
       g.node(60, 0, 5 + b * 6, SUN, b);
+    },
+    code_project(g, t, e) { // lines of code write themselves, one is struck out and a better one takes its place
+      windowed(g, -70, -56, 140, 112, ICE, 1);
+      const c = e ? 1 : span((t % 3.4) / 3.4, 0.03, 0.9), rows = [[0, 62], [14, 78], [14, 54], [28, 66], [14, 40], [0, 30]];
+      rows.forEach(([x, w], i) => {
+        const on = smooth(span(c, i * 0.09, i * 0.09 + 0.16)), y = -32 + i * 15, turn = i === 2 ? smooth(span(c, 0.62, 0.78)) : 0;
+        g.line([[-58 + x, y], [-58 + x + w * on, y]], i === 2 ? (turn > 0.5 ? MINT : ROSE) : i % 2 ? MIST : ICE, 4.6, on);
+        if (i === 2 && turn > 0 && turn < 1) g.line([[-62 + x, y + 5], [-54 + x + w * turn, y - 5]], SNOW, 2, 1 - turn);
+      });
+      const done = span(c, 0.84, 1);
+      if (done) g.glow(48, 38, 20, MINT, 0.6 * done), g.line([[39, 38], [46, 45], [58, 29]], MINT, 4.4, done);
+    },
+    code_control(g, t, e) { // two sheets lie side by side, and the piece that he took goes over
+      const c = e ? 1 : smooth(span((t % 2.6) / 2.6, 0.2, 0.75));
+      for (const [x, color] of [[-66, MIST], [14, ICE]]) g.box(x, -46, 52, 92, 7, { fill: color, stroke: color, wide: 2, alpha: 0.9, inside: 0.07 });
+      for (let i = 0; i < 5; i++) for (const x of [-58, 22]) (i !== 2 || x < 0) && g.line([[x, -30 + i * 15], [x + 24 + (i % 3) * 6, -30 + i * 15]], x < 0 ? MIST : ICE, 3, 0.7);
+      const x = mix(-58, 22, c), y = -sin(c * PI) * 26;
+      g.line([[x, y], [x + 34, y]], MINT, 5), g.glow(x + 17, y, 22, MINT, 0.5);
     },
     make_tree(g, t, e) { // a trunk, limbs, twigs, and at the end of each a leaf
       const c = e ? 1 : span((t % 3.2) / 3.2, 0.03, 0.8);

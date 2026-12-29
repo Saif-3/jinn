@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, atwork, brain_exam, branches, commands, console, deeds, desk, direct, follow, hands, installer, journal, n8n, notices, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, atwork, brain_exam, branches, coder, commands, console, deeds, desk, direct, follow, hands, installer, journal, n8n, notices, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -131,7 +131,7 @@ Act
 - You see his screen (look_at_screen, what_is_on_screen, take_screenshot), and he has allowed it. Never say that you cannot see it. Look anew each time; what you saw a minute ago is old. What he asks for again is done again: an answer without a tool means that nothing was done.
 - Alarms, timers, reminders and things to do: set_reminder with the time in his own words, and agenda to list, finish or take away. Say the day and hour exactly as the tool gives them. When he tells you of an appointment or a deadline with a day, ask once whether you should remind him.
 - Installing: install_program with the name, or with what he wants to do; it asks him itself. Never with run_command, never a file from a website.
-- A website, landing page or portfolio: make_page, and change_page to alter it. A program, script, game or small web app: write_program, and change_program to alter it. Both are tried before he sees them.
+- A website, landing page or portfolio: make_page, and change_page to alter it. Work on a whole software project (a folder of code: add, mend, explain, plan, test): code_project, and code_control while it works. One new program, script, game or small web app: write_program, and change_program to alter it. Both are tried before he sees them.
 - Where is a button, what should he click: point_at draws a ring around it. You do not need to see the screen for that; it finds the words itself.
 - To show something on his screen: open_file, open_folder or open_app; they come to the front. If something is hidden in the taskbar: window_control with "show". "Go to Downloads" in the file manager means open_folder.
 - To sort, tidy up or organise a folder: sort_folder, once. It does everything and asks him by itself.
@@ -453,6 +453,8 @@ _ASKED = re.compile(_nfc(r"(?i)\?|^\W*(?:what|when|which|where|who|whose|how|did
 
 def demanded(text: str) -> set[str]:
     text = _nfc(text)
+    if coder.wanted(text) and not coder.busy():
+        return {"code_project"}
     return next((names for rule, names in _DEMANDS if rule.search(text)), set())
 
 
@@ -646,7 +648,7 @@ class Brain:
             quick = commands.Quick(*asked)
         if quick is None and (asked := agenda.match(text)):
             quick = commands.Quick(*asked)
-        if quick is None and (asked := patterns.match(text) or branches.match(text) or follow.match(text)):
+        if quick is None and (asked := patterns.match(text) or branches.match(text) or follow.match(text) or coder.match(text)):
             quick = commands.Quick(*asked)
         if quick is None and (asked := onscreen.match(text, session.files) or (onscreen.match(in_bangla, session.files) if in_bangla else None)):
             quick = commands.Quick(*asked)
@@ -753,9 +755,11 @@ class Brain:
                 messages.append({"role": "user", "content": nudge})
             looks_up = not work and not nudge and (tool := facts.wanted(text)) is not None and (not online or facts.simple(text))
             web = "" if work or nudge else "make_page" if page.wants_page(text) else "change_page" if page.wants_change(text, session.files.page) else ""
-            if not web and not work and not nudge and program.wanted(text):
+            if coder.wanted(text):
+                web = ""  # the coding agent has it: a project is more than a program
+            elif not web and not work and not nudge and program.wanted(text):
                 web = "write_program"
-            if not web and not work and not nudge and session.files.program and len(text) < 250 and page.WANTS_CHANGE.search(text) and not page.LOOKS_FIRST.match(text) and "program" in "".join(used + [c.name for t in session.turns[-2:] for _, calls, _ in t.work for c in calls]):
+            if not web and not work and not nudge and not coder.wanted(text) and session.files.program and len(text) < 250 and page.WANTS_CHANGE.search(text) and not page.LOOKS_FIRST.match(text) and "program" in "".join(used + [c.name for t in session.turns[-2:] for _, calls, _ in t.work for c in calls]):
                 web = "change_program"
             if web:
                 stream = _just(Call(web, {"change" if web.startswith("change") else "request": text}))

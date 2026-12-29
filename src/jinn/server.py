@@ -814,6 +814,34 @@ async def _agenda(request: web.Request) -> web.Response:
     return web.json_response({"id": which, "rows": [agenda.shown(r) for r in AGENDA.open()], "rev": AGENDA.rev}, headers=_NO_STORE)
 
 
+async def _coder(request: web.Request) -> web.Response:
+    """The coding agent: what it does and what it would change (GET), and his presses (POST)."""
+    from jinn import coder
+
+    work = coder.STATE["work"]
+    if request.method == "POST":
+        body = await _read_object(request)
+        what = str(body.get("do", ""))
+        files = request.app[_STATE].brain.session("coder").files
+        try:
+            if what == "apply" and work and work.mode == "do":
+                if work.state == "working":
+                    raise coder.ToolError("It is still working")
+                without = {str(k): {int(n) for n in v} for k, v in (body.get("without") or {}).items() if isinstance(v, list)}
+                told = await asyncio.to_thread(work.put_in, without, {str(x) for x in body.get("leave") or []})
+                if told["not"] and not told["in"]:
+                    raise coder.ToolError(f"Not put in, because you changed it meanwhile: {', '.join(told['not'])}")
+            elif what in ("apply", "say", "stop", "discard", "undo"):
+                await coder.code_control(files, what, str(body.get("words", ""))[:2000])
+            else:
+                return _error(400, "unknown")
+        except (coder.ToolError, ValueError, TypeError) as exc:
+            return web.json_response({"error": str(exc)}, headers=_NO_STORE)
+        work = coder.STATE["work"]
+    undo = (coder.KEPT / "undo").is_dir() and any(not p.name.startswith("_") for p in (coder.KEPT / "undo").iterdir())
+    return web.json_response({"work": await asyncio.to_thread(work.shown) if work else None, "undo": undo}, headers=_NO_STORE)
+
+
 async def _keys(request: web.Request) -> web.Response:
     """KDE's own page for shortcuts. He sets the key there himself."""
     machine.open_with_default("ms-settings:easeofaccess-keyboard") if place.WINDOWS else machine.launch("systemsettings", "kcm_keys")
@@ -1311,6 +1339,8 @@ def create_app(
     app.router.add_get("/api/live", _live)
     app.router.add_get("/api/agenda", _agenda)
     app.router.add_post("/api/agenda", _agenda)
+    app.router.add_get("/api/coder", _coder)
+    app.router.add_post("/api/coder", _coder)
     app.router.add_post("/api/tunnel", _tunnel)
     app.router.add_get("/api/claude", _claude)
     app.router.add_post("/api/claude", _claude)

@@ -183,6 +183,10 @@ async def close_front(files: Files) -> Result:
     return Result(f"{window.program} is still open: it asks something before it closes.", title="It asks something", items=[window.title[:70]], doubt=True)
 
 
+async def _front_question(files: Files) -> tuple[str, str] | None:
+    return None if re.search(_nfc(r"(?i)close|shut|exit|বন্ধ|ক্লোজ"), files.asked) else ("Close the window in front?", "")
+
+
 # ── Understanding ─────────────────────────────────────────────────────────
 
 _POLITE = r"(?:(?:please|now|just|ok|okay|jinn|hey|can you|could you|will you|and|then|also|জিন|জিনের|এখন|একটু|তুমি|আচ্ছা|শোনো|plz) )*"
@@ -343,6 +347,6 @@ for tool in (
     Tool("own_setting", "Change one of your OWN settings (how you ask, your eyes, Live and its voice, learning from him, free shell). It is read back afterwards. Never only promise such a change", {"name": ", ".join(_NAMES), "value": "on, off, or one of the choices"}, own_setting, "Changing my setting", confirm=_setting_question),
     Tool("out_of_bin", "Bring a file or folder back from the Trash (Recycle Bin) to its old place", {"name": "words of its name; leave out for the one thrown away last (optional)"}, out_of_bin, "Taking it out of the trash"),
     Tool("computer_info", "Everything about this computer at once: model, processor, graphics, memory, disk, system, kernel. Needs no terminal and no password", {}, computer_info, "Reading the computer"),
-    Tool("close_front", "Close whatever window or view is in front now", {}, close_front, "Closing it"),
+    Tool("close_front", "Close whatever window or view is in front now", {}, close_front, "Closing it", confirm=_front_question),
 ):  # fmt: skip
     TOOLS[tool.name] = tool

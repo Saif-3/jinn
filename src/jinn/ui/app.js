@@ -566,6 +566,7 @@
         if (event.show?.section) setTimeout(() => [...document.querySelectorAll(".rail .way")].find((n) => n.textContent.trim() === event.show.section)?.click(), 700);
         if (event.show?.gallery) setTimeout(() => rooms.gallery.open(event.show.gallery), 350);
         if (event.show?.agenda) window.jinn.agenda.did(event.show.agenda);
+        if (event.show?.code) setTimeout(() => rooms.coder.open(), 350);
         if (event.show?.tree) setTimeout(() => rooms.tree.open(event.show.tree), 350);
         if (event.show?.look) setTimeout(() => board.show(event.show.look), 350);
         if (event.show?.sculpt) look("bench", true).then(() => rooms.sculpt.open(event.show.sculpt));
@@ -1213,6 +1214,7 @@
       return [
         card && { kind: "file", name: card.title || card.name, place: card.folder ? `${card.folder}/${card.name}` : card.name, words: `file|picture|photo|image|document|card|page|video|ফাইল|ছবি|কার্ড${/^html?$/.test(card.kind) ? "|web ?(?:page|site)|site|blog|portfolio|ওয়েব ?(?:সাইট|পেজ)|পেজ" : ""}`, close: () => lens.close(), gone: () => (lens.close(), !shelf.on && board.alone && setTimeout(() => lens.card || board.clear(), 260)), back: () => lens.open(card, shelf.on ? shelf.files() : null) }, // closed by a word: the card that it lay on goes too
         rooms.gallery.on && { kind: "pictures", name: "Pictures", words: "pictures?|photos?|images?|screen ?shots?|gallery|folder|ছবি|স্ক্রিনশট|গ্যালারি", back: rooms.gallery.keep(), close: () => rooms.gallery.close() },
+        rooms.coder.on && { kind: "code", name: "Edith", words: "code|edith|এডিথ|ইডিথ|coding(?: agent)?|agent|কোড(?:িং)?|এজেন্ট", back: rooms.coder.keep(), close: () => rooms.coder.close() },
         rooms.tree.on && { kind: "tree", name: rooms.tree.name, words: "tree|branches|mind ?map|ট্রি|গাছ|ডালপালা", back: rooms.tree.keep(), close: () => rooms.tree.close() },
         rooms.web.on && { kind: "web", name: rooms.web.now.title || "Web", url: rooms.web.now.url, words: "web(?: ?(?:page|site))?|browser|internet|page|site|youtube|ওয়েব|ব্রাউজার|ইন্টারনেট|পেজ", close: () => rooms.web.close(), back: () => rooms.web.open() },
         shelf.on && { kind: "folder", name: place.split("/").at(-1) || "Home", place, words: FOLDER, close: () => shelf.close(), back: () => shelf.open(place || "home") },
@@ -3258,7 +3260,7 @@
   // ── Every place of Jinn by its name ───────────────────────────────────
   const PAPERS = ["report", "manual"], SHEETS = { settings: "main", models: "models", voice: "voice", words: "words" };
   function goHome() {
-    rooms.gallery.close(), rooms.tree.close(), rooms.web.close(), rooms.sculpt.close(), coach.close();
+    rooms.gallery.close(), rooms.tree.close(), rooms.coder.close(), rooms.web.close(), rooms.sculpt.close(), coach.close();
     if (stage.now) look(stage.now);
     board.clear(), (paper.hidden = true);
     if (sheetKind === "settings") closeSheet();
@@ -3278,7 +3280,7 @@
     comeBack();
     if (name === "home") return goHome();
     if (name === "tray") return tray.toggle(!close);
-    if (["space", "mind", "bench"].includes(name)) return close ? stage.now === name && look(name) : (rooms.gallery.close(), rooms.tree.close(), rooms.web.close(), stage.now !== name && look(name));
+    if (["space", "mind", "bench"].includes(name)) return close ? stage.now === name && look(name) : (rooms.gallery.close(), rooms.tree.close(), rooms.coder.close(), rooms.web.close(), stage.now !== name && look(name));
     if (name === "talk") return converse(!close);
     if (name === "terminal") return $("terminal").hidden === close ? undefined : showTerminal();
     if (PAPERS.includes(name)) return close ? void (paper.hidden = true) : ((paper.hidden = true), name === "manual" ? showManual() : showReport(-0.5));
@@ -4177,6 +4179,7 @@
     corner("book", "Manual", "Manual|How everything is used and tested", showManual, "manual");
     corner("find", "Research", "Research|Say “research …” with a question", () => send("Show my research"), "research");
     corner("branch", "Trees", "Trees|Subjects, books and thoughts as branches. Say “make a tree of physics”", () => (rooms.tree.on ? rooms.tree.close() : send("Show my trees")), "trees");
+    corner("pen", "Edith", "Edith|The coding agent. Say “Edith, fix … in my project …” or “add … to my project …”", () => (rooms.coder.on ? rooms.coder.close() : rooms.coder.open()), "code");
     corner("pulse", "Log", "Log|What was done, learned and went wrong. It writes itself", () => send("Open your log"), "log");
     corner("terminal", "Terminal", "Terminal|Type commands yourself", showTerminal, "terminal");
     const dock = (where, name, title) => {
@@ -4243,7 +4246,7 @@
       if (!down) return; // it was moved, not pressed
       down = null;
       if (small()) return setShape("full");
-      if (rooms.web.on || rooms.gallery.on || rooms.tree.on) return void goHome();
+      if (rooms.web.on || rooms.gallery.on || rooms.tree.on || rooms.coder.on) return void goHome();
       if (stage.now || board.any) { // out of whatever is open, back to him
         if (stage.now) look(stage.now);
         board.clear();
@@ -4275,6 +4278,7 @@
       else if (coach.on) coach.close();
       else if (rooms.sculpt.on) rooms.sculpt.close();
       else if (rooms.gallery.on) rooms.gallery.close();
+      else if (rooms.coder.on) rooms.coder.close();
       else if (rooms.tree.on) rooms.tree.close();
       else if (rooms.web.on) rooms.web.close();
       else if (board.any) board.clear();

@@ -143,6 +143,9 @@ async def _window_question(files: Files, action: str, window: str = "") -> tuple
     if _ACTIONS.get(action.strip().lower()) != "close":
         return None
     found = await DESKTOP.find(window)
+    names = {found.program.casefold(), *(w for w in re.findall(r"[a-z]{4,}", f"{window} {found.program}".casefold()))}
+    if re.search(r"(?i)\b(?:close|quit|exit|shut)\b|বন্ধ|ক্লোজ", files.asked) and (any(n in files.asked.casefold() for n in names) or re.search(r"(?i)terminal|টার্মিনাল|কনসোল", files.asked) and "konsole" in names):
+        return None  # he has just named it himself; a program with something unsaved asks for itself
     return "Close this window?", f"{found.program}: {found.title}"
 
 

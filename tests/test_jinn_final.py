@@ -158,7 +158,7 @@ def test_the_log_knows_where_files_are_and_what_failed(tmp_path, own_log):
     assert own_log.known("log.txt")[0]["path"] == str(tmp_path / "Downloads/jog.txt")  # the microphone wrote “log” for “jog”
     told = own_log.told("find the jog file")
     assert "~/Downloads/jog.txt" in told and "Compose" in told
-    day, backlog = own_log.write()
+    day, backlog = own_log.write()[:2]
     page = day.read_text("utf-8")
     assert "jog.txt" in page and "What failed" in page and "Compose" in backlog.read_text("utf-8")
     own_log.add("did", tool="click_on_screen", what="Clicked")

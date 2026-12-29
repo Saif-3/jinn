@@ -573,7 +573,7 @@ body[data-shape="full"][data-view="space"] #caption.on { background: #06132ae0; 
 
 #shelf { transition: opacity 0.22s, filter 0.22s; }
 /* The room changed its size: what lies in it glides to its new place. The web page inside is a window of its own and follows at once. */
-body.gliding :is(#lens, #paper, #tree, #gallery, #sculpt, #coach) { transition: left 0.5s cubic-bezier(0.22, 0.9, 0.24, 1), top 0.5s cubic-bezier(0.22, 0.9, 0.24, 1), width 0.5s cubic-bezier(0.22, 0.9, 0.24, 1), height 0.5s cubic-bezier(0.22, 0.9, 0.24, 1); }
+body.gliding :is(#lens, #paper, #tree, #coder, #gallery, #sculpt, #coach) { transition: left 0.5s cubic-bezier(0.22, 0.9, 0.24, 1), top 0.5s cubic-bezier(0.22, 0.9, 0.24, 1), width 0.5s cubic-bezier(0.22, 0.9, 0.24, 1), height 0.5s cubic-bezier(0.22, 0.9, 0.24, 1); }
 #shelf.away { opacity: 0; filter: blur(6px); pointer-events: none; }
 @media (max-width: 1500px) { #when { left: calc(50vw - 30px); gap: 9px; font-size: 13px; } #when input { width: 120px; } #when span { min-width: 0; } .talking #when { display: none; } }
 
@@ -656,6 +656,52 @@ body.gliding :is(#lens, #paper, #tree, #gallery, #sculpt, #coach) { transition: 
 #agenda li.done { opacity: 0.4; } #agenda li.done .tick { background: var(--hue); } #agenda li.done b { text-decoration: line-through; }
 [data-shape="small"] :is(#tags, #agenda, #setcard) { display: none; }
 @media (prefers-reduced-motion: reduce) { #ringing .round i, #ringing .bell { animation: none; } }
+/* The coding agent: at the left what it does, at the right what it wants to change, piece by piece. */
+#coder header .who { flex: 1; display: grid; min-width: 0; }
+#coder header .who b { font-size: 19px; font-weight: 640; }
+#coder header .who small { color: #a9c7e8; font-size: 14px; }
+#coder .tools, #coder .foot { display: flex; align-items: center; gap: 9px; flex: none; }
+#coder .both { display: grid; grid-template-columns: minmax(270px, 0.8fr) 1.7fr; gap: 18px; flex: 1; min-height: 0; }
+#coder .left { display: flex; flex-direction: column; gap: 11px; min-height: 0; }
+#coder .plan { flex: none; max-height: 34%; margin: 0; padding: 0; overflow: auto; list-style: none; font-size: 15px; line-height: 1.45; }
+#coder .plan li { position: relative; padding: 3px 4px 3px 27px; }
+#coder .plan li::before { content: ""; position: absolute; left: 5px; top: 9px; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px #7f9dc4; }
+#coder .plan li.done { color: #9db6d4; }
+#coder .plan li.done::before { background: #8fe6b4; box-shadow: none; }
+#coder .steps { flex: 1; min-height: 0; overflow: auto; padding: 11px 13px; border-radius: 11px; background: #061228; font-size: 14px; line-height: 1.5; }
+#coder .steps :is(p, details) { margin: 0 0 5px; padding-left: 10px; box-shadow: inset 2px 0 0 #28456f; overflow-wrap: anywhere; }
+#coder .steps .good { box-shadow: inset 2px 0 0 #58d6a3; }
+#coder .steps .bad { box-shadow: inset 2px 0 0 #ff8f9f; }
+#coder .steps b { font-weight: 600; color: #dcecff; }
+#coder .steps code { font-family: var(--mono, ui-monospace, monospace); font-size: 13px; color: #a9c7e8; }
+#coder .steps summary { cursor: pointer; }
+#coder .steps pre { max-height: 230px; margin: 5px 0; overflow: auto; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; color: #b9cfe8; }
+#coder .steps .task, #coder .steps .said { padding: 9px 12px; border-radius: 9px; background: #0f2a52; box-shadow: none; color: #eef6ff; font-size: 15px; }
+#coder .steps .ask { padding: 9px 12px; border-radius: 9px; background: #ffd9a0; box-shadow: none; color: #2b1c04; font-size: 15px; }
+#coder .left > input { flex: none; padding: 10px 14px; border: 0; border-radius: 10px; background: #0d2244; color: #fff; font: inherit; font-size: 15px; box-shadow: inset 0 0 0 1px #7cd8ff33; }
+#coder .left > input:focus-visible { outline: 2px solid #7cd8ff; }
+#coder .changes { min-height: 0; overflow: auto; border-radius: 11px; }
+#coder .changes .none { max-width: 38ch; margin: 24vh auto 0; color: #a9c7e8; font-size: 16px; text-align: center; line-height: 1.5; }
+#coder article { margin-bottom: 14px; border-radius: 11px; background: #081a35; overflow: clip; }
+#coder article .top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: #0f2a52; }
+#coder article .file { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 0; border: 0; background: none; color: #fff; font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
+#coder article .file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#coder article .file em { font-size: 13px; font-style: normal; font-weight: 500; color: #ffd9a0; }
+#coder article i { font-style: normal; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+#coder article i.plus { margin-left: auto; color: #8fe6b4; }
+#coder article i.minus { color: #ff9fae; }
+#coder .tick { flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: #061228; box-shadow: inset 0 0 0 1.6px #7f9dc4; cursor: pointer; }
+#coder .tick.on { background: #8fe6b4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23062015' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 10.500 3.400 3.400L15 7'/%3E%3C/svg%3E"); box-shadow: none; }
+#coder .tick:focus-visible, #coder .file:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#coder .piece { display: grid; grid-template-columns: 74px 1fr; border-top: 1px solid #ffffff14; }
+#coder .piece .mark { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 9px 0; }
+#coder .piece small { color: #9db6d4; font-size: 12.5px; }
+#coder .piece pre { margin: 0; padding: 6px 0; overflow-x: auto; font-family: var(--mono, ui-monospace, monospace); font-size: 13px; line-height: 1.5; color: #c9dcf2; }
+#coder .piece pre span { display: block; width: max-content; min-width: 100%; padding: 0 12px; white-space: pre; }
+#coder .piece pre .in { background: #1d6b4738; color: #c4f5da; }
+#coder .piece pre .out { background: #8b2c4238; color: #ffced6; }
+#coder :is(article, .piece).off pre { opacity: 0.36; }
+@media (max-width: 900px) { #coder .both { grid-template-columns: 1fr; grid-template-rows: 1fr 1.2fr; } }
 
 /* The tree: limbs that grow thinner from fork to fork, and what a branch says at the side. */
 #tree { padding-bottom: 14px; }
