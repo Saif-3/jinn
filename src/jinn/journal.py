@@ -95,6 +95,26 @@ class Journal:
         self.files = self.files[-MOST_FILES:]
         self._write("files.json", json.dumps(self.files, ensure_ascii=False, indent=0))
 
+    def look_back(self, turns: Path) -> int:
+        """Once, when the log begins: the files that stand in the talks before it, if they are still there."""
+        if self.files or not turns.is_file():
+            return 0
+        found: dict[Path, tuple[int, str]] = {}
+        for line in turns.read_text("utf-8", "replace").splitlines():
+            try:
+                turn = json.loads(line)
+            except ValueError:
+                continue
+            made = {"write_file", "edit_file", "make_page", "write_program", "create_folder", "download_file", "download_picture", "move_file", "rename_file"} & {t.split(" ")[0] for t in turn.get("tools", [])}
+            for said in re.findall(r"~/[\w\u0980-\u09ff./-]+[\w\u0980-\u09ff]", turn.get("answer", "")) if made else []:
+                found[self.home / said[2:]] = (turn["time"], turn["question"])
+        for path, (when, said) in sorted(found.items(), key=lambda f: f[1][0]):
+            if path.exists() and path != self.home:
+                self.files.append({"path": str(path), "did": "made", "time": when, "said": said[:160], "folder": path.is_dir()})
+        if self.files:
+            self._write("files.json", json.dumps(self.files[-MOST_FILES:], ensure_ascii=False, indent=0))
+        return len(self.files)
+
     def moved(self, old: Path, new: Path, asked: str = "") -> None:
         for one in self.files:
             if one["path"] == str(old) or one["path"].startswith(str(old) + os.sep):
@@ -246,7 +266,10 @@ class Journal:
 
     async def keep(self) -> None:
         """Runs as long as Jinn does: a moment after something happened the pages are written again."""
+        from .learning import DEFAULT_FOLDER
+
         copied = ""
+        await asyncio.to_thread(self.look_back, DEFAULT_FOLDER / "turns.jsonl")
         while True:
             await asyncio.sleep(5)
             if copied != (today := time.strftime("%Y-%m-%d")):

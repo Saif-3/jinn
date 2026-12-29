@@ -439,3 +439,13 @@ def test_a_plain_order_goes_to_its_own_tool(said, tool):
     from jinn import brain
 
     assert brain.demanded(said) == ({tool} if tool else set())
+
+
+def test_the_log_knows_files_from_before_it_began(tmp_path, own_log):
+    own_log.home = tmp_path
+    (tmp_path / "Downloads").mkdir()
+    (tmp_path / "Downloads/jog.txt").write_text("x")
+    turns = tmp_path / "turns.jsonl"
+    rows = [{"time": 5, "question": "make a file jog", "answer": "I made ~/Downloads/jog.txt.", "tools": ["write_file"]}, {"time": 6, "question": "x", "answer": "I made ~/Downloads/gone.txt", "tools": ["write_file"]}, {"time": 7, "question": "x", "answer": "~/Downloads", "tools": ["open_folder"]}]
+    turns.write_text("\n".join(map(json.dumps, rows)), "utf-8")
+    assert own_log.look_back(turns) == 1 and own_log.files[0]["path"].endswith("jog.txt") and own_log.look_back(turns) == 0
