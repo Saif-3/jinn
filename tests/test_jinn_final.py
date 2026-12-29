@@ -596,3 +596,45 @@ def test_whether_something_is_open_comes_from_the_windows_themselves(tmp_path, m
     tool, values, _ = onscreen.match(said, Files(tmp_path))
     result = asyncio.run(onscreen.is_open(Files(tmp_path), values["name"]))
     assert tool == "is_open" and result.items[1] == where and words.casefold() in onscreen.say_open(result, any("\u0980" <= c <= "\u09ff" for c in said)).casefold()
+
+
+def test_a_thing_to_remember_is_written_down():
+    """Real Live, 29 Dec 2026: “remember: cousin Mitu's wedding …” got “I've saved that”, and nothing had been saved."""
+    from jinn.brain import _KEPT, _PAST, demanded
+
+    for said in ("remember: cousin Mitu's wedding is on March 20th", "Remember: he likes tea without sugar", "মনে রেখো: মিতুর বিয়ে ২০ মার্চ", "আমার পরীক্ষার তারিখটা মনে রেখো, চৌদ্দই জানুয়ারি"):
+        assert demanded(said) == {"remember"} and not _PAST.search(said), said
+    assert _KEPT.search("Got it — I've saved that") and _PAST.search("do you remember my exam?")
+    assert demanded("do you remember my exam?") != {"remember"} and demanded("আমার পরীক্ষা কবে, মনে আছে?") != {"remember"}
+
+
+def test_what_is_said_in_live_is_kept(tmp_path, monkeypatch):
+    """29 Dec 2026: "it will not forget what was said in Live, will it?" It did: only what went through Jinn's tools was kept."""
+    from jinn import brain, journal, live
+    from jinn.learning import Learning
+
+    he, you = (lambda t: {"serverContent": {"inputTranscription": {"text": t}}}), (lambda t: {"serverContent": {"outputTranscription": {"text": t}}})
+    over, cut = {"serverContent": {"turnComplete": True}}, {"serverContent": {"interrupted": True}}
+    kept = []
+    ear = live.Heard(lambda a, b: kept.append((a, b)))
+    for said in (he("How are "), he("you?"), you("Fine, "), you("and you?"), over):
+        ear.hear(said)
+    assert kept == [("How are you?", "Fine, and you?")]
+    for said in (he("Tell me a story"), you("Once there was"), he("no, a short one"), cut, you("A fox slept."), over):  # he speaks into it
+        ear.hear(said)
+    assert kept[1:] == [("Tell me a story", "Once there was"), ("no, a short one", "A fox slept.")]
+    for said in (he("open my"), {"toolCall": {"functionCalls": []}}, he(" folder"), over, you("It is open."), over):  # Jinn keeps that itself
+        ear.hear(said)
+    for said in (he("And what"), cut, he(" is new?"), you("Nothing."), {"serverContent": {"outputTranscription": {"text": " Really."}, "turnComplete": True}}):
+        ear.hear(said)
+    ear.hear(he("bye")), ear.hear(you("See you"))
+    ear.close()
+    assert kept[3:] == [("And what is new?", "Nothing. Really."), ("bye", "See you")]
+
+    monkeypatch.setattr(journal, "JOURNAL", journal.Journal(tmp_path / "journal"))
+    mind = brain.Brain(Learning(tmp_path / "learned"))
+    talk = mind.session("page")
+    mind.overheard("My cousin is called Mitu", "A nice name")
+    assert talk.turns[-1].user == "My cousin is called Mitu"  # known at once, also with Live off
+    again = brain.Brain(Learning(tmp_path / "learned"))  # and after a new start
+    assert again.session("page").turns[-1].reply == "A nice name" and again.learning.history(find="mitu")["turns"]

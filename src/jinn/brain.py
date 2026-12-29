@@ -272,7 +272,7 @@ def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
 
 _SEVERAL = re.compile(_nfc(r"(?i)তারপর|এরপর|দুই(?:টা|টি|টো)|তিন(?:টা|টি)|চার(?:টা|টি)|\b(?:then|two|three|four|both|each)\b"))
 _LEAK = re.compile(r"^\s*(?:I am|I'm|আমি) (?:Nemotron|নেম[\w\u0980-\u09ff]*)[^.।\n]{0,30}[.।]\s*|^\s*বাংলা(?:য়| ভাষায়)? উত্তর[^।\n]{0,40}(?:অনুমোদিত|দেওয়া হলো|দিচ্ছি)।\s*|\s*\((?:Reply|Answer|Write) in (?:natural )?(?:Bengali|English)[^)]*\)")
-_PAST = re.compile(_nfc(r"(?i)\b(did|done|have you|has|earlier|before|previous(?:ly)?|last|repeat|again|what (?:were|was)|remember)\b|করেছ|করলা|করলে|কী কর|কি কর|আগে|আবার বল|বলছ|বলেছ"))
+_PAST = re.compile(_nfc(r"(?i)\b(did|done|have you|has|earlier|before|previous(?:ly)?|last|repeat|again|what (?:were|was)|you (?:still )?remember)\b|করেছ|করলা|করলে|কী কর|কি কর|আগে|আবার বল|বলছ|বলেছ"))
 # "I opened it" without having called anything: the most annoying mistake of all.
 _CLAIM = re.compile(
     _nfc(
@@ -385,7 +385,8 @@ def hint(picks: list[tuple[str, float]]) -> str:
 _DEMANDS = [
     (re.compile(_nfc(pattern), re.I), names)
     for pattern, names in (
-        (r"^(?!.*(?:do|did|can|will) you remember)(?:.{0,60}\b)?(?:remember|keep in mind|do ?n['’]?o?t forget|note down)[, ]+(?:that|this|it|my|i)\b|, ?remember\b|\bremember (?:that|this|it)[.! ]*$|মনে রাখ(?:ো|বা|বে|বেন|ুন|িও|িয়ো)|\bmone rakh(?:o|ba|ben|io)\b", {"remember"}),
+        (r"^\W*(?:please |জিন,? )?(?:remember|note|মনে রেখো|মনে রাখো|মনে রাখুন) ?[:：]", {"remember"}),  # so Live hands it on
+        (r"^(?!.*(?:do|did|can|will) you remember)(?:.{0,60}\b)?(?:remember|keep in mind|do ?n['’]?o?t forget|note down)[, ]+(?:that|this|it|my|i)\b|, ?remember\b|\bremember (?:that|this|it)[.! ]*$|মনে রাখ(?:ো|বা|বে|বেন|ুন|িও|িয়ো)|মনে রেখ(?:ো|েন)(?![\u0980-\u09ff])|\bmone rakh(?:o|ba|ben|io)\b", {"remember"}),
         # He tells something new about what is known, without the word “remember”: it was only answered with “Got it” and lost.
         (r"^(?!.*\?)\W*(?:(?:jinn|hey|ok|listen|by the way|so|actually|no|and|now)[, ]+)*(?:my|our)\b.{2,70}\b(?:(?:was|is|has been|got|have been|were|are) (?:now )?(?:moved|changed|shifted|postponed|rescheduled|cancelled|canceled|brought forward)|is now|are now|will now be)\b"
          r"|^(?!.*\?)\W*(?:(?:jinn|hey|ok|listen|by the way|so|actually)[, ]+)*my (?:\w+['’]?s? ){0,2}(?:name|birthday|exam|phone number|address|favou?rite \w+|school|college|university|roll(?: number)?|blood group|brother|sister|mother|father|wife|friend|channel|teacher)(?: \w+){0,3} (?:is|are|was born)\b(?! (?:not )?(?:open|slow|broken|loud|playing|stuck|where|there|coming|calling|here))"
@@ -537,6 +538,18 @@ class Brain:
         while len(self.sessions) > MAX_SESSIONS:
             self.sessions.popitem(last=False)
         return session
+
+    def overheard(self, he: str, you: str) -> None:
+        """What was said in Live without any work for Jinn. It is kept like every other talk, and the talk that is open
+        knows of it at once, also after Live was switched off."""
+        for session in list(self.sessions.values())[-1:]:
+            session.turns.append(Turn(he, you, False))
+            del session.turns[:-MAX_TURNS]
+        try:
+            journal.JOURNAL.turn(he, you, [], 0)
+            self.learning.record(uuid.uuid4().hex, he, you, "gemini", [])
+        except OSError as exc:
+            print(f"Jinn: a line of Live was not kept: {exc}", flush=True)
 
     async def answer(
         self, name: str, text: str, emit: Emit, ask: Ask, offline: bool = False, deep: bool = False, spoken: bool = False, local_model: str = "", other: str = "", bench: dict | None = None, prefer: str = ""

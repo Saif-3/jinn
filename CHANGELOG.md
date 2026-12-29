@@ -13,6 +13,7 @@ Everything of Beta 11 was tried for real, and what was broken there is mended. H
 - **“It is open” is said only after a look.** After opening a program, file, folder or page Jinn looks at the list of windows: is it there, large enough, in front? If not it says so. “Is KCalc open?” is answered from that list: in front, behind which window, in the taskbar, or not at all.
 - **One mouth.** The voice of this computer and the voice of Live no longer speak at the same time (measured: 1.8 seconds together before, none now).
 - **Pictures** out of words also without a graphics card, online and free (Pollinations).
+- **What is said in Live is kept** like every other talk, on this computer, and Live gets the last sixteen turns of a day and a half when it begins. What he tells about himself goes into the memory also without “remember”. “remember: …” was answered with “saved” and not saved; mended.
 - “What time is chemistry in my timetable?” no longer gets the time of day, and “my exam was moved to …” is kept without the word “remember”.
 
 ## Beta 11, 29 December 2026

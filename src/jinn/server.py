@@ -675,7 +675,7 @@ async def _school(request: web.Request) -> web.Response:
 async def _live(request: web.Request) -> web.StreamResponse:
     from jinn import live
 
-    return await live.serve(request, request.app[_STATE].brain.learning)
+    return await live.serve(request, request.app[_STATE].brain)
 
 
 async def _tunnel(request: web.Request) -> web.Response:
