@@ -601,6 +601,62 @@ body.gliding :is(#lens, #paper, #tree, #gallery, #sculpt, #coach) { transition: 
 .glass > header > b { flex: 1; font-size: 19px; font-weight: 620; }
 [data-shape="small"] :is(.glass.room, #sculpt, #coach, #yard, #facing) { display: none; }
 
+/* What lies ahead: the card when something is set, the tags at the clock, and what comes forward when it is due. */
+#setcard { position: fixed; z-index: 60; left: 50%; bottom: calc(var(--base) + 120px); display: flex; align-items: center; gap: 22px; max-width: min(560px, 90vw); padding: 20px 30px 20px 22px; border-radius: 18px; background: #0b1f40; color: #fff; box-shadow: 0 30px 90px #00030acc, inset 0 0 0 1px color-mix(in srgb, var(--hue) 45%, transparent); transform: translate(-50%, 0); }
+#setcard .words { display: grid; gap: 5px; min-width: 0; }
+#setcard b { font-size: 20px; font-weight: 620; line-height: 1.3; overflow-wrap: anywhere; }
+#setcard strong { color: var(--hue); font-size: 25px; font-weight: 640; font-variant-numeric: tabular-nums; }
+#setcard small { color: #b4cbe8; font-size: 14.5px; }
+.dial { flex: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.dial .mark { stroke: #6f8fb8; stroke-width: 1.6; }
+.dial .way { stroke: #ffffff14; stroke-width: 6; }
+.dial .arc { stroke: var(--hue); stroke-width: 6; }
+.dial .hand { stroke: #fff; stroke-width: 3.4; }
+.dial svg { stroke: var(--hue); stroke-width: 1.8; fill: none; }
+#tags { position: fixed; z-index: 21; right: 24px; bottom: calc(var(--base) + 8px); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+#tags[hidden] { display: none; }
+#tags button { border: 0; cursor: pointer; font: 500 14.5px/1.2 var(--ui); }
+#tags .tag { position: relative; display: flex; align-items: center; gap: 8px; max-width: 290px; padding: 8px 13px 8px 10px; border-radius: 11px; background: #0b1f40e6; color: #eaf3ff; box-shadow: inset 3px 0 0 var(--hue); }
+#tags .tag:hover, #tags .more:hover { background: #15325f; }
+#tags .tag svg { flex: none; stroke: var(--hue); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#tags .tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tags .tag small { flex: none; color: #b4cbe8; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+#tags .tag.going::after { content: ""; position: absolute; left: 30px; right: 10px; top: 50%; height: 2px; border-radius: 1px; background: #fff; transform-origin: left; animation: strike 0.32s ease-out both; }
+@keyframes strike { from { transform: scaleX(0); } }
+#tags .more { padding: 5px 11px; border-radius: 9px; background: none; color: #b4cbe8; }
+#tags button:focus-visible, #agenda button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.dust { position: fixed; z-index: 61; pointer-events: none; }
+.dust i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0; }
+#ringing { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: #01040bcc; }
+#ringing .call { display: grid; justify-items: center; gap: 13px; width: min(560px, 92vw); padding: 40px 38px 32px; border-radius: 26px; background: #0b1f40; color: #fff; text-align: center; box-shadow: 0 50px 140px #000308, inset 0 0 0 1.5px color-mix(in srgb, var(--hue) 55%, transparent); }
+#ringing .call:focus { outline: none; }
+#ringing .round { position: relative; display: grid; place-items: center; width: 132px; height: 132px; margin-bottom: 4px; border-radius: 50%; background: var(--hue); }
+#ringing .round i { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 3px var(--hue); animation: spread 2.4s ease-out infinite; }
+#ringing .round i:nth-child(2) { animation-delay: 0.5s; } #ringing .round i:nth-child(3) { animation-delay: 1s; }
+@keyframes spread { from { transform: none; opacity: 0.8; } to { transform: scale(1.9); opacity: 0; } }
+#ringing .bell { stroke: #07172f; stroke-width: 1.7; fill: none; stroke-linecap: round; stroke-linejoin: round; transform-origin: 50% 12%; animation: swing 1.2s ease-in-out infinite; }
+@keyframes swing { 0%, 60%, 100% { transform: none; } 10% { transform: rotate(17deg); } 22% { transform: rotate(-15deg); } 34% { transform: rotate(10deg); } 46% { transform: rotate(-6deg); } }
+#ringing time { color: var(--hue); font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#ringing b { font-size: 31px; font-weight: 660; line-height: 1.28; overflow-wrap: anywhere; }
+#ringing p { max-width: 46ch; margin: 0; color: #b9d0ec; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+#ringing .late { color: #ffd9a0; }
+#ringing .ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
+#agenda { position: fixed; z-index: 25; right: 24px; bottom: calc(var(--base) + 12px); width: min(430px, 92vw); max-height: calc(100vh - var(--base) - 40px); overflow-y: auto; padding: 16px 18px 18px; border-radius: 16px; background: #0a1b36; color: #fff; box-shadow: 0 40px 110px #00030ad9, inset 0 0 0 1px #7cd8ff33; }
+#agenda header { display: flex; align-items: center; justify-content: space-between; }
+#agenda h3 { margin: 0; font-size: 19px; font-weight: 640; }
+#agenda p { color: #b9d0ec; font-size: 15.5px; line-height: 1.5; }
+#agenda ul { display: grid; gap: 7px; margin: 10px 0 0; padding: 0; list-style: none; }
+#agenda li { display: flex; align-items: center; gap: 11px; padding: 9px 8px 9px 12px; border-radius: 11px; background: #10274c; transition: opacity 0.4s; }
+#agenda li > svg { flex: none; stroke: var(--hue); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#agenda li .words { flex: 1; display: grid; min-width: 0; }
+#agenda li b { font-size: 16px; font-weight: 580; overflow-wrap: anywhere; }
+#agenda li small { color: #b4cbe8; font-size: 13.5px; overflow-wrap: anywhere; }
+#agenda .tick { flex: none; width: 23px; height: 23px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1.8px var(--hue); cursor: pointer; }
+#agenda .tick:hover { background: color-mix(in srgb, var(--hue) 40%, transparent); }
+#agenda li.done { opacity: 0.4; } #agenda li.done .tick { background: var(--hue); } #agenda li.done b { text-decoration: line-through; }
+[data-shape="small"] :is(#tags, #agenda, #setcard) { display: none; }
+@media (prefers-reduced-motion: reduce) { #ringing .round i, #ringing .bell { animation: none; } }
+
 /* The tree: limbs that grow thinner from fork to fork, and what a branch says at the side. */
 #tree { padding-bottom: 14px; }
 #tree header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

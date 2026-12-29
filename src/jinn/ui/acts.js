@@ -860,6 +860,16 @@
       for (const side of [-1, 1]) g.line([[0, -44], [side * 60, -50], [side * 60, 42], [0, 48]], ICE, 2.4, 0.9, true);
       for (let i = 0; i < 5; i++) { const on = clamp(c - i), x = i % 2 ? 12 : -50, y = -30 + floor(i / 2) * 24; g.box(x, y, 11, 11, 3, { fill: MINT, stroke: MINT, wide: 1.6, alpha: on, inside: 0.4 }), g.line([[x + 17, y + 6], [x + 17 + 20 * on, y + 6]], SNOW, 3, on); }
     },
+    set_reminder(g, t, e) { // the hand goes round to the hour, and a bell is hung there
+      const c = e ? 1 : smooth(span((t % 2.6) / 2.6, 0.1, 0.8)), a = -PI / 2 + c * 4.1;
+      for (let i = 0; i < 12; i++) { const w = (i / 12) * TAU; g.line([[cos(w) * 52, sin(w) * 52], [cos(w) * (i % 3 ? 57 : 60), sin(w) * (i % 3 ? 57 : 60)]], MIST, 2, 0.8); }
+      const way = Array.from({ length: 30 }, (_, i) => { const w = -PI / 2 + (i / 29) * c * 4.1; return [cos(w) * 44, sin(w) * 44]; });
+      g.line(way, SUN, 5, 0.95), g.line([[0, 0], [cos(a) * 34, sin(a) * 34]], SNOW, 4), g.node(0, 0, 4, SNOW), g.node(cos(a) * 44, sin(a) * 44, 6 + 3 * c, SUN), g.glow(cos(a) * 44, sin(a) * 44, 22, SUN, 0.6 * c);
+    },
+    agenda(g, t, e) { // a list, and one after the other gets its tick
+      const n = e ? 4 : floor((t * 1.3) % 5);
+      for (let i = 0; i < 4; i++) { const y = -39 + i * 26, on = i < n; g.ring(-46, y, 8, on ? MINT : ICE, 2.4, 0.95), on && g.node(-46, y, 4.5, MINT), g.line([[-26, y], [30 + (i % 2) * 18, y]], on ? MIST : SNOW, 4, on ? 0.5 : 0.95); }
+    },
     my_patterns(g, t, e) { // the same way, walked day after day, becomes a path
       const c = e ? 1 : span((t % 3) / 3, 0.05, 0.85);
       for (let day = 0; day < 4; day++) {

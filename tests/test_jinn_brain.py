@@ -476,6 +476,15 @@ def test_telling_what_was_done_before_is_no_false_claim(monkeypatch, tmp_path, h
     assert text_of(events) == "I opened Firefox before." and len(models.sent_online) == 1
 
 
+def test_a_reminder_that_was_only_claimed_is_really_set(monkeypatch, tmp_path, home):
+    from jinn import agenda
+
+    monkeypatch.setattr(agenda, "AGENDA", agenda.Agenda(tmp_path / "agenda.json"))
+    _, events, _, _ = talk(monkeypatch, tmp_path, home, ["I've set a reminder for tomorrow at 11 to go to the bank."], [], "tomorrow at 11 I have to be at the bank")
+    (row,) = agenda.AGENDA.open()
+    assert "bank" in row["text"] and "tomorrow at 11:00 AM" in text_of(events)
+
+
 def test_what_was_read_can_be_repeated_by_the_online_brain(monkeypatch, tmp_path, home):
     models, events, _, _ = talk(
         monkeypatch, tmp_path, home, [("list_folder", {"folder": "Documents"}), ("read_file", {"file": "file 1"}), "The code is in it.", f"I said {SECRET}."], [],

@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import atwork, brain_exam, branches, commands, desk, follow, hands, installer, journal, notices, onscreen, page, patterns, play, program, research, review, space, studio, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, atwork, brain_exam, branches, commands, desk, follow, hands, installer, journal, notices, onscreen, page, patterns, play, program, research, review, space, studio, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -127,6 +127,7 @@ Act
 - Do every part of the request, one tool after another, then answer. Work out sensible details yourself (a .txt ending, real content). Changes show Saif a yes/no question automatically, so do not ask first.
 - If a tool fails, read the reason and try another way. If nothing works, say plainly what stopped you and what he can do.
 - To change or add to a file that exists: edit_file. For a new file: write_file (it makes the folders too, and checks code for mistakes).
+- Alarms, timers, reminders and things to do: set_reminder with the time in his own words, and agenda to list, finish or take away. Say the day and hour exactly as the tool gives them. When he tells you of an appointment or a deadline with a day, ask once whether you should remind him.
 - Installing: install_program with the name, or with what he wants to do; it asks him itself. Never with run_command, never a file from a website.
 - A website, landing page or portfolio: make_page, and change_page to alter it. A program, script, game or small web app: write_program, and change_program to alter it. Both are tried before he sees them.
 - Where is a button, what should he click: point_at draws a ring around it. You do not need to see the screen for that; it finds the words itself.
@@ -258,6 +259,8 @@ def used_before(turn: "Turn") -> str:
 
 def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
     """The sentence for a deed that speaks for itself."""
+    if call.name in ("set_reminder", "agenda"):  # the day and the hour come from the program, never from a model
+        return agenda.SAID[""][0 if bengali else 1]
     if call.name == "remember" and result and result.items:  # the brain went on after it and wrote the fact into a file too (29 Dec 2026)
         before = next((i.removeprefix("Before: ") for i in result.items[1:] if i.startswith("Before: ")), "")
         if before:
@@ -288,6 +291,13 @@ _CLAIM = re.compile(
 )
 # “I do not keep anything from one session to the next”: it was told so in its training, and it is not true here.
 _KEPT = re.compile(_nfc(r"(?i)\bI(?:['’]ll| will) remember\b|\bI(?:['’]ve| have) (?:remembered|forgotten|noted|memori[sz]ed|saved|kept)\b|মনে রাখলাম|মনে রেখেছি|মনে রাখব|ভুলে গে(?:ছি|লাম)|নোট করেছি"))
+# “I have set a reminder”, and nothing was set: he would have missed the bank. Seen four times in twelve on 29 Dec 2026.
+_SET = re.compile(
+    _nfc(
+        r"(?i)\bI(?:['’]ll| will|['’]ve| have|['’]m going to)?(?: now| also| just)? (?:set|setting|remind|wake|alert|notify|add(?:ed)?)\b|\b(?:alarm|reminder|timer)\b.{0,40}\b(?:is|has been|are)(?: now)? set\b|^\W*(?:Noted|Reminder set|Alarm set|Timer set)\b|\bon your (?:to-?do )?list\b|\bI(?:['’]ve| have)? marked\b"
+        r"|মনে করি?য়ে (?:দেব|দিব|দিচ্ছি)|(?:ডেকে|জাগিয়ে|তুলে|জানিয়ে) (?:দেব|দিব)|ঘুম ভাঙা|ডাক দেব|ডাক দিব|ডেকে দিব|ডাকব(?![\u0980-\u09ff])|(?:অ্যালার্ম|এলার্ম|রিমাইন্ডার|টাইমার).{0,40}(?:সেট|দিয়েছি|দিলাম|রাখলাম|রেখেছি)|(?:সেট|যোগ) কর(?:েছি|লাম|া হয়েছে|ে দিয়েছি|ে দিলাম)|(?:তালিকায়|লিস্টে) (?:রাখলাম|রেখেছি|যোগ)"
+    )
+)
 _FORGETS = re.compile(
     _nfc(
         r"(?i)\bI (?:do(?:n['’]t| not)|can(?:not|['’]t| not)) (?:actually |really )?(?:remember|recall|retain|store|keep|have (?:any |a )?(?:memory|access to (?:our |your |any )?(?:past|previous|earlier)))\b.{0,60}\b(?:session|conversation|chat|past|previous|earlier|before|between|across)"
@@ -402,6 +412,7 @@ _DEMANDS = [
         (r"\b(?:what|which)(?:['’]?s| is| comes| number| letter| would)?\b.{0,30}\bnext\b.{0,60}(?:\d+\s*[,;]\s*){2}|(?:\d+\s*[,;]\s*){2,}\d*\s*(?:\?|_+|…|\.\.\.)|\b(?:find|see|what is|what['’]?s|detect) (?:the|a) (?:pattern|rule)\b.{0,40}\d|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:কী|কি|বের|খুঁজ|ধর)|(?:এরপর|এর পরে|পরের).{0,14}(?:কত|কী|কি|সংখ্যা)", {"find_pattern"}),
         (r"\blearn (?:a |this |the |my )?(?:new )?(?:pattern|rule)\b|(?:=>|->|→).{1,80}(?:=>|->|→)|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:শেখ|শিখ)", {"learn_pattern"}),
         (r"\buse (?:the |my )?(?:pattern|rule)\b|\b(?:pattern|rule) \w+ (?:for|on)\b|প্যাটার্ন(?:টা)? (?:ব্যবহার|লাগা)", {"use_pattern"}),
+        (r"^(?!.*(?:how (?:do|can|to)|কীভাবে)).*(?:\b(?:remind me|set (?:an? |the |my )?(?:alarm|timer|reminder)|wake me)\b|মনে করিয়ে দি|অ্যালার্ম (?:দাও|সেট)|\bmone koriye d)", {"set_reminder"}),
         (r"^(?!.*(?:how (?:do|can|to|should)|repair|মেরামত|did you|have you|what .{0,20}installed|is .{0,30}installed|uninstall)).*?(?:\b(?:re)?install\b|(?:ইনস্টল|ইন্সটল)\S* (?:করো|কর|করে দাও|করুন|দাও)|\b(?:instal|install|setup) (?:koro|kore dao)\b|(?:নামিয়ে|ডাউনলোড করে) (?:বসাও|বসিয়ে দাও|সেটআপ))", {"install_program"}),
         (r"\bwhat (?:did|have) you install|\bwhich programs? (?:did|have) you install|(?:কী কী|কি কি|কোন) .{0,20}(?:ইনস্টল|ইন্সটল) কর(?:েছ|লে|ছিলে)", {"installed_book"}),
         (r"\b(?:need|want|is there|which|find(?: me)?|suggest) (?:a |an |any |some |good |the |best )*(?:program|software|app)(?:s|lication)? (?:to|for|that|which|with)\b|(?:প্রোগ্রাম|সফটওয়্যার|অ্যাপ) (?:লাগবে|দরকার|আছে কি|চাই)", {"find_program"}),
@@ -609,6 +620,7 @@ class Brain:
         failed: list[str] = []
         repeats = 0
         claims_allowed = bool(_PAST.search(text))  # telling what was done before is no false claim
+        asks_back = bool(_ASKED.search(text)) or bool(re.search(_nfc(r"(?i)\b(?:did|have) you\b|করেছ"), text))  # “is my alarm set” may be answered with “it is set”
         nudge, force = "", bool(_ABOUT_FILES.search(text)) or bool(picks and picks[0][0] in TOOLS and picks[0][1] > (0.4 if len(picks) < 2 or picks[0][1] > 3 * picks[1][1] else 0.6) and picks[0][0] != "talk")  # force: it has to choose a tool now, or say that none fits
 
         if lesson := words.taught(text):
@@ -619,6 +631,8 @@ class Brain:
         else:
             quick = commands.match(text, BROWSER.on_shorts) or (commands.match(in_bangla, BROWSER.on_shorts) if in_bangla else None)
         if quick is None and (asked := journal.match(text) or (journal.match(in_bangla) if in_bangla else None)):
+            quick = commands.Quick(*asked)
+        if quick is None and (asked := agenda.match(text)):
             quick = commands.Quick(*asked)
         if quick is None and (asked := patterns.match(text) or branches.match(text) or follow.match(text)):
             quick = commands.Quick(*asked)
@@ -635,6 +649,8 @@ class Brain:
             if result.ok or result.title == "Not allowed":
                 if call.name == "find_pattern" and len(result.items) > 2:
                     reply = patterns.spoken(result, language == "bn")
+                elif call.name in ("set_reminder", "agenda"):
+                    reply = agenda.SAID[""][language != "bn"]
                 elif call.name == "is_open" and len(result.items) == 3:
                     reply = onscreen.say_open(result, language == "bn")
                 elif result.doubt:
@@ -780,7 +796,10 @@ class Brain:
                     if not ready:
                         await emit({"type": "writing"})
                         continue
-                    if not used and not nudge and (not claims_allowed and (_CLAIM.search(ready) or _KEPT.search(ready)) or _FORGETS.search(ready)):
+                    if not asks_back and _SET.search(ready) and not {"set_reminder", "agenda", "remember", "add_event"} & set(used) and (really := agenda.meant(text)):
+                        calls, held = [Call("set_reminder", really)], ""  # it says so, so it is done
+                        break
+                    if not used and not nudge and (not claims_allowed and (_CLAIM.search(ready) or _KEPT.search(ready)) or not asks_back and _SET.search(ready) or _FORGETS.search(ready)):
                         claimed, forgets = True, bool(_FORGETS.search(ready))
                         break
                     said += (ready := _LEAK.sub("", ready))
@@ -796,7 +815,9 @@ class Brain:
                                 await emit({"type": "delta", "text": held})
                         else:
                             claimed = True
-                    elif held and not used and not nudge and not calls and (not claims_allowed and (_CLAIM.search(held) or _KEPT.search(held)) or _FORGETS.search(held)):
+                    elif held and not calls and not asks_back and _SET.search(held) and not {"set_reminder", "agenda", "remember", "add_event"} & set(used) and (really := agenda.meant(text)):
+                        calls = [Call("set_reminder", really)]
+                    elif held and not used and not nudge and not calls and (not claims_allowed and (_CLAIM.search(held) or _KEPT.search(held)) or not asks_back and _SET.search(held) or _FORGETS.search(held)):
                         claimed, forgets = True, bool(_FORGETS.search(held))
                     elif held := _LEAK.sub("", held):
                         said += held

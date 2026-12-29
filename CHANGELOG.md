@@ -2,6 +2,8 @@
 
 ## Beta 14, 29 December 2026
 
+- **Alarms, reminders, timers and things to do** (agenda.py), in Bangla, English or both, without a brain and without the internet. The time is read out of his own sentence and said back in full. What “this” was is kept with it. When it is set a card shows it and flies to the clock; when it is due it comes from there to the middle of the screen, rings and is spoken, also when Jinn is small, behind another window or in the taskbar. They outlive a restart; what was missed is told at the next start.
+- **“I have set a reminder”, and nothing was set.** The online brain said so in 4 of 12 trials. Now it is really set at that moment, or it does not say it.
 - **Installing programs** (installer.py): by name, or from what he wants to do. Only from the computer's own shop (winget, pacman, Flathub), only with his yes to name, maker, source and size, and “installed” is said only when the shop and the disk both show it. What worked, what failed and why, and what he refused is kept for good and goes first the next time.
 - **The memory is stricter.** Out of his real talks Beta 13 had made facts of orders (“talk to me in English” became “his language is English”). Now only what he states about himself counts, never an order, a wish of the moment or something he sees.
 

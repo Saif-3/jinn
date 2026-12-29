@@ -201,6 +201,9 @@ class Window(QWebEngineView):
         elif what == "up":
             if self.isMinimized() or not self.isVisible():
                 self.called()
+        elif what == "front":  # an alarm rings: in front of whatever he does, and never hidden by it
+            if self.isMinimized() or not self.isVisible() or not self.isActiveWindow():
+                self.called()
         elif what == "paste":
             self.paste()
         elif what == "again":  # another way of drawing: start.py opens the window once more
@@ -497,6 +500,8 @@ def main() -> int:
                         return
                 elif wish.get("what") == "come":
                     view.called()
+                elif wish.get("what") == "front":
+                    view.obey(wish)
                 elif wish.get("what") == "act":
                     acts.show(wish)
 

@@ -563,6 +563,7 @@
         if (event.show?.live !== undefined) (settings.live = event.show.live), talk && setTimeout(() => (stopTalk(), setTimeout(startTalk, 500)), 4200);
         if (event.show?.eyes !== undefined) showEyes(event.show.eyes);
         if (event.show?.gallery) setTimeout(() => rooms.gallery.open(event.show.gallery), 350);
+        if (event.show?.agenda) window.jinn.agenda.did(event.show.agenda);
         if (event.show?.tree) setTimeout(() => rooms.tree.open(event.show.tree), 350);
         if (event.show?.look) setTimeout(() => board.show(event.show.look), 350);
         if (event.show?.sculpt) look("bench", true).then(() => rooms.sculpt.open(event.show.sculpt));
@@ -1475,7 +1476,7 @@
   const almanac = (() => {
     const box = h("section", { id: "day", class: "surface", "aria-label": "Calendar", hidden: "" });
     page.append(box);
-    let month = new Date(), chosen = "", days = {}, timer = null;
+    let month = new Date(), chosen = "", days = {};
     const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     async function open() {
       month = new Date(), chosen = key(month);
@@ -1499,25 +1500,14 @@
       box.replaceChildren(
         h("header", null, h("h3", null, month.toLocaleDateString([], { month: "long", year: "numeric" })), h("span", null, h("button", { "aria-label": "Month before", onclick: go(-1) }, "‹"), h("button", { "aria-label": "Next month", onclick: go(1) }, "›"))),
         h(".month", null, ...["S", "M", "T", "W", "T", "F", "S"].map((d) => h("i", null, d)), ...cells.map((d) => { const k = key(d); return h("button", { class: [d.getMonth() !== month.getMonth() && "out", k === now && "today", days[k] && "some"].filter(Boolean).join(" "), "aria-pressed": String(k === chosen), "aria-label": d.toDateString(), onclick: () => ((chosen = k), draw()) }, d.getDate()); })),
-        h(".what", null, h("b", null, picked.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })), h("p", null, one ? `Jinn kept ${one.notes} new notes and passed ${one.passed} of ${one.passed + one.failed} lessons.` : picked > new Date() ? "This day is still to come." : "Nothing was learned on this day."), one && h("button.btn.sec.sm", { onclick: () => (close(), showReport(Object.keys(days).indexOf(chosen) || -0.5)) }, "See the report")),
-        h(".timer", null, h("b", null, timer ? `Timer: ${left()}` : "Timer"), ...(timer ? [h("button", { onclick: () => (stopTimer(), draw()) }, "Stop")] : [5, 15, 25].map((n) => h("button", { onclick: () => (start(n), draw()) }, `${n} min`)))),
+        h(".what", null, h("b", null, picked.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })), ...window.jinn.agenda.on_day(picked), h("p", null, one ? `Jinn kept ${one.notes} new notes and passed ${one.passed} of ${one.passed + one.failed} lessons.` : picked > new Date() ? "This day is still to come." : "Nothing was learned on this day."), one && h("button.btn.sec.sm", { onclick: () => (close(), showReport(Object.keys(days).indexOf(chosen) || -0.5)) }, "See the report")),
+        h(".timer", null, h("b", null, "Timer"), ...[5, 15, 25].map((n) => h("button", { onclick: () => (close(), window.jinn.agenda.timer(n)) }, `${n} min`))),
       );
       said(picked);
     }
-    const left = () => { const s = Math.max(0, Math.round((timer.ends - Date.now()) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-    function stopTimer() { clearInterval(timer?.beat), (timer = null), refresh(); }
-    function start(minutes) {
-      stopTimer();
-      timer = { ends: Date.now() + minutes * 60000, beat: setInterval(() => {
-        if (timer.ends > Date.now()) { const at = box.querySelector(".timer b"); if (at) at.textContent = `Timer: ${left()}`; const small_ = $("clock").querySelector("small"); if (small_) small_.textContent = `Timer ${left()}`; return; }
-        stopTimer(), box.hidden || draw();
-        note(`Your ${minutes} minutes are over.`);
-        if (voiceOn && !run && !liveSays(`His ${minutes} minutes are over.`)) { const mine = (run = { abort: new AbortController(), text: "", answered: true, rows: [] }); mine.speaker = makeSpeaker(() => run === mine && setState("speak", "Speaking")), refresh(); mine.speaker.say(`Saif, your ${minutes} minutes are over.`).then(() => run === mine && ((run = null), rest(), refresh())); }
-      }, 500) };
-    }
     document.addEventListener("pointerdown", (event) => !box.hidden && !box.contains(event.target) && !$("clock").contains(event.target) && close(), { capture: true });
     addEventListener("keydown", (event) => event.key === "Escape" && !box.hidden && (event.stopPropagation(), close()), { capture: true });
-    return { toggle: () => (box.hidden ? open() : close()), start, get timer() { return Boolean(timer); } };
+    return { toggle: () => (box.hidden ? open() : close()) };
   })();
   /** Three ways to look at his space. */
   /** The computer itself: its system, and every disk and stick that is in it now. Pressing one opens it. */
@@ -1563,6 +1553,7 @@
     along = now.on;
     scene.mark("look", along);
     showEyes(now.eyes, now.sees);
+    window.jinn.agenda.changed(now.agenda);
     if (now.hands) followHands();
     for (const text of [...now.tips.map((tip) => tip.text), ...now.news.map((one) => one[lastLanguage === "-bn" ? "bn" : "en"])]) {
       if (run) break; // never into another answer
@@ -1868,7 +1859,7 @@
   function tick() {
     const now = new Date();
     const power = grown && tick.battery ? ` ${tick.battery}` : tick.battery || "";
-    if (!almanac.timer) $("clock").replaceChildren(now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), h("small", null, `${now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}${power && `, ${power.trim()}`}`));
+    $("clock").replaceChildren(now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), h("small", null, `${now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}${power && `, ${power.trim()}`}`));
     clearTimeout(tick.next);
     tick.next = setTimeout(tick, 60050 - (Date.now() % 60000));
     if (!document.hidden) fetch("/api/vitals").then((r) => r.json()).then((v) => {
@@ -4438,7 +4429,7 @@
     bn: () => lastLanguage === "-bn", known: () => (person = { ...person, learned: true, on: true, who: "owner" }), say: speakAlone,
   };
   page.insertBefore(inside.keys, $("corner")), page.insertBefore(inside.bar, $("corner")), (inside.bar.hidden = true);
-  rooms.give(tools), coach.give(tools);
+  rooms.give(tools), coach.give(tools), window.jinn.agenda.give(tools);
   build();
   if (recall("jinn.panel", "")) page.classList.add("talking");
   scene.bare(); // its body are the rings now; the glass is gone

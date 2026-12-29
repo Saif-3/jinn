@@ -1,0 +1,691 @@
+"""Alarms, timers, reminders and his list of things to do.
+
+He asked for it on 29 Dec 2026: “why can it not do the simple things”. So they need no brain and no internet: the time is
+read here out of his own sentence, in Bangla, English or both, and the answer always says the full day and hour, so that a
+time that was understood wrongly is noticed at once and not when it is too late.
+
+What he said is kept with it, and when he says “this” or “that”, also what he was speaking about and which window lay before
+him: a reminder that only says “do it” helps nobody. What repeats comes again; what was due while the computer was off is
+told at the next start. It can only ring while Jinn runs and the computer is awake.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import time
+import unicodedata
+import uuid
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from .system import door, machine, place
+from .tools import TOOLS, Files, Result, Tool, ToolError
+
+FILE = place.DATA / "agenda.json"
+_nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
+_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+_BN_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
+
+# ── Reading a time out of a sentence ──────────────────────────────────────
+
+_NUMBERS = {_nfc(k): v for k, v in {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "twenty five": 25, "thirty": 30, "forty": 40, "forty five": 45, "fifty": 50,
+    "এক": 1, "একটা": 1, "দুই": 2, "দুইটা": 2, "দুটো": 2, "দু": 2, "তিন": 3, "তিনটা": 3, "চার": 4, "চারটা": 4, "পাঁচ": 5, "পাঁচটা": 5, "ছয়": 6, "ছয়টা": 6, "সাত": 7, "সাতটা": 7, "আট": 8, "আটটা": 8, "নয়": 9, "নয়টা": 9, "দশ": 10, "দশটা": 10, "এগারো": 11, "এগারোটা": 11, "বারো": 12, "বারোটা": 12, "পনেরো": 15, "বিশ": 20, "কুড়ি": 20, "পঁচিশ": 25, "ত্রিশ": 30, "তিরিশ": 30, "চল্লিশ": 40, "পঁয়তাল্লিশ": 45, "পঞ্চাশ": 50,
+    "ek": 1, "dui": 2, "tin": 3, "char": 4, "pach": 5, "choy": 6, "sat": 7, "shat": 7, "aat": 8, "noy": 9, "dosh": 10, "egaro": 11, "baro": 12, "ponero": 15, "bish": 20, "trish": 30,
+}.items()}  # fmt: skip
+_DAYS = [
+    ("monday", "mon", "সোমবার", "shombar", "sombar"), ("tuesday", "tue", "মঙ্গলবার", "mongolbar"), ("wednesday", "wed", "বুধবার", "budhbar"), ("thursday", "thu", "বৃহস্পতিবার", "brihospotibar"),
+    ("friday", "fri", "শুক্রবার", "shukrobar", "sukrobar"), ("saturday", "sat", "শনিবার", "shonibar", "sonibar"), ("sunday", "sun", "রবিবার", "robibar"),
+]  # fmt: skip
+_MONTHS = [
+    ("january", "jan", "জানুয়ারি", "জানুয়ারী"), ("february", "feb", "ফেব্রুয়ারি", "ফেব্রুয়ারী"), ("march", "mar", "মার্চ"), ("april", "apr", "এপ্রিল"), ("may", "মে"), ("june", "jun", "জুন"), ("july", "jul", "জুলাই"),
+    ("august", "aug", "আগস্ট"), ("september", "sep", "sept", "সেপ্টেম্বর"), ("october", "oct", "অক্টোবর"), ("november", "nov", "নভেম্বর"), ("december", "dec", "ডিসেম্বর"),
+]  # fmt: skip
+_B, _E = r"(?<![\w\u0980-\u09ff])", r"(?![\w\u0980-\u09ff])"
+_N = r"(\d+(?:\.\d+)?|" + "|".join(sorted((re.escape(k) for k in _NUMBERS), key=len, reverse=True)) + r"|an?|half an?|half|আধা|আধ|দেড়|আড়াই|adha|der|arai)"
+_UNIT = r"(seconds?|secs?|minutes?|mins?|minit|hours?|hrs?|days?|weeks?|সেকেন্ড|মিনিট|ঘণ্টা|ঘন্টা|দিন|সপ্তাহ|ghonta|ghanta|din|shoptah)"
+_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
+_PART = {  # part of the day: words, and the hour that it means when none is said
+    "dawn": (r"dawn|ভোর(?:ে|বেলা)?|bhor(?:e|bela)?", 5), "morning": (r"(?:in the |this )?morning|সকাল(?:ে|বেলা)?|(?:shokal|sokal)(?:e|bela)?", 8), "noon": (r"(?:at )?(?:noon|midday)|দুপুর(?:ে|বেলা)?|dupur(?:e|bela)?", 13),
+    "afternoon": (r"(?:in the |this )?afternoon|বিকা?ল(?:ে|বেলা)?|বিকেল(?:ে|বেলা)?|bik[ae]l(?:e|bela)?", 16), "evening": (r"(?:in the |this )?evening|সন্ধ্যা(?:য়|বেলা)?|সন্ধে(?:য়|বেলা)?|(?:shondha|sondha)(?:y|i|bela)?", 19), "night": (r"(?:at |to)?night|রাত(?:ে|্রে)?|raat(?:e)?|rat(?:e)?", 21),
+}  # fmt: skip
+
+
+def _unit(word: str) -> str:
+    word = word.casefold()
+    if word.startswith(("sec", _nfc("সে"))):
+        return "s"
+    if word.startswith(("min", _nfc("মি"))):
+        return "m"
+    if word.startswith(("h", "gh", _nfc("ঘ"))):
+        return "h"
+    return "d" if word.startswith(("d", _nfc("দ"))) else "w"
+
+
+def _number(word: str) -> float:
+    word = _nfc(word.casefold().strip())
+    fixed = {"a": 1, "an": 1, "half": 0.5, "half a": 0.5, "half an": 0.5, _nfc("আধা"): 0.5, _nfc("আধ"): 0.5, "adha": 0.5, _nfc("দেড়"): 1.5, "der": 1.5, _nfc("আড়াই"): 2.5, "arai": 2.5}
+    return fixed[word] if word in fixed else _NUMBERS[word] if word in _NUMBERS else float(word)
+
+
+class When:
+    """What a sentence says about time, and what is left of it without that."""
+
+    def __init__(self, at: datetime | None = None, repeat: str = "", rest: str = "", sure: bool = True, span: float = 0):
+        self.at, self.repeat, self.rest, self.sure = at, repeat, rest, sure
+        self.event: datetime | None = None  # when the thing itself is, and he wants to hear of it before
+        self.span = span  # seconds, when he said how long and not at which hour
+
+
+_AHEAD = re.compile(
+    _nfc(
+        rf"(?i)(?:(?P<day>(?:on |in )?the (?:day|evening|night) before|(?:এর |তার )?আগের (?:দিন|রাত)\S*(?: (?:সকাল|দুপুর|বিকা?ল|বিকেল|সন্ধ্যা|রাত)\S*)?|ager (?:din|rat)\w*(?: (?:sokal|shokal|bikal|bikel|sondha|rat)\w*)?)"
+        rf"|{_B}{_N} ?{_UNIT}(?:ের|er)? (?:before(?:hand)?|earlier|ahead|in advance|আগে|age)(?: (?:it|that|থেকে))?)(?:ই)?{_E}"
+    )
+)
+
+
+def when(text: str, now: datetime | None = None, alarm: bool = False) -> When:
+    """Reads the time, also “my meeting is on Friday at 10, remind me the evening before”."""
+    text = _nfc(text)
+    m = _AHEAD.search(text.translate(_DIGITS))
+    event = _read(text[: m.start()] + " " + text[m.end() :], now, alarm) if m else None
+    if not m or not event or not event.at or event.span:
+        return _read(text, now, alarm)
+    if m["day"]:
+        part = m["day"].casefold()
+        hour = 21 if re.search(_nfc(r"রাত|night|\brat|\s?rat"), part) else 19 if re.search(_nfc(r"সন্ধ্যা|evening|sondha"), part) else 17 if re.search(_nfc(r"বিক|bik"), part) else 9
+        at = (event.at - timedelta(days=1)).replace(hour=hour, minute=0)
+    else:
+        found = [g for g in m.groups() if g]
+        at = event.at - timedelta(seconds=_number(found[0]) * _SECONDS[_unit(found[1])])
+    out = When(at, "", event.rest)
+    out.event = event.at
+    return out
+
+
+def _read(text: str, now: datetime | None = None, alarm: bool = False) -> When:
+    now = now or datetime.now()
+    said = _nfc(text).translate(_DIGITS)
+    low = said.casefold()
+    cut: list[tuple[int, int]] = []
+
+    def find(look: str) -> re.Match | None:
+        if m := re.search(_nfc(look), low):
+            cut.append(m.span())
+        return m
+
+    # “in ten minutes”, “১০ মিনিট পরে”, “for 5 minutes”, “এক ঘণ্টা ২০ মিনিটের টাইমার”
+    # A span of time, said in one or two parts, as something that is still to pass.
+    span = rf"{_B}{_N} ?{_UNIT}(?:ের|er)?(?:,? (?:and |আর |ar )?{_N} ?{_UNIT}(?:ের|er)?)?"
+    if m := re.search(_nfc(rf"{_B}(?:in|after|for) (?:the next )?{span[len(_B):]}|{span} (?:পরে?|বাদে?|pore?|por|bade?|later|from now|er moddhe|এর মধ্যে)|{span}(?= ?(?:timer|টাইমার))|{_B}timer (?:for |of )?{span[len(_B):]}"), low):
+        found = [g for g in m.groups() if g]
+        if len(found) >= 2 and not re.search(_nfc(r"প্রতি|every|proti"), low[max(0, m.start() - 8) : m.start()]):
+            seconds = sum(_number(found[k]) * _SECONDS[_unit(found[k + 1])] for k in range(0, len(found) - 1, 2))
+            cut.append(m.span())
+            if 0 < seconds < 400 * 86400:
+                return When(now + timedelta(seconds=seconds), "", _rest(said, cut), span=seconds)
+
+    repeat, day = "", None
+    names = {n: i for i, row in enumerate(_DAYS) for n in row}
+    week = "|".join(sorted((re.escape(_nfc(n)) for n in names), key=len, reverse=True))
+    every = rf"{_B}(?:every|each|প্রতি|proti) ?((?:(?:{week})(?:, ?| and | আর | ar )?)+){_E}|{_B}(?:on )?({week})s{_E}"
+    if m := find(every):
+        repeat = "weekly:" + ",".join(str(i) for i in sorted({names[n] for n in re.findall(_nfc(week), m[1] or m[2])}))
+    elif find(rf"{_B}(?:every ?day|daily|each day|every (?:morning|evening|night)|প্রতিদিন|রোজ|প্রতি দিন|proti ?din|roj|protidin){_E}"):
+        repeat = "daily"
+        if m2 := re.search(r"every (morning|evening|night)", low):
+            low = low.replace(m2[0], f"      {m2[1]}".ljust(len(m2[0]))[: len(m2[0])])
+    elif find(rf"{_B}(?:(?:on |every )?(?:week ?days?|working days?)|কাজের দিন(?:ে|গুলোতে)?){_E}"):
+        repeat = "weekly:0,1,2,3,6" if _bengal_week() else "weekly:0,1,2,3,4"
+
+    if find(rf"{_B}(?:day after tomorrow|(?:আগামী ?)?পরশু(?:দিন)?|porshu){_E}"):
+        day = now.date() + timedelta(days=2)
+    elif find(rf"{_B}(?:tomorrow|tmrw?|(?:আগামী ?)?কাল(?:কে|কের|ের)?|agami ?kal|kal(?:ke|ker)?){_E}"):
+        day = now.date() + timedelta(days=1)
+    elif find(rf"{_B}(?:today|আজ(?:কে|কের)?|aj(?:ke|ker)?){_E}"):
+        day = now.date()
+    elif re.search(rf"{_B}tonight{_E}", low):
+        day = now.date()
+    elif not repeat and (m := find(rf"{_B}(?:(?:on|by|next|this|coming|আগামী|এই|agami|ei) )*({week})(?:ে|e)?{_E}")):
+        ahead = (names[m[1]] - now.weekday()) % 7
+        day = now.date() + timedelta(days=ahead or 7)
+    else:
+        months = {n: i for i, row in enumerate(_MONTHS, 1) for n in row}
+        month = "|".join(sorted((re.escape(_nfc(n)) for n in months), key=len, reverse=True))
+        if m := find(rf"{_B}(?:on )?(?:the )?(\d{{1,2}})(?:st|nd|rd|th|ই|শে|লা|রা|ঠা)? (?:of )?({month})(?:,? (\d{{4}}))?{_E}|{_B}(?:on )?({month}) (\d{{1,2}})(?:st|nd|rd|th)?(?:,? (\d{{4}}))?{_E}"):
+            number, name, year = (m[1], m[2], m[3]) if m[1] else (m[5], m[4], m[6])
+            try:
+                day = now.date().replace(year=int(year or now.year), month=months[name], day=int(number))
+            except ValueError:
+                day = None
+            if day and not year and day < now.date():
+                day = day.replace(year=now.year + 1)
+        elif m := find(rf"{_B}(?:on |by )?(?:the (\d{{1,2}})(?:st|nd|rd|th)|(\d{{1,2}}) ?(?:ই |শে )?(?:তারিখ(?:ে)?|tarikhe?)){_E}"):  # the next 5th
+            for ahead in range(1 if int(m[1] or m[2]) == now.day else 0, 63):
+                if (now.date() + timedelta(days=ahead)).day == int(m[1] or m[2]):
+                    day = now.date() + timedelta(days=ahead)
+                    break
+
+    part = ""
+    for name, (look, _) in _PART.items():
+        if find(rf"{_B}(?:{look}){_E}"):
+            part = name
+            break
+    if not part and re.search(rf"{_B}tonight{_E}", low):
+        find(rf"{_B}tonight{_E}")
+        part = "night"
+
+    hour = minute = None
+    half = ""
+    clock = r"(?:o'?clock|টা(?:য়|র সময়|র দিকে|র)?|ta(?:y|i|r shomoy)?|তা(?:য়)?)"
+    word = "|".join(sorted((re.escape(k) for k, v in _NUMBERS.items() if v <= 12), key=len, reverse=True))
+    if m := find(rf"{_B}(?:at |by |around |@ ?)?(\d{{1,2}})[:.](\d{{2}}) ?(a\.?m\.?|p\.?m\.?)?(?: ?{clock})?{_E}"):
+        hour, minute, half = int(m[1]), int(m[2]), (m[3] or "")[:1]
+    elif m := find(rf"{_B}(সাড়ে|sare|share|half past|সোয়া|shoya|soya|quarter past|পৌনে|poune|quarter to) ?(\d{{1,2}}|{word}) ?(a\.?m\.?|p\.?m\.?)?(?: ?{clock})?{_E}"):
+        hour, half = int(_number(m[2])), (m[3] or "")[:1]
+        kind = m[1]
+        minute = 30 if kind in (_nfc("সাড়ে"), "sare", "share", "half past") else 15 if kind in (_nfc("সোয়া"), "shoya", "soya", "quarter past") else 45
+        hour = (hour - 1) % 24 if minute == 45 else hour
+    elif m := find(rf"{_B}(?:at |by |around |@ ?)?(\d{{1,2}}|{word}) ?(a\.?m\.?|p\.?m\.?){_E}"):
+        hour, minute, half = int(_number(m[1])), 0, m[2][:1]
+    elif m := find(rf"{_B}(?:at |by |around )?(\d{{1,2}}|{word}) ?{clock}(?: (\d{{1,2}}|{'|'.join(re.escape(k) for k in _NUMBERS)}) ?(?:মিনিট(?:ে)?|minute?))?{_E}"):
+        hour, minute = int(_number(m[1])), int(_number(m[2])) if m[2] else 0
+        behind = low[m.end() :].strip()
+        if not alarm and not part and not day and not repeat and re.search(_nfc(r"(?:টা|ta)$"), m[0]) and behind and not re.match(_nfc(r"[,।.!?]|বাজ|সময়|নাগাদ|দিকে|মনে|baj|mone|nagad"), behind):
+            hour = minute = None  # “৫টা ডিম” are five eggs and not five o'clock
+            cut.pop()
+    elif m := find(rf"{_B}(?:at|by|around|@) ?(\d{{1,2}}|{word}){_E}(?! ?(?:%|percent|{_UNIT}))"):
+        hour, minute = int(_number(m[1])), 0
+    if hour is not None and (hour > 24 or minute > 59):
+        hour = None
+    if hour is None and part and (m := re.search(rf"{_B}(\d{{1,2}}){_E}", _blank(low, cut))) and int(m[1]) <= 12:  # “সকাল ৭ এ”, “rat 10”
+        hour, minute = int(m[1]), 0
+        cut.append(m.span())
+    if hour is None and part == "noon" and "noon" in low:
+        hour, minute, part, half = 12, 0, "", "p"
+    if hour is None and find(rf"{_B}(?:at )?midnight|মাঝ ?রাতে?{_E}"):
+        hour, minute, half = 12, 0, "a"
+
+    rest = _rest(said, cut)
+    if hour is None and not part and not day and not repeat:
+        return When(None, "", rest)
+    said_hour = hour is not None
+    if hour is None:
+        hour, minute = _PART[part][1] if part else (8 if alarm else 9), 0
+        guess = True
+    elif half == "p" and hour < 12:
+        hour, guess = hour + 12, False
+    elif half == "p":
+        guess = False
+    elif half == "a":
+        hour, guess = hour % 12, False
+    elif part and hour <= 12:
+        hour, guess = _with_part(hour, part), False
+    else:
+        guess = hour <= 12 and not half and not part
+    minute = minute or 0
+    if hour == 24:
+        hour = 0
+
+    if repeat:
+        if guess and said_hour and 1 <= hour <= 4 and not alarm:
+            hour += 12
+        first = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        return When(following(first - timedelta(days=1), repeat, now), repeat, rest, not guess)
+    if day is None:  # only an hour: the next time that it comes
+        at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        ways = [at] + ([at + timedelta(hours=12)] if guess and said_hour and hour < 12 else [])
+        if guess and re.search(_nfc(r"\bwake\b|ডেকে|জাগি|তুলে|\b(?:deke|jagiye|tule)\b"), low):
+            ways = [at]  # nobody is woken at half past six in the evening
+        ways = [w + timedelta(days=1) if w <= now else w for w in ways]
+        return When(min(ways), "", rest, not guess)
+    if guess and said_hour and (1 <= hour <= (3 if alarm else 5) or day == now.date() and now.hour >= hour < 12):
+        hour += 12
+    if part == "night" and hour < 5 and said_hour:  # “tonight at 1” is after midnight
+        day += timedelta(days=1)
+    return When(datetime(day.year, day.month, day.day, hour, minute), "", rest, not guess)
+
+
+def _with_part(hour: int, part: str) -> int:
+    if part in ("dawn", "morning"):
+        return hour % 12 if hour == 12 else hour
+    if part == "noon":
+        return hour + 12 if hour < 7 else hour  # 11 and 12 at noon are what they are
+    if part in ("afternoon", "evening"):
+        return hour + 12 if hour < 12 else hour
+    return hour + 12 if 6 <= hour < 12 else 0 if hour == 12 else hour  # at night: 10 is 22, 12 is midnight, 2 is after midnight
+
+
+def _bengal_week() -> bool:
+    return time.strftime("%z") == "+0600"  # there Friday and Saturday are free
+
+
+def _blank(text: str, cut: list[tuple[int, int]]) -> str:
+    out = list(text)
+    for a, b in cut:
+        out[a:b] = " " * (b - a)
+    return "".join(out)
+
+
+def _rest(said: str, cut: list[tuple[int, int]]) -> str:
+    return " ".join(_blank(said, cut).split())
+
+
+def following(after: datetime, repeat: str, now: datetime) -> datetime:
+    """The next time of something that repeats."""
+    days = {int(d) for d in repeat.partition(":")[2].split(",") if d} or set(range(7))
+    at = after
+    for _ in range(800):
+        at += timedelta(days=1)
+        if at > now and at.weekday() in days:
+            return at
+    return at
+
+
+# ── Saying a time ─────────────────────────────────────────────────────────
+
+
+def spoken(at: datetime, bengali: bool, now: datetime | None = None) -> str:
+    now = now or datetime.now()
+    days = (at.date() - now.date()).days
+    if bengali:
+        part = "রাত" if at.hour < 4 else "ভোর" if at.hour < 6 else "সকাল" if at.hour < 12 else "দুপুর" if at.hour < 15 else "বিকাল" if at.hour < 18 else "সন্ধ্যা" if at.hour < 20 else "রাত"
+        clock = f"{at.hour % 12 or 12}টা" if not at.minute else f"{at.hour % 12 or 12}টা {at.minute} মিনিট"
+        names = ("সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার", "রবিবার")
+        day = "আজ" if days == 0 else "আগামীকাল" if days == 1 else "পরশু" if days == 2 else names[at.weekday()] if 2 < days < 7 else f"{at.day} {_MONTHS[at.month - 1][2] if len(_MONTHS[at.month - 1]) > 2 else _MONTHS[at.month - 1][-1]}"
+        return _nfc(f"{day} {part} {clock}".translate(_BN_DIGITS))
+    day = "today" if days == 0 else "tomorrow" if days == 1 else at.strftime("%A") if 1 < days < 7 else f"on {at.day} {at.strftime('%B')}"
+    return f"{day} at {at.hour % 12 or 12}:{at.minute:02d} {'AM' if at.hour < 12 else 'PM'}"
+
+
+def _repeats(repeat: str, bengali: bool) -> str:
+    if repeat == "daily":
+        return "প্রতিদিন" if bengali else "every day"
+    if repeat.startswith("weekly:"):
+        days = [int(d) for d in repeat[7:].split(",") if d]
+        return ("প্রতি " + ", ".join(_nfc(_DAYS[d][2]) for d in days)) if bengali else "every " + ", ".join(_DAYS[d][0].capitalize() for d in days)
+    return ""
+
+
+def _in(seconds: float, bengali: bool) -> str:
+    seconds = max(0, round(seconds))
+    hours, minutes = seconds // 3600, seconds % 3600 // 60
+    if seconds < 60:
+        return f"{seconds} সেকেন্ড".translate(_BN_DIGITS) if bengali else f"{seconds} seconds"
+    if bengali:
+        return " ".join(x for x in (f"{hours} ঘণ্টা" if hours else "", f"{minutes} মিনিট" if minutes else "") if x).translate(_BN_DIGITS)
+    return " ".join(x for x in (f"{hours} hour{'s' * (hours > 1)}" if hours else "", f"{minutes} minute{'s' * (minutes > 1)}" if minutes else "") if x)
+
+
+# ── The list ──────────────────────────────────────────────────────────────
+
+
+class Agenda:
+    def __init__(self, file: Path | None = None):
+        self._own = file
+        self.rev = 0
+        self.waiting: dict[str, Any] | None = None  # a reminder without a time: he was asked “when?”
+        self.told: set[str] = set()
+
+    @property
+    def file(self) -> Path:
+        return self._own or FILE
+
+    def rows(self) -> list[dict[str, Any]]:
+        try:
+            rows = json.loads(self.file.read_text("utf-8"))
+            return [r for r in rows if isinstance(r, dict) and r.get("id") and r.get("kind")] if isinstance(rows, list) else []
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError):
+            try:  # the version before the last change
+                return json.loads(self.file.with_suffix(".old").read_text("utf-8"))
+            except (OSError, ValueError):
+                return []
+
+    def save(self, rows: list[dict[str, Any]]) -> None:
+        old = [r for r in rows if r["state"] not in ("waiting", "rings")]
+        rows = [r for r in rows if r["state"] in ("waiting", "rings")] + old[-200:]
+        self.file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        draft = self.file.with_suffix(".new")
+        with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:
+            json.dump(rows, out, ensure_ascii=False, indent=1)
+            out.flush()
+            os.fsync(out.fileno())
+        if self.file.is_file():
+            os.replace(self.file, self.file.with_suffix(".old"))
+        draft.replace(self.file)
+        self.rev += 1
+
+    def add(self, kind: str, text: str, at: datetime | None, repeat: str = "", said: str = "", context: str = "") -> dict[str, Any]:
+        row = {"id": uuid.uuid4().hex[:8], "kind": kind, "text": " ".join(text.split())[:300], "at": at.timestamp() if at else None, "repeat": repeat, "made": time.time(), "said": said[:400], "context": context[:300], "state": "waiting"}
+        self.save([*self.rows(), row])
+        return row
+
+    def change(self, which: str, **what: Any) -> dict[str, Any] | None:
+        rows = self.rows()
+        row = next((r for r in rows if r["id"] == which), None)
+        if row:
+            row.update(what)
+            self.save(rows)
+        return row
+
+    def open(self) -> list[dict[str, Any]]:
+        """What still lies ahead: first by time, then the things to do without one."""
+        return sorted((r for r in self.rows() if r["state"] in ("waiting", "rings")), key=lambda r: (r["at"] is None, r["at"] or r["made"]))
+
+    def end(self, which: str, how: str) -> dict[str, Any] | None:
+        """Done, or taken away. What repeats goes on when it was only done for this time."""
+        row = next((r for r in self.rows() if r["id"] == which), None)
+        if row is None:
+            return None
+        self.told.discard(which)
+        if how == "done" and row["repeat"]:
+            at = following(datetime.fromtimestamp(row["at"]), row["repeat"], datetime.now())
+            return self.change(which, state="waiting", at=at.timestamp(), last=time.time())
+        return self.change(which, state=how, ended=time.time())
+
+    def later(self, which: str, minutes: float) -> dict[str, Any] | None:
+        self.told.discard(which)
+        row = next((r for r in self.rows() if r["id"] == which), None)
+        if row and row["repeat"]:  # the series stays as it is, and only this time comes again
+            self.end(which, "done")
+            return self.add(row["kind"], row["text"], datetime.now() + timedelta(minutes=minutes), "", row["said"], row["context"])
+        return self.change(which, state="waiting", at=time.time() + minutes * 60)
+
+    def beat(self) -> list[dict[str, Any]]:
+        """Called again and again: what is due begins to ring. Gives those that began now."""
+        now, rows, new = time.time(), self.rows(), []
+        for r in rows:
+            if r["state"] == "waiting" and r["at"] and r["at"] <= now:
+                r["state"], r["late"] = "rings", now - r["at"] > 120
+                new.append(r)
+        if new:
+            self.save(rows)
+        return new
+
+    async def keep(self) -> None:
+        """While Jinn runs. The page rings; when no page answers for some seconds, or it is only a small bar, the desktop tells it."""
+        while True:
+            await asyncio.sleep(1)
+            try:
+                self.beat()
+                for r in self.rows():
+                    if r["state"] == "rings" and r["id"] not in self.told and time.time() - r["at"] > 6:
+                        self.told.add(r["id"])
+                        door.knock({"what": "front"})  # a hidden window hardly counts the seconds any more
+                        machine.note({"alarm": "Alarm", "timer": "Timer", "reminder": "Reminder", "task": "To do"}[r["kind"]], r["text"] or "Now")
+            except (OSError, ValueError, KeyError) as exc:
+                print(f"Jinn's agenda: {type(exc).__name__}: {exc}", flush=True)
+                await asyncio.sleep(20)
+
+
+AGENDA = Agenda()
+SAID: dict[str, tuple[str, str]] = {"": ("", "")}  # the exact sentences for the last deed, in Bangla and in English
+
+
+def _tell(bn: str, en: str, title: str, show: dict | None = None, items: list[str] | None = None) -> Result:
+    SAID[""] = (_nfc(bn), en)
+    return Result(f"{en} (Say it to him with exactly this day and hour.)", title=title, items=items or [], show=show or {})
+
+
+def shown(row: dict[str, Any]) -> dict[str, Any]:
+    return {k: row.get(k) for k in ("id", "kind", "text", "at", "repeat", "said", "context", "state", "late")}
+
+
+# ── What he says ──────────────────────────────────────────────────────────
+
+_ALARM = r"alarms?|অ্যালার্ম\S*|এলার্ম\S*|অ্যালাম\S*|wake me(?: up)?|(?:আমাকে )?(?:ডেকে|জাগিয়ে|তুলে|ঘুম থেকে (?:তুলে|ডেকে)) (?:দিও|দিবা|দিয়ো|দাও|দেবে)|(?:amake )?(?:deke|jagiye|tule) (?:dio|diba|dao)"
+_ALARM += r"|(?:আমার |আমাকে )?ঘুম (?:ভাঙ|ভাঙ্গ|থেকে (?:তুল|ডেক|ডাক|জাগ|উঠা|উঠি))\S*(?: দি\S*| দাও)?|(?:amake |amar )?ghum (?:bhang|vang|theke (?:tul|dek|dak|utha))\w*(?: di\w*| dao)?"
+_TIMER = r"timers?|টাইমার\S*"
+_REMIND = r"remind(?:er)?s?(?: me)?|(?:আমাকে |আমারে )?মনে করি?য়ে? ?(?:দিও|দিবা|দিয়ো|দাও|দেবে|দিবে)|মনে করিয়ে দ\S*|রিমাইন্ডার\S*|(?:amake |amare )?mone (?:koriye|korie|kore) (?:dio|diba|dao|deo|dis)"
+_REMIND += r"|do(?: not|n['’]?t) let me forget(?: (?:to|that|about))?"
+# These mean a reminder only together with a time (and the last ones with something that has to be done).
+_SOFT = r"(?:tell) me(?= (?:to|that|when|about|at|in|on|again)\b)|(?:ping|alert|notify|warn|buzz|nudge|call) me\b|(?:আমাকে |আমারে )?(?:একটু |একটা )?ডাক (?:দিও|দিবা|দিয়ো|দিস|দাও|দেবে)|(?:amake |amare )?(?:ektu |ekta )?dak (?:dio|diba|dis|dao)|(?:আমাকে )?(?:জানিয়ে|বলে|জানাইয়া) (?:দিও|দিবা|দিয়ো|দিস)|(?:amake )?(?:janiye|bole) (?:dio|diba|dis)"
+_KEEP = r"(?:remember|keep in mind)(?: that)?|মনে রাখ\S*|মনে রেখ\S*|mone (?:rakh|rekh)\w*"
+_DUTY = r"(?:have|has|need|got|gotta|must|should)\b|(?:তে|নো) হবে|দরকার|\w+te hobe|\bdorkar"
+_TASK = r"(?:take (?:a )?note|note(?: down)?|write down)(?: that)? (?:i|we)(?: must| have to| need to| should|['’]ve got to| got to)|(?:আমার )?(?:একটা |এই )?(?:কাজ|টাস্ক)(?:টা)? (?:লিখে|নোট করে|টুকে) (?:রাখ|রেখ|নাও|নে)\S*|(?:amar )?(?:ekta |ei )?(?:kaj|task)(?:ta)? (?:likhe|note kore) (?:rakh|rekh|nao)\w*|(?:add|put|write|save|note)\b.{1,160}?\b(?:to|on|in) (?:my |the )?(?:to-?do(?: list)?|tasks?(?: list)?|list of (?:tasks|things to do)|task list|(?<=my )list)|(?:(?:add |create |make )?(?:a )?new |add (?:a )?|create (?:a )?)(?:task|to-?do)(?! list)\b|(?:কাজের|টু-?ডু|টাস্কের?) (?:তালিকা|লিস্ট)(?:য়|ে|তে)? .+?(?:যোগ|রাখ|লেখ|লিখ|বসা)\S*(?: করো| দাও)?|(?:নতুন )?টাস্ক (?:যোগ|রাখ|লেখ|লিখ|নাও)\S*(?: করো)?|\btask (?:add|jog) koro"
+_LIST = r"(?:(?:what(?:'s| is| are)?|show|tell|read|list|open)(?: me)?(?: is| are)? (?:on )?(?:all )?(?:my |the )?(?:alarms?|reminders?|timers?|to-?dos?(?: list)?|tasks?(?: list)?|agenda|things to do)(?: today| now)?|what do (?:i|we) have (?:to do |planned |on )?(?:for )?(?:today|tomorrow|tonight|this week|on \w+day)?|what do i have to do(?: today| tomorrow| on \w+day)?|what(?:'s| is) (?:on )?(?:for )?(?:my (?:plan|day|schedule) )?(?:for )?(?:today|tomorrow)|(?:আজ(?:কে|কের)?|কাল(?:কে|কের)?|আগামীকাল(?:ের)?)(?: জন্য)? (?:আমার )?(?:কী কী|কি কি|কী|কি) (?:কাজ |প্ল্যান |রিমাইন্ডার )?(?:আছে|করতে হবে|করা লাগবে)|(?:aj|ajke|kal|kalke) (?:amar )?(?:ki ki|ki) (?:kaj )?(?:ache|korte hobe)|(?:do i have|any|which) (?:any )?(?:alarms?|reminders?|tasks?)(?: do i have| set| today)?|(?:আমার )?(?:আজকের? )?(?:কী কী |কি কি |কী |কি |সব )?(?:অ্যালার্ম|এলার্ম|রিমাইন্ডার|টাস্ক|কাজের (?:তালিকা|লিস্ট)|টু-?ডু(?: লিস্ট)?)\S*(?: গুলো)? ?(?:কী কী |কি কি |কী |কি )?(?:আছে|দেখাও|বলো|দাও|খোলো)|আজ(?:কে)? (?:আমার )?(?:কী কী|কি কি|কী|কি) (?:কাজ|করতে হবে)\S*(?: আছে)?|amar (?:ki ki )?(?:kaj|task|alarm|reminder) (?:ache|dekhao))"
+_AWAY = r"(?:stop|থামা|thama|cancel|remove|delete|clear|turn off|switch off|drop|take away|forget|লাগবে না|দরকার (?:নেই|নাই)|lagbe na|dorkar (?:nai|nei)|no longer need|do(?: not|n['’]?t) need|not needed|বাতিল|মুছ|সরাও|সরিয়ে|বাদ|বন্ধ|ক্যানসেল|batil|muche|shorao|sorao|bondho|cancel)"
+_DONE = r"(?:done|finished|completed?|did|হয়ে গেছে|শেষ|করেছি|করে ফেলেছি|hoye geche|shesh|korechi)"
+_KINDS = {"alarm": _ALARM, "timer": _TIMER, "reminder": _REMIND, "task": _TASK}
+_FILL = re.compile(
+    _nfc(
+        r"(?i)^(?:(?:please|jinn|hey|bhai|bro|ভাই|ok(?:ay)?|can you|could you|will you|and|set|put|make|create|start|give me|add|new|a|an|the|to|that|for|of|about|my|me|i need|i want|জিন|আচ্ছা|একটা|একটু|আমাকে|আমারে|আমার|যে|je|করে|দাও|সেট|করো|দিও|ekta|amake|amar)(?=\s|$|[,:])[\s,:]*)+"
+        r"|(?:[\s,:]+(?:please|set|করো|কর|করে|দাও|দিও|দিবা|সেট|জন্য|জন্যে|এর|টা|টায়|এ|তে|যোগ|is|koro|dao|dio|set koro|jonno|er|e|at|on|in|to|for))+$|^[\s,:.\-“”\"']+|[\s,:.।!?\-“”\"']+$"
+    )
+)
+_THIS = re.compile(_nfc(r"(?i)\b(?:this|that|it|these|those)\b|(?:^| )(?:এটা|ওটা|এইটা|ওইটা|সেটা|এগুলো|ওগুলো|এই কাজ|ওই কাজ)\S*|\b(?:eta|ota|oita|eita|sheta)\b"))
+
+
+_ON_LIST = re.compile(
+    _nfc(
+        r"(?i)(?:add|put|write|save|note)\b (?P<a>.{1,160}?) \b(?:to|on|in) (?:my |the )?(?:to-?do(?: list)?|tasks?(?: list)?|list of (?:tasks|things to do)|task list|(?<=my )list)"
+        r"|(?:কাজের|টু-?ডু|টাস্কের?) (?:তালিকা|লিস্ট)(?:য়|ে|তে)? (?P<b>.+?) (?:যোগ|রাখ|লেখ|লিখ|বসা)\S*(?: করো| দাও)?$"
+    )
+)
+
+
+def _bare(text: str, *looks: str) -> str:
+    """What is to be done, without the words for setting it."""
+    if looks and (m := _ON_LIST.search(text)):
+        return re.sub(r"(?i)^(?:the|a|an) ", "", (m["a"] or m["b"]).strip(" ,.:“”\"'"))
+    for look in looks:
+        text = re.sub(rf"(?i){_nfc(look)}", " ", text)
+    before = None
+    while before != text:
+        before, text = text, _FILL.sub(" ", " ".join(text.split())).strip()
+    return text
+
+
+# “Remind me to turn off the stove” takes nothing away, though “turn off” stands in it.
+_ORDERS = rf"remind me|let me forget|wake me|মনে করি?য়ে ?(?:দিও|দিবা|দিয়ো|দাও|দেবে|দিবে)|mone (?:koriye|korie|kore) d|{_SOFT}"
+
+
+def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
+    """Whatever is about alarms, reminders and tasks needs no model."""
+    said = " ".join(_nfc(text).split())
+    low = said.casefold().translate(_DIGITS)
+    if not said or len(said) > 260:
+        return None
+    rings = [r for r in AGENDA.open() if r["state"] == "rings"]
+    nothing = ("", "")
+    bare = re.sub(r"[.!?।,]+", " ", low).strip()
+    if rings:
+        if m := re.fullmatch(_nfc(rf"(?:snooze|later|again|not now|পরে|আবার|একটু পরে?|pore|abar)?(?: ?(?:in |for )?{_N} ?{_UNIT}(?: ?(?:later|more|পরে?|pore?))?(?: ?(?:again|আবার|abar|মনে করিয়ে দিও|bolo|বলো))?)?"), bare):
+            if bare:
+                n = _number(m[1]) * _SECONDS[_unit(m[2])] / 60 if m[1] else 5
+                return "agenda", {"do": "later", "about": rings[0]["id"], "when": f"in {n:g} minutes"}, nothing
+        if re.fullmatch(_nfc(rf"(?:ok(?:ay)?|yes|stop|quiet|got it|thanks?(?: you)?|i(?:'m| am) up|{_DONE}|ঠিক আছে|থামো|থামাও|চুপ|আচ্ছা|বুঝেছি|উঠেছি|উঠছি|thamo|accha|thik ache)(?: (?:it|that|the alarm|now|jinn|জিন|অ্যালার্ম))*"), bare):
+            return "agenda", {"do": "done", "about": rings[0]["id"]}, nothing
+    if AGENDA.waiting and time.time() - AGENDA.waiting["asked"] < 120:
+        found = when(said, alarm=AGENDA.waiting["kind"] == "alarm")
+        if found.at and len(_bare(found.rest)) < 14:
+            w = AGENDA.waiting
+            return "set_reminder", {"kind": w["kind"], "text": w["text"], "when": said}, nothing
+    if re.fullmatch(_nfc(rf"(?:please |jinn )?{_LIST}"), bare):
+        return "agenda", {"do": "list", "about": said}, nothing
+    kind = next((k for k, look in _KINDS.items() if re.search(rf"(?i)(?<![\w\u0980-\u09ff])(?:{_nfc(look)})(?![\w])", low)), "")
+    if not kind and "?" not in said and (re.search(_nfc(_SOFT), low) or re.search(_nfc(rf"(?<!\w)(?:{_KEEP})"), low) and re.search(_nfc(_DUTY), low)) and when(said).at:
+        kind = "reminder"
+    if (away := re.search(_nfc(rf"(?<![\w\u0980-\u09ff]){_AWAY}|(?:do(?: not|n['’]?t)|stop) (?:remind|wak)"), low)) and (away.start() < 12 and not re.match("forget", away[0]) or not re.search(_nfc(_ORDERS), low)) and (kind in ("alarm", "timer", "reminder") or re.search(_nfc(r"\btasks?\b|to-?do|টাস্ক|কাজের (?:তালিকা|লিস্ট)"), low)) and AGENDA.open():
+        return "agenda", {"do": "remove", "about": said}, nothing
+    if re.search(_nfc(rf"^(?:i(?:'ve| have)? )?{_DONE}\b|{_DONE}$|mark .+ (?:as )?done"), bare) and (hit := _which(said, soft=False)) and len(hit) == 1:
+        return "agenda", {"do": "done", "about": hit[0]["id"]}, nothing
+    if not kind or re.search(_nfc(r"(?i)^(?:how|why|what|when|who|did you|is|are|does|do you)\b|^(?:কীভাবে|কিভাবে|কেন)(?= )|(?:কীভাবে|কিভাবে) |^(?:can|do) you (?!remind|set|wake|add|start|put)|\b(?:alarm|timer|reminder|task|to-?do(?: list)?) (?:app|application|program|website|web ?page|page|clock|letter|e?-?mail|message|script|sound|song|file)s?\b|(?:অ্যালার্ম|টাইমার) (?:অ্যাপ|প্রোগ্রাম)|^(?:play|open|search|find)\b"), low):
+        return None
+    return "set_reminder", {"kind": kind, "text": "", "when": said}, nothing
+
+
+def meant(text: str) -> dict[str, str] | None:
+    """A model said that it has set something, and called nothing: what he asked for, if there is a time or a duty in it."""
+    said = " ".join(_nfc(text).split())
+    if "?" in said or not (found := when(said)).at and not re.search(_nfc(_DUTY), said.casefold()):
+        return None
+    if not _bare(found.rest):
+        return None
+    return {"kind": "reminder" if found.at else "task", "text": "", "when": said}
+
+
+def _same(a: str, b: str) -> bool:
+    """The same word, also with an ending. “Landing” and “landlord” are not."""
+    a, b = sorted((a, b), key=len)
+    return a == b or len(a) > 3 and len(b) - len(a) < 4 and b.startswith(a[: max(4, len(a) - 1)])
+
+
+_SOUNDS = {c: latin for latin, group in {"k": "কখ", "g": "গঘঙ", "c": "চছ", "j": "জঝয", "t": "টঠতথৎ", "d": "ডঢদধ", "n": "ণনং", "p": "প", "f": "ফ", "b": "বভ", "m": "ম", "r": "র", "l": "ল", "s": "শষস", "h": "হ"}.items() for c in group}
+
+
+def _bones(word: str) -> str:
+    if re.search(r"[\u0980-\u09ff]", word):
+        return re.sub(r"(.)\1+", r"\1", "".join(_SOUNDS.get(c, "") for c in re.sub("য\u09bc|\u09df", "", _nfc(word))))  # য় is only a glide
+    word = word.replace("ph", "f").replace("sh", "s").replace("ch", "c").replace("kh", "k").replace("bh", "b").replace("th", "t").replace("dh", "d").replace("gh", "g").replace("z", "j").replace("v", "b")
+    return re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiouwqx\W\d]", "", word))
+
+
+def _which(about: str, soft: bool = True) -> list[dict[str, Any]]:
+    """The ones that he means: by id, by their hour, by their words, or by their kind."""
+    rows, low = AGENDA.open(), _nfc(about).casefold().translate(_DIGITS)
+    if one := [r for r in rows if r["id"] == about.strip()]:
+        return one
+    if soft and re.search(_nfc(r"(?i)\ball\b|\beverything\b|সব|\bshob\b|\bsob\b"), low):
+        kind = next((k for k, look in (("alarm", r"alarm|অ্যালার্ম|এলার্ম"), ("timer", r"timer|টাইমার"), ("reminder", r"remind|রিমাইন্ড|মনে করি"), ("task", r"task|to-?do|টাস্ক|কাজ")) if re.search(_nfc(look), low)), "")
+        return [r for r in rows if not kind or r["kind"] == kind]
+    words = lambda t: {w for w in re.findall(r"[\w\u0980-\u09ff]{2,}", _nfc(t).casefold()) if w not in _PLAIN}  # noqa: E731
+    want = words(about)
+    scored = [(sum(any(_same(w, h) for h in words(f"{r['text']} {r['context']}")) for w in want), r) for r in rows]
+    best = max((s for s, _ in scored), default=0)
+    if best:
+        hit = [r for s, r in scored if s == best]
+        return hit if soft else [r for r in hit if best * 2 >= len(words(r["text"]))]  # “I finished …” has to name most of it
+    if not soft:
+        return []
+    # “রাফি” and “rafi” are the same man: compared by their consonants.
+    bones = [(sum(any(abs(len(a) - len(b)) < 2 and min(len(a), len(b)) > 1 and (a.startswith(b) or b.startswith(a)) for b in map(_bones, words(r["text"]))) for a in map(_bones, want)), r) for r in rows]
+    if best := max((s for s, _ in bones), default=0):
+        return [r for s, r in bones if s == best]
+    found = when(about)
+    if found.at and (near := [r for r in rows if r["at"] and (t := datetime.fromtimestamp(r["at"])).minute == found.at.minute and t.hour % 12 == found.at.hour % 12]):
+        return near
+    for kind, look in (("alarm", r"alarm|অ্যালার্ম|এলার্ম"), ("timer", r"timer|টাইমার"), ("reminder", r"remind|রিমাইন্ড|মনে করি"), ("task", r"task|to-?do|টাস্ক|কাজ")):
+        if re.search(_nfc(look), low):
+            return [r for r in rows if r["kind"] == kind]
+    return []
+
+
+_PLAIN = {_nfc(w) for w in "cancel remove delete clear turn off switch the my for at in on to a an alarm alarms reminder reminders remind me timer task tasks todo list please done finished mark as is it that this and of done have did বাতিল মুছে মুছ ফেলো সরাও সরিয়ে দাও বাদ বন্ধ করো কর অ্যালার্ম অ্যালার্মটা এলার্ম রিমাইন্ডার রিমাইন্ডারটা টাইমার টাইমারটা টাস্ক টাস্কটা কাজ কাজটা আমার জন্য হয়ে গেছে শেষ করেছি টা batil koro alarm ta am pm".split()}
+
+
+async def _context(files: Any) -> str:
+    """What “this” means: what he spoke of just before, and the window before him."""
+    parts = []
+    before = [x for x in str(getattr(files, "said", "") or "").split("\n") if x.strip()]  # the last one is this very sentence
+    if len(before) > 1:
+        parts.append(f"you spoke of: {before[-2][:140]}")
+    try:
+        from .follow import _SECRET
+        from .windows import DESKTOP
+
+        front = next((w for w in await asyncio.wait_for(DESKTOP.windows(), 2) if w.front and w.app != "jinn"), None)
+        if front and front.title and not _SECRET.search(f"{front.program} {front.title}"):
+            parts.append(f"open then: {front.title[:110]}")
+    except (ToolError, OSError, asyncio.TimeoutError):
+        pass
+    return "; ".join(parts)
+
+
+async def set_reminder(files: Files, kind: str = "reminder", text: str = "", when: str = "", **_: Any) -> Result:
+    kind = next((k for k in ("alarm", "timer", "task") if k in kind.lower()), "reminder")
+    said = " ".join(when.split())
+    found = _when(said, alarm=kind == "alarm")
+    what = " ".join(text.split()) or _bare(found.rest, *(_KINDS.values()), _SOFT, *([] if kind == "task" else [_KEEP]))
+    words = f"{text} {when}"
+    if kind == "timer" and found.at is None:
+        AGENDA.waiting = {"kind": kind, "text": what, "asked": time.time()}
+        return _tell("কত মিনিটের টাইমার?", "A timer for how long?", "How long?")
+    if kind in ("alarm", "reminder") and found.at is None:
+        AGENDA.waiting = {"kind": kind, "text": what, "asked": time.time()}
+        return _tell(f"{f'“{what}”: ' if what else ''}কখন?", f"{f'“{what}”: ' if what else ''}when?", "When?")
+    if found.at and found.at <= datetime.now():
+        raise ToolError(f"{spoken(found.at, False)} is over already. Ask him which time he means")
+    if kind == "reminder" and not what:
+        what = "মনে করিয়ে দিতে বলেছিলেন" if re.search(r"[\u0980-\u09ff]", said) else "You asked me to remind you"
+    if found.event and what:  # what he hears says when the thing itself is
+        what += f" ({spoken(found.event, bool(re.search(r'[\u0980-\u09ff]', said)))})"
+    if kind == "task" and not what:
+        raise ToolError("Which task? Ask him")
+    context = await _context(files) if _THIS.search(_nfc(words)) else ""
+    if context and re.fullmatch(_nfc(r"(?i)(?:about |of )?(?:this|that|it|এটা|ওটা|এইটা|ওইটা|সেটা|eta|ota|oita|eita)(?:র কথা| কথা|r kotha)?"), what):
+        what = re.sub(r"^(?:you spoke of|open then): ", "", context.split("; open then")[0])[:160]  # the thing itself, not the word “this”
+    AGENDA.waiting = None
+    row = AGENDA.add(kind, what, found.at, found.repeat, said if len(said) > len(what) else "", context)
+    show = {"agenda": {"did": "set", "item": shown(row)}}
+    bn_what, en_what = f": {what}" if what else "", f": {what}" if what else ""
+    if kind == "timer":
+        span_ = found.at.timestamp() - time.time()
+        return _tell(f"{_in(span_, True)}ের টাইমার চলছে{bn_what}।", f"The timer runs for {_in(span_, False)}{en_what}.", "Timer set", show, [what or "Timer"])
+    if found.at is None:
+        return _tell(f"কাজের তালিকায় রাখলাম: {what}।", f"It is on your list: {what}.", "On the list", show, [what])
+    bn_at, en_at = spoken(found.at, True), spoken(found.at, False)
+    if found.span and found.span < 6 * 3600:  # he said how long, so he hears how long
+        bn_at, en_at = f"{_in(found.span, True)} পরে, {bn_at.partition(' ')[2]}", f"in {_in(found.span, False)}, {en_at[en_at.index('at '):]}"
+    again_bn, again_en = _repeats(found.repeat, True), _repeats(found.repeat, False)
+    if again_bn:
+        bn_at, en_at = f"{again_bn}, প্রথমবার {bn_at}", f"{again_en}, the first time {en_at}"
+    name = {"alarm": ("অ্যালার্ম সেট করেছি", "The alarm is set"), "reminder": ("মনে করিয়ে দেব", "I will remind you"), "task": ("কাজটা রাখলাম", "It is on your list")}[kind]
+    return _tell(f"{name[0]}, {bn_at}{bn_what}।", f"{name[1]}, {en_at}{en_what}.", "Set", show, [f"{en_at}{en_what}"])
+
+
+_when = when
+
+
+async def agenda(files: Files, do: str = "list", about: str = "", when: str = "") -> Result:
+    do = do.strip().lower()
+    if do.startswith(("list", "show")):
+        rows = AGENDA.open()
+        show = {"agenda": {"did": "list"}}
+        if about and (day := _when(about).at) and not re.search(_nfc(r"(?i)\bweek\b|সপ্তাহ"), about):  # “what do I have to do tomorrow?”
+            rows = [r for r in rows if (r["at"] is None or r["at"] <= time.time() if day.date() == datetime.now().date() else False) or r["at"] and datetime.fromtimestamp(r["at"]).date() == day.date()]
+            if not rows and AGENDA.open():
+                bn_day, en_day = ("আজ", "today") if day.date() == datetime.now().date() else (spoken(day, True).split()[0], re.sub(r" at .*", "", spoken(day, False)))
+                return _tell(f"{bn_day} কিছু নেই। অন্য দিনের জন্য {len(AGENDA.open())}টা আছে।".translate(_BN_DIGITS), f"Nothing {en_day}. For other days there {'is' if len(AGENDA.open()) == 1 else 'are'} {len(AGENDA.open())}.", "Nothing then", show)
+        if not rows:
+            return _tell("এখন কোনো অ্যালার্ম, রিমাইন্ডার বা কাজ নেই।", "There is no alarm, reminder or task now.", "Nothing set", show)
+        line = lambda r, bn: (f"{spoken(datetime.fromtimestamp(r['at']), bn)}" if r["at"] else ("কাজ" if bn else "to do")) + (f": {r['text']}" if r["text"] else {"alarm": ": অ্যালার্ম" if bn else ": alarm", "timer": ": টাইমার" if bn else ": timer"}.get(r["kind"], "")) + (f" ({_repeats(r['repeat'], bn)})" if r["repeat"] else "")  # noqa: E731
+        more = len(rows) - 5
+        return _tell(f"{len(rows)}টা আছে। ".translate(_BN_DIGITS) + "। ".join(line(r, True) for r in rows[:5]) + (f"। আরও {more}টা সামনে আছে।".translate(_BN_DIGITS) if more > 0 else "।"), f"There {'is' if len(rows) == 1 else 'are'} {len(rows)}. " + ". ".join(line(r, False) for r in rows[:5]) + (f". And {more} more, in front of you." if more > 0 else "."), "What lies ahead", show, [line(r, False) for r in rows[:10]])
+    rows = _which(about) if about else [r for r in AGENDA.open() if r["state"] == "rings"] or AGENDA.open()
+    if not rows:
+        names = "; ".join(r["text"] or r["kind"] for r in AGENDA.open()[:8])
+        raise ToolError("Nothing of that kind is set." + (f" What there is: {names}" if names else ""))
+    every = bool(re.search(_nfc(r"(?i)\ball\b|\beverything\b|সব|\bshob\b|\bsob\b"), about))
+    if len(rows) > 1 and not every:
+        names = ", ".join(f"{r['text'] or r['kind']}" + (f" ({spoken(datetime.fromtimestamp(r['at']), False)})" if r["at"] else "") for r in rows[:6])
+        bn = ", ".join(f"{r['text'] or 'অ্যালার্ম'}" + (f" ({spoken(datetime.fromtimestamp(r['at']), True)})" if r["at"] else "") for r in rows[:6])
+        return _tell(f"কোনটা? আছে: {bn}।", f"Which one? There are: {names}.", "Which one?", {"agenda": {"did": "list"}})
+    if do.startswith(("later", "snooze")):
+        found = _when(when or "in 5 minutes")
+        minutes = max(1 / 6, (found.at - datetime.now()).total_seconds() / 60) if found.at else 5
+        row = AGENDA.later(rows[0]["id"], minutes)
+        return _tell(f"ঠিক আছে, {_in(minutes * 60, True)} পরে আবার বলব।", f"All right, again in {_in(minutes * 60, False)}.", "Later", {"agenda": {"did": "set", "item": shown(row)}} if row else {})
+    done = do.startswith(("done", "finish", "complete"))
+    for r in rows:
+        AGENDA.end(r["id"], "done" if done else "removed")
+    names = ", ".join(r["text"] or {"alarm": "alarm", "timer": "timer"}.get(r["kind"], r["kind"]) for r in rows[:5])
+    bn = ", ".join(r["text"] or {"alarm": "অ্যালার্ম", "timer": "টাইমার"}.get(r["kind"], "") for r in rows[:5])
+    show = {"agenda": {"did": "done" if done else "removed", "ids": [r["id"] for r in rows], "item": shown(rows[0])}}
+    if done:
+        return _tell(f"দারুণ, হয়ে গেছে: {bn}।", f"Well done: {names}.", "Done", show, [names])
+    return _tell(f"সরিয়ে দিয়েছি: {bn}।", f"Taken away: {names}.", "Taken away", show, [names])
+
+
+for tool in (
+    Tool("set_reminder", "Set an alarm, a timer, a reminder, or put something on his list of things to do. It reads the time out of words itself", {"kind": "alarm, timer, reminder or task", "text": "what it is about, in his language, without the time (optional for an alarm or timer)", "when": "the time in his own words, for example “tomorrow 7 am”, “in 20 minutes”, “প্রতিদিন রাত ১০টা” (leave out for a task without a time)"}, set_reminder, "Setting it"),
+    Tool("agenda", "His alarms, reminders, timers and tasks: list them, mark one as done, take one away, or let it ring later", {"do": "list, done, remove or later", "about": "which one, in words, or all (optional)", "when": "for later: when, for example in 10 minutes (optional)"}, agenda, "Looking at your list"),
+):  # fmt: skip
+    TOOLS[tool.name] = tool

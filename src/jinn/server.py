@@ -23,6 +23,7 @@ import time
 import uuid
 import wave
 from collections import OrderedDict
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -37,6 +38,7 @@ from jinn import brain, commands, facts, heard, media, notices, onscreen, play, 
 from jinn.knowledge import NOTES
 from jinn.brain import Brain
 from jinn.eyes import EYES
+from jinn.agenda import AGENDA
 from jinn.follow import FOLLOWER
 from jinn import gemini, health, journal, online, store, words, workbench
 from jinn.face import FACE
@@ -92,6 +94,7 @@ _MEASURING: web.AppKey[asyncio.Task] = web.AppKey("measuring", asyncio.Task)
 _STATE: web.AppKey[_State] = web.AppKey("jinn_state", _State)
 _WARM: web.AppKey[asyncio.Task] = web.AppKey("jinn_warm_up", asyncio.Task)
 _KEY_LOG: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_log", asyncio.Task)
+_KEY_RING: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_ring", asyncio.Task)
 _KEY_WATCH: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_watch", asyncio.Task)
 
 
@@ -442,7 +445,7 @@ async def _watch(request: web.Request) -> web.Response:
     tips, WATCHER.tips = WATCHER.tips, []
     news, play.NEWS[:] = [*play.NEWS, *FOLLOWER.offers], []
     FOLLOWER.offers = []
-    return web.json_response({"on": WATCHER.on, "tips": tips, "news": news, "hands": HANDS.on, "follow": FOLLOWER.on, "eyes": EYES.on, "sees": EYES.seen.get("program", "") if EYES.on else ""}, headers=_NO_STORE)
+    return web.json_response({"on": WATCHER.on, "tips": tips, "news": news, "hands": HANDS.on, "follow": FOLLOWER.on, "agenda": AGENDA.rev, "eyes": EYES.on, "sees": EYES.seen.get("program", "") if EYES.on else ""}, headers=_NO_STORE)
 
 
 async def _screen(request: web.Request) -> web.Response:
@@ -787,6 +790,28 @@ async def _settings(request: web.Request) -> web.Response:
         except (ValueError, TypeError) as exc:
             return _error(400, str(exc))
     return web.json_response(SETTINGS.all(), headers=_NO_STORE)
+
+
+async def _agenda(request: web.Request) -> web.Response:
+    """What lies ahead (GET), and his presses on it (POST)."""
+    from jinn import agenda
+
+    which = ""
+    if request.method == "POST":
+        body = await _read_object(request)
+        what, which = str(body.get("do", "")), str(body.get("id", ""))
+        if what == "rang":  # the page rings, so the desktop need not
+            AGENDA.beat(), AGENDA.told.add(which)
+        elif what in ("done", "removed"):
+            AGENDA.end(which, what)
+        elif what == "later":
+            AGENDA.later(which, max(1.0, min(1440.0, float(body.get("minutes", 5)))))
+        elif what == "timer":
+            made = AGENDA.add("timer", "", datetime.now() + timedelta(minutes=max(1.0, min(600.0, float(body.get("minutes", 5))))))
+            which = made["id"]
+        else:
+            return _error(400, "unknown")
+    return web.json_response({"id": which, "rows": [agenda.shown(r) for r in AGENDA.open()], "rev": AGENDA.rev}, headers=_NO_STORE)
 
 
 async def _keys(request: web.Request) -> web.Response:
@@ -1284,6 +1309,8 @@ def create_app(
     app.router.add_post("/api/judge", _judge)
     app.router.add_get("/api/tunnel", _tunnel)
     app.router.add_get("/api/live", _live)
+    app.router.add_get("/api/agenda", _agenda)
+    app.router.add_post("/api/agenda", _agenda)
     app.router.add_post("/api/tunnel", _tunnel)
     app.router.add_get("/api/claude", _claude)
     app.router.add_post("/api/claude", _claude)
@@ -1365,7 +1392,7 @@ async def _hands_off(app: web.Application) -> None:
     HANDS.stop()
     EYES.stop()
     FOLLOWER.stop()
-    for key in (_KEY_WATCH, _KEY_LOG):
+    for key in (_KEY_WATCH, _KEY_LOG, _KEY_RING):
         if running := app.get(key):
             running.cancel()
     if journal.JOURNAL.dirty:
@@ -1374,6 +1401,10 @@ async def _hands_off(app: web.Application) -> None:
 
 async def _keep_log(app: web.Application) -> None:
     app[_KEY_LOG] = asyncio.create_task(journal.JOURNAL.keep())
+
+
+async def _ring(app: web.Application) -> None:
+    app[_KEY_RING] = asyncio.create_task(AGENDA.keep())
 
 
 async def _open_eyes(app: web.Application) -> None:
@@ -1393,6 +1424,7 @@ def main() -> None:
         print(f"Jinn: the pack beside the program cannot be read: {exc}", flush=True)
     app = create_app()
     app.on_startup.append(_keep_log)
+    app.on_startup.append(_ring)
     app.on_startup.append(_warm_up)
     app.on_startup.append(study.start)
     app.on_startup.append(_know_the_computer)
