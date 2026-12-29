@@ -834,7 +834,7 @@ async def _workflow_question(files: Files, name: str, text: str = "") -> tuple[s
 
 def remember(files: Files, fact: str) -> Result:
     before = MEMORY.add(fact)
-    return Result(f"Remembered: {fact}" + (f"\nIt takes the place of what you knew before: “{before}”. Tell him that in a few words." if before else ""), title="Will remember", items=[fact, *([f"Before: {before}"] if before else [])])
+    return Result(f"Remembered for good: {fact}. That is all he wanted with it: write it into no file." + (f"\nIt takes the place of what you knew before: “{before}”. Tell him that in a few words." if before else ""), title="Will remember", items=[fact, *([f"Before: {before}"] if before else [])])
 
 
 def forget(files: Files, about: str, forever: str = "") -> Result:

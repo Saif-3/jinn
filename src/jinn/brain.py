@@ -252,8 +252,13 @@ def used_before(turn: "Turn") -> str:
     return ", ".join(call.name for _, calls, _ in turn.work for call in calls) or "nothing"
 
 
-def _said_ready(call: Call, bengali: bool) -> str:
+def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
     """The sentence for a deed that speaks for itself."""
+    if call.name == "remember" and result and result.items:  # the brain went on after it and wrote the fact into a file too (29 Dec 2026)
+        before = next((i.removeprefix("Before: ") for i in result.items[1:] if i.startswith("Before: ")), "")
+        if before:
+            return f"মনে রাখলাম। আগে জানতাম: “{before}”, এখন সেটা বদলে নিয়েছি।" if bengali else f"I will remember that. Before, I had: “{before}”. I changed it."
+        return "ঠিক আছে, মনে রাখলাম।" if bengali else "All right, I will remember that."
     if call.name == "visit" and isinstance(call.arguments, dict):
         from .rooms import ROOMS
 
@@ -784,7 +789,7 @@ class Brain:
                 reply = f"হয়ে গেছে: {shown}" if language == "bn" else f"Done: {shown}"
                 await emit({"type": "delta", "text": reply})
                 break
-            if online and len(calls) == 1 and results[0][1].ok and not results[0][1].doubt and not said.strip() and not _SEVERAL.search(text) and not re.search(_nfc(r"(?i)\band\b|আর |এবং|তারপর|\?"), text) and (ready := _said_ready(calls[0], language == "bn")):
+            if online and len(calls) == 1 and results[0][1].ok and not results[0][1].doubt and not said.strip() and not _SEVERAL.search(text) and not re.search(_nfc(r"(?i)\band\b|আর |এবং|তারপর|\?"), text) and (ready := _said_ready(calls[0], language == "bn", results[0][1])):
                 # One thing was wanted, it is done and he sees it. Asking the brain for a sentence about it cost two to eight seconds more.
                 reply += ready
                 await emit({"type": "delta", "text": ready})
