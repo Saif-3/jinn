@@ -53,6 +53,42 @@ def risky(label: str) -> bool:
 # ── Reading the web ───────────────────────────────────────────────────────
 
 
+_OFFICE = re.compile(r"(?i)\b(?:(?:vice[- ])?president|prime minister|chief (?:minister|justice|adviser|advisor)|king|queen|emperor|chancellor|governor|mayor|pope|secretary[- ]general|foreign minister|finance minister|speaker|ceo|head coach|captain)\b(?: of| de)?(?: the)? ?[\w .'-]{0,60}")
+_OFFICE_BN = {"প্রধানমন্ত্রী": "Prime Minister of", "রাষ্ট্রপতি": "President of", "প্রেসিডেন্ট": "President of", "প্রধান উপদেষ্টা": "Chief Adviser of"}
+_LANDS = {"বাংলাদেশ": "Bangladesh", "ভারত": "India", "পাকিস্তান": "Pakistan", "আমেরিকা": "the United States", "যুক্তরাষ্ট্র": "the United States", "যুক্তরাজ্য": "the United Kingdom", "চীন": "China", "নেপাল": "Nepal", "রাশিয়া": "Russia"}
+
+
+async def _in_office(http: aiohttp.ClientSession, query: str) -> str:
+    """Who holds an office now, from Wikidata, where each holder has a beginning and an end. An encyclopedia's article on the
+    office often begins with its history, and a model takes the last name that it learned (29 Dec 2026)."""
+    said = unicodedata.normalize("NFC", query)
+    office = next((f"{en} {land}" for bn, en in _OFFICE_BN.items() if unicodedata.normalize("NFC", bn) in said for b, land in _LANDS.items() if unicodedata.normalize("NFC", b) in said), "")
+    if not office:
+        if not (found := _OFFICE.search(re.sub(r"(?i)\b(?:who|is|are|the current|current|now|right now|today|new|latest|name|in 20\d\d|20\d\d)\b|[?!]", " ", said))):
+            return ""
+        office = " ".join(found[0].split())
+        if before := re.search(r"(?i)\b([A-Z][a-z]+)(?:'s|s)? (?:prime minister|president|king|queen|chancellor)", said):
+            office = f"{office} of {before[1]}" if " of " not in office else office
+    api = "https://www.wikidata.org/w/api.php"
+    async with http.get(api, params={"action": "wbsearchentities", "search": office, "language": "en", "limit": 1, "format": "json"}) as reply:
+        hits = (await reply.json()).get("search", [])
+    if not hits:
+        return ""
+    async with http.get(api, params={"action": "wbgetentities", "ids": hits[0]["id"], "props": "claims|labels|info", "languages": "en", "format": "json"}) as reply:
+        entity = (await reply.json())["entities"][hits[0]["id"]]
+    rows = [c for c in entity.get("claims", {}).get("P1308", []) if c.get("rank") != "deprecated" and "P582" not in c.get("qualifiers", {}) and c["mainsnak"].get("datavalue")]
+    rows = [c for c in rows if c["rank"] == "preferred"] or rows
+    if not rows:
+        return ""
+    since = lambda c: (c.get("qualifiers", {}).get("P580") or [{}])[0].get("datavalue", {}).get("value", {}).get("time", "")[1:11]  # noqa: E731
+    row = max(rows, key=since)
+    who = row["mainsnak"]["datavalue"]["value"]["id"]
+    async with http.get(api, params={"action": "wbgetentities", "ids": who, "props": "labels|descriptions", "languages": "en|bn", "format": "json"}) as reply:
+        person = (await reply.json())["entities"][who]
+    names = " / ".join(dict.fromkeys(v["value"] for v in person.get("labels", {}).values()))
+    return f"In office now, by Wikidata (this page was changed last on {entity.get('modified', '')[:10]}): {hits[0].get('label', office)}: {names}" + (f", since {since(row)}" if since(row) else "")
+
+
 async def web_search(files: Files, query: str) -> Result:
     if not _search_key() and re.search(r"(?i)\bnews\b|headlines|খবর|সংবাদ", query):
         return await read_page(files, "https://www.bbc.com/bengali" if re.search(r"[\u0980-\u09ff]", query) else "https://www.bbc.com/news")
@@ -87,9 +123,17 @@ async def web_search(files: Files, query: str) -> Result:
                 source = "Wikipedia"
     except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError):
         raise ToolError("The search did not work; is the internet on?") from None
-    if not found:
+    holder = ""
+    if _OFFICE.search(query) or any(unicodedata.normalize("NFC", w) in unicodedata.normalize("NFC", query) for w in _OFFICE_BN):
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=9), headers=AGENT) as http:
+                holder = await _in_office(http, query)
+        except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError, TypeError):
+            pass
+    if not found and not holder:
         return Result(f"Nothing was found in {source}. Try other and fewer words, or search_in_browser for the whole web.", title="Nothing found")
     lines = "\n\n".join(f"{title}\n{url}\n{text[:900]}" for title, url, text in found)
+    lines = f"{holder}\n\n{lines}" if holder else lines
     return Result(f"Results from {source}. {DATA}\n{lines}", title=f"Searched {source}: {query}", items=[f"{t} · {urlsplit(u).hostname}" for t, u, _ in found])
 
 

@@ -270,7 +270,7 @@ def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
 
 
 _SEVERAL = re.compile(_nfc(r"(?i)তারপর|এরপর|দুই(?:টা|টি|টো)|তিন(?:টা|টি)|চার(?:টা|টি)|\b(?:then|two|three|four|both|each)\b"))
-_LEAK = re.compile(r"^\s*বাংলা(?:য়| ভাষায়)? উত্তর[^।\n]{0,40}(?:অনুমোদিত|দেওয়া হলো|দিচ্ছি)।\s*|\s*\((?:Reply|Answer|Write) in (?:natural )?(?:Bengali|English)[^)]*\)")
+_LEAK = re.compile(r"^\s*(?:I am|I'm|আমি) (?:Nemotron|নেম[\w\u0980-\u09ff]*)[^.।\n]{0,30}[.।]\s*|^\s*বাংলা(?:য়| ভাষায়)? উত্তর[^।\n]{0,40}(?:অনুমোদিত|দেওয়া হলো|দিচ্ছি)।\s*|\s*\((?:Reply|Answer|Write) in (?:natural )?(?:Bengali|English)[^)]*\)")
 _PAST = re.compile(_nfc(r"(?i)\b(did|done|have you|has|earlier|before|previous(?:ly)?|last|repeat|again|what (?:were|was)|remember)\b|করেছ|করলা|করলে|কী কর|কি কর|আগে|আবার বল|বলছ|বলেছ"))
 # "I opened it" without having called anything: the most annoying mistake of all.
 _CLAIM = re.compile(
@@ -384,14 +384,15 @@ _DEMANDS = [
         (r"\bmemory (?:check|test)\b|\bcheck (?:your|the) memory\b|মেমোরি (?:চেক|টেস্ট|পরীক্ষা)", {"memory_check"}),
         (r"\b(?:examine|test) (?:your|yourself|your own)(?: brain| mind)?\b|\bblind (?:exam|test)\b|নিজের পরীক্ষা|(?:ব্রেইন|ব্রেন) ?(?:টেস্ট|পরীক্ষা)", {"brain_exam"}),
         (r"\bwho(?:['’]?s| is| are)\b.{0,40}\b(?:prime minister|president|chief (?:adviser|advisor|minister|justice)|minister|ceo|king|queen|captain|coach|governor|mayor|champion|chairman|owner)\b|\b(?:current|latest|newest|today['’]?s|right now)\b.{0,40}\b(?:price|version|rate|score|ranking|law|rule|record|release|news|prime minister|president)\b|\b(?:price|rate) of .{2,40}\b(?:now|today)\b"
-         r"|(?:প্রধানমন্ত্রী|রাষ্ট্রপতি|প্রধান উপদেষ্টা|মন্ত্রী|অধিনায়ক|ক্যাপ্টেন|সিইও|মেয়র) (?:এখন )?কে\b|(?:এখন|বর্তমান|আজকের|সর্বশেষ).{0,30}(?:প্রধানমন্ত্রী|রাষ্ট্রপতি|দাম|রেট|ভার্সন|স্কোর|আইন|খবর)", {"web_search"}),
+         r"|(?:প্রধানমন্ত্রী|রাষ্ট্রপতি|প্রধান উপদেষ্টা|মন্ত্রী|অধিনায়ক|ক্যাপ্টেন|সিইও|মেয়র) (?:এখন )?কে(?![\u0980-\u09ff])|(?:এখন|বর্তমান|আজকের|সর্বশেষ).{0,30}(?:প্রধানমন্ত্রী|রাষ্ট্রপতি|দাম|রেট|ভার্সন|স্কোর|আইন|খবর)", {"web_search"}),
+        (r"^\W*(?:(?:please|jinn|now|ok|can you) )*(?:sort|organi[sz]e|tidy(?: up)?|clean up) (?:(?:my|the|this|all) )*(?:downloads?|documents?|pictures?|desktop|folder|files)\b|(?:ডাউনলোডস?|ফোল্ডার|ডকুমেন্টস?).{0,14}(?:সাজাও|গুছাও|গুছিয়ে|সাজিয়ে|সর্ট)", {"sort_folder"}),
         (r"\b(?:take|make|capture)\b.{0,16}\bscreen ?shot\b|স্ক্রিনশট (?:নাও|তোলো|তুলো|নিয়ে)", {"take_screenshot"}),
     )
 ]
 # A question whose answer may lie in what he told before: it is looked up before the brain speaks. Asked “what did I tell you
 # last week about my car?” with nothing in memory, it had invented a knocking engine.
 _OF_HIS = re.compile(_nfc(r"(?i)\b(?:my|i|me|mine|we|our|us)\b|আমার|আমি|আমাকে|আমাদের|আমরা|\b(?:amar|ami|amake|amra)\b"))
-_ASKED = re.compile(_nfc(r"(?i)\?|^\W*(?:what|when|which|where|who|whose|how|did|do|does|have|is|are|was|tell me)\b|\b(?:did i|have i|do i)\b|কী|কি\b|কবে|কখন|কোথায়|কত|কোন|কে\b|কেমন|\b(?:ki|kobe|kothay|koto|kon)\b"))
+_ASKED = re.compile(_nfc(r"(?i)\?|^\W*(?:what|when|which|where|who|whose|how|did|do|does|have|is|are|was|tell me)\b|\b(?:did i|have i|do i)\b|কী|কি(?![\u0980-\u09ff])|কবে|কখন|কোথায়|কত|কোন|কে(?![\u0980-\u09ff])|কেমন|\b(?:ki|kobe|kothay|koto|kon)\b"))
 
 
 def demanded(text: str) -> set[str]:
