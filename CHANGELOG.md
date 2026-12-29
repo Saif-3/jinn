@@ -9,6 +9,9 @@ Everything of Beta 11 was tried for real, and what was broken there is mended. H
 - **Thinking in branches** (branches.py): several ways, each examined, with small programs that check, wider or deeper as it pays (after Tree of Thoughts and AB-MCTS). Trees of subjects that grow, his memory as a tree, and long books that are answered from the right page (after PageIndex).
 - **Who holds an office** comes from Wikidata alone and twice as quickly, also where only the country names its head.
 - **Live** answers in the language of the last sentence.
+- **The room.** When the conversation goes or comes, a folder, file, page or tree beside it takes the new room, gliding. From one folder to another the light tells the way: the folder sinks into its house, a way is drawn to the other one, the light runs along it, and the new folder opens where it landed.
+- **Pictures** out of words also without a graphics card, online and free (Pollinations).
+- “What time is chemistry in my timetable?” no longer gets the time of day, and “my exam was moved to …” is kept without the word “remember”.
 
 ## Beta 11, 29 December 2026
 

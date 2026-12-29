@@ -566,7 +566,7 @@
       onCards = false;
       pose("table");
       city.enter(), city.clear(), city.mark(to, SNOW, 0.8), city.trip(from, to), city.go(to);
-      setTimeout(() => city.clear(), 1500);
+      setTimeout(() => city.clear(), 1900);
     },
     cards(on) {
       onCards = on;

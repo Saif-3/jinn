@@ -342,6 +342,42 @@
   }
   const clear = () => { for (let i = 0; i < MOST; i++) tintTo[i * 4 + 3] = 0; };
 
+  /** From one folder to another, told in four steps that take 1.4 seconds together (TRIP in app.js):
+      1. The folder he leaves sinks into its house, and the house lights up under its name.
+      2. A way is drawn from its roof to the roof of the other one, whose name appears: so he knows where it goes.
+      3. The light runs along that way and burns it up behind itself; it hurries in the middle and slows down before the end.
+      4. It dives into the other house. A ring runs over the water, and the house opens (app.js lets the folder grow out of it). */
+  function trip_(m, dt) {
+    const s = m.t * m.long, A = m.from, B = m.to, ease = (x) => ((x = clamp(x)), x * x * x * (x * (x * 6 - 15) + 10));
+    const out = clamp(s / 0.34), way = ease((s - 0.3) / 0.36), go = ease((s - 0.5) / 0.74), land = clamp((s - 1.24) / 0.5), gone = clamp((s - 1.5) / 0.4);
+    const top = (p, x, z) => (p ? p.h : 0.02) + 0.03, x0 = A ? A.x : m.a[0], z0 = A ? A.z : m.a[1], y0 = top(A), y1 = top(B), long = hypot(B.x - x0, B.z - z0), high = 0.2 + long * 0.2;
+    const on = (k) => at(mix(x0, B.x, k), mix(y0, y1, k) + sin(k * PI) * high, mix(z0, B.z, k)), line = (from, to, n = 30) => Array.from({ length: n + 1 }, (_, i) => on(mix(from, to, i / n))).map((p) => [p[0], p[1]]);
+    const a = eye.show * (1 - gone);
+    if (a < 0.02) return s < 2;
+    // The way ahead: fine strokes that lie there before the light comes, and are used up by it.
+    if (way > 0.01 && go < 0.995) g.way(line(go, max(go, way)), CYAN, 2.4, 0.75 * a, 9, 8, -clock * 22);
+    // The light: a head and a tail that is long when it is quick.
+    const quick = clamp((ease((s - 0.44) / 0.74) - ease((s - 0.56) / 0.74)) * 5.5), tail = 0.05 + 0.34 * quick, pts = line(max(0, go - tail), go, 26);
+    if (s > 0.3 && land < 1) for (let i = 1; i < pts.length; i++) { const u = i / 26, f = a * (1 - land); g.fade(pts[i - 1], pts[i], WHITE, 0.8 + 4.6 * u, 0.95 * (u - 0.04) ** 2 * f, 0.95 * u * u * f), g.fade(pts[i - 1], pts[i], CYAN, 5 + 15 * u, 0.2 * u * f, 0.24 * u * f); }
+    const head_ = on(go), rise = clamp((s - 0.24) / 0.2) * (1 - land);
+    g.glow(head_[0], head_[1], 30 + 26 * quick + 20 * sin(clamp((s - 0.24) / 0.3) * PI), CYAN, 0.8 * rise * a), g.dot(head_[0], head_[1], 3.6 + 2 * quick, "#ffffff", rise * a);
+    if (s > 0.55 && land <= 0) for (let i = 0; i < 9; i++) { const k = go - (i + (clock * 9) % 1) * 0.026 * (0.4 + quick); if (k > 0.02) { const p = on(k), n = i * 7.3 + floor(clock * 9); g.dot(p[0] + sin(n * 12.9) * 7, p[1] + 5 + i * 1.9 + cos(n * 7.1) * 5, 1.7 - i * 0.14, WHITE, (0.75 - i * 0.075) * quick * a); } }
+    // Both houses, each with its light and its name.
+    for (const [p, name, k] of [[A, m.names[0], out * (1 - ease((s - 0.75) / 0.5))], [B, m.names[1], 0.55 * way + 0.45 * land]]) {
+      if (!p || k <= 0.02) continue;
+      const foot_ = at(p.x, 0, p.z), roof = at(p.x, top(p), p.z), here = p === B;
+      g.fade([foot_[0], foot_[1]], [roof[0], roof[1]], here ? WHITE : CYAN, 2.6 + 9 * (here ? sin(land * PI) : 0), 0.9 * k * a, 0.5 * k * a), g.glow(roof[0], roof[1], 34 + (here ? 80 * sin(land * PI) : 0), here ? WHITE : CYAN, 0.55 * k * a);
+      g.say(`trip${here ? "b" : "a"}`, name, roof[0], roof[1] - 30, { size: here ? 17 : 15, bold: here ? 660 : 580, alpha: k * a, kind: "glass" });
+    }
+    if (land > 0) { // it went in: a light falls down inside, and rings run out from its foot
+      const roof = top(B), drop = at(B.x, roof * (1 - ease(land * 1.6)), B.z);
+      g.glow(drop[0], drop[1], 50 * (1 - land), "#ffffff", (1 - land) * a);
+      for (const late of [0, 0.22]) { const k = clamp((land - late) / (1 - late)), ring_ = []; if (k <= 0) continue; for (let i = 0; i <= 44; i++) ring_.push(at(B.x + cos((i / 44) * TAU) * (0.12 + k * 0.5), 0.004, B.z + sin((i / 44) * TAU) * (0.12 + k * 0.5)).slice(0, 2)); g.line(ring_, CYAN, 2.6 * (1 - k) + 0.6, (1 - k) * a); }
+      if (!m.told) (m.told = true), wave(CYAN, 0.9);
+    }
+    return s < 1.9;
+  }
+
   function moving(dt) {
     // Ordinary traffic is the work of the processor: a busy laptop has busy roads.
     const wanted = grow[0] < 0.6 || !tops.length ? 0 : Math.round(3 + load / 7);
@@ -354,15 +390,7 @@
         if (p[2] && a > 0.05) g.glow(p[0], p[1], 6 * p[2], m.out ? CYAN : WHITE, sin(clamp(m.t) * PI) * a), g.dot(p[0], p[1], 0.9 * p[2], "#ffffff", sin(clamp(m.t) * PI) * a);
         return m.t < 1;
       }
-      if (m.kind === "trip") { // from one folder to the other: a stream of light over the water, and Jinn under it
-        const [x0, z0] = m.a, [x1, z1] = m.b, long = hypot(x1 - x0, z1 - z0), points = [];
-        for (let i = 0; i <= 24; i++) { const u = i / 24, k = clamp(m.t * 1.5 - (1 - u) * 0.5); points.push(at(mix(x0, x1, k), 0.03 + sin(k * PI) * (0.12 + long * 0.13), mix(z0, z1, k))); }
-        const fade = clamp((1.25 - m.t) * 4);
-        for (let i = 1; i < points.length; i++) { const p = points[i - 1], q = points[i], u = i / 24; g.fade([p[0], p[1]], [q[0], q[1]], WHITE, 1 + 4.2 * u, 0.9 * u * u * fade, 0.9 * u * u * fade); g.fade([p[0], p[1]], [q[0], q[1]], CYAN, 6 + 12 * u, 0.2 * u * fade, 0.2 * u * fade); }
-        const p = points[24]; g.glow(p[0], p[1], 46, CYAN, 0.75 * fade), g.dot(p[0], p[1], 5, "#ffffff", fade);
-        if (m.t >= 1 && !m.told) (m.told = true), wave(CYAN, 0.9);
-        return m.t < 1.25;
-      }
+      if (m.kind === "trip") return trip_(m, dt);
       if (m.kind === "net") { // a question that really goes out to the large model, or its answer coming in
         const p = gatePlace(), k = m.out ? m.t : 1 - m.t, x = mix(J.x, p.x, k), z = mix(J.z, p.z, k), q = at(x, 0.02 + 0.25 * k * k, z), see = sin(clamp(m.t) * PI) * a;
         g.glow(q[0], q[1], 13 * q[2], m.out ? WHITE : CYAN, 0.8 * see), g.dot(q[0], q[1], 1.9 * q[2], "#ffffff", see);
@@ -442,7 +470,8 @@
     trip(from, name) {
       const b = find(name), a = from ? find(from) : null;
       if (!b || calm) return;
-      movers.push({ kind: "trip", a: a ? [a.x, a.z] : [J.x, J.z], b: [b.x, b.z], t: 0, long: 0.85 });
+      movers = movers.filter((m) => m.kind !== "trip"); // he changed his mind on the way: only the new one is seen
+      movers.push({ kind: "trip", from: a, to: b, a: [J.x, J.z], names: [(from || "").split("/").at(-1), name.split("/").at(-1)], t: 0, long: 1 });
     },
     /** Jinn talks with the large model on the internet: "out" asks, "in" hears the answer, "" is over. */
     online(way = "") { (net.on = Boolean(way)), (net.in = way === "in"), (gateColor = way === "in" ? CYAN : WHITE); },

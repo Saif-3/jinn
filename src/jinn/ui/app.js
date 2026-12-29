@@ -3696,6 +3696,7 @@
         glass.hidden = false;
         Object.assign(glass.style, { left: `${(left + right) / 2}px`, top: `${bottom * 0.47}px`, width: `${Math.min(right - left - 60, site ? 1420 : 980)}px`, height: `${Math.min(bottom * (site ? 0.9 : 0.86), site ? 1100 : 760)}px` });
         const to = glass.getBoundingClientRect();
+        glass.wide = site;
         glass.animate([{ transform: `translate(-50%, -50%) translate(${box.x + box.width / 2 - to.x - to.width / 2}px, ${box.y + box.height / 2 - to.y - to.height / 2}px) scale(${box.width / to.width}, ${box.height / to.height})`, opacity: 0.3 }, { transform: "translate(-50%, -50%)", opacity: 1 }], { duration: 420, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" });
         box_.classList.add("behind");
         fill();
@@ -3753,22 +3754,37 @@
         // To another folder he sees the way: the glass opens, the light runs over the water from the one to the other.
         const top = to === "home" ? "" : to.split("/")[0], was = path.split("/")[0], began = performance.now(), trip = !STILL && Boolean(top) && top !== was && !small();
         if (trip) {
-          if (!glass.hidden) glass.classList.add("away");
-          stage.trip(was, top);
+          fold(was), stage.trip(was, top);
         } else stage.enter(top), stage.cards(true);
         const reply = await post("/api/file", { session, folder: to || "home" }).catch(() => null), told = await reply?.json().catch(() => null);
-        if (trip && reply?.ok) await new Promise((go) => setTimeout(go, Math.max(0, 1000 - (performance.now() - began))));
+        if (trip && reply?.ok) await new Promise((go) => setTimeout(go, Math.max(0, TRIP - (performance.now() - began))));
         if (mine !== asked) return;
-        glass.classList.remove("away");
+        glass.classList.remove("away"), glass.getAnimations().forEach((a) => a.id === "fold" && a.cancel());
         if (trip) stage.enter(top), stage.cards(true);
         if (!reply?.ok) return note(told?.error || "That folder could not be opened.", true), close();
         if (!glass.hidden && !back) past.push(path);
         if (glass.hidden) past = [];
         path = told.path, items = told.cards, told_full = told.full || "";
         been({ kind: "folder", file: "", at: path.split("/").slice(0, 2).join("/") });
-        draw(told.places);
+        draw(told.places, trip && reply?.ok ? top : "");
       }
-      function draw(places) {
+      const TRIP = 1420; // folding up, the way over the water, and the arrival (city.js draws them in the same time)
+      /** The folder he leaves goes back into its house on the map: he sees what it was, and where the light sets out. */
+      function fold(name) {
+        if (glass.hidden) return;
+        const r = glass.getBoundingClientRect(), began = performance.now(), one = glass.animate([{ transform: "translate(-50%, -50%)", opacity: 1 }, { transform: "translate(-50%, -50%)", opacity: 1 }], { duration: 9e6 });
+        one.id = "fold";
+        glass.style.pointerEvents = "none";
+        const step = () => { // the map turns meanwhile, so the house is looked for again in every picture
+          if (one.playState === "idle") return void (glass.style.pointerEvents = "");
+          const k = Math.min(1, (performance.now() - began) / 400), e = k * k * (3 - 2 * k), [x, y] = city?.find(name) ? city.head(name) : [r.x + r.width / 2, r.y + r.height];
+          one.effect.setKeyframes([{ transform: `translate(-50%, -50%) translate(${(x - r.x - r.width / 2) * e}px, ${(y - r.y - r.height / 2) * e}px) scale(${1 - 0.95 * e}, ${1 - 0.97 * e})`, opacity: k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3, filter: `brightness(${1 + e * 1.6})` }, { opacity: 0 }].slice(0, 1).flatMap((f) => [f, f]));
+          if (k < 1) requestAnimationFrame(step);
+          else glass.classList.add("away"), (glass.style.pointerEvents = "");
+        };
+        step();
+      }
+      function draw(places, from = "") {
         const steps = path ? path.split("/") : [], first = glass.hidden;
         looks?.disconnect();
         looks = new IntersectionObserver((seen) => seen.forEach((one) => one.isIntersecting && (looks.unobserve(one.target), one.target.see?.())), { root: null, rootMargin: "120px" });
@@ -3804,12 +3820,30 @@
         if (!first && !STILL) glass.querySelector(".grid")?.animate([{ opacity: 0, transform: `scale(${deep > 0 ? 0.93 : deep < 0 ? 1.06 : 1})` }, { opacity: 1, transform: "none" }], { duration: 300, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" }); // deeper comes from behind, back comes from before
         glass.hidden = false;
         box_place();
-        if (first) glass.animate([{ opacity: 0, transform: "translate(-50%, -47%) scale(0.94)" }, { opacity: 1, transform: "translate(-50%, -50%)" }], { duration: 380, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" });
+        if (from && city?.find(from)) { // the light has arrived: the folder opens out of its own house
+          const r = glass.getBoundingClientRect(), [x, y] = city.head(from);
+          glass.animate([{ opacity: 0.2, transform: `translate(-50%, -50%) translate(${x - r.x - r.width / 2}px, ${y - r.y - r.height / 2}px) scale(0.05, 0.03)`, filter: "brightness(2.4)" }, { opacity: 1, offset: 0.35 }, { opacity: 1, transform: "translate(-50%, -50%)", filter: "brightness(1)" }], { duration: 560, easing: "cubic-bezier(0.18, 0.86, 0.22, 1)" });
+        } else if (first) glass.animate([{ opacity: 0, transform: "translate(-50%, -47%) scale(0.94)" }, { opacity: 1, transform: "translate(-50%, -50%)" }], { duration: 380, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" });
       }
       function box_place() {
-        const { left, right, bottom } = scene.home();
-        Object.assign(glass.style, { left: `${(left + right) / 2}px`, top: `${bottom * 0.5}px`, width: `${Math.min(right - left - 48, 1320)}px`, height: `${bottom - 44}px` });
+        const { left, right, bottom } = scene.home(), wide = Math.min(right - left - 48, 1320), to = { x: (left + right) / 2 - wide / 2, y: bottom * 0.5 - (bottom - 44) / 2, w: wide, h: bottom - 44 };
+        const put = () => Object.assign(glass.style, { left: `${(left + right) / 2}px`, top: `${bottom * 0.5}px`, width: `${wide}px`, height: `${bottom - 44}px` });
+        if (STILL || glass.hidden || !page.classList.contains("gliding")) return put();
+        // The conversation went or came: the folder takes the new room. Its size is changed once, not in every frame; the
+        // eye sees the edge run out to the new place while every file walks to where it now lies.
+        const old = glass.getBoundingClientRect(), mine = (glide.n = (glide.n || 0) + 1), EASE = "cubic-bezier(0.22, 0.9, 0.24, 1)";
+        const parts = () => [glass.querySelector(".places"), ...glass.querySelectorAll(".inside > :not(.grid), .band, .tile")].filter(Boolean);
+        const walk = (ms) => {
+          const seen = parts().map((n) => [n, n.getBoundingClientRect()]).filter(([, r]) => r.bottom > -40 && r.top < innerHeight + 40).slice(0, 140);
+          put();
+          for (const [n, r] of seen) { const q = n.getBoundingClientRect(), dx = r.x - q.x, dy = r.y - q.y; if (Math.abs(dx) + Math.abs(dy) > 1) n.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: ms, easing: EASE }); }
+        };
+        const cut = (a, b) => `inset(${Math.max(0, a.y - b.y)}px ${Math.max(0, b.x + b.w - a.x - a.w)}px ${Math.max(0, b.y + b.h - a.y - a.h)}px ${Math.max(0, a.x - b.x)}px round 20px)`;
+        const from = { x: old.x, y: old.y, w: old.width, h: old.height };
+        if (to.w >= from.w) walk(560), glass.animate([{ clipPath: cut(from, to) }, { clipPath: "inset(0px 0px 0px 0px round 20px)" }], { duration: 560, easing: EASE });
+        else glass.animate([{ clipPath: "inset(0px 0px 0px 0px round 20px)" }, { clipPath: cut(to, from) }], { duration: 300, easing: EASE }).onfinish = () => mine === glide.n && walk(360);
       }
+      const glide = {};
       function tile(one, i) {
         const kind = forms.of(one.kind), look = h(".look", null, sign(one.kind, one.kind === "folder" ? 46 : 84));
         if (one.kind !== "folder") look.append(h("em", null, one.kind.slice(0, 5)));
@@ -3829,7 +3863,10 @@
         glass.hidden = true, glass.replaceChildren(), items = [], past = [], path = "";
         stage.cards(false);
       }
-      addEventListener("resize", () => glass.hidden || box_place());
+      addEventListener("resize", () => {
+        glass.hidden || box_place();
+        if (!lens.glass.hidden) { const { left, right, bottom } = scene.home(), site = lens.glass.wide; Object.assign(lens.glass.style, { left: `${(left + right) / 2}px`, top: `${bottom * 0.47}px`, width: `${Math.min(right - left - 60, site ? 1420 : 980)}px`, height: `${Math.min(bottom * (site ? 0.9 : 0.86), site ? 1100 : 760)}px` }); }
+      });
       addEventListener("keydown", (event) => { if (!glass.hidden && !lens.card && event.key === "Escape") event.stopPropagation(), goBack(); }, { capture: true });
       return { glass, open, close, back: goBack, files, get path() { return path; }, get on() { return !glass.hidden; }, get items() { return items; } };
     })();

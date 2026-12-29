@@ -355,12 +355,35 @@ def test_outside_and_away_are_places():
 # ── Pictures and the other free AIs ───────────────────────────────────────
 
 
+def studio_settings():
+    from jinn.settings import SETTINGS
+
+    return SETTINGS
+
+
 def test_a_picture_is_asked_for_only_when_the_part_is_there_and_never_a_bad_one(tmp_path, monkeypatch):
     from jinn import store, studio
 
     monkeypatch.setattr(store, "MODELS", tmp_path / "models")
-    with pytest.raises(ToolError, match="not installed"):
+    from io import BytesIO
+
+    from PIL import Image
+
+    asked = []
+
+    async def online(description, wide, high):
+        asked.append((description, wide, high))
+        out = BytesIO()
+        Image.new("RGB", (64, 36), "red").save(out, "JPEG")
+        return out.getvalue()
+
+    monkeypatch.setattr(studio, "_online_picture", online)
+    monkeypatch.setitem(studio_settings(), "share", False)
+    with pytest.raises(ToolError, match="is off"):
         asyncio.run(studio.draw_picture(Files(tmp_path), "a red boat on the Meghna at dawn"))
+    monkeypatch.setitem(studio_settings(), "share", True)
+    made = asyncio.run(studio.draw_picture(Files(tmp_path), "a red boat on the Meghna at dawn", "wide"))
+    assert asked == [("a red boat on the Meghna at dawn", 1152, 640)] and "Pollinations" in made.text and (tmp_path / "Pictures/Jinn/a red boat on the Meghna at.png").is_file()
     for bad in ("a naked woman", "নগ্ন ছবি"):
         with pytest.raises(ToolError, match="do not draw"):
             asyncio.run(studio.draw_picture(Files(tmp_path), bad))

@@ -408,13 +408,16 @@ void main() {
   const cam = { x: 0, y: 0, k: 1, to: { x: 0, y: 0, k: 1 } };
   let bare = false; // without glass: the rings of dial.js are its body
   let large = 1; // smaller when other things stand around it
+  let gliding = 0, lastWide = 0;
   function look() {
     const talk = $("talk").getBoundingClientRect();
     const term = $("terminal");
     const dock = term && !term.hidden ? term.dataset.dock : "";
     const beside = document.body.classList.contains("talking") && innerWidth > 980;
     const bottom = $("command").getBoundingClientRect().top || innerHeight;
-    goal.left = beside ? talk.right : 0;
+    const was = [goal.left, goal.right, goal.height];
+    goal.left = beside ? $("talk").offsetLeft + $("talk").offsetWidth : 0; // where it will stand, not where it is while it slides
+    const wide_ = innerWidth;
     goal.right = innerWidth - (dock === "right" ? term.offsetWidth + 20 : 0);
     goal.top = 0;
     goal.height = Math.min(bottom, dock === "bottom" ? term.getBoundingClientRect().top : bottom);
@@ -425,6 +428,12 @@ void main() {
     if (css.getPropertyValue("--room") !== room) css.setProperty("--room", room);
     goal.y = goal.height * 0.44;
     goal.r = Math.max(70, Math.min((goal.right - goal.left) * 0.34, goal.height * 0.335)) * large;
+    // The room became larger or smaller while something lies open in it: everything that lies there takes the new room, gliding.
+    if (started && wide_ === lastWide && was[1] && (Math.abs(was[0] - goal.left) > 2 || Math.abs(was[1] - goal.right) > 2 || Math.abs(was[2] - goal.height) > 2)) {
+      document.body.classList.add("gliding"), clearTimeout(gliding), (gliding = setTimeout(() => document.body.classList.remove("gliding"), 620));
+      dispatchEvent(new Event("resize"));
+    }
+    lastWide = wide_;
   }
   let lookSoon = 0;
   const lookAgain = () => (lookSoon ||= setTimeout(() => ((lookSoon = 0), look()), 0));

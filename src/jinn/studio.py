@@ -1,4 +1,4 @@
-"""Pictures made and mended on this computer, for nothing, and the other free AIs: what each is good for and how it may be used.
+"""Pictures made and mended for nothing, and the other free AIs: what each is good for and how it may be used.
 
 He sent a list on 29 Dec 2026 (Freebuff, Whisper Web, Pinokio, Arena, Wan 2.2, Clipchamp, LM Studio, Perchance, Meta AI,
 Duck.ai, Upscayl, Ollama): “understand the idea of each, and build in what can be used for free”. Each was looked up that day.
@@ -14,7 +14,7 @@ import re
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import aiohttp
 
@@ -56,14 +56,52 @@ async def _work(command: list[str], where: Path, seconds: float, says: str) -> s
     return told
 
 
+_last_online = [-99.0]
+
+
+async def _online_picture(description: str, wide: int, high: int) -> bytes:
+    """Pollinations (open source, MIT) makes one picture at a time for nothing and without a key, one every 45 seconds, with its
+    small mark in the corner. Tried on 29 Dec 2026: 6 seconds. NVIDIA's free painter refused even a bicycle that day, and
+    Google's has no free share. It may close one day, so the painter on this computer comes first where it is installed."""
+    from . import guard
+
+    tell = TELL.get()
+    if (left := _last_online[0] + 45 - time.monotonic()) > 0:
+        if tell:
+            await tell(f"The free painter takes one picture in 45 seconds, {left:.0f} to go")
+        await asyncio.sleep(left)
+    if tell:
+        await tell("Painting online")
+    url = "https://image.pollinations.ai/prompt/" + quote(guard.clean(description)[:900], safe="")
+    for again in (True, False):
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=70), headers={"User-Agent": "Jinn/1.0 (a personal assistant; https://github.com/Saif-3/jinn)"}) as http:
+                async with http.get(url, params={"width": wide, "height": high, "safe": "true", "seed": int(time.time()) % 2**31}) as reply:
+                    data = await reply.read()
+                    if reply.status == 200 and data[:3] in (b"\xff\xd8\xff", b"\x89PN", b"RIF"):
+                        _last_online[0] = time.monotonic()
+                        return data
+                    if reply.status == 429 and again:
+                        await asyncio.sleep(20)
+                        continue
+                    raise ToolError(f"The free online painter did not take it now (answer {reply.status}). Try it again in a minute")
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            if not again:
+                raise ToolError("The free online painter cannot be reached now") from None
+    raise ToolError("The free online painter is crowded now. Try it again in a minute")
+
+
 async def draw_picture(files: Files, description: str, shape: str = "square") -> Result:
-    """A picture out of words, on his own graphics card."""
+    """A picture out of words: on his own graphics card where the painter is installed, else at a free place online."""
     if _BAD.search(description):
         raise ToolError("I do not draw that")
+    from .settings import SETTINGS
     from .store import MODELS
 
-    if not (painter := _program("painter", "sd-cli")) or not (MODELS / "painter/ae.safetensors").is_file():
-        raise ToolError("The painter is not installed yet. It is free and stays on this computer: 6.5 GB, for a graphics card of 4 GB or more. He gets it under Settings, Models and set-up, “Picture maker”. Until then open_helper finds a free site for pictures")
+    painter = _program("painter", "sd-cli")
+    here = bool(painter) and (MODELS / "painter/ae.safetensors").is_file()
+    if not here and not SETTINGS["share"]:
+        raise ToolError("Pictures can be made online for free, but “Online brains may see” is off. On a computer with a graphics card of 4 GB or more the painter can also be installed: 6.5 GB, Settings, Models and set-up, “Picture maker”")
     wide, high = next((v for k, v in _SHAPES.items() if k in shape.lower()), _SHAPES["square"])
     folder = files.home / "Pictures" / "Jinn"
     folder.mkdir(parents=True, exist_ok=True)
@@ -71,6 +109,24 @@ async def draw_picture(files: Files, description: str, shape: str = "square") ->
     target, n = folder / f"{name}.png", 2
     while target.exists():
         target, n = folder / f"{name} {n}.png", n + 1
+    if not here:
+        async with _busy:
+            data = await _online_picture(description, wide, high)
+        from io import BytesIO
+
+        from PIL import Image
+
+        def keep() -> tuple[int, int]:
+            with Image.open(BytesIO(data)) as image:
+                image.convert("RGB").save(target)
+                return image.size
+
+        try:
+            size = await asyncio.to_thread(keep)
+        except OSError:
+            raise ToolError("What came back was not a picture") from None
+        files.mine.add(target)
+        return Result(f"The picture ({size[0]} × {size[1]}) is made and lies in front of him: {files.show(target)} [{files.handle(target)}]. It was made online by Pollinations, for free; that is why its small mark stands in the corner. You have not looked at it, so do not describe details of it. sharpen_picture can make it larger.", title="Painted", items=[files.show(target)], cards=[card(files, target)], show={"look": card(files, target)})
     models = MODELS / "painter"
     async with _busy:
         await _work([str(painter), "--diffusion-model", str(models / "z_image_turbo.gguf"), "--vae", str(models / "ae.safetensors"), "--llm", str(models / "qwen3-4b.gguf"), "-p", description[:1500], "--cfg-scale", "1.0", "--steps", "8", "--offload-to-cpu", "--diffusion-fa", "--vae-tiling", "-W", str(wide), "-H", str(high), "-s", str(int(time.time()) % 2**31), "-o", str(target)], models, 900, "Painting")
@@ -167,7 +223,7 @@ async def open_helper(files: Files, name: str, words: str = "") -> Result:
 
 
 for tool in (
-    Tool("draw_picture", "Make a new picture out of words on his own graphics card, free. For existing pictures of real things use show_picture or the web", {"description": "a full description in English: what, style, light, colours", "shape": "square, wide or tall (optional)"}, draw_picture, "Painting"),
+    Tool("draw_picture", "Make a new picture out of words, free: on his own graphics card where the painter is installed, else online. For existing pictures of real things use show_picture or the web", {"description": "a full description in English: what, style, light, colours", "shape": "square, wide or tall (optional)"}, draw_picture, "Painting"),
     Tool("sharpen_picture", "Make a small or unclear picture larger and clearer, on this computer", {"file": "the picture: a number such as file 2, or its path", "times": "2, 3 or 4 (optional)"}, sharpen_picture, "Making it clearer"),
     Tool("model_ranking", "Which AI models are the best now, from Arena's own open list", {"kind": "text, code, vision, search, image or video (optional)", "open_only": "yes for models that are open and can run at home (optional)"}, model_ranking, "Reading the ranking"),
     Tool("open_helper", "Open another free AI that fits a task, or tell which ones there are: Freebuff, Whisper Web, Pinokio, Arena, Wan, Clipchamp, LM Studio, Perchance, Meta AI, Duck.ai, Upscayl, Ollama", {"name": "its name, or the task", "words": "the finished text for it, to paste there (optional)"}, open_helper, "Opening a helper"),
