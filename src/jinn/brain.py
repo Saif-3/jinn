@@ -35,7 +35,7 @@ from .memory import MEMORY, ONLY_HERE
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import atwork, commands, desk, hands, journal, notices, onscreen, page, play, program, review, space, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import atwork, commands, desk, hands, journal, notices, onscreen, page, play, program, research, review, space, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -217,6 +217,8 @@ _TOOLS_FOR = [
     (r"\b(?:un ?zip|unpack|extract|zip file)\b|আনজিপ|এক্সট্রাক্ট", ["unpack", "find_files", "open_folder"]),
     (r"\bscreen ?shots?\b|স্ক্রিনশট", ["take_screenshot", "look_at_screen", "web_search", "fix_myself"]),
     (r"\b(path|location|where is)\b|পাথ|কোথায় আছে", ["where_is", "find_files"]),
+    (r"\b(re-?search\w*|investigat\w*|find out everything|compare sources|deep dive)\b|রিসার্চ|গবেষণা|অনুসন্ধান", ["research", "research_list", "web_search"]),
+    (r"\b(memory|bring back|restore|archive)\b|মেমোরি|স্মৃতি|ফিরিয়ে আনো", ["memory_check", "recall", "bring_back"]),
     (r"\b(remember|forget|remind)\b|মনে রাখ|মনে আছে|মনে রেখ|ভুলে যাও|mone rakh|mone ache", ["remember", "recall", "forget"]),
 ]
 _ABOUT_LAPTOP = re.compile(_nfc("|".join(f"(?:{pattern})" for pattern, _ in _TOOLS_FOR)), re.I)
@@ -931,7 +933,7 @@ class Brain:
         self, session: Session, text: str, work: list, online: bool, spoken: bool = False, language: str = "en", extra: dict[str, Any] | None = None
     ) -> list[dict[str, Any]]:
         extra = extra or {}
-        known = self.memory.known(online, 40 if online else 8)
+        known = self.memory.known(online, 60 if online else 8, text)
         memory = "\nWhat you know about Saif: " + " | ".join(known) if known else ""
         more = ""
         if extra.get("skill"):

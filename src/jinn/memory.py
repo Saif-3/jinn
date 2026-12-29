@@ -1,92 +1,360 @@
-"""What Jinn remembers for good. Everything stays in one file on this laptop.
+"""What Jinn remembers for good. Everything stays in files on this computer.
 
-Every brain that answers him gets it, or the one online would say that it remembers
-nothing. Only when he has closed the door in Settings (“share”) does it stay with the local model.
+Every brain that answers him gets it, or the one online would say that it remembers nothing. Only when he has closed
+the door in Settings (“share”) does what was said without the internet stay with the local model.
+
+On 29 Dec 2026 he said that lasting memory is a must, so nothing is lost by accident here:
+- a fact that changes keeps its older versions, with the days on which each was true;
+- what is taken out goes into the archive and can be brought back; only “forget it completely” erases it;
+- two facts about the same thing that say different things are noticed when the second comes;
+- every day a copy of memory, lessons and the log is laid aside, and a broken file is mended from the newest good copy;
+- memory_check looks through all of it, and tries by itself whether what is stored can be found again.
 """
 
 from __future__ import annotations
 
+import io
 import json
+import math
 import os
+import random
 import re
 import time
 import unicodedata
+import zipfile
 from contextvars import ContextVar
 from pathlib import Path
+from typing import Any
 
 from .learning import DEFAULT_FOLDER
 from .settings import SETTINGS
 
-MAX_FACTS = 200
+MAX_FACTS = 3000
+KEEP_COPIES = 21
+OLD = 200 * 86400
 ONLY_HERE: ContextVar[bool] = ContextVar("jinn_only_here", default=True)  # is the local model answering?
+_nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
+_EMPTY = set("the a an is are was were be my your his her saif saif's he she it that this to of in on at for and or with me you i s সাইফ সাইফের আমার আমি তুমি তোমার আপনার আপনি তার সে এটা ওটা হলো হচ্ছে হয় আছে করে করি যে আর ও".split())
+_RULES = re.compile(_nfc(r"(?i)\b(?:always|never|from now on|every time|do not|don't|must|should|prefers?|wants?|likes?|hates?|instead of|call him|answer in|rule)\b|সবসময়|সব সময়|কখনো|এখন থেকে|প্রতিবার|পছন্দ|চান|চায়|করবে না|করবা না|দরকার নেই|ডাকবে"))
+_NOT = re.compile(_nfc(r"(?i)\b(?:not|never|no longer|don't|doesn't|isn't|stopped|dislikes?|hates?)\b|(?:^| )না(?: |$|।)|নেই|নাই|না$|কখনো"))
+_IS = re.compile(_nfc(r"(?i)^(.{2,70}?)\s+(?:is|are|was|=|:|হলো|হচ্ছে|হল)\s+(.+)$"))
+_PASSING = re.compile(_nfc(r"(?i)\b(?:today|tomorrow|tonight|now|this week|next week|currently|yesterday)\b|আজ|আগামীকাল|এখন|এই সপ্তাহ|কালকে"))
 
 
 def _words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[\w\u0980-\u09ff]+", unicodedata.normalize("NFC", text).lower()) if len(w) > 1}
+    return {w for w in re.findall(r"[\w\u0980-\u09ff]+", _nfc(text).casefold()) if len(w) > 1}
+
+
+def _core(text: str) -> set[str]:
+    return _words(text) - _EMPTY
+
+
+def _about(fact: str) -> tuple[frozenset[str], str]:
+    """“My bike's number is 12” is about the bike's number."""
+    if found := _IS.match(_nfc(fact).strip()):
+        subject = frozenset(_core(found[1]))
+        if subject:
+            return subject, found[2]
+    return frozenset(), ""
+
+
+def clash(new: str, old: str) -> bool:
+    """Whether both speak of the same thing and cannot both be true now."""
+    (a, x), (b, y) = _about(new), _about(old)
+    if a and a == b:
+        return _core(x) != _core(y)
+    one, two = _core(new), _core(old)
+    if len(one) < 2 or len(two) < 2:
+        return False
+    opposite = bool(_NOT.search(new)) != bool(_NOT.search(old)) or bool(re.search(r"(?i)\balways\b", new)) != bool(re.search(r"(?i)\balways\b", old)) and bool(re.search(r"(?i)\bnever\b", new + old))
+    plain = lambda w: w - {"not", "never", "always", "don", "doesn", "না", "নেই", "কখনো", "সবসময়"}  # noqa: E731
+    one, two = plain(one), plain(two)
+    return opposite and bool(one) and len(one & two) / max(1, len(one | two)) >= 0.7
 
 
 class Memory:
     def __init__(self, folder: Path | None = None):
         self.folder = folder or DEFAULT_FOLDER.parent / "memory"
+        self.mended = ""
 
     @property
     def _file(self) -> Path:
         return self.folder / "facts.json"
 
+    # ── On the disk ───────────────────────────────────────────────────────
+
     def facts(self) -> list[dict]:
         try:
-            return json.loads(self._file.read_text("utf-8"))
-        except (FileNotFoundError, ValueError):
+            rows = json.loads(self._file.read_text("utf-8"))
+            if isinstance(rows, list) and all(isinstance(r, dict) and isinstance(r.get("fact"), str) for r in rows):
+                return rows
+        except FileNotFoundError:
             return []
+        except (ValueError, OSError):
+            pass
+        return self._mend()
+
+    def _mend(self) -> list[dict]:
+        """The file is broken, as after a lost power supply: the newest copy that can be read takes its place. The broken one is kept."""
+        for copy in sorted(self.copies(), reverse=True):
+            try:
+                with zipfile.ZipFile(copy) as packed:
+                    rows = json.loads(packed.read("memory/facts.json"))
+            except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+                continue
+            os.replace(self._file, self._file.with_name(f"broken-{int(time.time())}.json"))
+            self._save(rows)
+            self.mended = f"The memory file was broken and was mended from the copy of {copy.stem.removeprefix('memory-')}"
+            print(f"Jinn: {self.mended}", flush=True)
+            return rows
+        return []
 
     def _save(self, facts: list[dict]) -> None:
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         draft = self._file.with_suffix(".new")
         with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as handle:
             json.dump(facts, handle, ensure_ascii=False, indent=1)
+            handle.flush()
+            os.fsync(handle.fileno())  # else an empty file may be all that is left when the power goes
         draft.replace(self._file)
 
-    def add(self, fact: str) -> None:
-        fact = " ".join(fact.split())[:400]
-        new = _words(fact)
-        # The same thing said again replaces the older wording.
-        kept = [f for f in self.facts() if not new or len(new & _words(f["fact"])) / len(new | _words(f["fact"])) < 0.75]
+    def _lay_aside(self, rows: list[dict], why: str) -> None:
+        with os.fdopen(os.open(self.folder / "archive.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as out:
+            for row in rows:
+                out.write(json.dumps({**row, "gone": int(time.time()), "why": why}, ensure_ascii=False) + "\n")
+
+    def archive(self) -> list[dict]:
+        try:
+            lines = (self.folder / "archive.jsonl").read_text("utf-8").splitlines()
+        except OSError:
+            return []
+        rows = []
+        for line in lines:
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+        return rows
+
+    # ── Remembering ───────────────────────────────────────────────────────
+
+    def add(self, fact: str, source: str = "he said it") -> str:
+        """Keep it. Returns what it replaces, or an empty string."""
+        fact, now = " ".join(fact.split())[:600], int(time.time())
+        new, old, rest = _words(fact), None, []
+        for f in self.facts():
+            near = len(new & _words(f["fact"])) / max(1, len(new | _words(f["fact"])))
+            if old is None and new and (near >= 0.75 or clash(fact, f["fact"])):
+                old = f
+            else:
+                rest.append(f)
+        row: dict[str, Any] = {"fact": fact, "time": now, "only_here": ONLY_HERE.get(), "source": source}
+        replaced = ""
+        if old:
+            row["since"] = old.get("since", old["time"])
+            row["versions"] = old.get("versions", [])
+            if _core(old["fact"]) != _core(fact):
+                row["versions"] = [*row["versions"], {"fact": old["fact"], "time": old["time"], "until": now}][-20:]
+                replaced = old["fact"]
+            row["said"] = old.get("said", 1) + 1
         from .journal import JOURNAL
 
-        JOURNAL.add("rule", what=fact)
-        self._save([*kept, {"fact": fact, "time": int(time.time()), "only_here": ONLY_HERE.get()}][-MAX_FACTS:])
+        JOURNAL.add("rule", what=fact + (f" (before: {replaced})" if replaced else ""))
+        rows = [*rest, row]
+        if len(rows) > MAX_FACTS:
+            self._lay_aside(rows[:-MAX_FACTS], "there was no more room")
+        self._save(rows[-MAX_FACTS:])
+        return replaced
 
-    def remove(self, about: str) -> list[str]:
+    def _meant(self, about: str) -> list[dict]:
         words, facts = _words(about), self.facts()
-        gone = [f for f in facts if words and words <= _words(f["fact"])]
-        gone = gone or [f for f in facts if len(words & _words(f["fact"])) >= max(2, len(words) * 0.6)]
+        return [f for f in facts if words and words <= _words(f["fact"])] or [f for f in facts if len(words & _words(f["fact"])) >= max(2, len(words) * 0.6)]
+
+    def remove(self, about: str, forever: bool = False) -> list[str]:
+        """Out of the memory. It lies in the archive and can come back, except when he wants it gone completely."""
+        gone = self._meant(about)
         if gone:
-            self._save([f for f in facts if f not in gone])
+            self._save([f for f in self.facts() if f not in gone])
+            if not forever:
+                self._lay_aside(gone, "he said forget it")
+        if forever:
+            words, old, here = _words(about), self.archive(), {g["fact"] for g in gone}
+            kept = [r for r in old if not (words and words <= _words(r["fact"])) and r["fact"] not in here]
+            if len(kept) != len(old):
+                gone += [{"fact": r["fact"]} for r in old if r not in kept and r["fact"] not in here]
+                (self.folder / "archive.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in kept), "utf-8")
         return [f["fact"] for f in gone]
 
-    def drop(self, fact: str) -> None:
-        """Delete exactly this one."""
-        self._save([f for f in self.facts() if f["fact"] != fact])
+    def bring_back(self, about: str) -> list[str]:
+        words, back = _words(about), []
+        rows = self.archive()
+        for row in rows:
+            if words and len(words & _words(row["fact"])) >= max(1, len(words) * 0.6) and row["fact"] not in back:
+                back.append(row["fact"])
+        if back:
+            here = {f["fact"] for f in self.facts()}
+            again = [{k: v for k, v in r.items() if k not in ("gone", "why")} for r in {r["fact"]: r for r in rows}.values() if r["fact"] in back and r["fact"] not in here]
+            self._save([*self.facts(), *again])
+            (self.folder / "archive.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows if r["fact"] not in back), "utf-8")
+        return back
 
-    def known(self, online: bool, limit: int) -> list[str]:
-        """The newest facts, for the start of every conversation."""
-        return [f["fact"] for f in self.facts() if not (online and f["only_here"] and not SETTINGS["share"])][-limit:]
+    def drop(self, fact: str) -> None:
+        """Take out exactly this one."""
+        gone = [f for f in self.facts() if f["fact"] == fact]
+        if gone:
+            self._save([f for f in self.facts() if f["fact"] != fact])
+            self._lay_aside(gone, "he took it out in Settings")
+
+    # ── Finding ───────────────────────────────────────────────────────────
+
+    def _open(self, online: bool) -> list[dict]:
+        return [f for f in self.facts() if not (online and f.get("only_here") and not SETTINGS["share"])]
+
+    @staticmethod
+    def _worth(f: dict) -> float:
+        """How far it can be trusted now: said by himself, said again, and not long ago."""
+        age = max(0.0, time.time() - f["time"]) / 86400
+        worth = (1.0 if f.get("source", "he said it") == "he said it" else 0.7) + min(0.3, 0.1 * (f.get("said", 1) - 1))
+        if _PASSING.search(f["fact"]) and age > 3:
+            worth *= 0.4  # “today I am in Chattogram”, said last week
+        return worth * (0.75 + 0.25 * math.exp(-age / 180))
+
+    def known(self, online: bool, limit: int, about: str = "") -> list[str]:
+        """What stands before every answer: his rules, what fits this question, and then the newest."""
+        rows = self._open(online)
+        if not about:
+            return [f["fact"] for f in rows][-limit:]
+        ranked = [f for _, f in self._ranked(rows, about)[: max(4, limit // 3)]]
+        rules = sorted((f for f in rows if _RULES.search(f["fact"])), key=lambda f: -self._worth(f))[: limit // 2]
+        chosen: list[dict] = []
+        for f in (*ranked, *rules, *reversed(rows)):
+            if f not in chosen and len(chosen) < limit:
+                chosen.append(f)
+        return [f["fact"] + (f" (until {time.strftime('%d %b %Y', time.localtime(v['until']))}: {v['fact']})" if (v := (f.get("versions") or [None])[-1]) and f in ranked else "") for f in sorted(chosen, key=lambda f: f["time"])]
+
+    def _ranked(self, rows: list[dict], about: str) -> list[tuple[float, dict]]:
+        words = _core(about) or _words(about)
+        if not words:
+            return []
+        seen = [_words(f["fact"] + " " + " ".join(v["fact"] for v in f.get("versions", []))) for f in rows]
+        rare = {w: math.log(1 + (len(rows) + 1) / (1 + sum(_has(s, w) for s in seen))) for w in words}
+        found = [(sum(rare[w] for w in words if _has(s, w)) / max(0.01, sum(rare.values())) * self._worth(f), f) for f, s in zip(rows, seen)]
+        return sorted((x for x in found if x[0] > 0.12), key=lambda x: -x[0])
 
     def search(self, about: str) -> tuple[str, str, list[str]]:
-        """Matching facts and old answers: all of it, what an online model may see, and lines for the screen."""
-        words = _words(about)
-        found = [(len(words & _words(f["fact"])), f["fact"], f["only_here"] and not SETTINGS["share"]) for f in self.facts()]
+        """Matching facts, older versions, the archive and old answers: all of it, what an online model may see, and lines for the screen."""
+        day = lambda t: time.strftime("%d %b %Y", time.localtime(t))  # noqa: E731
+        found: list[tuple[float, str, bool]] = []
+        for score, f in self._ranked(self.facts(), about)[:8]:
+            before = "".join(f" [before {day(v['until'])}: {v['fact']}]" for v in f.get("versions", [])[-3:])
+            found.append((score * 1.6, f"Remembered since {day(f.get('since', f['time']))}: {f['fact']}{before}", bool(f.get("only_here")) and not SETTINGS["share"]))
+        for score, f in self._ranked([{**r, "time": r["gone"]} for r in self.archive()], about)[:2]:
+            found.append((score * 0.7, f"In the archive, taken out on {day(f['gone'])} because {f['why']}: {f['fact']}", bool(f.get("only_here")) and not SETTINGS["share"]))
         try:
-            lines = (DEFAULT_FOLDER / "turns.jsonl").read_text("utf-8").splitlines()[-2000:]
+            lines = (DEFAULT_FOLDER / "turns.jsonl").read_text("utf-8").splitlines()[-8000:]
         except FileNotFoundError:
             lines = []
+        turns = []
         for line in lines:
-            turn = json.loads(line)
-            day = time.strftime("%d %b", time.localtime(turn["time"]))
-            said = f"{day}, Saif: {turn['question'][:200]} / Jinn: {turn['answer'][:300]}"
-            found.append((len(words & _words(turn["question"] + turn["answer"])), said, bool(turn.get("here")) or not SETTINGS["share"] and turn["brain"] != "nvidia"))
-        best = sorted((f for f in found if f[0]), key=lambda f: -f[0])[:6]
+            try:
+                turn = json.loads(line)
+            except ValueError:
+                continue
+            turns.append({"fact": f"{turn['question']} {turn['answer']}", "time": turn["time"], "turn": turn, "source": "he said it"})
+        for score, f in self._ranked(turns, about)[:8]:
+            turn = f["turn"]
+            found.append((score, f"{time.strftime('%d %b %Y, %H:%M', time.localtime(turn['time']))}, Saif: {turn['question'][:260]} / Jinn: {turn['answer'][:420]}", bool(turn.get("here")) or not SETTINGS["share"] and turn["brain"] != "nvidia"))
+        best = sorted(found, key=lambda f: -f[0])[:9]
         return "\n".join(b[1] for b in best), "\n".join(b[1] for b in best if not b[2]), [b[1][:140] for b in best]
+
+    # ── Copies, and looking after it ──────────────────────────────────────
+
+    @property
+    def _shelf(self) -> Path:
+        return self.folder / "copies"
+
+    def copies(self) -> list[Path]:
+        return list(self._shelf.glob("memory-*.zip"))
+
+    def copy(self) -> Path | None:
+        """One copy a day of all that cannot be got back otherwise. The newest three weeks stay, and one of every month."""
+        path = self._shelf / f"memory-{time.strftime('%Y-%m-%d')}.zip"
+        root = self.folder.parent
+        wanted = [*self.folder.glob("*.json*"), *(root / "learning").glob("*.jsonl"), *(root / "journal").glob("*.json*"), *(root / "research").glob("*.json"), root / "words.json"]
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as out:
+            count = 0
+            for one in wanted:
+                if one.is_file() and not one.name.endswith(".new") and one.stat().st_size < 60_000_000:
+                    out.write(one, one.relative_to(root).as_posix())
+                    count += 1
+        if not count:
+            return None
+        self._shelf.mkdir(parents=True, exist_ok=True, mode=0o700)
+        draft = path.with_suffix(".new")
+        draft.write_bytes(packed.getvalue())
+        os.chmod(draft, 0o600)
+        draft.replace(path)
+        old = sorted(self.copies())
+        months = {p.stem[7:14]: p for p in reversed(old)}
+        for one in old[:-KEEP_COPIES]:
+            if one not in months.values():
+                one.unlink(missing_ok=True)
+        return path
+
+    def check(self) -> dict[str, Any]:
+        """Everything about the memory that can be measured, and what is wrong with it. Nothing is changed."""
+        rows, wrong, notes = self.facts(), [], []
+        if self.mended:
+            wrong.append(self.mended)
+        same = [(a["fact"], b["fact"]) for i, a in enumerate(rows[-600:]) for b in rows[-600:][i + 1 :] if clash(a["fact"], b["fact"])]
+        wrong += [f"These two cannot both be true: “{a[:120]}” and “{b[:120]}”" for a, b in same[:6]]
+        old = [f for f in rows if _PASSING.search(f["fact"]) and time.time() - f["time"] > 14 * 86400]
+        notes += [f"May be out of date: “{f['fact'][:120]}” ({time.strftime('%d %b %Y', time.localtime(f['time']))})" for f in old[:6]]
+        broken = 0
+        try:
+            for line in (DEFAULT_FOLDER / "turns.jsonl").read_text("utf-8").splitlines():
+                try:
+                    json.loads(line)
+                except ValueError:
+                    broken += 1
+        except OSError:
+            pass
+        if broken:
+            wrong.append(f"{broken} lines of the old conversations cannot be read")
+        # Tried, not believed: a part of each fact is asked for, and it has to come back among the first five.
+        tried = random.sample(rows, min(40, len(rows)))
+        hit, missed = 0, []
+        for f in tried:
+            core = sorted(_core(f["fact"]))
+            asked = " ".join(random.sample(core, max(1, min(3, len(core))))) if core else f["fact"]
+            if f in [g for _, g in self._ranked(rows, asked)[:5]]:
+                hit += 1
+            else:
+                missed.append(f["fact"][:80])
+        copies, good = sorted(self.copies()), ""
+        if copies:
+            try:
+                with zipfile.ZipFile(copies[-1]) as packed:
+                    good = "yes" if packed.testzip() is None and ("memory/facts.json" not in packed.namelist() or isinstance(json.loads(packed.read("memory/facts.json")), list)) else "no"
+            except (OSError, ValueError, zipfile.BadZipFile):
+                good = "no"
+            if good == "no":
+                wrong.append("The newest copy cannot be read")
+        elif rows:
+            wrong.append("There is no copy yet")
+        from .journal import JOURNAL
+
+        lost = [f["path"] for f in JOURNAL.files if not Path(f["path"]).exists()]
+        return {
+            "facts": len(rows), "versions": sum(len(f.get("versions", [])) for f in rows), "archive": len(self.archive()), "files": len(JOURNAL.files), "files_gone": len(lost),
+            "tried": len(tried), "found": hit, "missed": missed[:5], "copies": len(copies), "newest_copy": copies[-1].stem.removeprefix("memory-") if copies else "", "copy_good": good, "wrong": wrong, "notes": notes,
+        }  # fmt: skip
+
+
+def _has(words: set[str], wanted: str) -> bool:
+    """Bangla and English words change their ends: “বাইকের” is “বাইক”, “files” is “file”."""
+    return wanted in words or len(wanted) > 3 and any(len(w) > 3 and (w.startswith(wanted) or wanted.startswith(w)) for w in words)
 
 
 MEMORY = Memory()

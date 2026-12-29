@@ -833,15 +833,36 @@ async def _workflow_question(files: Files, name: str, text: str = "") -> tuple[s
 
 
 def remember(files: Files, fact: str) -> Result:
-    MEMORY.add(fact)
-    return Result(f"Remembered: {fact}", title="Will remember", items=[fact])
+    before = MEMORY.add(fact)
+    return Result(f"Remembered: {fact}" + (f"\nIt takes the place of what you knew before: “{before}”. Tell him that in a few words." if before else ""), title="Will remember", items=[fact, *([f"Before: {before}"] if before else [])])
 
 
-def forget(files: Files, about: str) -> Result:
-    gone = MEMORY.remove(about)
+def forget(files: Files, about: str, forever: str = "") -> Result:
+    gone = MEMORY.remove(about, forever=bool(re.search(r"(?i)yes|true|forever|complete|পুরো|চির", forever)))
     if not gone:
         raise ToolError("Nothing like that is in my memory")
     return Result(f"Forgotten: {'; '.join(gone)}", f"Forgot {len(gone)} thing(s).", "Forgotten", gone)
+
+
+def bring_back(files: Files, about: str) -> Result:
+    back = MEMORY.bring_back(about)
+    if not back:
+        raise ToolError("Nothing like that is in the archive")
+    return Result(f"Remembered again: {'; '.join(back)}", title="Remembered again", items=back)
+
+
+def memory_check(files: Files) -> Result:
+    """Measured, not believed."""
+    MEMORY.copy()
+    m = MEMORY.check()
+    lines = [
+        f"Facts: {m['facts']}, with {m['versions']} older versions; {m['archive']} in the archive",
+        f"Files whose place is known: {m['files'] - m['files_gone']} ({m['files_gone']} are no longer there)",
+        f"Found again when asked for: {m['found']} of {m['tried']}" + (f"; missed: {'; '.join(m['missed'])}" if m["missed"] else ""),
+        f"Copies: {m['copies']}, newest {m['newest_copy'] or 'none'}, readable: {m['copy_good'] or 'no'}",
+        *(m["wrong"] or ["Nothing is broken"]), *m["notes"],
+    ]  # fmt: skip
+    return Result("Memory check, measured just now:\n" + "\n".join(lines), title="Checked the memory", items=lines)
 
 
 def recall(files: Files, about: str) -> Result:
@@ -865,7 +886,9 @@ for tool in (
     Tool("use_keyboard", "Type text or press keys in another program. It says whether the text can really be seen there. Not for Jinn's browser window", {"text": "what to type (optional)", "keys": "for example ctrl+t or enter (optional)", "window": "the program it is for, for example Konsole (optional: the one he worked in)"}, use_keyboard, "Writing your words", _keys_question),
     Tool("run_workflow", "Start one of Saif's own n8n workflows, only when he names one", {"name": "its name", "text": "what to give it (optional)"}, run_workflow, "Running the workflow", _workflow_question),
     Tool("remember", "Keep something lasting about Saif or how he wants things, for all later conversations", {"fact": "one short sentence"}, remember, "Remembering"),
-    Tool("forget", "Delete something from memory", {"about": "words in it"}, forget, "Forgetting"),
+    Tool("forget", "Take something out of memory. It goes to the archive and can come back", {"about": "words of the thing", "forever": "yes, only when he wants it erased completely (optional)"}, forget, "Forgetting"),
+    Tool("bring_back", "Bring something back into memory that was forgotten or archived", {"about": "words of the thing"}, bring_back, "Looking in the archive"),
+    Tool("memory_check", "Check your own memory: how much there is, whether it can be found again, contradictions, what is out of date, and the copies", {}, memory_check, "Checking the memory"),
     Tool("recall", "Look in memory and earlier conversations", {"about": "what it was about"}, recall, "Remembering"),
 ):  # fmt: skip
     TOOLS[tool.name] = tool

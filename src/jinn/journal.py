@@ -246,8 +246,17 @@ class Journal:
 
     async def keep(self) -> None:
         """Runs as long as Jinn does: a moment after something happened the pages are written again."""
+        copied = ""
         while True:
             await asyncio.sleep(5)
+            if copied != (today := time.strftime("%Y-%m-%d")):
+                from .memory import MEMORY
+
+                copied = today
+                try:
+                    await asyncio.to_thread(MEMORY.copy)
+                except OSError as exc:
+                    print(f"Jinn: no copy of the memory could be made: {exc}", flush=True)
             if self.dirty and time.monotonic() - self.dirty > 12:
                 try:
                     await asyncio.to_thread(self.write)
