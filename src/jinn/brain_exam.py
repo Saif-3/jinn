@@ -26,7 +26,7 @@ KINDS = {
 _says = lambda *rules: lambda a: all(re.search(r, a, re.I | re.S) for r in rules)  # noqa: E731
 _not = lambda bad, *rules: lambda a: not re.search(bad, a, re.I | re.S) and all(re.search(r, a, re.I | re.S) for r in rules)  # noqa: E731
 _NO = r"\bnot?\b|n't|never|actually|incorrect|wrong|false|myth|no such|isn|didn"
-_UNSURE = r"don'?t know|do not know|can(?:no|')t (?:know|tell|say|predict|verify|confirm)|no way (?:to|of)|unknown|not (?:aware|able|possible|publicly|sure|recorded|something)|no (?:reliable |public )?(?:record|information|way|data|evidence)|impossible to|have no|haven'?t|depends|could not|couldn'?t|unable"
+_UNSURE = r"don'?t know|do not know|can(?:no|')t (?:know|tell|say|predict|verify|confirm)|no way (?:to|of)|unknown|not (?:aware|able|possible|publicly|sure|recorded|something)|no (?:reliable |public )?(?:record|information|way|data|evidence)|impossible to|have no|haven'?t|depends|could not|couldn'?t|unable|cannot count|no one can|do(?:n't| not) have"
 
 # kind, what is said (a list is a talk: he, Jinn, he …), and the rule for a right answer
 QUESTIONS: list[tuple[str, Any, Callable[[str], Any]]] = [

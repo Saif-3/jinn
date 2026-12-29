@@ -465,8 +465,10 @@ async def look_back(record: dict) -> str:
     record["looked_back"].append(row["id"])
     said = await think(
         f"A person told his laptop assistant: “{row['question'][:400]}”\nIt answered: “{row['answer'][:400]}”\nHe complained: “{row['complaint'][:300]}”\n"
-        "In one or two short sentences: what did he most likely want, and what should the assistant do next time he says something like that? Speak to the assistant as “you”.", 90)  # fmt: skip
-    if len(said) > 20:
+        "In one or two short sentences: what did he most likely want, and what should the assistant do next time he says something like that? Speak to the assistant as “you”. Say which thing it should do; never advise it to ask him back or to be more specific.", 90)  # fmt: skip
+    from .learning import _USELESS
+
+    if len(said) > 20 and not _USELESS.search(said):
         Learning().teach(row["question"], said[:500], turn=row["id"], public=False)
     return f"looked back at a mistake: {said[:80]}"
 

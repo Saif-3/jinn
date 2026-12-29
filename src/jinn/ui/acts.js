@@ -773,6 +773,30 @@
       const [x, y] = SKY_OF_STARS[floor(c)];
       g.ring(x, y, 15, SUN, 2.4, 0.95), g.line([[x + 11, y + 11], [x + 21, y + 21]], SUN, 3.4);
     },
+    draw_picture(g, t, e) { // a brush lays colour after colour into an empty frame
+      g.box(-62, -50, 124, 92, 8, { fill: SNOW, stroke: SNOW, wide: 2.4, alpha: 0.95, inside: 0.06 });
+      const c = e ? 4 : (t * 0.9) % 4.6, rows = [[ICE, -30, 7], [LILAC, -10, 11], [MINT, 12, 9], [SUN, 30, 5]];
+      rows.forEach(([color, y, w], i) => { const on = clamp(c - i); if (!on) return; const p = []; for (let n = 0; n <= 14 * on; n++) p.push([-50 + n * 7.1, y + sin(n * 0.9 + i) * w]); p.length > 1 && g.line(p, color, 7, 0.85); if (on < 1 && p.length) { const [x, y2] = p.at(-1); g.line([[x + 4, y2 - 4], [x + 24, y2 - 32]], SNOW, 4), g.node(x, y2, 4, color); } });
+    },
+    sharpen_picture(g, t, e) { // large grains on one side, fine ones on the other
+      const cut = e ? 62 : -62 + ((t * 0.55) % 1.2) * 124;
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) { const x = -60 + i * 20, y = -48 + j * 20, v = 0.15 + 0.7 * rnd(i * 5 + j); if (x > cut) g.box(x, y, 19, 19, 2, { fill: MIST, stroke: MIST, wide: 0.6, alpha: v * 0.7, inside: v * 0.5 }); }
+      if (cut > -58) g.box(-62, -50, min(124, cut + 62), 102, 8, { fill: ICE, stroke: ICE, wide: 2, alpha: 1, inside: 0.1 });
+      for (let i = 0; i < 9; i++) { const x = -52 + i * 13; if (x < cut) g.line([[x, 38], [x + 7, 8 - 26 * rnd(i)], [x + 14, 38]], i % 2 ? MINT : SNOW, 1.6, 0.9); }
+      if (!e) g.line([[cut, -60], [cut, 62]], SUN, 2.6, 0.95);
+    },
+    model_ranking(g, t, e) {
+      const high = [58, 92, 40, 74, 26], c = e ? 1 : out(clamp((t % 3) / 1.3));
+      high.forEach((h, i) => g.box(-60 + i * 25, 52 - h * c, 19, h * c, 5, { fill: i === 1 ? SUN : ICE, stroke: i === 1 ? SUN : ICE, wide: i === 1 ? 2.4 : 1.6, alpha: i === 1 ? 1 : 0.7, inside: i === 1 ? 0.4 : 0.14 }));
+      if (c > 0.9) g.ring(-25.5, 52 - 92 * c - 13, 8, SUN, 2.6, (c - 0.9) * 10), g.glow(-25.5, 52 - 92 * c - 13, 20, SUN, 0.6);
+    },
+    open_helper(g, t, e) { // a friend's hand comes to help
+      const c = e ? 1 : smooth(span((t % 2.4) / 2.4, 0.05, 0.6)), x = mix(74, 26, c);
+      g.node(-26, 0, 13, ICE), g.ring(-26, 0, 22, ICE, 2, 0.6);
+      g.node(x, 0, 11, MINT), g.ring(x, 0, 19, MINT, 2, 0.4 + c * 0.4);
+      g.drawn([[-10, 0], [x - 14, 0]], c, SNOW, 3, c);
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, r = 20 + 16 * clamp(c * 2 - 1); g.dot(cos(a) * r, sin(a) * r, 2, SUN, clamp(c * 2 - 1)); }
+    },
     brain_exam(g, t, e, k) { // questions come one after the other, and each gets its mark
       const c = e ? 9 : (t * 2.1) % 10.2;
       for (let i = 0; i < 9; i++) {

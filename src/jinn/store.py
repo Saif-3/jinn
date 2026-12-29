@@ -15,6 +15,7 @@ import re
 import shutil
 import tarfile
 import time
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -45,11 +46,16 @@ class Part:
     need: bool = False  # without it a main sense of Jinn is missing
     ollama: str = ""
     proof: str = ""  # this file means: it is there
+    program: str = ""  # an archive that is there already is not fetched again
 
 
 def _hf(repo: str, *names: str) -> dict[str, str]:
     return {name.split("=")[0]: _HF.format(repo, name.split("=")[-1]) for name in names}
 
+
+_SD = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/sd-master-400a530-bin-" + ("win-vulkan-x64.zip" if place.WINDOWS else "Linux-Ubuntu-24.04-x86_64-vulkan.zip")
+_ESRGAN = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-" + ("windows.zip" if place.WINDOWS else "ubuntu.zip")
+_EXE = ".exe" if place.WINDOWS else ""
 
 PARTS = [
     Part("gemma", "brain", "Gemma 4 E2B", "The brain on this computer: private things, and everything when the internet is away. Good Bangla. Needs 6 GB of free memory", 4_600_000_000, "Gemma terms", "https://ollama.com/library/gemma4", ollama="gemma4:e2b", need=True),
@@ -66,6 +72,8 @@ PARTS = [
     Part("bangla-voice", "voice", "Bangla voices", "Piper: Nodi, Tara, Akash and Rafi", 76_800_000, "CC BY-SA 4.0 (speech data)", "https://huggingface.co/rhasspy/piper-voices", "piper-bn", _hf("rhasspy/piper-voices", *(f"bn_BD-google-medium.onnx{e}=bn/bn_BD/google/medium/bn_BD-google-medium.onnx{e}" for e in ("", ".json"))), need=True),
     Part("hands", "hands", "Hands", "MediaPipe finds the 21 joints of a hand", 7_819_105, "Apache 2.0", "https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker", "hands", {"hand_landmarker.task": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task"}, need=True),
     Part("face", "hands", "Faces", "YuNet and SFace tell you from somebody else", 38_928_942, "MIT and Apache 2.0", "https://github.com/opencv/opencv_zoo", "face", _hf("opencv/face_detection_yunet", "face_detection_yunet_2023mar.onnx") | _hf("opencv/face_recognition_sface", "face_recognition_sface_2021dec.onnx")),
+    Part("sharpen", "more", "Picture sharpener", "Makes small and unclear pictures larger and clearer. Say “make this picture clearer”", 47_000_000, "MIT and BSD 3-Clause", "https://github.com/xinntao/Real-ESRGAN", "sharpen", archive=_ESRGAN, proof=f"realesrgan-ncnn-vulkan{_EXE}"),
+    Part("painter", "more", "Picture maker", "Draws pictures out of words, on this computer and free: Z-Image Turbo. For a graphics card of 4 GB or more; without one it takes very long", 6_560_000_000, "Apache 2.0 and MIT", "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo", "painter", _hf("leejet/Z-Image-Turbo-GGUF", "z_image_turbo.gguf=z_image_turbo-Q4_0.gguf") | _hf("unsloth/Qwen3-4B-Instruct-2507-GGUF", "qwen3-4b.gguf=Qwen3-4B-Instruct-2507-Q4_K_M.gguf") | _hf("Comfy-Org/z_image_turbo", "ae.safetensors=split_files/vae/ae.safetensors"), archive=_SD, proof="ae.safetensors", program=f"sd-cli{_EXE}"),
     Part("library", "more", "3D library by name", "The names of 740,000 open 3D models, so that the bench finds exactly what you say. Reads 550 MB once and keeps 180 MB", 550_000_000, "Creative Commons, each model its own", "https://huggingface.co/datasets/allenai/objaverse"),
 ]
 _BY = {part.id: part for part in PARTS}
@@ -148,7 +156,7 @@ async def _work(part: Part, state: dict) -> None:
         state.update(say="Ready", done=max(state["of"], 1), of=max(state["of"], 1))
     except asyncio.CancelledError:
         raise
-    except (ToolError, aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, tarfile.TarError) as exc:
+    except (ToolError, aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as exc:
         state["error"] = str(exc) or "The line was cut. Press again: what is there already is not fetched twice"
 
 
@@ -201,8 +209,8 @@ async def _files(part: Part, state: dict) -> None:
     folder = MODELS / part.folder
     state["say"] = "Fetching"
     async with aiohttp.ClientSession(timeout=_TIME, headers={"User-Agent": "Jinn (https://github.com/Saif-3/jinn)"}) as http:
-        if part.archive:
-            packed = MODELS / f"{part.id}{''.join(Path(part.archive).suffixes[-2:]) if part.archive.endswith('.bz2') else '.tar'}"
+        if part.archive and not (part.program and (folder / part.program).is_file()):
+            packed = MODELS / f"{part.id}{''.join(Path(part.archive).suffixes[-2:]) if part.archive.endswith('.bz2') else Path(part.archive).suffix}"
             await _fetch(http, part.archive, packed, state, 0)
             state["say"] = "Unpacking"
             await asyncio.to_thread(unpack, packed, folder)
@@ -220,6 +228,19 @@ async def _files(part: Part, state: dict) -> None:
 def unpack(packed: Path, folder: Path) -> None:
     """Only plain files, each under its last name: nothing in an archive can choose another place."""
     folder.mkdir(parents=True, exist_ok=True)
+    if packed.suffix == ".zip":
+        with zipfile.ZipFile(packed) as box:
+            for one in box.infolist():
+                name = Path(one.filename).name
+                if one.is_dir() or not name or name.startswith(".") or re.search(r"(?i)input\d?\.|onepiece|readme", name):
+                    continue
+                draft = folder / f"{name}.part"
+                with box.open(one) as source, draft.open("wb") as out:
+                    shutil.copyfileobj(source, out, 1 << 20)
+                if not place.WINDOWS:
+                    draft.chmod(0o755)
+                os.replace(draft, folder / name)
+        return
     with tarfile.open(packed) as box:
         for one in box:
             name = Path(one.name).name
@@ -252,7 +273,7 @@ async def remove(what: str) -> None:
 
         INDEX.unlink(missing_ok=True)
         return
-    names = list(part.files) if part.files else [p.name for p in (MODELS / part.folder).glob("*") if p.is_file() and p.name != "smart-turn.onnx"]
+    names = list(part.files) if part.files and not part.archive else [p.name for p in (MODELS / part.folder).glob("*") if p.is_file() and p.name != "smart-turn.onnx"]
     for one in names:
         (MODELS / part.folder / one).unlink(missing_ok=True)
 

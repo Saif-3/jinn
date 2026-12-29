@@ -31,7 +31,7 @@ import zipfile
 from collections import deque
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable
@@ -310,7 +310,28 @@ def _evaluate(node: ast.AST) -> float:
     raise ToolError("Only arithmetic is supported")
 
 
+_DAY = r"(\d{4}-\d\d-\d\d|today|tomorrow|yesterday)"
+
+
+def _dates(said: str) -> str:
+    """“today + 100 days”, “2027-02-12 - today”: which day, and how many between. Models count days wrongly."""
+    day = lambda x: date.today() + timedelta({"today": 0, "tomorrow": 1, "yesterday": -1}[x]) if x.isalpha() else date.fromisoformat(x)  # noqa: E731
+    said = said.strip().lower()
+    if m := re.fullmatch(rf"{_DAY}\s*([+-])\s*(\d{{1,6}})\s*(day|week)s?", said):
+        n = int(m[3]) * (7 if m[4] == "week" else 1)
+        return f"{day(m[1]) + timedelta(n if m[2] == '+' else -n):%A, %d %B %Y}"
+    if m := re.fullmatch(rf"{_DAY}\s*(?:-|to|until)\s*{_DAY}", said):
+        n = abs((day(m[1]) - day(m[2])).days)
+        return f"{n} days, that is {n // 7} weeks and {n % 7} days"
+    return f"{day(said):%A, %d %B %Y}" if re.fullmatch(_DAY, said) else ""
+
+
 def calculate(files: Files, expression: str) -> Result:
+    try:
+        if found := _dates(expression.translate(_BANGLA_DIGITS)):
+            return Result(f"{expression} = {found}", title="Calculation", items=[f"{expression} = {found}"])
+    except (ValueError, OverflowError) as exc:
+        raise ToolError(f"Cannot calculate that day: {exc}") from None
     clean = re.sub(r"(?<=\d),(?=\d{2,3}\b)", "", expression.translate(_BANGLA_DIGITS)).replace("^", "**")
     if len(clean) > 300:
         raise ToolError("The expression is too long")
@@ -1028,7 +1049,7 @@ TOOLS = {
     for tool in (
         Tool("system_status", "This laptop's battery, processor, memory, disk and temperature", {}, system_status, "Checking the laptop"),
         Tool("current_time", "Current date and time", {}, current_time, "Checking the time"),
-        Tool("calculate", "Exact arithmetic. Always use it for sums, percentages and physics numbers", {"expression": "for example 800*0.85*1.05 or sqrt(2*10*20)"}, calculate, "Calculating"),
+        Tool("calculate", "Exact arithmetic. Always use it for sums, percentages, physics numbers and days", {"expression": "for example 800*0.85*1.05, sqrt(2*10*20), today + 100 days, or 2027-02-12 - today"}, calculate, "Calculating"),
         Tool("find_files", "Find files or folders by name", {"name": "words in the name", "folder": "where to look (optional)"}, find_files, "Looking for files"),
         Tool("list_folder", "Show what is in a folder", {"folder": "folder under home, for example Downloads"}, list_folder, "Opening the folder"),
         Tool("read_file", "Read a text or PDF file to answer about or summarise it", {"file": _FILE}, read_file, "Reading the file"),

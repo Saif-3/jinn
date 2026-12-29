@@ -1,5 +1,22 @@
 # What changed
 
+## Beta 11, 29 December 2026
+
+- **The screen.** No window is refused as “private” any more. Passwords, codes, keys and the numbers of cards, accounts and papers are painted over before a picture or a text goes online; everything else is seen.
+- **Work in many steps** (atwork.py): look, one step, look again. Mail goes through the browser in which he is signed in. It asks once, right before sending, paying or deleting. Tabs by their place or name.
+- **Inside and outside.** “Go outside” makes Jinn the small bar and works on the desktop; “minimise Jinn” really puts it into the taskbar.
+- **Memory** (memory.py): older versions, an archive, contradictions, a copy a day, mending a broken file, and a check that measures. The last sixteen turns are there again after a new start.
+- **A log that writes itself** (journal.py): what was done, what failed and why, where files are, and a backlog that empties itself when something works again. Each question gets what fits from it.
+- **Files.** A list of names in memory instead of a walk through the disk, and names that sound alike. Unpacking without questions. The whole path on top of every folder and file, to copy.
+- **Research** (research.py): smaller questions, up to three rounds, sources with their kind and date, contradictions, how sure each answer is. It can be continued later.
+- **A blind examination** (brain_exam.py) with marks, speed and cost.
+- **Live** goes on by itself when Google ends a line, keeps what he says meanwhile, asks its questions in the same voice, and the voice of this computer is of the same kind.
+- **Writing with the voice:** speak, change the text, send.
+- **Camera:** a thread of its own keeps only the newest picture, a silent camera is opened again, and Windows may no longer put the program on its slow cores.
+- **Windows:** no clear windows but one small mark, no planes of their own for pictures, fewer new outlines of the small bar.
+- Nobody waits long for a silent online brain: after eleven seconds another one is asked.
+- “Always allow this” for harmless kinds of work; commands that only look do not ask.
+
 ## 29 December 2026
 
 ### Truth about the screen, the tray, the mind (branch next; the look before is the tag look-29-dec-morning)

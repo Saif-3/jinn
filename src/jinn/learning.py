@@ -36,6 +36,9 @@ _PROTEST = re.compile(
 _PRAISE = re.compile(unicodedata.normalize("NFC", r"(?i)\byou did (?:it )?(?:right|well|good|great)\b|\b(?:good|great|nice|perfect|excellent|well done|awesome|love it|i like it)\b(?! idea to)|ভালো হয়েছে|দারুণ|সুন্দর হয়েছে|ঠিক (?:হয়েছে|করেছ)|সাবাস|শাবাশ"))
 
 
+_USELESS = re.compile(r"(?i)\b(?:ask (?:him )?(?:for|to) (?:clarif|be more)|be more specific|ask (?:me |him )?for clarification|you most likely wanted|clarify what)")
+
+
 def protests(said: str) -> bool:
     return bool(_PROTEST.search(unicodedata.normalize("NFC", said)))
 
@@ -60,6 +63,10 @@ class Learning:
             pass
 
     def _keep(self, lesson: dict) -> None:
+        if lesson.get("from") == "advice" and _USELESS.search(lesson.get("answer", "")):
+            return  # “ask him to be more specific” made Jinn ask back where it had to act
+        if lesson.get("answer", "").startswith("Saif himself explained: "):  # what he means by it, not the answer itself
+            lesson = lesson | {"answer": "By this he means: " + lesson["answer"].removeprefix("Saif himself explained: ")}
         if lesson.get("answer"):
             self.lessons[lesson["id"]] = lesson
         else:
