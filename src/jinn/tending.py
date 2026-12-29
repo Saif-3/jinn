@@ -39,14 +39,17 @@ CHUNK = 45  # talks that are read together
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
 _COMMAND = re.compile(_nfc(r"(?i)^\W*(?:(?:please|jinn|hey|ok|can you|could you|now|জিন|আচ্ছা|একটু)[, ]+)*(?:open|close|play|stop|pause|show|go|find|search|click|scroll|make|create|write|delete|turn|set|take|type|read|look|what|which|who|when|where|how|why|is|are|do|does|খোলো|বন্ধ|দেখাও|চালাও|থামো|কী|কি)\b"))
 _ABOUT_HIM = re.compile(_nfc(r"(?i)\b(?:i|i'?m|i'?ve|my|mine|me|we|our)\b|আমি|আমার|আমাকে|আমাদের|আমরা|\b(?:ami|amar|amake|amader|amra)\b"))
+# What his words have to look like before they count as something he tells: about himself, whole, and no question or order.
+_ASKS = re.compile(_nfc(r"(?i)\?|^\W*(?:(?:please|okay?|now|jinn|hey|so|and|আচ্ছা|জিন)[, ]+)*(?:tell me|show me|give me|can you|could you|would you|will you|do you|did you|are you|what|which|who|whose|when|where|how|why|is|are|does|am i|আমাকে (?:বলো|দেখাও|দাও)|বলো|বলতে পার)\b|\b(?:tell|show|give) me\b|\bwhat(?:['’ ]?s| is| can| should)\b|(?:^| )(?:কী|কি|কোন|কোনটা|কবে|কখন|কোথায়|কত|কেন|কীভাবে|কিভাবে|কে)(?= |$|।)"))
 _READ = """You read what Saif said to his assistant Jinn, line by line, and lift out lasting facts about HIM and his life: people in it, studies, work, plans with their date, what he owns, where he lives, what he likes, how he wants Jinn to behave from now on.
 Not wanted: orders for this moment, questions, tests, complaints, praise, what he wants to see or play now, feelings of the moment, anything about computers in general, anything Jinn said.
+From “what is inside my numbers folder” nothing follows about him; from “great, I like it” neither, because nobody knows later what “it” was.
 Only what he states himself. Never conclude, never complete, never guess. If a line is a question, it states nothing.
-Answer with JSON: {"facts": [{"line": 12, "quote": "his exact words, copied letter by letter from that line", "fact": "one short English sentence that begins with Saif or His", "branch": "one of: %s", "also": ["6 to 10 single words by which he may ask for it later, half of them Bangla in Bangla script, half English"]}]}. With nothing to keep: {"facts": []}""" % ", ".join(BRANCHES)
-_AGAIN = """These facts were lifted out of what Saif said to his assistant. For each decide whether it may be kept for years: the quote really says it, it is about himself or his life (not about the assistant's errors, not an order for the moment, not a test sentence, not something he only asked about), and it will still matter in a month.
+Answer with JSON: {"facts": [{"line": 12, "quote": "his exact words, copied letter by letter from that line", "fact": "one short English sentence that begins with Saif or His", "branch": "one of: %s", "also": ["8 to 12 single words by which he may ask for it later: other words for the same thing and the general words for its kind (brother: sibling, family; bike: motorcycle, vehicle), half of them Bangla in Bangla script, half English"]}]}. With nothing to keep: {"facts": []}""" % ", ".join(BRANCHES)
+_AGAIN = """These facts were lifted out of what Saif said to his assistant. For each decide whether it may be kept for years: the quote really says it, it is about himself, his life, or how Jinn should treat him from now on (not about the assistant's errors, not an order for the moment, not a test sentence, not something he only asked about), somebody who reads the fact alone understands it, and it will still matter in a month. A folder, a file or a page that he mentions while giving an order is no fact about him.
 Answer with JSON: {"keep": [numbers of those that pass]}. When in doubt, leave it out."""
-_ALSO = """For each numbered fact about Saif give the branch it belongs to (one of: %s) and 6 to 10 single words by which he may ask for it later: other words for the same thing, half of them Bangla in Bangla script, half English. Answer with JSON: {"1": {"branch": "…", "also": ["…"]}, "2": …}""" % ", ".join(BRANCHES)
-_DAY = """You get what Saif and his assistant Jinn said and did on one day. Write what a diary would keep: at most two short English sentences about what he worked on, asked for and decided, and what was left open. Only what stands there. Answer with JSON: {"day": "…", "words": ["8 to 12 single words for finding it again, half Bangla in Bangla script, half English"]}"""
+_ALSO = """For each numbered fact about Saif give the branch it belongs to (one of: %s) and 8 to 12 single words by which he may ask for it later: other words for the same thing, and the general words for its kind (brother: sibling, family; bike: motorcycle, vehicle; workers: employees, staff; birthday: born), half of them Bangla in Bangla script, half English. Answer with JSON: {"1": {"branch": "…", "also": ["…"]}, "2": …}""" % ", ".join(BRANCHES)
+_DAY = """You get what Saif and his assistant Jinn said and did on one day. Write what a diary would keep: at most two short English sentences about what he worked on, asked for and decided, and what was left open. Only what stands there. Answer with JSON: {"diary": "the one or two sentences", "words": ["8 to 12 single words for finding it again, half Bangla in Bangla script, half English"]}"""
 
 
 async def _online(system: str, text: str, length: int) -> dict:
@@ -73,7 +76,11 @@ def _flat(text: str) -> str:
 def proved(fact: dict, line: str) -> bool:
     """His own words carry it: the quote stands there, and every number of the fact stands in the quote or its line."""
     quote = _flat(str(fact.get("quote", "")))
-    if len(quote) < 6 or quote not in _flat(line):
+    if len(quote.split()) < 3 or quote not in _flat(line):
+        return False
+    if _ASKS.search(_nfc(str(fact["quote"]))) or not _ABOUT_HIM.search(_nfc(str(fact["quote"]))) or not _ABOUT_HIM.search(_nfc(line)):
+        return False
+    if re.fullmatch(_nfc(r"(?i)\W*(?:\w+\W+){0,2}(?:i|we) (?:really )?(?:do ?n.?t )?(?:like|love|hate|want|need|see|know) (?:it|this|that|them)\W*"), str(fact["quote"])):
         return False
     digits = lambda t: set(re.findall(r"\d+", t.translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789"))))  # noqa: E731
     return digits(str(fact.get("fact", ""))) <= digits(line)
@@ -85,6 +92,7 @@ class Keeper:
 
         self.memory = memory or MEMORY
         self.talks = talks or DEFAULT_FOLDER / "turns.jsonl"
+        self.weighed = 0.0
 
     @property
     def _file(self) -> Path:
@@ -129,6 +137,9 @@ class Keeper:
             return "gather"
         if any(not f.get("also") or f.get("branch") not in BRANCHES for f in self.memory.facts()) and now - state.get("branched", 0) > 1800:
             return "branch"
+        if now - self.weighed > 1800 and self.memory.unweighed():
+            self.weighed = now  # the small model may not be there; then half an hour later again
+            return "meaning"
         if self._day_without_line():
             return "days"
         if now - state.get("tidied", 0) > 20 * 3600 and self.memory.facts():
@@ -143,6 +154,8 @@ class Keeper:
             return await self.gather(ask, online)
         if what == "branch":
             return await self.branch(ask)
+        if what == "meaning":
+            return f"{await self.memory.weigh()} facts can be found by their meaning"
         if what == "days":
             return await self.day(ask, online)
         if what == "tidy":
@@ -289,7 +302,7 @@ class Keeper:
         step = max(1, len(rows) // 70)
         lines = [f"{time.strftime('%H:%M', time.localtime(r['time']))} he: {' '.join(r['question'].split())[:150]} | did: {', '.join(r.get('tools', [])[:3]) or 'answered'}" for r in rows[::step]]
         told = await ask(_DAY, "\n".join(lines) or "nothing", 500)
-        line = " ".join(str(told.get("day", "")).split())[:400]
+        line = "" if len(str(told.get("diary", ""))) < 20 else " ".join(str(told.get("diary", "")).split())[:400]
         if not line and self.state().get("day_tries", {}).get(day, 0) < 2:
             tries = self.state().get("day_tries", {})
             self._keep(day_tries=tries | {day: tries.get(day, 0) + 1})

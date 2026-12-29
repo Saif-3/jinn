@@ -1,5 +1,13 @@
 # What changed
 
+## Beta 13, 29 December 2026
+
+- **The memory looks after itself** (tending.py). In quiet minutes it lifts out of the talks what he told about himself, each fact with his own words as proof; gives it a branch and other words in Bangla and English; lays aside what was true for a day only; writes two lines for every day. Tried with hidden facts: 14 of 15 found, none made up. Asked in quite other words: 3 of 40 found before, 39 now (words and meaning together, all on this computer).
+- **What was done once needs no brain the second time** (reflex.py): the same wish, the same in other words, and the third of two alike. Eight wishes without the internet: none right in about 7 seconds each before, all eight at once afterwards. Never for deleting, sending, buying or commands.
+- **Learning from what he does himself** (follow.py), off until he wants it: programs, pages and buttons, never typing, never passwords or banks. “What am I trying to do?”, help when he is stuck, and what usually comes next.
+- **What was learned goes along** (carry.py): the ZIP for Windows can hold what Jinn learned on Linux. It is taken in once and overwrites nothing.
+- On, off and erase of the following go without a model: one had answered “stopped” while it went on.
+
 ## Beta 12, 29 December 2026
 
 Everything of Beta 11 was tried for real, and what was broken there is mended. How: a second, hidden screen with a real browser, a real pointer and pages that work like Gmail, forms and settings; the real Google Live with a made voice and the line cut in the middle; the memory under load; the same talk with the version before.

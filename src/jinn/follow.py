@@ -359,8 +359,31 @@ FOLLOWER = Follower()
 
 # ── Tools ─────────────────────────────────────────────────────────────────
 
+# On, off and erase are never left to a model: on 29 Dec 2026 one answered “I have stopped” while it went on.
+_WORK = r"(?:(?:what i(?: a|')?m? ?(?:do|did|doing)|my (?:own )?(?:work|clicks?|mouse|screen work|steps))(?: and (?:clicks?|work|mouse))?)"
+_KAJ = r"(?:আমার |আমি |amar |ami )?(?:কী করি |কি করি |ki kori )?(?:মাউসের? ?|mouse(?:er)? ?)?(?:কাজ|ক্লিক|মাউস|kaj|click|mouse)\S*(?: ?গুলো| ক্লিক| click)?(?: (?:দেখে|থেকে|dekhe|theke))?"
+_SAY = {
+    "forget": rf"(?:forget|erase|delete|clear)(?: all| everything)?(?: that)? (?:{_WORK}|you (?:saw|learned) (?:of|from) {_WORK}|the record of {_WORK})|{_KAJ} (?:যা দেখেছ|যা শিখেছ|হিসাব|রেকর্ড|hisab|record)\S* (?:সব )?(?:মুছে|ভুলে|muche|bhule) (?:দাও|ফেলো|যাও|dao|felo|jao)|আমি কী করেছি (?:সব )?(?:মুছে দাও|ভুলে যাও)",
+    "off": rf"(?:stop|quit|end)(?: learning| following| watching| looking)?(?: from| at)? {_WORK}|(?:do not|don'?t) (?:learn from|follow|watch) {_WORK}(?: any ?more)?|{_KAJ} (?:শেখা|দেখা|শিখা|shekha|dekha)\S* (?:বন্ধ|থামাও|bondho|thamao)(?: করো| করে দাও| koro| kore dao)?|{_KAJ} (?:আর )?(?:শিখো|শিখবা|দেখো|দেখবা) না",
+    "on": rf"(?:start |begin )?(?:learn(?:ing)?|study(?:ing)?) from {_WORK}|(?:follow|watch) {_WORK}(?: and learn)?|{_KAJ} (?:শেখো|শিখো|শেখা শুরু করো|শিখতে থাকো|shekho|sikho|shikho)",
+}
+_DID = {
+    "forget": ("মুছে দিয়েছি। আপনার নিজের কাজের যে হিসাব ছিল তার কিছুই আর নেই।", "Erased. Nothing of what you did yourself is kept any more."),
+    "off": ("বন্ধ করেছি, আপনার কাজ আর দেখছি না। আগেরটা মুছতে চাইলে বলুন: আমার কাজের হিসাব মুছে দাও।", "Stopped. I no longer follow what you do. To erase what was kept, say: forget what I did."),
+    "on": (
+        "ঠিক আছে। এখন থেকে কোন প্রোগ্রাম, কোন পাতা আর কোন বোতাম, এটুকু দেখে শিখব। কী লেখেন তা রাখব না, পাসওয়ার্ড বা ব্যাংকের জানালাও না। সব এই কম্পিউটারেই থাকে। থামাতে বলুন: আমার কাজ দেখা বন্ধ করো।",
+        "All right. I follow which program, page and button you use, and learn from it. Never what you type, never passwords or banks, and all of it stays on this computer. To end it, say: stop learning from my work.",
+    ),
+}
 
-def follow_work(files: Files, state: str = "on") -> Result:
+
+def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
+    said = re.sub(r"[.!?।,]+", " ", _nfc(text).casefold())
+    said = re.sub(_nfc(r"^(?:(?:please|jinn|hey|ok(?:ay)?|now|from now on|জিন|আচ্ছা|এখন থেকে|এখন|প্লিজ) )+| (?:please|now|প্লিজ)$"), "", " ".join(said.split()))
+    return next((("follow_work", {"state": state}, _DID[state]) for state, look in _SAY.items() if re.fullmatch(_nfc(look), said)), None)
+
+
+async def follow_work(files: Files, state: str = "on") -> Result:  # async, so that it runs where the task can begin
     state = state.strip().lower()
     if re.search(r"forget|erase|delete|clear|মুছ|ভুল", state):
         n = FOLLOWER.erase()

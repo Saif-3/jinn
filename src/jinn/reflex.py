@@ -27,7 +27,7 @@ from .learning import DEFAULT_FOLDER
 SAFE = {
     "open_folder", "open_app", "open_file", "open_website", "search_in_browser", "visit", "media_control", "set_volume", "show_pictures", "play_video", "take_apart", "scroll_page", "browser_go",
 }  # fmt: skip
-PATHS = {"open_folder": "path", "open_file": "path", "show_pictures": "folder"}
+PATHS = {"open_folder": "folder", "open_file": "file", "show_pictures": "folder"}
 MOST = 1500
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
 # Words that mean something else each time they are said, and wishes with more than one deed.
@@ -37,6 +37,32 @@ _LOOSE = re.compile(
         r"|(?:^| )(?:এটা|ওটা|এইটা|ওইটা|এগুলো|ওগুলো|সেটা|এই|ওই|সেই|এখানে|ওখানে|আবার|একই|অন্য|আরেক\S*|প্রথম\S*|শেষ\S*|নতুন|সর্বশেষ|পরের\S*|আগের\S*|আজ\S*|গতকাল\S*|আগামী\S*|তারপর|এরপর|আর|এবং|না|যদি|কোনো|কিছু)(?= |$)"
     )
 )
+
+
+# Words that change nothing about which thing is meant, when somebody wants to have something before him.
+_FILL = set(
+    _nfc(
+        "i we you me my mine our your the a an to of in on at for from with up out is are am be was where there please just now want wants need needs like would could can will let lets go get got take bring give show see look view open start launch run have has put "
+        "stuff things thing place one ones all ok okay jinn "
+        "আমি আমার আমাকে আমাদের তুমি তোমার আপনি কে টা টি এর একটু প্লিজ জিন এখন তো চাই চাচ্ছি লাগবে দরকার দাও দেন দিন দিও নিয়ে যাও চলো বের করো করে কর করুন খোলো খুলে খুলো খুলুন দেখাও দেখতে দেখি দেখব দেখান চালু জিনিস জিনিসপত্র সব "
+        "ami amar amake lagbe dao den kholo khule dekhao dekhte chai cai ber koro kore chalu"
+    ).split()
+)
+_ENDS = tuple(_nfc(e) for e in ("গুলোর", "গুলোকে", "গুলো", "গুলি", "টাকে", "টার", "টা", "টি", "ের", "কে", "তে", "র", "s"))
+
+
+def core(text: str) -> frozenset[str]:
+    """What is meant, without how it is said: “I need the drawing program now” and “open my drawing program” are the same."""
+    out = set()
+    for word in said(text).split():
+        if word in _FILL:
+            continue
+        for end in _ENDS:
+            if word.endswith(end) and len(word) - len(end) >= 3:
+                word = word[: -len(end)]
+                break
+        out.add(word)
+    return frozenset(out)
 
 
 def said(text: str) -> str:
@@ -160,6 +186,11 @@ class Reflex:
         if (row := rows.get(key)) and row["good"] > row["bad"] and self._there(row["tool"], row["args"]):
             self.last = (key, time.time())
             return row["tool"], dict(row["args"])
+        if key not in rows and len(key.split()) >= 2 and (what := core(key)) and max(map(len, what)) >= 4:  # the same thing, said in another way
+            same = [(k, r) for k, r in rows.items() if core(k) == what]
+            if same and all(r["good"] > r["bad"] and (r["tool"], r["args"]) == (same[0][1]["tool"], same[0][1]["args"]) for _, r in same) and self._there(same[0][1]["tool"], same[0][1]["args"]):
+                self.last = (same[0][0], time.time())
+                return same[0][1]["tool"], dict(same[0][1]["args"])
         for f in self.frames():
             inner = f" {key} "
             before, behind = f" {f['before']} " if f["before"] else " ", f" {f['behind']} " if f["behind"] else " "

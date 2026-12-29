@@ -33,12 +33,12 @@ def test_a_wish_is_known_the_second_time(tmp_path):
         (tmp_path / "home" / d).mkdir(parents=True)
     files = _Files({"file 3": tmp_path / "home/physics"})
     assert r.match("Open my physics folder") is None
-    assert r.learn("Please open my physics folder", "open_folder", {"path": "file 3"}, files)
+    assert r.learn("Please open my physics folder", "open_folder", {"folder": "file 3"}, files)
     again = reflex.Reflex(tmp_path)  # also after a new start
-    assert again.match("open my physics folder!") == ("open_folder", {"path": str(tmp_path / "home/physics")})
+    assert again.match("open my physics folder!") == ("open_folder", {"folder": str(tmp_path / "home/physics")})
     assert again.match("open my taxes folder") is None  # one example is no rule
-    again.learn("open my music folder", "open_folder", {"path": str(tmp_path / "home/music")}, files)
-    assert again.match("open my taxes folder") == ("open_folder", {"path": str(tmp_path / "home/taxes")})  # nobody ever said that
+    again.learn("open my music folder", "open_folder", {"folder": str(tmp_path / "home/music")}, files)
+    assert again.match("open my taxes folder") == ("open_folder", {"folder": str(tmp_path / "home/taxes")})  # nobody ever said that
     assert again.match("open my secrets folder") is None  # it is not there, so a brain has to look
     again.match("open my physics folder")
     assert again.protest() == "open my physics folder"
@@ -69,6 +69,19 @@ def test_frames_for_programs_and_examples_for_the_small_brain(tmp_path):
     assert r.match("start the program okular") == ("open_app", {"name": "okular"})
     assert r.match("start the program okular and delete my files") is None
     assert "open_app(name='kate')" in r.told("could you start program kate for me") and r.told("what is the capital of France") == ""
+
+
+def test_the_same_thing_said_in_another_way(tmp_path):
+    r = reflex.Reflex(tmp_path)
+    r.learn("i need my drawing program", "open_app", {"name": "krita"})
+    r.learn("ভিডিও কাটার প্রোগ্রামটা চালু করো", "open_app", {"name": "kdenlive"})
+    r.learn("put on my sleeping music", "play_video", {"what": "piano"})
+    for text, name in (("I need the drawing program now", "krita"), ("open my drawing program please", "krita"), ("ভিডিও কাটার প্রোগ্রাম লাগবে, চালু করো", "kdenlive"), ("please put my sleeping music on", "piano")):
+        assert name in str(r.match(text)), text
+    for text in ("close my drawing program", "what is my drawing program", "i don't need my drawing program", "delete the drawing program", "the best drawing program", "drawing", "stop my sleeping music", "আমার ভিডিও কাটার প্রোগ্রাম বন্ধ করো", "how do i start the drawing program"):
+        assert r.match(text) is None, text
+    r.learn("launch the drawing program", "open_app", {"name": "inkscape"})
+    assert r.match("show me the drawing program") is None  # two are possible now, so a brain decides
 
 
 def test_the_brain_learns_and_uses_it(tmp_path, monkeypatch):
@@ -127,6 +140,14 @@ def test_facts_come_out_of_his_talks_only_with_his_own_words(tmp_path):
     assert not k.due() == "gather"  # read once is enough
 
 
+def test_a_question_or_an_order_tells_nothing_about_him():
+    """Out of his real talks of 27 December the first version made four such facts."""
+    for quote in ("what s inside my numbers folder", "Okay now tell me what can I improve from myself", "Great I like it", "Tell me what can you do for Game Alistafda", "আমার ফোল্ডারে কী আছে", "Rafi lives in Dhaka"):
+        assert not tending.proved({"quote": quote, "fact": "Saif has a folder"}, quote), quote
+    for quote in ("I don't like your vanilla voice", "My brother Rafi studies in Rajshahi", "আমার বোন মিতু ডাক্তারি পড়ে", "ami dhaka te thaki ekhon"):
+        assert tending.proved({"quote": quote, "fact": "Saif has a sister"}, "well, " + quote + " you know"), quote
+
+
 def test_what_is_typed_for_this_computer_only_does_not_go_online(tmp_path, monkeypatch):
     k, seen = _keeper(tmp_path, [_said("my secret plan is to move to Sylhet", here=True), _said("I live in Dhaka now")]), []
 
@@ -175,7 +196,7 @@ def test_the_days_have_a_line(tmp_path, monkeypatch):
 
     async def ask(system, text, length):
         assert "website" in text
-        return {"day": "He worked on his website.", "words": ["ওয়েবসাইট", "site"]}
+        return {"diary": "He worked on his website.", "words": ["ওয়েবসাইট", "site"]}
 
     k._keep(read=time.time())
     assert k.due() == "days"
@@ -259,6 +280,18 @@ def test_only_the_left_button_of_a_mouse_is_heard():
     assert len(m.taken()) == 1 and m.taken() == []
 
 
+def test_on_off_and_erase_are_never_left_to_a_model():
+    for state, ways in {
+        "on": ("learn from what I do", "Learn from my clicks", "আমার কাজ দেখে শেখো", "এখন থেকে আমার কাজ দেখে শেখো।", "আমার মাউস ক্লিক দেখে শিখো", "amar kaj dekhe shekho", "follow my work"),
+        "off": ("stop learning from my work", "Stop following what I do.", "আমার কাজ দেখা বন্ধ করো", "আমার কাজ দেখে শেখা বন্ধ করো", "don't watch my clicks", "amar kaj dekha bondho koro"),
+        "forget": ("forget what I did", "আমার কাজের হিসাব মুছে দাও", "erase everything you learned from my work", "delete my clicks"),
+    }.items():
+        for text in ways:
+            assert (follow.match(text) or ("", {}))[1] == {"state": state}, text
+    for text in ("stop", "delete my work folder", "what am I doing", "আমার কাজ শেষ", "open my work", "forget my exam", "I do my work at night", "আমার কাজ করে দাও"):
+        assert follow.match(text) is None, text
+
+
 def test_following_is_off_until_he_wants_it(tmp_path, monkeypatch):
     from jinn.settings import Settings
 
@@ -275,11 +308,78 @@ def test_following_is_off_until_he_wants_it(tmp_path, monkeypatch):
     async def go():
         monkeypatch.delenv("JINN_FOLLOW", raising=False)
         monkeypatch.setattr(follow, "Mouse", lambda: type("M", (), {"start": lambda s: None, "stop": lambda s: None, "taken": lambda s: []})())
-        assert "Never what he types" in follow.follow_work(None, "on").text and f.on
+        assert "Never what he types" in (await follow.follow_work(None, "on")).text and f.on
         f.add("Kate", "notes")
         assert "Kate" in f.told()
-        follow.follow_work(None, "off")
+        await follow.follow_work(None, "off")
         await asyncio.sleep(0)
         assert not f.on and s["follow"] is False
 
     asyncio.run(go())
+
+
+# ── What was learned, taken to another computer ───────────────────────────
+
+
+def _write(folder, name, rows):
+    path = folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(rows) if name.endswith(".json") else "".join(json.dumps(r) + "\n" for r in rows))
+
+
+def test_what_was_learned_goes_along_and_overwrites_nothing(tmp_path, monkeypatch):
+    from jinn import carry
+
+    one, two = tmp_path / "linux", tmp_path / "windows"
+    day = 86400
+    for folder, who in ((one, "a"), (two, "b")):
+        _write(folder, "knowledge/notes.jsonl", [{"id": "same", "text": "x", "at": [1]}, {"id": who, "text": who, "at": [2]}])
+        _write(folder, "learning/lessons.jsonl", [{"id": who, "question": "q", "answer": who}])
+        _write(folder, "learning/turns.jsonl", [{"id": who, "time": 5, "question": "private talk", "answer": "a", "brain": "x"}])
+        _write(folder, "learning/reflex.json", {f"open {who}": {"said": who, "tool": "open_app", "args": {"name": who}, "good": 1, "bad": 0, "time": 1}})
+    _write(one, "knowledge/chooser.jsonl", [{"text": str(i), "tool": "t"} for i in range(5)])
+    _write(two, "knowledge/chooser.jsonl", [{"text": "0", "tool": "t"}])
+    (one / "knowledge/chooser.npz").write_bytes(b"more"), (two / "knowledge/chooser.npz").write_bytes(b"less")
+    _write(one, "knowledge/study.json", {"read": {"p": 1, "q": -1}, "exams": [1, 2]})
+    _write(two, "knowledge/study.json", {"read": {"z": 3}, "exams": [9]})
+    _write(one, "memory/facts.json", [{"fact": "My exam is on 20 February", "time": 9 * day}, {"fact": "Rafi is his brother", "time": day}, {"fact": "his key is nvapi-abcdefghijklmnopqrst", "time": 1}])
+    _write(two, "memory/facts.json", [{"fact": "My exam is on 12 February", "time": 2 * day}, {"fact": "He drinks no tea", "time": day}])
+    _write(one, "follow/steps.jsonl", [{"t": 1, "place": "secret place"}])
+    (one / "gemini.env").write_text("GEMINI_API_KEY=AIza" + "x" * 35)
+    carry.pack(tmp_path / "p.zip", data=one)
+    inside = carry._open(tmp_path / "p.zip")
+    assert b"nvapi" not in b"".join(inside.values()) and b"AIza" not in b"".join(inside.values())
+    assert not any("turns" in n or "follow" in n or "voice" in n or "face" in n for n in inside)
+    came = carry.take(tmp_path / "p.zip", data=two)
+    ids = [json.loads(x)["id"] for x in (two / "knowledge/notes.jsonl").read_text().splitlines()]
+    assert ids == ["same", "b", "a"] and came["knowledge/notes.jsonl"] == 1
+    assert (two / "knowledge/chooser.npz").read_bytes() == b"more"
+    assert set(json.loads((two / "learning/reflex.json").read_text())) == {"open a", "open b"}
+    assert set(json.loads((two / "knowledge/study.json").read_text())["read"]) == {"p", "q", "z"}
+    facts = {f["fact"]: f for f in Memory(two / "memory").facts()}
+    assert set(facts) == {"My exam is on 20 February", "Rafi is his brother", "He drinks no tea"}
+    assert facts["My exam is on 20 February"]["versions"][0]["fact"] == "My exam is on 12 February"
+    assert carry.take(tmp_path / "p.zip", data=two) == {}  # a second time nothing comes twice
+    assert json.loads((two / "learning/turns.jsonl").read_text())["id"] == "b"
+    carry.pack(tmp_path / "t.zip", talks=True, data=one)
+    assert carry.take(tmp_path / "t.zip", data=two)["learning/turns.jsonl"] == 1
+
+    import zipfile
+
+    beside = tmp_path / "learned"
+    zipfile.ZipFile(tmp_path / "p.zip").extractall(beside)
+    monkeypatch.setattr(carry, "HERE", beside)
+    monkeypatch.setattr(carry.place, "DATA", tmp_path / "fresh")
+    assert "facts" in carry.at_start() and carry.at_start() == ""  # once only
+    assert len(Memory(tmp_path / "fresh/memory").facts()) == 2
+
+
+def test_every_deed_it_may_repeat_has_the_names_it_uses():
+    """The first version put the folder under “path”, which open_folder does not know, and so opened the home folder."""
+    import jinn.server  # noqa: F401  (all tools are there then)
+    from jinn.tools import TOOLS
+
+    for name in reflex.SAFE:
+        assert name in TOOLS and not TOOLS[name].confirm, name  # nothing that has to ask him first
+    for name, param in reflex.PATHS.items():
+        assert param in TOOLS[name].params

@@ -953,7 +953,8 @@ def memory_check(files: Files) -> Result:
     return Result("Memory check, measured just now:\n" + "\n".join(lines), title="Checked the memory", items=lines)
 
 
-def recall(files: Files, about: str) -> Result:
+async def recall(files: Files, about: str) -> Result:
+    await MEMORY.think_of(about)
     full, public, items = MEMORY.search(about)
     return Result(full or "Nothing about that is in memory.", public or "Nothing about that is in memory.", "Looked in memory", items)
 

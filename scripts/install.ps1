@@ -41,6 +41,8 @@ if ((Resolve-Path $root).Path -ne (Resolve-Path $app).Path) {
         robocopy (Join-Path $root $part) (Join-Path $app $part) /MIR /NFL /NDL /NJH /NJS /NP /XD __pycache__ | Out-Null
         if ($LASTEXITCODE -ge 8) { throw 'Copying did not work. Close Jinn and try again.' }
     }
+    $learned = Join-Path $root 'learned'  # what Jinn learned on another computer; it takes that in once, at its next start
+    if (Test-Path $learned) { robocopy $learned (Join-Path $app 'learned') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null }
     Copy-Item (Join-Path $root '*.md') $app -Force  # with its tests Jinn can mend itself
     $global:LASTEXITCODE = 0
 }

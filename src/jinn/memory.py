@@ -32,6 +32,7 @@ from .settings import SETTINGS
 MAX_FACTS = 3000
 KEEP_COPIES = 21
 OLD = 200 * 86400
+FAR, BY_MEANING = 0.2, 1.6  # a fact this near means nothing yet; and how much meaning counts beside the words
 ONLY_HERE: ContextVar[bool] = ContextVar("jinn_only_here", default=True)  # is the local model answering?
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
 _EMPTY = set("the a an is are was were be my your his her saif saif's he she it that this to of in on at for and or with me you i s সাইফ সাইফের আমার আমি তুমি তোমার আপনার আপনি তার সে এটা ওটা হলো হচ্ছে হয় আছে করে করি যে আর ও".split())
@@ -83,6 +84,8 @@ class Memory:
     def __init__(self, folder: Path | None = None):
         self.folder = folder or DEFAULT_FOLDER.parent / "memory"
         self.mended = ""
+        self._near: tuple[str, dict[str, float]] = ("", {})  # what the question means, and how near each fact is to it
+        self._points: tuple[float, dict[str, list[int]]] = (-1.0, {})
 
     @property
     def _file(self) -> Path:
@@ -263,13 +266,66 @@ class Memory:
                 chosen.append(f)
         return [f["fact"] + (f" (until {time.strftime('%d %b %Y', time.localtime(v['until']))}: {v['fact']})" if (v := (f.get("versions") or [None])[-1]) and f in ranked else "") for f in sorted(chosen, key=lambda f: f["time"])]
 
+    # By meaning, not only by words: “what do I ride” is near “he owns a red Yamaha”. The small model for it runs here.
+
+    def points(self) -> dict[str, list[int]]:
+        path = self.folder / "meaning.json"
+        try:
+            changed = path.stat().st_mtime
+            if changed != self._points[0]:
+                self._points = (changed, json.loads(path.read_text("utf-8")))
+        except (OSError, ValueError):
+            self._points = (-1.0, {})
+        return self._points[1]
+
+    def unweighed(self) -> list[str]:
+        have = self.points()
+        return [f["fact"] for f in self.facts() if f["fact"] not in have]
+
+    async def weigh(self) -> int:
+        """Give every fact its place among the meanings. Those that are gone lose theirs."""
+        from .knowledge import embed
+
+        new, here = self.unweighed()[:60], {f["fact"] for f in self.facts()}
+        at = await embed(new) if new else None
+        if at is None and new:
+            return 0
+        rows = {k: v for k, v in self.points().items() if k in here} | ({f: [round(float(x) * 127) for x in p] for f, p in zip(new, at)} if at is not None else {})
+        self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        draft = self.folder / "meaning.new"
+        with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:
+            json.dump(rows, out, ensure_ascii=False)
+        draft.replace(self.folder / "meaning.json")
+        return len(rows)
+
+    async def think_of(self, about: str) -> None:
+        """Before a search: how near is each fact to this question? Takes a few hundredths of a second, and never more than one."""
+        import asyncio
+
+        import numpy as np
+
+        from .knowledge import embed
+
+        points = self.points()
+        if not points or len(about) < 4 or self._near[0] == about:
+            return
+        try:
+            at = await asyncio.wait_for(embed([about], question=True), 1.0)
+        except (asyncio.TimeoutError, OSError):
+            return
+        if at is not None:
+            close = np.asarray(list(points.values()), np.float32) / 127 @ at[0]
+            self._near = (about, dict(zip(points, (float(c) for c in close))))
+
     def _ranked(self, rows: list[dict], about: str) -> list[tuple[float, dict]]:
         words = _core(about) or _words(about)
         if not words:
             return []
         seen = [_words(" ".join([f["fact"], *(v["fact"] for v in f.get("versions", [])), *f.get("also", [])])) for f in rows]
         rare = {w: math.log(1 + (len(rows) + 1) / (1 + sum(_has(s, w) for s in seen))) for w in words}
-        found = [(sum(rare[w] for w in words if _has(s, w)) / max(0.01, sum(rare.values())) * self._worth(f), f) for f, s in zip(rows, seen)]
+        near = self._near[1] if self._near[0] == about else {}
+        close = lambda f: max(0.0, near.get(f["fact"], 0.0) - FAR) * BY_MEANING  # noqa: E731
+        found = [((sum(rare[w] for w in words if _has(s, w)) / max(0.01, sum(rare.values())) + close(f)) * self._worth(f), f) for f, s in zip(rows, seen)]
         return sorted((x for x in found if x[0] > 0.12), key=lambda x: -x[0])
 
     def search(self, about: str) -> tuple[str, str, list[str]]:

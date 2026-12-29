@@ -1384,6 +1384,13 @@ async def _open_eyes(app: web.Application) -> None:
 
 def main() -> None:
     speed.full_speed()
+    try:
+        from jinn import carry
+
+        if said := carry.at_start():
+            print(f"Jinn took in what it had learned elsewhere: {said}", flush=True)
+    except (OSError, ValueError, KeyError) as exc:  # a pack is never a reason not to start
+        print(f"Jinn: the pack beside the program cannot be read: {exc}", flush=True)
     app = create_app()
     app.on_startup.append(_keep_log)
     app.on_startup.append(_warm_up)

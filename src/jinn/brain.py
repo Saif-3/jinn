@@ -595,9 +595,12 @@ class Brain:
             offered, may_need_tools = narrowed(offered or [], picks), True
         only = demanded(text) & set(TOOLS) if online and not bench else set()
         if len(text) < 400 and _OF_HIS.search(text) and _ASKED.search(text) and not only:
+            await self.memory.think_of(text)
             known = (await asyncio.to_thread(self.memory.search, text))[1 if online else 0]
             extra["known"] = known[:2600] or "(nothing at all)"
         finished: dict[str, Result] = {}  # calls that worked, so a confused model cannot do them twice
+        if not online and offered is not None and (known_ways := REFLEX.like(text)):  # what did it before has to be within its reach
+            offered, may_need_tools = list(dict.fromkeys([*(r["tool"] for r in known_ways), *offered])), True
         failed: list[str] = []
         repeats = 0
         claims_allowed = bool(_PAST.search(text))  # telling what was done before is no false claim
@@ -612,7 +615,7 @@ class Brain:
             quick = commands.match(text, BROWSER.on_shorts) or (commands.match(in_bangla, BROWSER.on_shorts) if in_bangla else None)
         if quick is None and (asked := journal.match(text) or (journal.match(in_bangla) if in_bangla else None)):
             quick = commands.Quick(*asked)
-        if quick is None and (asked := patterns.match(text) or branches.match(text)):
+        if quick is None and (asked := patterns.match(text) or branches.match(text) or follow.match(text)):
             quick = commands.Quick(*asked)
         if quick is None and (asked := onscreen.match(text, session.files) or (onscreen.match(in_bangla, session.files) if in_bangla else None)):
             quick = commands.Quick(*asked)
@@ -967,6 +970,8 @@ class Brain:
             found["notes"] = [n["text"] for n in near]
             if ways:  # what the models taught each other about wishes like this one
                 found["ways"] = ways
+        if not online:
+            await self.memory.think_of(text)  # it gets eight facts, so they have to be the right eight
         found["lessons"] = self.learning.relevant(text) or ((bangla := words.banglish(text)) and self.learning.relevant(bangla)) or []
         if session.files.held and session.files.held.exists():
             found["held"] = session.files.handle(session.files.held)
