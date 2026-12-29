@@ -4,7 +4,7 @@ A personal assistant that lives on your own computer. You speak Bangla, English 
 
 ![Jinn at rest](docs/pictures/home.webp)
 
-**Status: Beta 11, December 2026.** Made for one person and used by him every day on Linux and Windows 11. [What works where](#what-works-where) says plainly what has been tried and what has not.
+**Status: Beta 12, December 2026.** Made for one person and used by him every day on Linux and Windows 11. [What works where](#what-works-where) says plainly what has been tried and what has not.
 
 বাংলায় ইনস্টল করার নিয়ম: [docs/SETUP-WINDOWS.md](docs/SETUP-WINDOWS.md#বাংলায়)
 
@@ -48,7 +48,7 @@ Is everything in order? `python -m jinn.doctor` tries every part and says what i
 - Always here: your messages and mail, banks and payments, passwords, one-time codes, cards, identity papers, health, private windows, what Jinn remembers about you, your voice (unless Live is on) and your face. `guard.py` decides this by the names of windows and files and by the words in them; it can miss something it does not know, so turn the switch off when that would matter.
 - Files, commands and the screen may be read by the online brain **when you ask about them** and nothing of the above is in them. That is quick, and it can really see. The switch "Good eyes and quick brains online" under Settings, Screen and hands, turns it off; then the brain on this computer answers all of that, as before. With a free Gemini key Google may use what is sent to improve its products.
 - The last 400 recordings of your voice are kept in a private folder on this computer (`voice`), so that the ears can be tested and trained on them later. They are never sent anywhere. Start Jinn with `JINN_KEEP_VOICE=no` and none is kept. Of a face only 128 numbers per look are kept, never a picture.
-- **Live** (off until you turn it on) is the exception for your voice: while it is on, what you say goes to Google's Gemini Live, for talking without waiting. What Jinn finds in files, on the screen or in messages is still spoken here and not told to Google.
+- **Live** (off until you turn it on) is the exception for your voice: while it is on, what you say goes to Google's Gemini Live, for talking without waiting. What Jinn finds for you is told to Google as well, so that one voice says everything; passwords, codes and the numbers of cards and papers are taken out before.
 - The server listens on `127.0.0.1` only.
 - Online go: general questions (to NVIDIA or Gemini, if you gave a key), web searches, pages you open, and a picture if you choose "Exactly this one" on the bench. Jinn says so at the place where you choose it.
 - Waving a hand or nodding never counts as a yes. Deleting, sending, installing and running commands wait for a word or a press.

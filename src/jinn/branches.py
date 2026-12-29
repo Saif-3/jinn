@@ -128,6 +128,11 @@ async def _grow(question: str, b: Branch, before: str = "") -> Branch:
     b.text, b.final = str(told.get("text", ""))[:2500], str(told.get("final", ""))[:300]
     if told.get("program"):
         b.computed = await _compute(re.sub(r"^```(?:python)?\s*|\s*```$", "", str(told["program"]).strip()))
+        if b.computed and plain(b.computed) != plain(b.final) and len(plain(b.computed)) < 60:
+            # Measured on 29 Dec 2026: the model writes a right program and beside it a number that it only guessed
+            # (3333 where its own program gives 3010). What was really computed is the answer of this branch.
+            b.text += f"\n(By head it had said {b.final}; the program gave {b.computed}.)"
+            b.final = b.computed
     if not b.final:
         b.fault = "this way led to no answer"
         return b
@@ -331,9 +336,10 @@ def outline(node: dict, depth: int = 0, most: int = 80) -> str:
 
 
 async def _branches_of(subject: str, where: str = "", what: str = "", have: str = "") -> list[dict]:
+    tongue = "Bangla" if re.search(r"[\u0980-\u09ff]", f"{subject} {what}") else "English"
     ask = (
         f"Make the branches of a tree of knowledge.\nSubject: {subject}\n" + (f"Only the part under: {where}\nWhat the whole tree has already:\n{have}\n" if where else "") + (f"His wish: {what}\n" if what else "")
-        + "4 to 7 main branches that together cover it and do not overlap, in the order in which one learns them; each with 2 to 5 children, and those with children of their own where it helps. Every node has a short name and a note of one sentence that really explains it: a definition, a formula, a cause, a date. Only what is well established; leave out what you are not sure of. In the language of the subject as he wrote it (Bangla in, Bangla out)."
+        + f"4 to 7 main branches that together cover it and do not overlap, in the order in which one learns them; each with 2 to 5 children, and those with children of their own where it helps. Every node has a short name and a note of one sentence that really explains it: a definition, a formula, a cause, a date. Only what is well established; leave out what you are not sure of. Every name and note in {tongue}."
         ' JSON: {"children": [{"name": "...", "note": "...", "children": [...]}]}'
     )
     told = await _ask("You know a subject deeply and lay it out so that a beginner sees how its parts hang together. Answer only with the JSON that is asked for.", ask, 3800, longest=90)

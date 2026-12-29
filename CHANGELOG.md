@@ -1,5 +1,15 @@
 # What changed
 
+## Beta 12, 29 December 2026
+
+Everything of Beta 11 was tried for real, and what was broken there is mended. How: a second, hidden screen with a real browser, a real pointer and pages that work like Gmail, forms and settings; the real Google Live with a made voice and the line cut in the middle; the memory under load; the same talk with the version before.
+
+- **Work on the screen.** It could not write a letter in Gmail's own window: the field for the text has no words on it, so it clicked on the subject again and again. Fields are now found by where they lie, a whole form is filled in from one look, two buttons that were read as one line are told apart, a field that stayed empty is noticed, and nothing is sent off before the filled form was looked at once more.
+- **Patterns** (patterns.py): the rule behind a row of numbers, letters, days or codes, proved on every one of them; patterns learned from examples and used again (exform, MIT); his habits, counted here.
+- **Thinking in branches** (branches.py): several ways, each examined, with small programs that check, wider or deeper as it pays (after Tree of Thoughts and AB-MCTS). Trees of subjects that grow, his memory as a tree, and long books that are answered from the right page (after PageIndex).
+- **Who holds an office** comes from Wikidata alone and twice as quickly, also where only the country names its head.
+- **Live** answers in the language of the last sentence.
+
 ## Beta 11, 29 December 2026
 
 - **The screen.** No window is refused as “private” any more. Passwords, codes, keys and the numbers of cards, accounts and papers are painted over before a picture or a text goes online; everything else is seen.

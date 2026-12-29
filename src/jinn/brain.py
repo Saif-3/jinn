@@ -386,6 +386,9 @@ _DEMANDS = [
         (r"\blearn (?:a |this |the |my )?(?:new )?(?:pattern|rule)\b|(?:=>|->|→).{1,80}(?:=>|->|→)|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:শেখ|শিখ)", {"learn_pattern"}),
         (r"\buse (?:the |my )?(?:pattern|rule)\b|\b(?:pattern|rule) \w+ (?:for|on)\b|প্যাটার্ন(?:টা)? (?:ব্যবহার|লাগা)", {"use_pattern"}),
         (r"\b(?:my|learned) (?:patterns?|habits?|routines?)\b|আমার (?:অভ্যাস|প্যাটার্ন|রুটিন)", {"my_patterns"}),
+        (r"\bin (?:the|my|this) (?:book|textbook)\b|\b(?:chapters?|contents) of (?:the|my|this)\b.{0,40}\b(?:book|pdf)\b|বই(?:য়ে|য়ের|টার|টাতে|টায়) .{0,40}(?:কী|কি|কোন|বোঝাও|ব্যাখ্যা|অধ্যায়|সূচি|লেখা)", {"ask_book"}),
+        # Counting and chances: alone the online model was right in 4 of 8 such questions on 29 Dec 2026, in branches in 8 of 8.
+        (r"^(?!.*\b(?:rain|snow|weather|storm|my|you)\b)(?:.*(?:\bin how many (?:different )?ways\b|\bhow many (?:\d+-(?:digit|letter) |positive |whole |different |prime )?(?:integers|numbers|permutations|combinations|strings|primes|arrangements)\b|\bprobability (?:of|that)\b|\bsum of (?:the|all) (?:digits|primes)\b|\b(?:solve|here is) (?:this|a) (?:riddle|puzzle)\b|ধাঁধা|সম্ভাবনা কত|কত (?:ভাবে|উপায়ে)|কতভাবে))", {"think_in_branches"}),
         (r"\bthink (?:in|with) (?:branches|a tree)\b|\btree of thoughts?\b|\b(?:think|look at it) from (?:all|every|different) (?:sides?|angles?|ways?)\b|ডালপালা.{0,20}ভাব|(?:সব|নানা|বিভিন্ন) (?:দিক|ভাবে).{0,14}(?:ভাব|ভেবে|চিন্তা)|শাখা.{0,14}ভাব", {"think_in_branches"}),
         (r"^(?!.*\b(?:pictures?|images?|photos?|3d|models?|folder|git|christmas)\b).*\b(?:make|draw|grow|build|show|create|open|let)\b.{0,60}\b(?:trees?|branch(?:es)?|mind ?map)\b|(?:ট্রি|গাছ|ডালপালা|শাখা|মাইন্ড ?ম্যাপ)(?:টা)? (?:বানা|আঁক|কর|দেখা|বাড়া)", {"make_tree"}),
         (r"\bmemory (?:check|test)\b|\bcheck (?:your|the) memory\b|মেমোরি (?:চেক|টেস্ট|পরীক্ষা)", {"memory_check"}),
