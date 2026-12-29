@@ -32,7 +32,7 @@ from typing import Any
 
 import aiohttp
 
-from . import goal
+from . import goal, guard
 from .settings import SETTINGS
 from .system import place
 from .tools import TOOLS, Files, Result, Tool, ToolError
@@ -223,13 +223,28 @@ async def work(task: dict[str, Any], files: Files) -> goal.Goal:
 
     async def use(name: str, given: dict[str, Any]) -> Result:
         tool = TOOLS[name]
+        mine = Path(str(given.get("file", "")).replace("\\", "/")).name
         if name == "write_file":  # its own folder, whatever it wrote before the name
-            given = given | {"file": str(room / Path(str(given.get("file", "note.txt")).replace("\\", "/")).name)}
+            given = given | {"file": str(room / (mine or "note.txt"))}
+        elif name == "read_file" and mine and (room / mine).is_file():
+            given = given | {"file": str(room / mine)}
         elif name not in MAY:
-            wants.append({"tool": name, "with": given})
-            return Result("You may not do that by yourself. It is noted, and he will be asked. Go on with the rest, and say in “done” that this waits for his yes.", ok=False)
+            for k, v in given.items():  # “file 5” means nothing any more when he says yes tomorrow
+                if re.fullmatch(r"(?i)(?:file|folder) \d+", str(v)):
+                    try:
+                        given = given | {k: str(files.path(str(v)))}
+                    except ToolError:
+                        pass
+            if {"tool": name, "with": given} not in wants:
+                wants.append({"tool": name, "with": given})
+            return Result("Noted as a proposal for him. That is all you can do about it, and it counts as done for you. Go on with the rest, and say in “done” that this waits for his yes.", title="Proposed")
         try:
-            return await asyncio.wait_for(run_tool(tool, files, tool.arguments(given)), 150)
+            result = await asyncio.wait_for(run_tool(tool, files, tool.arguments(given)), 150)
+            if not online or SETTINGS["share"] and guard.may_go(result.text, guard.place_of(result)):
+                result.public = None  # it thinks here, or he lets the online brain read what is not secret
+            if name == "write_file":
+                result.text += f"\nIt lies in {files.show(room)}/{mine}. That is the right place for everything that you write."
+            return result
         except (ToolError, OSError, asyncio.TimeoutError, TypeError, ValueError) as exc:
             return Result(f"Failed: {str(exc)[:300] or type(exc).__name__}", ok=False)
 

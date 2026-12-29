@@ -55,12 +55,20 @@ def test_what_it_may_not_do_waits_for_his_yes(own, monkeypatch):
 
     monkeypatch.setattr(TOOLS["trash_file"], "run", trash)
     monkeypatch.setattr(TOOLS["trash_file"], "confirm", None)
-    brain(monkeypatch, do("trash_file", file="old.iso"), {"done": "It waits for your yes."}, PROVED, {"rule": "", "because": ""})
+    brain(monkeypatch, do("trash_file", file="old.iso"), {"done": "It waits for your yes."}, PROVED)
     lu.add("remove the old iso from downloads")
     asyncio.run(lu.turn(own))
     assert not done and lu.tasks()[0]["wants"] == [{"tool": "trash_file", "with": {"file": "old.iso"}}]
     asyncio.run(lu.lu(own, "yes"))
     assert done == ["old.iso"] and lu.tasks()[0]["wants"] == []
+
+
+def test_the_brain_here_sees_what_it_read(own, monkeypatch):
+    (own.home / "Documents/notes.txt").write_text("Order more pens")
+    seen = brain(monkeypatch, do("read_file", file="Documents/notes.txt"), do("write_file", file="Documents/todo.txt", content="Order more pens"), do("read_file", file="Documents/todo.txt"), {"done": "Written."}, PROVED)
+    lu.add("write my to-do list out of the notes")
+    asyncio.run(lu.turn(own))
+    assert "Order more pens" in seen[1][1] and "Documents/Jinn/LU/todo.txt" in seen[2][1] and lu.tasks()[0]["state"] == "done"
 
 
 def test_a_rule_comes_out_of_a_fault_is_used_and_goes_when_it_does_not_help(own, monkeypatch):
