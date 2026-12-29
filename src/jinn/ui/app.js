@@ -4086,6 +4086,8 @@
     corner("globe", "Web", "The web|Inside Jinn. Say “open the web” or “search for …”", () => (rooms.web.on ? rooms.web.close() : rooms.web.open()), "web");
     corner("report", "Report", "What Jinn has learned|Day by day, with the marks of every exam", () => showReport(), "report"); // the page of today
     corner("book", "Manual", "Manual|How everything is used and tested", showManual, "manual");
+    corner("find", "Research", "Research|Say “research …” with a question", () => send("Show my research"), "research");
+    corner("pulse", "Log", "Log|What was done, learned and went wrong. It writes itself", () => send("Open your log"), "log");
     corner("terminal", "Terminal", "Terminal|Type commands yourself", showTerminal, "terminal");
     const dock = (where, name, title) => {
       const node = round(name, title, () => dockTerminal(where));

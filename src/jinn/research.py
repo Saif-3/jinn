@@ -83,10 +83,16 @@ async def _papers(http: aiohttp.ClientSession, query: str) -> list[dict]:
     return out
 
 
+_press_room, _last_news = asyncio.Lock(), [-9.0]
+
+
 async def _news(http: aiohttp.ClientSession, query: str) -> list[dict]:
     words = [w for w in re.findall(r"[A-Za-z0-9]{3,}", query)][:5]
     if not words:
         return []
+    async with _press_room:  # it wants five seconds between two questions
+        await asyncio.sleep(max(0.0, _last_news[0] + 5.6 - time.monotonic()))
+        _last_news[0] = time.monotonic()
     told = await _json(http, "https://api.gdeltproject.org/api/v2/doc/doc", query=" ".join(words) + " sourcelang:english", mode="artlist", format="json", maxrecords=6, timespan="3months", sort="hybridrel")
     return [{"title": a["title"], "url": a["url"], "text": "", "date": f"{a['seendate'][:4]}-{a['seendate'][4:6]}-{a['seendate'][6:8]}", "kind": "news"} for a in told.get("articles", [])]
 
@@ -219,6 +225,11 @@ async def think(prompt: str, length: int = 1600) -> dict:
     raise ToolError("The online brain gave no usable plan")
 
 
+def _line(x: Any) -> str:
+    """A model sometimes sends a small table where a sentence was wanted."""
+    return ": ".join(str(v) for v in x.values() if v) if isinstance(x, dict) else str(x)
+
+
 # ── One piece of research ─────────────────────────────────────────────────
 
 
@@ -297,7 +308,7 @@ Break it into 2 to 6 smaller questions that together settle it; the first must b
     )
     p.data["kind"] = told.get("kind") if told.get("kind") in STALE else "usual"
     p.data["science"] = told.get("science") is True
-    p.data["premises"] = [str(x)[:300] for x in told.get("premises") or []][:5]
+    p.data["premises"] = [_line(x)[:300] for x in told.get("premises") or []][:5]
     p.data["questions"] = [{"q": str(q.get("q"))[:300], "state": "open", "answer": "", "sure": "", "cites": [], "against": "", "missing": "", "searches": [str(s)[:120] for s in q.get("searches") or []][:2]} for q in told.get("questions") or [] if isinstance(q, dict) and q.get("q")][:6]
     if not p.data["questions"]:
         p.data["questions"] = [{"q": p.data["objective"][:300], "state": "open", "answer": "", "sure": "", "cites": [], "against": "", "missing": "", "searches": [p.data["objective"][:100]]}]
@@ -347,6 +358,7 @@ Sources:
 
 Judge only by these sources. JSON:
 {{"answered": true or false, "answer": "two to five sentences, each claim followed by its source like [3]; numbers with their date", "sure": "high|medium|low", "against": "where sources contradict each other, which ones, and which is more likely right and why; or empty", "missing": "what is still not known; or empty", "searches": ["at most two new search phrases for what is missing"]}}
+Answer this question only, not the others. That these sources do not mention something is no proof that it does not exist: then say that no source confirms it, "sure" is low, and it is missing. Watch for near things under another name (a “semi-solid” battery is not a solid one) and say so.
 High only when at least two independent good sources agree, or one official source states it itself. An old source is not enough for something that changes."""
     )
     real = {s["n"] for s in p.data["sources"]}
@@ -381,12 +393,12 @@ Write in {'everyday Bengali, in Bengali script' if bengali else 'English'}. Use 
     )
     d["title"] = str(told.get("title") or d["objective"])[:90]
     d["short"] = str(told.get("short") or "")[:1800]
-    d["next"] = [str(x)[:240] for x in told.get("next") or []][:5]
+    d["next"] = [_line(x)[:240] for x in told.get("next") or []][:5]
     used = sorted({n for q in d["questions"] for n in q["cites"]})
     marks = {"high": "🟢 High", "medium": "🟡 Medium", "low": "🟠 Low", "": "⚪ Not established"}
     out = [f"# {d['title']}", "", f"*Asked: {d['objective']}*  ", f"*{time.strftime('%d %B %Y, %H:%M')}. {d['rounds']} rounds, {len(d['searches'])} searches, {len(d['sources'])} pages read, {len(used)} used.*", "", "## In short", d["short"], ""]
     if told.get("premises"):
-        out += ["## Assumptions that were checked", *[f"- {x}" for x in told["premises"]], ""]
+        out += ["## Assumptions that were checked", *[f"- {_line(x)}" for x in told["premises"]], ""]
     out.append("## What was found")
     for q in d["questions"]:
         out += ["", f"### {q['q']}", f"**{marks[q['sure'] if q['answer'] else '']}**" + ("" if q["state"] == "answered" else " (still open)"), "", q["answer"] or "Nothing reliable was found.", *([f"\n**Contradiction:** {q['against']}"] if q["against"] else []), *([f"\n**Not known:** {q['missing']}"] if q["missing"] else [])]

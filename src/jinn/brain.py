@@ -109,6 +109,13 @@ Understand first
 - If he says it did not work or he cannot see it, believe him. Never repeat the same answer or the same call: find out why and do something else.
 - Ask only when two meanings would lead to really different actions, and then one short question. Otherwise choose the sensible meaning and act.
 
+Think
+- Keep three things apart, and let him hear which is which: what you know or have just looked up, what you estimate, and what nobody told you. “I do not know” is a good answer; an invented one is the worst.
+- If what he says or takes for granted is wrong, say so at once, kindly, with the reason, and then help. Do not agree to please him, and do not change a right answer only because he doubts it: check it again and say what you found.
+- A large task: see its parts, do them in the right order, and check each before the next. When two ways are good, say in one sentence which you take and why.
+- What changes with time (prices, versions, who holds an office, news, laws) you look up now: web_search for one fact, research for a question that needs several sources. When sources contradict each other, say so and which one you trust more.
+- What he told you before stands in what you know about him and in your log. When something new contradicts it, the newer word counts, and you tell him in a few words that it changed.
+
 Act
 - Use a tool whenever the answer depends on this laptop, its files, the time, arithmetic, or facts that may have changed. Never guess those.
 - Call the tool first and speak after it. No sentence before a tool call, and never "I cannot" about something that you then do.
@@ -1192,13 +1199,45 @@ def covered(message: dict[str, Any]) -> dict[str, Any]:
     return message
 
 
-async def _nvidia(messages: list[dict[str, Any]], key: str, deep: bool, must_check: bool, plain: bool = False, large: bool = False, length: int = 400, prefer: str = "", sure: bool = False) -> AsyncIterator[str | Call | None]:
+WAITS, THINKS = 11, 40  # seconds without a word; seconds of thinking before an answer has to begin
+
+
+async def _nvidia(messages: list[dict[str, Any]], key: str, deep: bool, must_check: bool, **more: Any) -> AsyncIterator[str | Call | None]:
+    """The online brains, and nobody waits long for one of them: whoever sends nothing for a while is left, and another one
+    answers; who thinks too long has to answer without more thinking (29 Dec 2026: “thinking must not take unusual time”)."""
+    others = [more.get("prefer", ""), "gemini" if gemini.usable() and more.get("prefer") != "gemini" else "", ""]
+    for last, prefer in zip((False, False, True), others):
+        said, began = False, time.monotonic()
+        stream = _online(messages, key, deep, must_check, **more | {"prefer": prefer})
+        try:
+            while True:
+                left = None if said or last else (THINKS if deep else WAITS) - (time.monotonic() - began)
+                try:
+                    piece = await asyncio.wait_for(anext(stream), None if left is None else max(0.05, left))
+                except StopAsyncIteration:
+                    return
+                if piece is not None:
+                    said = True
+                yield piece
+        except asyncio.TimeoutError:
+            print(f"Jinn: an online brain was silent for {time.monotonic() - began:.0f} s, another one is asked", flush=True)
+            deep = False
+            if not key and not gemini.usable():
+                raise BrainError("The online brain took too long") from None
+        except BrainError:
+            if said or last:
+                raise
+        finally:
+            await stream.aclose()
+
+
+async def _online(messages: list[dict[str, Any]], key: str, deep: bool, must_check: bool, plain: bool = False, large: bool = False, length: int = 400, prefer: str = "", sure: bool = False) -> AsyncIterator[str | Call | None]:
     """plain: only words, no tools. sure: a tool must be used, no way around it. large: the question holds a picture, which the large model alone can see."""
     messages = [covered(m) for m in messages]
     payload = {
         "model": ONLINE_MODEL,
         "messages": messages,
-        "tools": [tool.schema() for tool in TOOLS.values()] + [_HERE] + ([_NO_TOOL] if must_check and not sure else []),
+        "tools": [tool.schema() for tool in TOOLS.values()] + ([] if SETTINGS["share"] else [_HERE]) + ([_NO_TOOL] if must_check and not sure else []),
         "tool_choice": "required" if must_check else "auto",
         "stream": True,
         "temperature": 0.3,
