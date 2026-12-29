@@ -35,7 +35,7 @@ from .memory import MEMORY, ONLY_HERE
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import atwork, brain_exam, commands, desk, hands, journal, notices, onscreen, page, play, program, research, review, space, studio, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import atwork, brain_exam, branches, commands, desk, hands, journal, notices, onscreen, page, patterns, play, program, research, review, space, studio, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -112,6 +112,7 @@ Understand first
 Think
 - Keep three things apart, and let him hear which is which: what you know or have just looked up, what you estimate, and what nobody told you. “I do not know” is a good answer; an invented one is the worst.
 - If what he says or takes for granted is wrong, say so at once, kindly, with the reason, and then help. Do not agree to please him, and do not change a right answer only because he doubts it: check it again and say what you found.
+- What comes next in a row, or which rule is behind things: find_pattern proves it; you never guess it. A riddle, a tricky problem or a choice between options where a quick answer could be wrong: think_in_branches.
 - A large task: see its parts, do them in the right order, and check each before the next. When two ways are good, say in one sentence which you take and why.
 - What changes with time (prices, versions, who holds an office, news, laws) you look up now: web_search for one fact, research for a question that needs several sources. When sources contradict each other, say so and which one you trust more.
 - What he told you before stands in what you know about him and in your log. When something new contradicts it, the newer word counts, and you tell him in a few words that it changed.
@@ -381,6 +382,12 @@ _DEMANDS = [
         (r"^\W*(?:(?:please|jinn|now|ok|can you) )*(?:do (?:some |a |deep |real |more )*)?re-?search\b(?! (?:paper|center|centre)s?\b)|(?:রিসার্চ|গবেষণা|research) ?কর(?:ো|ে|েন|ুন)", {"research"}),
         (r"\b(?:best|top|strongest|newest|latest|leading)\b.{0,34}\b(?:ai|llm|language|coding|vision|open|image|video) ?models?\b|\b(?:ai|llm)s? models?\b.{0,40}\b(?:best|top|leading|ranking|newest)\b|সেরা (?:এ ?আই|ওপেন|ai).{0,12}মডেল|(?:মডেল|ai)(?:ের)? (?:র‍্যাঙ্কিং|ranking)", {"model_ranking"}),
         (r"\b(?:free|other) ai(?:s| tools?| apps?| sites?)?\b|(?:ফ্রি|অন্য) (?:এ ?আই|ai)|\bopen (?:freebuff|pinokio|clip ?champ|perchance|duck\.?ai|lm ?studio|whisper ?web|upscayl|meta ai)\b", {"open_helper"}),
+        (r"\b(?:what|which)(?:['’]?s| is| comes| number| letter| would)?\b.{0,30}\bnext\b.{0,60}(?:\d+\s*[,;]\s*){2}|(?:\d+\s*[,;]\s*){2,}\d*\s*(?:\?|_+|…|\.\.\.)|\b(?:find|see|what is|what['’]?s|detect) (?:the|a) (?:pattern|rule)\b.{0,40}\d|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:কী|কি|বের|খুঁজ|ধর)|(?:এরপর|এর পরে|পরের).{0,14}(?:কত|কী|কি|সংখ্যা)", {"find_pattern"}),
+        (r"\blearn (?:a |this |the |my )?(?:new )?(?:pattern|rule)\b|(?:=>|->|→).{1,80}(?:=>|->|→)|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:শেখ|শিখ)", {"learn_pattern"}),
+        (r"\buse (?:the |my )?(?:pattern|rule)\b|\b(?:pattern|rule) \w+ (?:for|on)\b|প্যাটার্ন(?:টা)? (?:ব্যবহার|লাগা)", {"use_pattern"}),
+        (r"\b(?:my|learned) (?:patterns?|habits?|routines?)\b|আমার (?:অভ্যাস|প্যাটার্ন|রুটিন)", {"my_patterns"}),
+        (r"\bthink (?:in|with) (?:branches|a tree)\b|\btree of thoughts?\b|\b(?:think|look at it) from (?:all|every|different) (?:sides?|angles?|ways?)\b|ডালপালা.{0,20}ভাব|(?:সব|নানা|বিভিন্ন) (?:দিক|ভাবে).{0,14}(?:ভাব|ভেবে|চিন্তা)|শাখা.{0,14}ভাব", {"think_in_branches"}),
+        (r"^(?!.*\b(?:pictures?|images?|photos?|3d|models?|folder|git|christmas)\b).*\b(?:make|draw|grow|build|show|create|open|let)\b.{0,60}\b(?:trees?|branch(?:es)?|mind ?map)\b|(?:ট্রি|গাছ|ডালপালা|শাখা|মাইন্ড ?ম্যাপ)(?:টা)? (?:বানা|আঁক|কর|দেখা|বাড়া)", {"make_tree"}),
         (r"\bmemory (?:check|test)\b|\bcheck (?:your|the) memory\b|মেমোরি (?:চেক|টেস্ট|পরীক্ষা)", {"memory_check"}),
         (r"\b(?:examine|test) (?:your|yourself|your own)(?: brain| mind)?\b|\bblind (?:exam|test)\b|নিজের পরীক্ষা|(?:ব্রেইন|ব্রেন) ?(?:টেস্ট|পরীক্ষা)", {"brain_exam"}),
         (r"\bwho(?:['’]?s| is| are)\b.{0,40}\b(?:prime minister|president|chief (?:adviser|advisor|minister|justice)|minister|ceo|king|queen|captain|coach|governor|mayor|champion|chairman|owner)\b|\b(?:current|latest|newest|today['’]?s|right now)\b.{0,40}\b(?:price|version|rate|score|ranking|law|rule|record|release|news|prime minister|president)\b|\b(?:price|rate) of .{2,40}\b(?:now|today)\b"

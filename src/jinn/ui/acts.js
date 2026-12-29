@@ -814,6 +814,68 @@
       }
       g.node(0, 0, 6 + c * 2.4, SUN), g.glow(0, 0, 18 + c * 10, SUN, 0.7);
     },
+    find_pattern(g, t, e) { // a row of steps that grow by a rule, and the next one falls into its place
+      const c = e ? 1 : span((t % 2.6) / 2.6, 0.1, 0.75);
+      for (let i = 0; i < 5; i++) {
+        const last = i === 4, on = last ? back(span(c, 0.72, 1)) : smooth(span(c, i * 0.14, i * 0.14 + 0.2)), tall = 14 + i * i * 5, x = -58 + i * 26;
+        g.box(x, 56 - tall * on, 18, max(1, tall * on), 4, { fill: last ? SUN : ICE, stroke: last ? SUN : ICE, wide: 2, alpha: on, inside: 0.24 });
+        if (i) g.drawn([[x - 17, 48 - (14 + (i - 1) ** 2 * 5)], [x + 9, 48 - tall]], on, last ? SUN : LILAC, 2.4, on * 0.9);
+      }
+      g.glow(55, 56 - 94, 26, SUN, span(c, 0.8, 1));
+    },
+    learn_pattern(g, t, e) { // two pairs go in, and their rule comes out as a key
+      const c = e ? 1 : smooth(span((t % 2.8) / 2.8, 0.08, 0.7));
+      for (let i = 0; i < 2; i++) { const y = -46 + i * 34, x = mix(-62, -34, c); g.box(x, y, 26, 20, 5, { fill: ICE, stroke: ICE, wide: 1.8, alpha: 1 - c * 0.5, inside: 0.16 }), g.line([[x + 32, y + 10], [x + 44, y + 10]], MIST, 2.4, 1 - c * 0.5), g.box(x + 50, y, 26, 20, 5, { fill: MINT, stroke: MINT, wide: 1.8, alpha: 1 - c * 0.5, inside: 0.16 }); }
+      g.ring(-24, 42, 13 * c, SUN, 4, c), g.drawn([[-11, 42], [44, 42]], c, SUN, 4, c), g.line([[30, 42], [30, 42 + 12 * c]], SUN, 4, c), g.line([[42, 42], [42, 42 + 15 * c]], SUN, 4, c);
+      g.glow(8, 42, 46, SUN, c * 0.35);
+    },
+    use_pattern(g, t, e) { // one thing after the other goes through the rule and comes out in its new form
+      const turn = e ? 0 : t * 0.9;
+      g.ring(0, 0, 27, SUN, 3, 0.9), g.ring(0, 0, 11, SUN, 2.4, 0.7);
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + turn; g.line([[cos(a) * 27, sin(a) * 27], [cos(a) * 34, sin(a) * 34]], SUN, 5, 0.9); }
+      for (let i = 0; i < 4; i++) {
+        const x = e ? -66 + i * 44 : (((t * 34 + i * 44) % 176) + 176) % 176 - 88, inside = abs(x) < 30;
+        if (!inside) x < 0 ? g.box(x - 8, -8, 16, 16, 3, { fill: ICE, stroke: ICE, wide: 2, alpha: span(x, -88, -70), inside: 0.2 }) : (g.dot(x, 0, 9, MINT, span(88 - x, 0, 18)), g.glow(x, 0, 20, MINT, 0.4 * span(88 - x, 0, 18)));
+      }
+    },
+    my_patterns(g, t, e) { // the same way, walked day after day, becomes a path
+      const c = e ? 1 : span((t % 3) / 3, 0.05, 0.85);
+      for (let day = 0; day < 4; day++) {
+        const on = smooth(span(c, day * 0.2, day * 0.2 + 0.4)), way = Array.from({ length: 13 }, (_, i) => [-66 + i * 11, 34 * sin(i * 0.62 + 0.4) + (rnd(day * 13 + i) - 0.5) * 20 * (1 - day / 3)]);
+        g.drawn(way, on, day === 3 ? LILAC : MIST, day === 3 ? 5 : 1.8, day === 3 ? 1 : 0.45);
+      }
+      for (let i = 0; i < 4; i++) { const k = i * 4, y = 34 * sin(k * 0.62 + 0.4); g.node(-66 + k * 11, y, 4.6, LILAC, span(c, 0.7, 0.95)); }
+    },
+    think_in_branches(g, t, e) { // three ways fork, one withers, two meet in the same answer
+      const c = e ? 1 : span((t % 3) / 3, 0.05, 0.85), a = smooth(span(c, 0, 0.4)), b = smooth(span(c, 0.45, 0.85));
+      g.node(-64, 0, 7, ICE);
+      [[-44, MINT], [0, ROSE], [44, MINT]].forEach(([y, color], i) => {
+        const lost = i === 1, way = Array.from({ length: 10 }, (_, k) => curve([-64, 0], [-40, y], [-2, y], k / 9));
+        g.drawn(way, a, lost ? MIST : ICE, 3, lost ? 1 - b * 0.65 : 1);
+        if (a > 0.9) lost ? (g.line([[-9, y - 7], [5, y + 7]], ROSE, 3, b), g.line([[5, y - 7], [-9, y + 7]], ROSE, 3, b)) : g.node(-2, y, 5, color, a);
+        if (!lost) g.drawn(Array.from({ length: 10 }, (_, k) => curve([-2, y], [38, y], [58, 0], k / 9)), b, MINT, 3, b);
+      });
+      g.node(60, 0, 5 + b * 6, SUN, b);
+    },
+    make_tree(g, t, e) { // a trunk, limbs, twigs, and at the end of each a leaf
+      const c = e ? 1 : span((t % 3.2) / 3.2, 0.03, 0.8);
+      const limb = (x, y, angle, long, deep) => {
+        const on = smooth(span(c, deep * 0.22, deep * 0.22 + 0.3)), sway = e ? 0 : sin(t * 1.4 + deep + x * 0.02) * 0.03 * deep, a = angle + sway, X = x + cos(a) * long, Y = y + sin(a) * long;
+        if (on <= 0) return;
+        g.drawn([[x, y], [X, Y]], on, deep > 1 ? MINT : ICE, 6 - deep * 1.6, 1);
+        if (deep === 3) return g.node(X, Y, 3.2 * on, SUN, on);
+        if (on > 0.95) limb(X, Y, a - 0.5, long * 0.72, deep + 1), limb(X, Y, a + 0.46, long * 0.7, deep + 1);
+      };
+      limb(0, 66, -PI / 2, 46, 0);
+    },
+    ask_book(g, t, e) { // a page turns until the line that was looked for shines
+      const c = e ? 1 : (t % 2.6) / 2.6, turn = c < 0.6 ? (c / 0.6) * 3 % 1 : 1, found = smooth(span(c, 0.62, 0.85));
+      for (const side of [-1, 1]) g.line([[0, -40], [side * 62, -48], [side * 62, 40], [0, 48]], ICE, 2.4, 0.95, true);
+      const x = cos(turn * PI) * 62;
+      if (c < 0.6) g.line([[0, -40], [x, -48 - sin(turn * PI) * 16], [x, 40 - sin(turn * PI) * 16], [0, 48]], SNOW, 2, 0.8);
+      for (let i = 0; i < 4; i++) g.line([[-52, -28 + i * 17], [-12, -23 + i * 17]], MIST, 2, 0.5), g.line([[12, -23 + i * 17], [52, -28 + i * 17]], i === 2 ? SUN : MIST, i === 2 ? 2 + found * 3 : 2, i === 2 ? 0.5 + found * 0.5 : 0.5);
+      g.glow(32, 8, 40, SUN, found * 0.5);
+    },
     research_list(g, t, e) {
       for (let i = 0; i < 3; i++) {
         const c = e ? 1 : back(clamp(t * 1.5 - i * 0.3)), y = -50 + i * 38;

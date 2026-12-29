@@ -599,6 +599,39 @@ body[data-shape="full"][data-view="space"] #caption.on { background: #06132ae0; 
 .glass > header > b { flex: 1; font-size: 19px; font-weight: 620; }
 [data-shape="small"] :is(.glass.room, #sculpt, #coach, #yard, #facing) { display: none; }
 
+/* The tree: limbs that grow thinner from fork to fork, and what a branch says at the side. */
+#tree { padding-bottom: 14px; }
+#tree header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tree .tools { display: flex; align-items: center; gap: 9px; flex: none; }
+#tree .field { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 12px; cursor: grab; touch-action: none; }
+#tree .field:active { cursor: grabbing; }
+#tree .plane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#tree .plane > svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke-linecap: round; }
+#tree .plane path { opacity: 0.62; }
+#tree .plane path.lost { opacity: 0.22; stroke-dasharray: 3 7; }
+#tree .plane path.best { opacity: 1; }
+#tree .node { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; width: max-content; max-width: 310px; margin: 0; padding: 7px 13px; border: 0; border-radius: 9px; background: #0d2244; color: #dcecff; font: inherit; font-size: 15px; line-height: 1.35; text-align: left; cursor: pointer; }
+#tree .node:not(.d0)::before { content: ""; position: absolute; left: -5px; top: calc(50% - 4.5px); width: 9px; height: 9px; border-radius: 50%; background: var(--hue); }
+#tree .node small { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; opacity: 0.85; }
+#tree .node:hover { background: #15325f; }
+#tree .node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#tree .node.on { background: #1b4079; color: #fff; }
+#tree .node.d0 { max-width: 360px; padding: 13px 18px; border-radius: 14px; background: #dff1ff; box-shadow: none; color: #07172f; font-size: 18px; font-weight: 640; }
+#tree .node.d1 { font-size: 16.5px; font-weight: 600; }
+#tree .node.best { background: #dff1ff; color: #07172f; }
+#tree .node.lost { color: #9db6d4; }
+#tree .node u { flex: none; min-width: 22px; padding: 1px 6px; border-radius: 8px; background: #ffffff1c; font-size: 12.5px; text-align: center; text-decoration: none; }
+#tree .node em { flex: none; font-size: 13px; font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.8; }
+#tree .node .sign { flex: none; font-style: normal; font-weight: 700; color: #ff9fae; }
+#tree .node .sign.plus { color: #8fe6b4; }
+#tree aside { flex: none; display: grid; grid-template-columns: 1fr auto; gap: 3px 18px; max-height: 26%; overflow: auto; padding: 11px 16px; border-radius: 12px; background: #081a35; font-size: 15.5px; line-height: 1.5; }
+#tree aside > * { grid-column: 1; }
+#tree aside small { color: #9cc0e8; font-size: 13.5px; }
+#tree aside small:empty { display: none; }
+#tree aside strong { font-size: 17px; }
+#tree aside p { max-width: 86ch; margin: 0; color: #cfe2f8; }
+#tree aside .ways { grid-column: 2; grid-row: 1 / 4; align-self: center; }
+
 #gallery .words { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 14px; }
 #gallery .words b { overflow: hidden; font-size: 19px; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
 #gallery .words small { flex: none; color: #a9c8ea; font-size: 14.5px; font-variant-numeric: tabular-nums; }

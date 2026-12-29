@@ -103,6 +103,17 @@ async def _in_office(http: aiohttp.ClientSession, query: str, asked: str = "") -
 async def web_search(files: Files, query: str) -> Result:
     if not _search_key() and re.search(r"(?i)\bnews\b|headlines|খবর|সংবাদ", query):
         return await read_page(files, "https://www.bbc.com/bengali" if re.search(r"[\u0980-\u09ff]", query) else "https://www.bbc.com/news")
+    asked = f"{query} {files.asked}"
+    if _OFFICE.search(asked) or any(unicodedata.normalize("NFC", w) in unicodedata.normalize("NFC", asked) for w in _OFFICE_BN):
+        for _ in range(2):  # Wikidata is slow at times, and an answer from old knowledge would be worse than some seconds more
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=9), headers=AGENT) as http:
+                    holder = await _in_office(http, query, files.asked)
+                if holder:
+                    return Result(f"Results from Wikidata. {DATA}\n{holder}", title=f"Looked up: {query}", items=[holder.split(": ", 1)[-1][:200]])
+                break
+            except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError, TypeError):
+                pass
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15), headers=AGENT) as http:
             if key := _search_key():
@@ -134,20 +145,9 @@ async def web_search(files: Files, query: str) -> Result:
                 source = "Wikipedia"
     except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError):
         raise ToolError("The search did not work; is the internet on?") from None
-    holder = ""
-    asked = f"{query} {files.asked}"
-    if _OFFICE.search(asked) or any(unicodedata.normalize("NFC", w) in unicodedata.normalize("NFC", asked) for w in _OFFICE_BN):
-        for _ in range(2):  # Wikidata is slow at times, and an answer from old knowledge would be worse than two seconds more
-            try:
-                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=9), headers=AGENT) as http:
-                    holder = await _in_office(http, query, files.asked)
-                break
-            except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError, TypeError):
-                pass
-    if not found and not holder:
+    if not found:
         return Result(f"Nothing was found in {source}. Try other and fewer words, or search_in_browser for the whole web.", title="Nothing found")
     lines = "\n\n".join(f"{title}\n{url}\n{text[:900]}" for title, url, text in found)
-    lines = f"{holder}\n\n{lines}" if holder else lines
     return Result(f"Results from {source}. {DATA}\n{lines}", title=f"Searched {source}: {query}", items=[f"{t} · {urlsplit(u).hostname}" for t, u, _ in found])
 
 
