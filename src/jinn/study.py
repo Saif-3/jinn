@@ -34,6 +34,8 @@ import aiohttp
 from .system import machine, place
 from .knowledge import FOLDER, NOTES
 from .learning import DEFAULT_FOLDER, Learning
+from .settings import SETTINGS
+from .tending import KEEPER
 
 LAST_USED = [time.monotonic()]  # when Saif last asked something
 QUIET = 240  # seconds without him before studying starts
@@ -82,6 +84,7 @@ COURSE: dict[str, list[str]] = {  # field: where to read, in order
 # ── The laptop's model and the laptop's state ─────────────────────────────
 
 
+_tended = [0.0]  # when the memory may be looked after again
 _ONLINE: ContextVar[bool] = ContextVar("jinn-study-online", default=False)  # only for public books, never for anything of his
 
 
@@ -669,7 +672,11 @@ async def run(minutes: float = 1e9, quiet: bool = True, tell: Any = None) -> Non
                 await asyncio.sleep(12 if quiet else 8)
                 continue
             try:
-                if here and (not record["exams"] or len(NOTES.notes) - record["exams"][-1]["notes"] >= 100):
+                if (here or brain.nvidia_key() and SETTINGS["share"]) and time.monotonic() > _tended[0] and KEEPER.due():
+                    _busy[0] = "its memory of you"
+                    said = f"memory: {await _unless_he_comes(KEEPER.step(bool(brain.nvidia_key()) and SETTINGS['share']), quiet)}"
+                    _tended[0] = time.monotonic() + 25
+                elif here and (not record["exams"] or len(NOTES.notes) - record["exams"][-1]["notes"] >= 100):
                     _busy[0] = "its own exam"
                     said = f"exam: {await exam(record)}"
                 else:

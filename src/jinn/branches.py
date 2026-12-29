@@ -413,13 +413,25 @@ def _tree_of_him(files: Files) -> Result:
     """What Jinn keeps about him, as a tree. Sorted here by words, nothing goes online."""
     from .memory import MEMORY
 
-    rows = [f["fact"] for f in MEMORY.facts()]
+    facts = MEMORY.facts()
+    rows = [f["fact"] for f in facts]
     if not rows:
         return Result("Nothing is kept about him yet, so there is no tree. He can say: remember that …", title="No memory yet")
     kids: dict[str, list] = {}
-    for fact in rows:
-        kind = next((k for k, look in _KINDS.items() if re.search(_nfc(look), _nfc(fact), re.I)), "Other things")
+    for fact, own in zip(rows, facts):
+        kind = own.get("branch") or next((k for k, look in _KINDS.items() if re.search(_nfc(look), _nfc(fact), re.I)), "Other things")
         kids.setdefault(kind, []).append({"name": fact[:140], "children": []})
+    from .follow import FOLLOWER
+    from .reflex import REFLEX
+
+    if days := MEMORY.days():
+        kids["Days"] = [{"name": f"{d}: {what['line'][:150]}", "children": []} for d, what in sorted(days.items(), reverse=True) if what.get("line")][:10]
+    if ways := sorted(REFLEX.rows.values(), key=lambda r: -r["good"])[:12]:
+        kids["Learned from my own work"] = [{"name": f"“{r['said'][:60]}” → {TOOLS[r['tool']].label if r['tool'] in TOOLS else r['tool']}", "children": []} for r in ways if r["good"] > r["bad"]]
+    FOLLOWER.load()
+    if chains := FOLLOWER.routines():
+        kids["What you do in a row"] = [{"name": f"{' → '.join(c)} ({n} days)", "children": []} for n, c in chains]
+    kids = {k: v for k, v in kids.items() if v}
     root = {"name": "What I know about you", "children": [{"name": k, "children": v[:14]} for k, v in kids.items()]}
     return Result(f"The tree of what is kept about him is open in front of him: {', '.join(f'{k} ({len(v)})' for k, v in kids.items())}.", title="Your memory as a tree", items=list(kids), show={"tree": {"id": "him", "title": "You", "kind": "memory", "time": int(time.time()), "root": _trim(root)}})
 

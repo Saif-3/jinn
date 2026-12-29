@@ -37,6 +37,7 @@ from jinn import brain, commands, facts, heard, media, notices, onscreen, play, 
 from jinn.knowledge import NOTES
 from jinn.brain import Brain
 from jinn.eyes import EYES
+from jinn.follow import FOLLOWER
 from jinn import gemini, health, journal, online, store, words, workbench
 from jinn.face import FACE
 from jinn import hands as hand_signs, tools
@@ -439,8 +440,9 @@ async def _watch(request: web.Request) -> web.Response:
     if request.query.get("here") == "1":
         study.LAST_USED[0] = time.monotonic()  # he moves in Jinn: the study steps aside
     tips, WATCHER.tips = WATCHER.tips, []
-    news, play.NEWS[:] = play.NEWS[:], []
-    return web.json_response({"on": WATCHER.on, "tips": tips, "news": news, "hands": HANDS.on, "eyes": EYES.on, "sees": EYES.seen.get("program", "") if EYES.on else ""}, headers=_NO_STORE)
+    news, play.NEWS[:] = [*play.NEWS, *FOLLOWER.offers], []
+    FOLLOWER.offers = []
+    return web.json_response({"on": WATCHER.on, "tips": tips, "news": news, "hands": HANDS.on, "follow": FOLLOWER.on, "eyes": EYES.on, "sees": EYES.seen.get("program", "") if EYES.on else ""}, headers=_NO_STORE)
 
 
 async def _screen(request: web.Request) -> web.Response:
@@ -780,6 +782,8 @@ async def _settings(request: web.Request) -> web.Response:
             SETTINGS.set(str(body.get("name")), body.get("value"))
             if body.get("name") == "eyes":
                 EYES.follow()  # at once: on 28 Dec 2026 the button only changed the setting, and the eyes stayed as they were
+            if body.get("name") == "follow":
+                FOLLOWER.follow()
         except (ValueError, TypeError) as exc:
             return _error(400, str(exc))
     return web.json_response(SETTINGS.all(), headers=_NO_STORE)
@@ -796,7 +800,12 @@ async def _memory(request: web.Request) -> web.Response:
     if request.method == "POST":
         body = await _read_object(request)
         brain.MEMORY.drop(str(body.get("forget", "")))
-    return web.json_response({"facts": brain.MEMORY.known(online=False, limit=1000)[::-1]}, headers=_NO_STORE)
+    from jinn.tending import KEEPER
+
+    rows = brain.MEMORY.facts()[::-1]
+    about = {f["fact"]: {"branch": f.get("branch", ""), "from": "" if f.get("source", "he said it") == "he said it" else f"You said on {time.strftime('%d %b', time.localtime(f['time']))}: “{f.get('proof', '')}”"} for f in rows}
+    state = KEEPER.state()
+    return web.json_response({"facts": [f["fact"] for f in rows], "about": about, "found": state.get("found"), "days": len(brain.MEMORY.days())}, headers=_NO_STORE)
 
 
 async def _vitals(request: web.Request) -> web.Response:
@@ -1355,6 +1364,7 @@ async def _warm_up(app: web.Application) -> None:
 async def _hands_off(app: web.Application) -> None:
     HANDS.stop()
     EYES.stop()
+    FOLLOWER.stop()
     for key in (_KEY_WATCH, _KEY_LOG):
         if running := app.get(key):
             running.cancel()
@@ -1368,6 +1378,7 @@ async def _keep_log(app: web.Application) -> None:
 
 async def _open_eyes(app: web.Application) -> None:
     EYES.follow()
+    FOLLOWER.follow()
     app[_KEY_WATCH] = asyncio.create_task(online.watch())
 
 

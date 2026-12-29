@@ -16,6 +16,7 @@ CHOICES = {
     "share": (True, False),  # online brains may see what is not sensitive (guard.py). His decision of 28 Dec 2026
     "face": (False, True),  # looks for two seconds who is there when a talk begins
     "browser": ("inside", "brave"),  # where web pages open: in Jinn's own window, or in a Brave window of its own
+    "follow": (False, True),  # learns from what he does himself: programs, windows, buttons (follow.py)
     "live": (False, True),  # talking through Google's Gemini Live: quick, but his voice leaves this computer
     "live_voice": ("Charon", "Kore", "Puck", "Aoede", "Orus", "Leda", "Fenrir", "Zephyr"),
     "drawing": ("", "opengl", "soft"),  # Windows: how the window reaches the screen, for graphics that flicker (desktop.py)

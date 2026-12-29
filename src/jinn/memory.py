@@ -145,9 +145,9 @@ class Memory:
 
     # ── Remembering ───────────────────────────────────────────────────────
 
-    def add(self, fact: str, source: str = "he said it") -> str:
-        """Keep it. Returns what it replaces, or an empty string."""
-        fact, now = " ".join(fact.split())[:600], int(time.time())
+    def add(self, fact: str, source: str = "he said it", when: float = 0, **about: Any) -> str:
+        """Keep it. Returns what it replaces, or an empty string. when: the day on which he said it, if that was not now."""
+        fact, now = " ".join(fact.split())[:600], int(when or time.time())
         new, old, rest = _words(fact), None, []
         for f in self.facts():
             near = len(new & _words(f["fact"])) / max(1, len(new | _words(f["fact"])))
@@ -155,7 +155,7 @@ class Memory:
                 old = f
             else:
                 rest.append(f)
-        row: dict[str, Any] = {"fact": fact, "time": now, "only_here": ONLY_HERE.get(), "source": source}
+        row: dict[str, Any] = {"fact": fact, "time": now, "only_here": ONLY_HERE.get() and source == "he said it", "source": source, **{k: v for k, v in about.items() if v}}
         replaced = ""
         if old:
             row["since"] = old.get("since", old["time"])
@@ -164,6 +164,9 @@ class Memory:
                 row["versions"] = [*row["versions"], {"fact": old["fact"], "time": old["time"], "until": now}][-20:]
                 replaced = old["fact"]
             row["said"] = old.get("said", 1) + 1
+            row = {**{k: old[k] for k in ("branch",) if old.get(k)}, **row}
+            if _core(old["fact"]) == _core(fact) and old.get("also"):
+                row.setdefault("also", old["also"])
         from .journal import JOURNAL
 
         JOURNAL.add("rule", what=fact + (f" (before: {replaced})" if replaced else ""))
@@ -172,6 +175,27 @@ class Memory:
             self._lay_aside(rows[:-MAX_FACTS], "there was no more room")
         self._save(rows[-MAX_FACTS:])
         return replaced
+
+    def mark(self, about: dict[str, dict]) -> None:
+        """What tending.py found out about facts: their branch, and other words for them."""
+        self._save([{**f, **about.get(f["fact"], {})} for f in self.facts()])
+
+    # ── The days ──────────────────────────────────────────────────────────
+
+    def days(self) -> dict[str, dict]:
+        try:
+            found = json.loads((self.folder / "days.json").read_text("utf-8"))
+            return found if isinstance(found, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def keep_day(self, day: str, what: dict) -> None:
+        rows = self.days() | {day: what}
+        self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        draft = self.folder / "days.new"
+        with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:
+            json.dump(dict(sorted(rows.items())), out, ensure_ascii=False, indent=1)
+        draft.replace(self.folder / "days.json")
 
     def _meant(self, about: str) -> list[dict]:
         words, facts = _words(about), self.facts()
@@ -243,7 +267,7 @@ class Memory:
         words = _core(about) or _words(about)
         if not words:
             return []
-        seen = [_words(f["fact"] + " " + " ".join(v["fact"] for v in f.get("versions", []))) for f in rows]
+        seen = [_words(" ".join([f["fact"], *(v["fact"] for v in f.get("versions", [])), *f.get("also", [])])) for f in rows]
         rare = {w: math.log(1 + (len(rows) + 1) / (1 + sum(_has(s, w) for s in seen))) for w in words}
         found = [(sum(rare[w] for w in words if _has(s, w)) / max(0.01, sum(rare.values())) * self._worth(f), f) for f, s in zip(rows, seen)]
         return sorted((x for x in found if x[0] > 0.12), key=lambda x: -x[0])
@@ -252,6 +276,11 @@ class Memory:
         """Matching facts, older versions, the archive and old answers: all of it, what an online model may see, and lines for the screen."""
         day = lambda t: time.strftime("%d %b %Y", time.localtime(t))  # noqa: E731
         found: list[tuple[float, str, bool]] = []
+        asked = _day_in(about)
+        for date, d in self.days().items():
+            near = len([w for w in _core(about) if _has({*d.get("words", []), *_words(d.get("line", ""))}, w)])
+            if d.get("line") and (date in asked or near >= 2):
+                found.append((3.0 if date in asked else 0.3 + 0.1 * near, f"{time.strftime('%A, %d %b %Y', time.strptime(date, '%Y-%m-%d'))}, the whole day ({d.get('talks', 0)} talks): {d['line']}", not SETTINGS["share"]))
         for score, f in self._ranked(self.facts(), about)[:8]:
             before = "".join(f" [before {day(v['until'])}: {v['fact']}]" for v in f.get("versions", [])[-3:])
             found.append((score * 1.6, f"Remembered since {day(f.get('since', f['time']))}: {f['fact']}{before}", bool(f.get("only_here")) and not SETTINGS["share"]))
@@ -268,6 +297,10 @@ class Memory:
             except ValueError:
                 continue
             turns.append({"fact": f"{turn['question']} {turn['answer']}", "time": turn["time"], "turn": turn, "source": "he said it"})
+        if asked:  # “what did we do yesterday?”: that day itself, not the words
+            there = [t for t in turns if time.strftime("%Y-%m-%d", time.localtime(t["time"])) in asked]
+            step = max(1, len(there) // 7)
+            found += [(2.0, f"{time.strftime('%d %b %Y, %H:%M', time.localtime(t['time']))}, Saif: {t['turn']['question'][:200]} / Jinn: {t['turn']['answer'][:160]}", bool(t["turn"].get("here")) or not SETTINGS["share"] and t["turn"]["brain"] != "nvidia") for t in there[::step][:7]]
         for score, f in self._ranked(turns, about)[:8]:
             turn = f["turn"]
             found.append((score, f"{time.strftime('%d %b %Y, %H:%M', time.localtime(turn['time']))}, Saif: {turn['question'][:260]} / Jinn: {turn['answer'][:420]}", bool(turn.get("here")) or not SETTINGS["share"] and turn["brain"] != "nvidia"))
@@ -357,6 +390,29 @@ class Memory:
             "facts": len(rows), "versions": sum(len(f.get("versions", [])) for f in rows), "archive": len(self.archive()), "files": len(JOURNAL.files), "files_gone": len(lost),
             "tried": len(tried), "found": hit, "missed": missed[:5], "copies": len(copies), "newest_copy": copies[-1].stem.removeprefix("memory-") if copies else "", "copy_good": good, "wrong": wrong, "notes": notes,
         }  # fmt: skip
+
+
+def _day_in(text: str) -> set[str]:
+    """“yesterday”, “গত পরশু”, “on 27 December”: the days that he means."""
+    text, now, found = _nfc(text).casefold().translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")), time.time(), set()
+    back = lambda n: time.strftime("%Y-%m-%d", time.localtime(now - n * 86400))  # noqa: E731
+    if re.search(_nfc(r"day before yesterday|গত ?পরশু|পরশু"), text):
+        found.add(back(2))
+    elif re.search(_nfc(r"yesterday|গতকাল|গত কাল|কালকে|\bgotokal\b"), text):
+        found.add(back(1))
+    if re.search(_nfc(r"\btoday\b|আজকে|আজ(?![\u0980-\u09ff])|\bajke\b"), text):
+        found.add(back(0))
+    if m := re.search(_nfc(r"(\d{1,2}) days? ago|(\d{1,2}) দিন আগে"), text):
+        found.add(back(int(m[1] or m[2])))
+    names = "january february march april may june july august september october november december".split(), _nfc("জানুয়ারি ফেব্রুয়ারি মার্চ এপ্রিল মে জুন জুলাই আগস্ট সেপ্টেম্বর অক্টোবর নভেম্বর ডিসেম্বর").split()
+    for m in re.finditer(r"(\d{1,2})(?:st|nd|rd|th|\S{0,3})? ([a-z]{3,9}|[\u0980-\u09ff]+)|([a-z]{3,9}) (\d{1,2})\b", text):
+        day, month = (m[1], m[2]) if m[1] else (m[4], m[3])
+        at = next((i for row in names for i, n in enumerate(row, 1) if n.startswith(month) or month.startswith(n)), 0) if len(month) >= 2 else 0
+        if at and 0 < int(day) < 32:
+            year = time.localtime(now).tm_year
+            date = f"{year}-{at:02d}-{int(day):02d}"
+            found.add(date if date <= back(0) else f"{year - 1}{date[4:]}")
+    return found
 
 
 def _has(words: set[str], wanted: str) -> bool:

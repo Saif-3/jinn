@@ -109,6 +109,9 @@ class Learning:
             from .journal import JOURNAL
 
             JOURNAL.add("complaint", asked=seen["question"], answer=seen["answer"], why=question)
+            from .reflex import REFLEX
+
+            REFLEX.protest()  # that way of doing it is given up
             self._append("mistakes.jsonl", {"id": before, "time": int(time.time()), "question": seen["question"], "answer": seen["answer"], "complaint": question})
         elif before and time.time() - self.turns[before].get("time", 0) < 240 and praises(question):
             from .journal import JOURNAL
@@ -132,6 +135,10 @@ class Learning:
             # Kept for the nightly look back (study.py), where it becomes a lesson.
             self._append("mistakes.jsonl", {"id": turn, "time": int(time.time()), "question": seen["question"], "answer": seen["answer"], "complaint": correction})
             correction = ""
+        if not good:
+            from .reflex import REFLEX
+
+            REFLEX.protest()
         self._append("feedback.jsonl", {"id": turn, "time": int(time.time()), "good": good, "correction": correction})
         answer = correction or (seen["answer"] if good and seen["brain"] == "local" else "")
         if answer or turn in self.lessons:

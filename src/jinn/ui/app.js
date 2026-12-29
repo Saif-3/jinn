@@ -41,7 +41,7 @@
   let voiceEn = recall("jinn.voice.en", "grace").replace("lily", "grace"); // and which English one
   let choice = recall("jinn.model", "auto");
   let models = []; // what can answer, from the server
-  let settings = { ask: "matters", own_folder: false, youtube: "firefox", browser: "inside", live: false, live_voice: "Charon", eyes: true, share: true, english: "" };
+  let settings = { ask: "matters", own_folder: false, youtube: "firefox", browser: "inside", live: false, live_voice: "Charon", eyes: true, follow: false, share: true, english: "" };
   let connected = false;
   const chosen = () => models.find((model) => model.id === choice) || models[0] || { id: "auto", name: "Auto", about: "", online: true };
 
@@ -2939,17 +2939,24 @@
       ];
     },
     async memory() {
-      const { facts } = await (await fetch("/api/memory")).json();
+      const { facts, about = {}, found, days } = await (await fetch("/api/memory")).json();
       if (!facts.length) return [tip("Nothing yet. Say “remember that…” or “মনে রাখো…”. It stays on this laptop.")];
-      return facts.map((fact) => {
-        const line = h(".ln", null, words(fact), h("span.r", null, h("button.btn.sec.sm", { onclick: () => post("/api/memory", { forget: fact }).then(() => line.remove()) }, "Forget")));
+      const groups = new Map();
+      for (const fact of facts) { const b = about[fact]?.branch || "Not sorted yet"; groups.has(b) || groups.set(b, []); groups.get(b).push(fact); }
+      const row = (fact) => {
+        const line = h(".ln", null, words(fact, about[fact]?.from || ""), h("span.r", null, h("button.btn.sec.sm", { onclick: () => post("/api/memory", { forget: fact }).then(() => line.remove()) }, "Forget")));
         return line;
-      });
+      };
+      return [
+        ...[...groups].sort((a, b) => (a[0] === "Not sorted yet") - (b[0] === "Not sorted yet")).flatMap(([name, list]) => [lab(name), ...list.map(row)]),
+        tip(`Jinn sorts this by itself while you are away, and lifts out what you tell about yourself. ${found ? `In its own test it finds ${Math.round(found * 100)} of 100 facts by other words. ` : ""}${days ? `${days} days have a line in its diary.` : ""}`),
+      ];
     },
     body: async () => (person = await fetch("/api/face").then((r) => r.json()).catch(() => person)) && [
       lab("Your screen"),
       toggle("See my screen", "So you can ask “what is this?” and say “click Save”. Never kept", settings.eyes, async (on) => (await setting("eyes", on)) && showEyes(on)),
       toggle("Good eyes and quick brains online", "Your screen, files and pictures may be seen by Google Gemini or NVIDIA when you ask about them. Banks, passwords, codes, cards, identity papers, chats and mail always stay on this computer", settings.share, async (on) => (settings.share = (await setting("share", on)) ? on : !on)),
+      toggle("Learn from what I do", "Follows which program, page and button you use, to know what you are trying to do and to help when you are stuck. Never what you type, never passwords or banks. Only on this computer, for 30 days", settings.follow, async (on) => (settings.follow = (await setting("follow", on)) ? on : !on)),
       toggle("Look along", "Also warns you of mistakes while you work", along, async (on) => {
         await post("/api/watch", { on, language: lastLanguage === "-bn" ? "bn" : "en" });
         along = on;

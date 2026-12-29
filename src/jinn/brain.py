@@ -32,10 +32,11 @@ from . import facts, skills
 from .learning import Learning
 from .knowledge import NOTES
 from .memory import MEMORY, ONLY_HERE
+from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import atwork, brain_exam, branches, commands, desk, hands, journal, notices, onscreen, page, patterns, play, program, research, review, space, studio, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import atwork, brain_exam, branches, commands, desk, follow, hands, journal, notices, onscreen, page, patterns, play, program, research, review, space, studio, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -399,6 +400,8 @@ _DEMANDS = [
         (r"\b(?:what|which)(?:['’]?s| is| comes| number| letter| would)?\b.{0,30}\bnext\b.{0,60}(?:\d+\s*[,;]\s*){2}|(?:\d+\s*[,;]\s*){2,}\d*\s*(?:\?|_+|…|\.\.\.)|\b(?:find|see|what is|what['’]?s|detect) (?:the|a) (?:pattern|rule)\b.{0,40}\d|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:কী|কি|বের|খুঁজ|ধর)|(?:এরপর|এর পরে|পরের).{0,14}(?:কত|কী|কি|সংখ্যা)", {"find_pattern"}),
         (r"\blearn (?:a |this |the |my )?(?:new )?(?:pattern|rule)\b|(?:=>|->|→).{1,80}(?:=>|->|→)|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:শেখ|শিখ)", {"learn_pattern"}),
         (r"\buse (?:the |my )?(?:pattern|rule)\b|\b(?:pattern|rule) \w+ (?:for|on)\b|প্যাটার্ন(?:টা)? (?:ব্যবহার|লাগা)", {"use_pattern"}),
+        (r"\b(?:learn|study) from (?:what i do|my (?:work|clicks?|mouse|screen))|\b(?:follow|watch) (?:my (?:work|clicks?|mouse)|what i do)\b|\bstop (?:learning|following)\b|\bforget what i did\b|আমার (?:কাজ|ক্লিক|মাউস)\S*(?: ক্লিক)?(?: গুলো)? (?:দেখে|থেকে) (?:শেখো|শেখা|শিখ)|(?:কাজ|ক্লিক) দেখে শেখা (?:বন্ধ|থামা)|amar (?:kaj|click|mouse)\S* (?:dekhe|theke) (?:shekh|sikh)", {"follow_work"}),
+        (r"\bwhat am i (?:trying to do|doing(?! wrong))\b|\bwhat (?:was i doing|should i do next)\b|আমি (?:এখন )?(?:কী|কি) করতে (?:চাচ্ছি|চাইছি|যাচ্ছি)|আমি (?:কী|কি) করছিলাম|\bami ki korte (?:chacc?hi|cai|jacc?hi)|\bami ki korchilam", {"what_am_i_doing"}),
         (r"\b(?:my|learned) (?:patterns?|habits?|routines?)\b|আমার (?:অভ্যাস|প্যাটার্ন|রুটিন)", {"my_patterns"}),
         (r"^(?!.*\b(?:3d|tree|screen ?shot|screen)\b)(?:.*(?:\b(?:draw|paint|generate|create|make|design)\b.{0,24}\b(?:pictures?|images?|illustrations?|wallpapers?|posters?|drawings?|paintings?)\b (?:of|with|showing|for|where|in which)\b|(?:ছবি|ইমেজ|পোস্টার|ওয়ালপেপার)(?:টা|টি)? (?:আঁক|এঁকে|বানা|বানিয়ে|তৈরি|জেনারেট)))", {"draw_picture"}),
         # “I see nothing”: then the screen is looked at, and nothing is said from memory.
@@ -613,6 +616,9 @@ class Brain:
             quick = commands.Quick(*asked)
         if quick is None and (asked := onscreen.match(text, session.files) or (onscreen.match(in_bangla, session.files) if in_bangla else None)):
             quick = commands.Quick(*asked)
+        if quick is None and not bench and not demanded(text) and (known_way := REFLEX.match(text)) and known_way[0] in TOOLS:
+            quick = commands.Quick(known_way[0], known_way[1], _READY.get(known_way[0], ("", "")))  # a brain has done exactly this before
+            extra["reflex"] = True
         if quick := quick or (commands.match(other, BROWSER.on_shorts) if spoken and other else None):  # one good ear is enough
             call = Call(quick.tool, quick.values)
             result = await self._use(call, session.files, emit, ask, language == "bn")
@@ -635,6 +641,8 @@ class Brain:
             if result.title == "Not seen":  # it was tried and looked at: the truth at once, not a second try by a model
                 reply = ("চেষ্টা করেছি, কিন্তু পর্দায় সেটা দেখতে পাচ্ছি না। আরেকবার বলবেন?" if language == "bn" else "I tried, but I do not see it on your screen. Shall I try again?") if "opened" in result.text or "open inside" in result.text else ("বন্ধ করতে গিয়েছিলাম, কিন্তু এখনো খোলা দেখছি।" if language == "bn" else "I tried to close it, but I still see it.")
                 return await self._finish(session, text, reply, "local", "instant", used, work, offline, emit, started, extra)
+            if extra.get("reflex"):
+                REFLEX.protest()  # it does not work any more; the brain finds a new way now
             failed.append(json.dumps([call.name, call.arguments], sort_keys=True, ensure_ascii=False))
         elif page.wants_page(text) and page.without_subject(text, session.files.said):
             reply = page.ASK_SUBJECT[language != "bn"]
@@ -908,6 +916,7 @@ class Brain:
         turn = uuid.uuid4().hex
         # The record says what became of each step, so that looking back at it never claims what he had refused.
         ran = [call.name + ("" if result.ok else " (he said no, so it was not done)" if result.title == "Not allowed" else " (failed)") for _, _, results in work for call, result in results]
+        self._learn_from(text, session.files, model, work)
         session.turns.append(Turn(text, reply, offline or private and not SETTINGS["share"], work, offline))
         del session.turns[:-MAX_TURNS]
         try:
@@ -927,6 +936,17 @@ class Brain:
                 "knew": len(extra.get("notes", [])),
             }
         )
+
+    @staticmethod
+    def _learn_from(text: str, files: Files, model: str, work: list) -> None:
+        """A brain has carried out this wish with one deed, and it worked: the next time it goes without a brain."""
+        done = [(call, result) for _, _, results in work for call, result in results if call.name not in ("current_time", "calculate", "recall", "find_files", "list_folder", "what_is_on_screen")]
+        if model == "instant" or len(done) != 1 or not done[0][1].ok or done[0][1].doubt or not isinstance(done[0][0].arguments, dict):
+            return
+        try:
+            REFLEX.learn(text, done[0][0].name, done[0][0].arguments, files)
+        except (OSError, ValueError) as exc:
+            print(f"Jinn: learning from its own work: {exc}", flush=True)
 
     async def _extra(self, text: str, session: Session, spoken: bool, other: str, online: bool) -> dict[str, Any]:
         """What helps with just this message: a skill, notes from its own study, lessons, and the second ear."""
@@ -1066,7 +1086,7 @@ class Brain:
             prompt = f"{LOCAL_PROMPT}\n{about_jinn(online=False)}{memory}{more}"
         if (online or len(text) > 12) and (log := journal.JOURNAL.told(text)):
             prompt += f"\n\nFrom your own log, kept by the program, true, and from every day, not only this talk. Your memory does not end with a talk: never say that you forget from one session to the next.\n{log}"
-        prompt += where_he_is()
+        prompt += where_he_is() + (follow.FOLLOWER.told() if not online or SETTINGS["share"] else "")
         if mine := words.rows():
             prompt += "\n\nWords of his own: " + "; ".join(f"“{r['said']}” means “{r['means']}”" for r in mine[-30:])
         messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}]
@@ -1092,7 +1112,7 @@ class Brain:
 
             question += school.told(extra["ways"])
         if not work:
-            question += hint(extra.get("picks") or []) if not online else ""
+            question += hint(extra.get("picks") or []) + REFLEX.told(text) if not online else ""
         messages.append({"role": "user", "content": question + _REPLY_IN[language]})
         return messages + self._work(work, online)
 

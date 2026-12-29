@@ -852,6 +852,19 @@
       }
       for (let i = 0; i < 4; i++) { const k = i * 4, y = 34 * sin(k * 0.62 + 0.4); g.node(-66 + k * 11, y, 4.6, LILAC, span(c, 0.7, 0.95)); }
     },
+    follow_work(g, t, e) { // an arrow goes its way over a page, and a light learns the way behind it
+      windowed(g, -70, -52, 140, 104, ICE, 0.9);
+      const spots = [[-46, 24], [-14, -14], [18, 20], [46, -20]], c = e ? 3 : (t * 0.9) % 3.7, i = min(2, floor(c)), m = smooth(clamp(c - i)), at = c >= 3 ? spots[3] : [mix(spots[i][0], spots[i + 1][0], m), mix(spots[i][1], spots[i + 1][1], m)];
+      spots.forEach(([x, y], n) => g.ring(x, y, n <= c ? 11 : 7, n <= c ? SUN : MIST, 2, n <= c ? 0.9 : 0.4));
+      g.line([...spots.slice(0, i + 1), at], LILAC, 3, 0.8), g.glow(...at, 16, LILAC, 0.5);
+      g.line([at, [at[0] + 6, at[1] + 15], [at[0] + 9, at[1] + 9], [at[0] + 15, at[1] + 8], at], SNOW, 2.4);
+    },
+    what_am_i_doing(g, t, e) { // the steps behind him, and faintly the one that will come
+      const c = e ? 1 : smooth(span((t % 2.8) / 2.8, 0.05, 0.75)), way = [[-62, 30], [-34, 4], [-6, 22], [20, -8]];
+      way.forEach(([x, y], n) => (n && g.line([way[n - 1], [x, y]], ICE, 3, 0.35 + 0.15 * n), g.node(x, y, 5 + n, ICE, 0.4 + 0.2 * n)));
+      for (const [y, a] of [[-42, 1], [-10, 0.4], [18, 0.25]]) g.drawn([[20, -8], [56, y]], c, a === 1 ? SUN : MIST, a === 1 ? 3 : 1.6, a);
+      g.ring(56, -42, 10 + 5 * c, SUN, 2.6, c), g.glow(56, -42, 24, SUN, 0.6 * c);
+    },
     think_in_branches(g, t, e) { // three ways fork, one withers, two meet in the same answer
       const c = e ? 1 : span((t % 3) / 3, 0.05, 0.85), a = smooth(span(c, 0, 0.4)), b = smooth(span(c, 0.45, 0.85));
       g.node(-64, 0, 7, ICE);

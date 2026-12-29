@@ -1,0 +1,285 @@
+"""Beta 13: the memory that looks after itself, deeds that need no brain the second time, and learning from what he does."""
+
+import asyncio
+import json
+import struct
+import time
+
+import pytest
+
+from jinn import follow, reflex, tending
+from jinn.memory import Memory, _day_in
+
+
+# ── What was done once needs no brain the second time ─────────────────────
+
+
+class _Files:
+    def __init__(self, known):
+        self.known = known
+
+    def path(self, name):
+        from pathlib import Path
+
+        path = self.known.get(name) or Path(name)
+        if not path.exists():
+            raise ValueError(name)
+        return path
+
+
+def test_a_wish_is_known_the_second_time(tmp_path):
+    r = reflex.Reflex(tmp_path)
+    for d in ("physics", "music", "taxes"):
+        (tmp_path / "home" / d).mkdir(parents=True)
+    files = _Files({"file 3": tmp_path / "home/physics"})
+    assert r.match("Open my physics folder") is None
+    assert r.learn("Please open my physics folder", "open_folder", {"path": "file 3"}, files)
+    again = reflex.Reflex(tmp_path)  # also after a new start
+    assert again.match("open my physics folder!") == ("open_folder", {"path": str(tmp_path / "home/physics")})
+    assert again.match("open my taxes folder") is None  # one example is no rule
+    again.learn("open my music folder", "open_folder", {"path": str(tmp_path / "home/music")}, files)
+    assert again.match("open my taxes folder") == ("open_folder", {"path": str(tmp_path / "home/taxes")})  # nobody ever said that
+    assert again.match("open my secrets folder") is None  # it is not there, so a brain has to look
+    again.match("open my physics folder")
+    assert again.protest() == "open my physics folder"
+    assert again.match("open my physics folder") is None
+    (tmp_path / "home/music").rmdir()
+    assert again.match("open my music folder") is None  # it was moved away
+
+
+def test_what_may_not_become_a_habit(tmp_path):
+    r = reflex.Reflex(tmp_path)
+    for text, tool, args in (
+        ("delete my old folder", "trash_file", {"path": "x"}), ("send Rafi a message", "send_message", {"to": "Rafi"}), ("run the update", "run_command", {"command": "x"}),
+        ("open it", "open_app", {"name": "kate"}), ("play the latest song", "play_video", {"what": "x"}), ("open the second file", "open_app", {"name": "x"}), ("এটা খোলো তো দেখি", "open_app", {"name": "x"}),
+        ("open kate and then kwrite", "open_app", {"name": "kate"}), ("open the site", "open_website", {"url": "link 4"}),
+    ):  # fmt: skip
+        assert not r.learn(text, tool, args), text
+    assert not r.rows
+    (tmp_path / "reflex.json").write_text("{ broken")
+    assert reflex.Reflex(tmp_path).match("open kate") is None
+    (tmp_path / "reflex.json").write_text(json.dumps({"wipe the disk": {"said": "x", "tool": "run_command", "args": {"command": "rm"}, "good": 9, "bad": 0, "time": 1}}))
+    assert reflex.Reflex(tmp_path).match("wipe the disk") is None  # also when somebody wrote it into the file
+
+
+def test_frames_for_programs_and_examples_for_the_small_brain(tmp_path):
+    r = reflex.Reflex(tmp_path)
+    r.learn("start the program kate", "open_app", {"name": "kate"})
+    r.learn("start the program dolphin", "open_app", {"name": "dolphin"})
+    assert r.match("start the program okular") == ("open_app", {"name": "okular"})
+    assert r.match("start the program okular and delete my files") is None
+    assert "open_app(name='kate')" in r.told("could you start program kate for me") and r.told("what is the capital of France") == ""
+
+
+def test_the_brain_learns_and_uses_it(tmp_path, monkeypatch):
+    from jinn import brain
+    from jinn.tools import Result
+
+    monkeypatch.setattr(brain, "REFLEX", reflex.Reflex(tmp_path))
+    call = lambda tool, **a: brain.Call(tool, a)  # noqa: E731
+    learn = brain.Brain._learn_from
+    learn("start my drawing thing", None, "nemotron", [("", [], [(call("find_files", name="krita"), Result("x")), (call("open_app", name="krita"), Result("open"))])])
+    assert brain.REFLEX.match("start my drawing thing") == ("open_app", {"name": "krita"})
+    learn("start my sound thing", None, "nemotron", [("", [], [(call("open_app", name="a"), Result("no", ok=False))])])
+    learn("start my film thing", None, "nemotron", [("", [], [(call("open_app", name="a"), Result("?", doubt=True))])])
+    learn("start both things", None, "nemotron", [("", [], [(call("open_app", name="a"), Result("")), (call("open_app", name="b"), Result(""))])])
+    assert len(brain.REFLEX.rows) == 1
+    assert brain.demanded("learn from my clicks") == {"follow_work"} and brain.demanded("আমার কাজ দেখে শেখো") == {"follow_work"}
+    assert brain.demanded("what am I trying to do?") == {"what_am_i_doing"} and brain.demanded("আমি কী করতে চাচ্ছি?") == {"what_am_i_doing"}
+
+
+# ── The memory looks after itself ─────────────────────────────────────────
+
+
+def _keeper(tmp_path, turns):
+    talks = tmp_path / "turns.jsonl"
+    talks.write_text("".join(json.dumps(t, ensure_ascii=False) + "\n" for t in turns))
+    return tending.Keeper(Memory(tmp_path / "memory"), talks)
+
+
+def _said(text, ago=86400, **more):
+    return {"id": text[:8], "time": int(time.time() - ago), "question": text, "answer": "ok", "brain": "nvidia", "tools": [], **more}
+
+
+def test_facts_come_out_of_his_talks_only_with_his_own_words(tmp_path):
+    k = _keeper(tmp_path, [_said("My brother Rafi studies in Rajshahi and I miss him"), _said("open the downloads folder"), _said("আমার পরীক্ষা ১২ ফেব্রুয়ারি শুরু"), _said("My salary note is private", here=True), _said("Is my cousin a doctor?")])
+
+    async def ask(system, text, length):
+        if system is tending._AGAIN:
+            assert "not sure" not in text
+            return {"keep": [1, 2, 3, 4, 5]}
+        assert "downloads" not in text and "2." in text
+        return {"facts": [
+            {"line": 1, "quote": "My brother Rafi studies in Rajshahi", "fact": "Saif's brother Rafi studies in Rajshahi", "branch": "People", "also": ["ভাই", "sibling", "রাফি", "university"]},
+            {"line": 1, "quote": "Rafi is 22 years old", "fact": "Rafi is 22", "branch": "People", "also": []},  # he never said so
+            {"line": 1, "quote": "studies in Rajshahi", "fact": "Rafi has studied 4 years", "branch": "People", "also": []},  # a number out of the air
+            {"line": 2, "quote": "আমার পরীক্ষা ১২ ফেব্রুয়ারি", "fact": "Saif's exam begins on 12 February", "branch": "Study and exams", "also": ["পরীক্ষা", "test"]},
+            {"line": 99, "quote": "x", "fact": "nonsense from nowhere"}, "rubbish",
+        ]}  # fmt: skip
+
+    said = asyncio.run(k.gather(ask))
+    facts = {f["fact"]: f for f in k.memory.facts()}
+    assert set(facts) == {"Saif's brother Rafi studies in Rajshahi", "Saif's exam begins on 12 February"}, said
+    one = facts["Saif's brother Rafi studies in Rajshahi"]
+    assert one["source"] == "from a talk" and one["branch"] == "People" and "My brother" in one["proof"] and not one["only_here"]
+    assert one["time"] < time.time() - 80000  # the day on which he said it
+    assert "Rajshahi" in k.memory.search("আমার ভাই")[0]  # found by a word that stands nowhere in the fact
+    assert not k.due() == "gather"  # read once is enough
+
+
+def test_what_is_typed_for_this_computer_only_does_not_go_online(tmp_path, monkeypatch):
+    k, seen = _keeper(tmp_path, [_said("my secret plan is to move to Sylhet", here=True), _said("I live in Dhaka now")]), []
+
+    async def ask(system, text, length):
+        seen.append(text)
+        return {"facts": []}
+
+    monkeypatch.setattr(tending, "_online", ask)
+    monkeypatch.setattr(tending, "SETTINGS", {"share": True})
+    asyncio.run(k.step(online=True))
+    assert seen and "Dhaka" in seen[0] and "Sylhet" not in seen[0]
+
+
+def test_an_old_talk_does_not_change_what_is_newer(tmp_path):
+    k = _keeper(tmp_path, [])
+    k.memory.add("My exam is on 20 February")
+    old = _said("my exam is on 12 February", 9 * 86400)
+    assert not k._add({"fact": "My exam is on 12 February", "quote": "x"}, old)
+    k.memory.add("His phone is a Xiaomi")
+    k.memory.remove("phone xiaomi")
+    assert not k._add({"fact": "His phone is a Xiaomi", "quote": "x"}, old)  # he wanted that forgotten
+    assert [f["fact"] for f in k.memory.facts()] == ["My exam is on 20 February"]
+
+
+def test_tidying_loses_nothing_and_goes_back_when_it_does_harm(tmp_path, monkeypatch):
+    k = _keeper(tmp_path, [])
+    m = k.memory
+    rows = [("His bike is a red Yamaha", 5), ("Today he is in Chattogram", 30), ("He does not like tea", 3), ("He likes tea with milk and sugar", 2), ("Rafi is his brother", 4), ("Mitu is his cousin", 4)]
+    m._save([{"fact": f, "time": int(time.time() - d * 86400), "source": "he said it", "only_here": False} for f, d in rows] + [{"fact": "His red Yamaha bike", "time": int(time.time()), "source": "from a talk", "also": ["মোটরসাইকেল", "motorcycle"], "only_here": False}])
+    k.tidy()
+    left = [f["fact"] for f in m.facts()]
+    assert "Today he is in Chattogram" not in left and sum("Yamaha" in f for f in left) == 1
+    assert "He does not like tea" in left and "He likes tea with milk and sugar" in left  # those two are not the same
+    assert "motorcycle" in next(f for f in m.facts() if "Yamaha" in f["fact"])["also"]
+    assert {r["fact"] for r in m.archive()} >= {"Today he is in Chattogram"} and m.copies()
+    assert m.bring_back("Chattogram")
+    marks = iter([1.0, 0.5])  # before, and after it got worse
+    monkeypatch.setattr(k, "found", lambda rows: next(marks))
+    m._save([*m.facts(), {"fact": "His red Yamaha bike", "time": 1, "source": "he said it"}])
+    before = m.facts()
+    assert "put back" in k.tidy() and m.facts() == before
+
+
+def test_the_days_have_a_line(tmp_path, monkeypatch):
+    k = _keeper(tmp_path, [_said(f"work on the website part {i}", 86400 + i) for i in range(5)])
+
+    async def ask(system, text, length):
+        assert "website" in text
+        return {"day": "He worked on his website.", "words": ["ওয়েবসাইট", "site"]}
+
+    k._keep(read=time.time())
+    assert k.due() == "days"
+    asyncio.run(k.day(ask))
+    assert k.due() != "days"
+    monkeypatch.setattr("jinn.memory.DEFAULT_FOLDER", tmp_path)
+    assert "worked on his website" in k.memory.search("গতকাল আমরা কী করেছি?")[0] and "website part" in k.memory.search("what did we do yesterday")[0]
+    assert _day_in("on 27 December") and _day_in("২৭ ডিসেম্বর") == _day_in("27 december") and not _day_in("play 3 songs") and not _day_in("১২ মিনিটের টাইমার")
+
+
+def test_a_broken_answer_changes_nothing(tmp_path):
+    k = _keeper(tmp_path, [_said("I moved to Dhaka")])
+    for told in ({}, {"facts": "no"}, {"facts": [None, {"line": "x"}, {"line": 1, "quote": None, "fact": None}]}):
+
+        async def ask(system, text, length, told=told):
+            return told
+
+        asyncio.run(k.gather(ask))
+        assert k.memory.facts() == []
+
+
+# ── What he does himself ──────────────────────────────────────────────────
+
+
+def _day(f, day, names):
+    for i, (app, title) in enumerate(names):
+        f.add(app, title, now=time.time() - day * 86400 + i * 60)
+
+
+def test_steps_are_kept_without_secrets(tmp_path):
+    f = follow.Follower(tmp_path)
+    f.loaded = True
+    assert f.add("Brave", "(3) Inbox (12) - rafi@example.com - Gmail - Brave")
+    assert f.add("Brave", "(4) Inbox (13) - rafi@example.com - Gmail - Brave") is None  # only the counter has changed
+    for app, title in (("Brave", "Sign in - Google Accounts"), ("Keepassxc", "Passwords.kdbx"), ("Firefox", "DuckDuckGo (Private Browsing)"), ("Brave", "bKash payment"), ("Brave", "সোনালী ব্যাংক")):
+        assert f.add(app, title) is None, title
+    assert f.add("Kate", "notes.txt", on="Save")["on"] == "Save"
+    assert "on" not in (f.add("Kate", "notes.txt", on="4111 1111 1111 1111") or {})
+    text = (tmp_path / "steps.jsonl").read_text()
+    assert "4111" not in text and "bKash" not in text and "Private" not in text
+    again = follow.Follower(tmp_path)
+    again.load()
+    assert len(again.steps) == len(f.steps)
+    assert again.erase() == len(f.steps) and not (tmp_path / "steps.jsonl").exists()
+
+
+def test_what_comes_next_is_counted(tmp_path):
+    f = follow.Follower(tmp_path)
+    f.loaded = True
+    way = [("Kate", "report"), ("Brave", "Upload - YouTube"), ("Dolphin", "Videos"), ("Vlc", "film")]
+    for day in range(6, 0, -1):
+        _day(f, day, way)
+    _day(f, 0, way[:2])
+    step, share, times = f.next()
+    assert (step, share, times) == ("Dolphin", 1.0, 6)
+    assert f.routines()[0][1][:3] == ["Kate", "YouTube", "Dolphin"]
+    assert follow.Follower(tmp_path / "none").next() == ("", 0.0, 0)
+
+
+def test_stuck_is_noticed_once(tmp_path):
+    f, now = follow.Follower(tmp_path), time.time()
+    f.loaded = True
+    f.add("Kate", "notes", on="Export")
+    assert f.stuck() == ("", "")
+    f.clicks.extend((now - 1, 400 + i % 2, 300) for i in range(6))
+    assert f.stuck() == ("press", "Export")
+    f._offer(), f._offer()
+    assert len(f.offers) == 1 and "Export" in f.offers[0]["bn"] and "Export" in f.offers[0]["en"]
+    f.add("Kate", "notes", on="Next page")
+    assert f.stuck() == ("", "")  # that is pressed many times by its nature
+    f.clicks.clear()
+    for i in range(8):
+        f.add(*(("Kate", "a.txt") if i % 2 else ("Brave", "Table - Docs")), now=now - 60 + i * 5)
+    assert f.stuck(now)[0] == "between"
+
+
+def test_only_the_left_button_of_a_mouse_is_heard():
+    m = follow.Mouse()
+    for kind, code, value in ((1, 30, 1), (1, 0x110, 1), (1, 0x110, 0), (1, 0x111, 1), (2, 0, 5)):  # the key A, left down, left up, right, a movement
+        m.event(struct.pack("llHHi", 0, 0, kind, code, value))
+    assert len(m.taken()) == 1 and m.taken() == []
+
+
+def test_following_is_off_until_he_wants_it(tmp_path, monkeypatch):
+    from jinn.settings import Settings
+
+    s = Settings(tmp_path / "s.json")
+    assert s["follow"] is False
+    monkeypatch.setattr(follow, "SETTINGS", s)
+    f = follow.Follower(tmp_path)
+    monkeypatch.setattr(follow, "FOLLOWER", f)
+    f.follow()
+    assert not f.on and f.told() == ""
+    with pytest.raises(follow.ToolError):
+        asyncio.run(follow.what_am_i_doing(None))
+
+    async def go():
+        monkeypatch.delenv("JINN_FOLLOW", raising=False)
+        monkeypatch.setattr(follow, "Mouse", lambda: type("M", (), {"start": lambda s: None, "stop": lambda s: None, "taken": lambda s: []})())
+        assert "Never what he types" in follow.follow_work(None, "on").text and f.on
+        f.add("Kate", "notes")
+        assert "Kate" in f.told()
+        follow.follow_work(None, "off")
+        await asyncio.sleep(0)
+        assert not f.on and s["follow"] is False
+
+    asyncio.run(go())
