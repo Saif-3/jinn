@@ -550,7 +550,7 @@ class Brain:
         picks = extra.get("picks") or []
         if picks and picks[0][0] in TOOLS and picks[0][1] > 0.35:  # Jinn's own trained layer has read the wish
             offered, may_need_tools = narrowed(offered or [], picks), True
-        only = demanded(text) if online and not bench else set()
+        only = demanded(text) & set(TOOLS) if online and not bench else set()
         if len(text) < 400 and _OF_HIS.search(text) and _ASKED.search(text) and not only:
             known = (await asyncio.to_thread(self.memory.search, text))[1 if online else 0]
             extra["known"] = known[:2600] or "(nothing at all)"
