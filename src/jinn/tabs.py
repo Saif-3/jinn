@@ -220,8 +220,12 @@ def look_for(tabs: list[Tab], what: str) -> list[Tab]:
     words = [w for w in re.findall(r"[\w\u0980-\u09ff]+", _nfc(what).casefold()) if w not in _SMALL]
     if not words:
         return []
-    joined = "".join(words)
     from .agenda import _bones  # “ফেসবুক” is facebook
+    from .say import _LATIN
+
+    names = {bn: en for en, bn in _LATIN.items()}
+    words = [next((en for bn, en in names.items() if len(bn) > 3 and w.startswith(bn)), w) for w in words]
+    joined = "".join(words)
 
     sounds = [_bones(w) for w in words if re.search(r"[\u0980-\u09ff]", w)]
     hits = [t for t in tabs if all(w in f"{t.title} {t.url}".casefold() for w in words)]

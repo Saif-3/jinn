@@ -108,7 +108,7 @@ _ONLY_SAID = re.compile(
     )
 )
 # What is about the computer or about Jinn's own window, though Live only talked about it.
-_NOW = re.compile(_nfc(r"(?:করছি|নিচ্ছি|দিচ্ছি)(?![\u0980-\u09ff])|(?:কাজটি|কাজটা) করব|\bI(?:['’]m| am) (?:now )?(?:trying|checking|opening|closing|clicking|sending|doing|looking)\b"))
+_NOW = re.compile(_nfc(r"(?:করছি|নিচ্ছি|দিচ্ছি)(?![\u0980-\u09ff])|(?:কাজটি|কাজটা) করব|(?:যুক্ত|যোগ|সেট) কর(?:ে নিলাম|েছি|লাম|া হয়েছে|া হলো|ে দিয়েছি)|\bI(?:['’]ve| have)? added\b|\bI(?:['’]m| am) (?:now )?(?:trying|checking|opening|closing|clicking|sending|doing|looking)\b"))
 _WANTS = re.compile(
     _nfc(
         r"(?i)(?:স্মল|ছোট|বড়|small|big|full) ?(?:মোড|mode|উইন্ডো|হও|হয়ে|করো|করে|size)|(?:স্ক্রি?ন|ডিসপ্লে|টার্মিনাল|কনসোল|ট্যাব|জানালা|উইন্ডো|ব্রাউজার|ব্র্যাভ|ফোল্ডার|ফাইল|মাউস)\S*.{0,60}(?:দেখ|আছে|খোল|খুল|বন্ধ|চালাও|লেখ|লিখ|ক্লিক|যাও|আসো|সরাও|পড়ো|বলো)"
@@ -148,16 +148,19 @@ class Heard:
 
     def __init__(self, keep: Callable[[str, str], None]):
         self.keep, self.he, self.you, self.next, self.done = keep, "", "", "", False
+        self.called = False  # since his last sentence something was handed on; what is said then is the report about it
         self.before, self.wrong, self.told = "", "", 0.0  # his last answer; what has to be put right; when that was done last
 
     def hear(self, said: dict) -> None:
         now = said.get("serverContent") or {}
         if said.get("toolCall"):  # Jinn does it and keeps it; what is still written down of this wish is not a second one
-            self.he, self.you, self.next, self.done = "", "", "", True
+            self.he, self.you, self.next, self.done, self.called = "", "", "", True, True
         if self.done:
             self.done = not (now.get("turnComplete") or now.get("interrupted"))
             return
         he, you = ((now.get(k) or {}).get("text") or "" for k in ("inputTranscription", "outputTranscription"))
+        if he.strip():
+            self.called = False
         if he and self.you:  # the end of his sentence that was written down late, or the beginning of the next one
             self.next += he
         else:
@@ -174,8 +177,8 @@ class Heard:
         he, you, rest = (self.he, self.you, self.next) if cut else (self.he + self.next, self.you, "")
         self.he, self.you, self.next = rest, "", ""
         he, you = " ".join(he.split()), " ".join(you.split())
-        if not cut and you and time.monotonic() - self.told > 4 and (wrong := amiss(he, you)):
-            self.wrong, self.told = wrong, time.monotonic()
+        if not cut and you and not self.called and time.monotonic() - self.told > 4 and (wrong := amiss(he, you)):
+            self.wrong, self.told, self.called = wrong, time.monotonic(), True
         if he and (same(he, you) or same(he, self.before)):
             he = "(it was not written down rightly what he said)"
         self.before = you or self.before

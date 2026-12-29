@@ -297,7 +297,7 @@ JOURNAL = Journal()
 
 def my_log(files: Files, what: str = "today") -> Result:
     """Opens the page, and gives the brain what stands on it."""
-    today, backlog = JOURNAL.write()
+    today, backlog, *_ = JOURNAL.write()
     wanted = _nfc(what).casefold()
     if re.search(r"back ?log|open|fault|problem|wrong|mistake|fail|ভুল|সমস্যা|ব্যাকলগ", wanted):
         path = backlog

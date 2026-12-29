@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, atwork, brain_exam, branches, coder, commands, console, deeds, desk, direct, follow, hands, installer, journal, n8n, notices, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, atwork, brain_exam, branches, coder, commands, console, deeds, desk, direct, follow, hands, installer, journal, n8n, notices, omni, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -418,7 +418,7 @@ _DEMANDS = [
         (r"\blearn (?:a |this |the |my )?(?:new )?(?:pattern|rule)\b|(?:=>|->|→).{1,80}(?:=>|->|→)|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:শেখ|শিখ)", {"learn_pattern"}),
         (r"\buse (?:the |my )?(?:pattern|rule)\b|\b(?:pattern|rule) \w+ (?:for|on)\b|প্যাটার্ন(?:টা)? (?:ব্যবহার|লাগা)", {"use_pattern"}),
         (r"^(?!.*(?:how (?:do|can|to)|কীভাবে)).*(?:\b(?:remind me|set (?:an? |the |my )?(?:alarm|timer|reminder)|wake me)\b|মনে করিয়ে দি|অ্যালার্ম (?:দাও|সেট)|\bmone koriye d)", {"set_reminder"}),
-        (r"^(?!.*(?:how (?:do|can|to|should)|repair|মেরামত|did you|have you|what .{0,20}installed|is .{0,30}installed|uninstall)).*?(?:\b(?:re)?install\b|(?:ইনস্টল|ইন্সটল)\S* (?:করো|কর|করে দাও|করুন|দাও)|\b(?:instal|install|setup) (?:koro|kore dao)\b|(?:নামিয়ে|ডাউনলোড করে) (?:বসাও|বসিয়ে দাও|সেটআপ))", {"install_program"}),
+        (r"^(?!.*(?:how (?:do|can|to|should)|repair|মেরামত|did you|have you|what .{0,20}installed|is .{0,30}installed|uninstall|\bn8n\b|omni ?route)).*?(?:\b(?:re)?install\b|(?:ইনস্টল|ইন্সটল)\S* (?:করো|কর|করে দাও|করুন|দাও)|\b(?:instal|install|setup) (?:koro|kore dao)\b|(?:নামিয়ে|ডাউনলোড করে) (?:বসাও|বসিয়ে দাও|সেটআপ))", {"install_program"}),
         (r"\bwhat (?:did|have) you install|\bwhich programs? (?:did|have) you install|(?:কী কী|কি কি|কোন) .{0,20}(?:ইনস্টল|ইন্সটল) কর(?:েছ|লে|ছিলে)", {"installed_book"}),
         (r"\b(?:need|want|is there|which|find(?: me)?|suggest) (?:a |an |any |some |good |the |best )*(?:program|software|app)(?:s|lication)? (?:to|for|that|which|with)\b|(?:প্রোগ্রাম|সফটওয়্যার|অ্যাপ) (?:লাগবে|দরকার|আছে কি|চাই)", {"find_program"}),
         (r"\b(?:learn|study) from (?:what i do|my (?:work|clicks?|mouse|screen))|\b(?:follow|watch) (?:my (?:work|clicks?|mouse)|what i do)\b|\bstop (?:learning|following)\b|\bforget what i did\b|আমার (?:কাজ|ক্লিক|মাউস)\S*(?: ক্লিক)?(?: গুলো)? (?:দেখে|থেকে) (?:শেখো|শেখা|শিখ)|(?:কাজ|ক্লিক) দেখে শেখা (?:বন্ধ|থামা)|amar (?:kaj|click|mouse)\S* (?:dekhe|theke) (?:shekh|sikh)", {"follow_work"}),
@@ -439,9 +439,10 @@ _DEMANDS = [
          r"|(?:প্রধানমন্ত্রী|রাষ্ট্রপতি|প্রধান উপদেষ্টা|মন্ত্রী|অধিনায়ক|ক্যাপ্টেন|সিইও|মেয়র) (?:এখন )?কে(?![\u0980-\u09ff])|(?:এখন|বর্তমান|আজকের|সর্বশেষ).{0,30}(?:প্রধানমন্ত্রী|রাষ্ট্রপতি|দাম|রেট|ভার্সন|স্কোর|আইন|খবর)", {"web_search"}),
         (r"^\W*(?:(?:please|jinn|now|ok|can you) )*(?:sort|organi[sz]e|tidy(?: up)?|clean up) (?:(?:my|the|this|all) )*(?:downloads?|documents?|pictures?|desktop|folder|files)\b|(?:ডাউনলোডস?|ফোল্ডার|ডকুমেন্টস?).{0,14}(?:সাজাও|গুছাও|গুছিয়ে|সাজিয়ে|সর্ট)", {"sort_folder"}),
         # In the terminal, before his eyes. Typing into a foreign Konsole had failed five times in one night.
-        (r"^(?!.*(?:how (?:do|can|to)|কীভাবে|কিভাবে)).*(?:\b(?:type|run|write|execute|enter|start|put|use)\b.{1,120}\b(?:in|into|on|from|with) (?:the |my |a |jinn'?s? )*(?:terminal|konsole|console|command line|shell)\b|\bopen (?:the |jinn'?s? )*(?:terminal|konsole|console)\b.{0,20}\b(?:and|then)\b|\brun (?:the |this )?command\b|(?:টার্মিনাল|কনসোল)(?:ে|টাতে|টায়|-এ)? .{1,80}(?:লেখ|লিখ|চালাও|টাইপ|রান))", {"run_in_terminal"}),
-        (r"^(?!.*(?:how (?:do|can|to)|কীভাবে|কিভাবে|install)).*\bn8n\b", {"n8n"}),
+        (r"^(?!.*(?:how (?:do|can|to)|কীভাবে|কিভাবে)).*(?:\b(?:type|run|write|execute|enter|start|put|use)\b.{1,120}\b(?:in|into|on|from|with) (?:the |my |a |jinn'?s? )*(?:terminal|konsole|console|command line|shell)\b|\bopen (?:the |jinn'?s? )*(?:terminal|konsole|console)\b.{0,20}\b(?:and|then)\b|\brun (?:the |this )?command\b|(?:টার্মিনাল|কনসোল)(?:ে|টাতে|টায়|-এ)? .{0,80}(?:লেখ|লিখ|চালাও|টাইপ|রান))", {"run_in_terminal"}),
+        (r"^(?!.*(?:how (?:do|can|to)|কীভাবে|কিভাবে)).*\bn8n\b", {"n8n"}),
         (r"\b(?:switch|go|click|jump|move)\b.{0,30}\btabs?\b|\bclose\b.{0,40}\btabs?\b|\b(?:which|what|list|find|how many|check|title of|number of)\b.{0,50}\btabs?\b|ট্যাব.{0,30}(?:যাও|খোলো|বন্ধ|আছে|কোন|কয়টা|দেখাও)", {"browser_tab"}),
+        (r"\bomni ?route\b|অমনি ?রাউট", {"more_brains"}),
         (r"\b(?:take|make|capture)\b.{0,16}\bscreen ?shot\b|স্ক্রিনশট (?:নাও|তোলো|তুলো|নিয়ে)", {"take_screenshot"}),
     )
 ]
@@ -1316,10 +1317,15 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
     order = order if key else []
     if gemini.usable():  # his second free brain: first when he chose it, otherwise when NVIDIA has no room
         order = ["gemini", *order[:2]] if prefer == "gemini" or large or not order else [*order[:2], "gemini", *order[2:3]]
+    omni.glance()
+    if omni.usable() and not large:  # further free models, when the first ones have no room
+        order = [*order, "omni"]
 
     async def ask(model: str) -> aiohttp.ClientResponse:
         if model == "gemini":
             return await gemini.ask(http, payload, large)
+        if model == "omni":
+            return await omni.ask(http, payload)
         return await http.post(f"{NVIDIA}/chat/completions", json=payload | {"model": model}, headers={"Authorization": f"Bearer {key}"})
 
     # Not one after the other: whoever has not begun after a moment gets a rival, and the first who answers is taken.

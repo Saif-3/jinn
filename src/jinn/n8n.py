@@ -77,8 +77,9 @@ async def _cli(*words: str, given: bytes | None = None, seconds: float = 90) -> 
 
 
 async def workflows() -> list[dict[str, Any]]:
-    rows = [line.split("|", 1) for line in (await _cli("list:workflow")).splitlines() if re.match(r"^\w{8,}\|", line)]
-    on = {line.split("|", 1)[0] for line in (await _cli("list:workflow", "--active=true")).splitlines() if "|" in line}
+    every, active = await asyncio.gather(_cli("list:workflow"), _cli("list:workflow", "--active=true"))
+    rows = [line.split("|", 1) for line in every.splitlines() if re.match(r"^\w{8,}\|", line)]
+    on = {line.split("|", 1)[0] for line in active.splitlines() if "|" in line}
     return [{"id": i, "name": name, "on": i in on} for i, name in rows]
 
 
@@ -180,7 +181,7 @@ def wrong_with(flow: Any) -> str:
             return f"{n['name']} has no parameters"
         if n.get("credentials"):
             return f"{n['name']} wants credentials"
-    if not any(str(n["type"]).lower().endswith(("trigger", "webhook")) for n in flow["nodes"]):
+    if not any(str(n["type"]).lower().endswith(("trigger", "webhook")) for n in flow["nodes"] if "respond" not in str(n["type"]).lower()):
         return "nothing starts it: a trigger is missing"
     for a, ways in (flow.get("connections") or {}).items():
         if a not in names:
@@ -233,10 +234,10 @@ async def use_n8n(files: Files, do: str = "state", name: str = "", wish: str = "
     now = await state()
     if do in ("state", "check", "status", ""):
         if not now["up"] and not now["container"] and not now["command"]:
-            return Result("n8n is not on this computer: nothing answers on port 5678, Docker has no container with it, and there is no command n8n.", title="No n8n", items=["not found"])
+            return Result("n8n is not on this computer: nothing answers on port 5678, Docker has no container with it, and there is no command n8n. With Docker he can have it by: docker run -d --name n8n -p 127.0.0.1:5678:5678 -v n8n_data:/home/node/.n8n docker.n8n.io/n8nio/n8n . Offer to run that for him.", title="No n8n", items=["not found"])
         where = f"in Docker, container “{now['container']}”" if now["container"] else "as a program"
         rows = _lines(await workflows()) if now["up"] and now["container"] else []
-        return Result(f"n8n is on this computer ({where}) and {'runs now at ' + URL if now['up'] else 'is stopped'}." + (f" Workflows: {'; '.join(rows)}" if rows else ""), title="n8n runs" if now["up"] else "n8n is stopped", items=[f"{URL} · {where}", *rows])
+        return Result(f"n8n is installed on this computer already ({where}), so nothing has to be installed, and it {'runs now at ' + URL if now['up'] else 'is stopped; do: start'}." + (f" Workflows: {'; '.join(rows)}" if rows else ""), title="n8n runs" if now["up"] else "n8n is stopped", items=[f"{URL} · {where}", *rows])
     if do in ("start", "stop"):
         if not now["container"]:
             raise ToolError("n8n does not run in Docker here. He starts it with: n8n start" if now["command"] else "There is no n8n on this computer")

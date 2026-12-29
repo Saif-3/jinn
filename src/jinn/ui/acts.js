@@ -489,6 +489,11 @@
       at.forEach(([x, y], i) => g.box(x - 11, y - 11, 22, 22, 6, { fill: i <= c + 0.6 ? (k.ok === false ? ROSE : MINT) : SKY, stroke: SNOW, inside: i <= c + 0.6 ? 0.85 : 0.2 }));
       if (!e) for (const [a, b] of wires) { const s = c - (a === 0 ? 0 : a < 3 ? 1.2 : 2.4); if (s > 0 && s < 1) g.node(at[a][0] + (at[b][0] - at[a][0]) * s, at[a][1] + (at[b][1] - at[a][1]) * s, 5, SUN); }
     },
+    more_brains(g, t, e) { // many small lights, and one line after the other reaches the middle
+      const n = e ? 9 : floor((t * 2.2) % 10);
+      g.node(0, 0, 13, SUN), g.glow(0, 0, 34, SUN, 0.5);
+      for (let i = 0; i < 9; i++) { const w = i * 0.698 + 0.3, r = 48 + (i % 3) * 9, x = cos(w) * r, y = sin(w) * r * 0.86; i < n && g.line([[x, y], [x * 0.3, y * 0.3]], ICE, 2.6, 0.8), g.node(x, y, i < n ? 7.5 : 5, i < n ? [MINT, ICE, ROSE][i % 3] : MIST); }
+    },
     run_code(g, t, e, k) {
       const color = e ? (k.ok === false ? ROSE : MINT) : ICE; // a closed glass box, and what goes on in it
       const f = [[-46, -22], [22, -22], [22, 48], [-46, 48]], d = [26, -30];

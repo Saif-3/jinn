@@ -363,6 +363,10 @@ class Agenda:
         self.rev += 1
 
     def add(self, kind: str, text: str, at: datetime | None, repeat: str = "", said: str = "", context: str = "") -> dict[str, Any]:
+        text = " ".join(text.split())[:300]
+        for one in self.open():  # said twice, or handed on twice: it is one thing
+            if (one["kind"], one["text"].casefold(), one["repeat"]) == (kind, text.casefold(), repeat) and (one["at"] is None and at is None or one["at"] and at and abs(one["at"] - at.timestamp()) < 60) and (text or time.time() - one["made"] < 120):
+                return one
         row = {"id": uuid.uuid4().hex[:8], "kind": kind, "text": " ".join(text.split())[:300], "at": at.timestamp() if at else None, "repeat": repeat, "made": time.time(), "said": said[:400], "context": context[:300], "state": "waiting"}
         self.save([*self.rows(), row])
         return row
@@ -487,6 +491,43 @@ def _bare(text: str, *looks: str) -> str:
 _ORDERS = rf"remind me|let me forget|wake me|মনে করি?য়ে ?(?:দিও|দিবা|দিয়ো|দাও|দেবে|দিবে)|mone (?:koriye|korie|kore) d|{_SOFT}"
 
 
+_SHOWS = r"(?:please |jinn |can you |could you )*(?:list|show|read(?: out)?|tell|check|see|give)(?: me| up)?(?: all| both)?(?: (?:my|the|of|open|current|set|upcoming|pending))* (?:alarms?|reminders?|timers?|tasks?|to-?dos?|agenda)\b(?!.*\b(?:add|put|new|app|page|to me at|remind me)\b)"
+
+# “Five alarms from 9 pm, every 5 minutes”: several of one kind, with the same step between them.
+_KINDWORD = r"(?:alarms?|reminders?|timers?|অ্যালার্ম\S*|এলার্ম\S*|রিমাইন্ডার\S*)"
+_SERIES = [
+    rf"(?P<n>{_N})(?:টা|টি|ta|ti)? (?:\w+ )?{_KINDWORD}.*?(?:spaced|every|each|apart|gap(?: of)?|interval(?: of)?|with) (?:by |of |out by |out )*(?P<m>{_N})[ -]?(?P<u>{_UNIT})(?: (?:apart|gap|interval|each|between(?: them)?))?",
+    rf"(?P<n>{_N})(?:টা|টি|ta|ti)? (?:\w+ )?{_KINDWORD}.*?(?P<m>{_N}) ?(?P<u>{_UNIT})(?: (?:apart|gap|interval|between them)|\S* (?:পর ?পর|অন্তর|ব্যবধানে|por ?por))",
+    rf"(?P<m>{_N}) ?(?P<u>{_UNIT})\S* (?:পর ?পর|অন্তর|ব্যবধানে|por ?por|apart).*?(?P<n>{_N})(?:টা|টি| ta|ta|ti)? {_KINDWORD}",
+]
+
+
+def series(text: str) -> tuple[int, float, str] | None:
+    """How many, the seconds between them, and what is left of the sentence."""
+    said = _nfc(text).translate(_DIGITS)
+    for rule in _SERIES:
+        if (m := re.search(_nfc(rf"(?i)(?<![\w:.]){rule}"), said)) and 1 < (n := int(_number(m["n"].lower()) or 0)) <= 20 and (step := _number(m["m"].lower()) * _SECONDS[_unit(m["u"].lower())]):
+            a, b = m.span("m")[0], m.span("u")[1]
+            rest = said[:a] + " " + said[b:]
+            n0, n1 = m.span("n")
+            rest = rest[:n0] + " " + rest[n1:] if n0 < a else rest[: n0 - (b - a) + 1] + " " + rest[n1 - (b - a) + 1 :]
+            return n, step, " ".join(re.sub(_nfc(r"(?i)\b(?:spaced|apart|gap|interval|intervals|between them|every|each|out by)\b|পর ?পর|অন্তর|ব্যবধানে|\bpor ?por\b|(?<= )টা(?= )"), " ", rest).split())
+    return None
+
+
+def several(text: str) -> list[str]:
+    """“Add these to my list: milk, eggs and bread”: three things, not one."""
+    if m := re.search(r":\s*(.+)$", text, re.S):
+        body = m[1]
+    elif re.search(r"(?:^|\s)1[.)] .+\s2[.)] ", text):
+        body = text[re.search(r"(?:^|\s)1[.)] ", text).start() :]
+    else:
+        return []
+    parts = [p for p in re.split(r"(?:^|\s)\d{1,2}[.)] ", body) if p.strip()] if re.search(r"(?:^|\s)2[.)] ", body) else re.split(_nfc(r"\s*[,;\n]\s*(?:and |আর |এবং )?|(?<=\w) and (?=[^,]+$)| (?:আর|এবং) (?=[^,]+$)"), body) if re.search(r"[,;\n]", body) else []
+    parts = [p.strip(" .,;:।-“”\"'") for p in parts]
+    return [p for p in parts if p] if 1 < len(parts) <= 20 and all(len(p) < 90 for p in parts) else []
+
+
 def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """Whatever is about alarms, reminders and tasks needs no model."""
     said = " ".join(_nfc(text).split())
@@ -508,7 +549,7 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
         if found.at and len(_bare(found.rest)) < 14:
             w = AGENDA.waiting
             return "set_reminder", {"kind": w["kind"], "text": w["text"], "when": said}, nothing
-    if re.fullmatch(_nfc(rf"(?:please |jinn )?{_LIST}"), bare):
+    if re.fullmatch(_nfc(rf"(?:please |jinn )?{_LIST}"), bare) or re.match(_SHOWS, bare) and len(bare) < 110:
         return "agenda", {"do": "list", "about": said}, nothing
     kind = next((k for k, look in _KINDS.items() if re.search(rf"(?i)(?<![\w\u0980-\u09ff])(?:{_nfc(look)})(?![\w])", low)), "")
     if not kind and "?" not in said and (re.search(_nfc(_SOFT), low) or re.search(_nfc(rf"(?<!\w)(?:{_KEEP})"), low) and re.search(_nfc(_DUTY), low)) and when(said).at:
@@ -602,6 +643,12 @@ async def _context(files: Any) -> str:
 async def set_reminder(files: Files, kind: str = "reminder", text: str = "", when: str = "", **_: Any) -> Result:
     kind = next((k for k in ("alarm", "timer", "task") if k in kind.lower()), "reminder")
     said = " ".join(when.split())
+    if kind == "task" and (many := several(when) or several(text)):
+        rows = [AGENDA.add(kind, one, None, "", "", "") for one in many]
+        return _tell(f"কাজের তালিকায় {len(rows)}টা রাখলাম: {', '.join(many)}।".translate(_BN_DIGITS), f"{len(rows)} things are on your list: {', '.join(many)}.", "On the list", {"agenda": {"did": "set", "item": shown(rows[0])}}, many)
+    row_of = series(said) if kind in ("alarm", "reminder") else None
+    if row_of:
+        said = row_of[2]
     found = _when(said, alarm=kind == "alarm")
     what = " ".join(text.split()) or _bare(found.rest, *(_KINDS.values()), _SOFT, *([] if kind == "task" else [_KEEP]))
     words = f"{text} {when}"
@@ -623,6 +670,12 @@ async def set_reminder(files: Files, kind: str = "reminder", text: str = "", whe
     if context and re.fullmatch(_nfc(r"(?i)(?:about |of )?(?:this|that|it|এটা|ওটা|এইটা|ওইটা|সেটা|eta|ota|oita|eita)(?:র কথা| কথা|r kotha)?"), what):
         what = re.sub(r"^(?:you spoke of|open then): ", "", context.split("; open then")[0])[:160]  # the thing itself, not the word “this”
     AGENDA.waiting = None
+    if row_of and found.at:
+        times = [found.at + timedelta(seconds=row_of[1] * i) for i in range(row_of[0])]
+        rows = [AGENDA.add(kind, what, at, found.repeat, when, context) for at in times]
+        clock = [at.strftime("%I:%M").lstrip("0") for at in times]
+        name = ("অ্যালার্ম", "alarms") if kind == "alarm" else ("রিমাইন্ডার", "reminders")
+        return _tell(f"{len(rows)}টা {name[0]} সেট করেছি, প্রথমটা {spoken(times[0], True)}, তারপর {', '.join(clock[1:])}।".translate(_BN_DIGITS), f"{len(rows)} {name[1]} are set, the first {spoken(times[0], False)}, then {', '.join(clock[1:])}.", "Set", {"agenda": {"did": "set", "item": shown(rows[0])}}, [spoken(at, False) for at in times])
     row = AGENDA.add(kind, what, found.at, found.repeat, said if len(said) > len(what) else "", context)
     show = {"agenda": {"did": "set", "item": shown(row)}}
     bn_what, en_what = f": {what}" if what else "", f": {what}" if what else ""
