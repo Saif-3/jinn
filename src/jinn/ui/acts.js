@@ -876,6 +876,24 @@
       });
       g.node(60, 0, 5 + b * 6, SUN, b);
     },
+    code_project(g, t, e) { // lines of code write themselves, one is struck out and a better one takes its place
+      windowed(g, -70, -56, 140, 112, ICE, 1);
+      const c = e ? 1 : span((t % 3.4) / 3.4, 0.03, 0.9), rows = [[0, 62], [14, 78], [14, 54], [28, 66], [14, 40], [0, 30]];
+      rows.forEach(([x, w], i) => {
+        const on = smooth(span(c, i * 0.09, i * 0.09 + 0.16)), y = -32 + i * 15, turn = i === 2 ? smooth(span(c, 0.62, 0.78)) : 0;
+        g.line([[-58 + x, y], [-58 + x + w * on, y]], i === 2 ? (turn > 0.5 ? MINT : ROSE) : i % 2 ? MIST : ICE, 4.6, on);
+        if (i === 2 && turn > 0 && turn < 1) g.line([[-62 + x, y + 5], [-54 + x + w * turn, y - 5]], SNOW, 2, 1 - turn);
+      });
+      const done = span(c, 0.84, 1);
+      if (done) g.glow(48, 38, 20, MINT, 0.6 * done), g.line([[39, 38], [46, 45], [58, 29]], MINT, 4.4, done);
+    },
+    code_control(g, t, e) { // two sheets lie side by side, and the piece that he took goes over
+      const c = e ? 1 : smooth(span((t % 2.6) / 2.6, 0.2, 0.75));
+      for (const [x, color] of [[-66, MIST], [14, ICE]]) g.box(x, -46, 52, 92, 7, { fill: color, stroke: color, wide: 2, alpha: 0.9, inside: 0.07 });
+      for (let i = 0; i < 5; i++) for (const x of [-58, 22]) (i !== 2 || x < 0) && g.line([[x, -30 + i * 15], [x + 24 + (i % 3) * 6, -30 + i * 15]], x < 0 ? MIST : ICE, 3, 0.7);
+      const x = mix(-58, 22, c), y = -sin(c * PI) * 26;
+      g.line([[x, y], [x + 34, y]], MINT, 5), g.glow(x + 17, y, 22, MINT, 0.5);
+    },
     make_tree(g, t, e) { // a trunk, limbs, twigs, and at the end of each a leaf
       const c = e ? 1 : span((t % 3.2) / 3.2, 0.03, 0.8);
       const limb = (x, y, angle, long, deep) => {
