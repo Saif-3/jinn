@@ -554,3 +554,38 @@ def test_the_lantern_outside_is_the_same_card():
 
 def test_a_drawing_never_lies_over_a_window():
     assert "if (covered) return;" in (book.HERE / "ui/stage.js").read_text("utf-8")
+
+
+@pytest.mark.parametrize("said, tool, has", [
+    ("ইউটিউব খোলো", "open_website", "youtube"), ("open facebook", "open_website", "facebook"), ("ফেসবুকটা খুলে দাও", "open_website", "facebook"), ("youtube kholo", "open_website", "youtube"),
+    ("স্ক্রিনশট নাও", "take_screenshot", ""), ("take a screenshot", "take_screenshot", ""), ("একটা রবীন্দ্রসংগীত চালাও", "play_video", "রবীন্দ্রসংগীত"), ("play some calm music", "play_video", "calm music"),
+    ("run df -h in the terminal", "run_in_terminal", "df -h"), ("check my linux kernel version", "computer_info", ""), ("install VLC", "install_program", "VLC"), ("ভিএলসি ইনস্টল করো", "install_program", "VLC"),
+    ("রহিমকে হোয়াটসঅ্যাপে লেখো আমি আসছি", "send_message", "আমি আসছি"), ("send a whatsapp message to Rahim: I am coming", "send_message", "I am coming"),
+    ("ব্রেভ আর ফাইল ম্যানেজার পাশাপাশি রাখো", "arrange_windows", "Brave; Dolphin"), ("ডাউনলোড ফোল্ডারে কী আছে?", "list_folder", "Downloads"), ("what is in my downloads", "list_folder", "Downloads"),
+])
+def test_everyday_wishes_need_no_brain(said, tool, has):
+    from jinn import everyday
+    from jinn.tools import TOOLS
+
+    name, given, _ = everyday.match(said)
+    assert name == tool and unicodedata.normalize("NFC", has) in " ".join(given.values()) and set(given) <= set(TOOLS[tool].schema()["function"]["parameters"]["properties"])
+
+
+@pytest.mark.parametrize("said", [
+    "open youtube and play a song", "how do I take a screenshot", "install it", "install a program for cutting videos", "তাকে হোয়াটসঅ্যাপে লেখো আমি আসছি", "google why the sky is blue", "আমি ইউটিউব দেখছিলাম", "a map of Dhaka", "run a test in the terminal of my project",
+    "I saw a screenshot", "ডাউনলোডে সবচেয়ে বড় ফাইল কোনটা", "play the song that I heard yesterday", "কার্নেল কী কাজ করে",
+])
+def test_what_is_more_than_a_plain_wish_goes_to_a_brain(said):
+    from jinn import everyday
+
+    assert everyday.match(said) is None
+
+
+def test_the_answer_is_said_out_of_the_result():
+    from jinn import everyday
+    from jinn.tools import Result
+
+    assert everyday.say("list_folder", Result("", items=["a.txt", "b.txt"]), False, {"folder": "Downloads"}) == "In Downloads: a.txt, b.txt."
+    assert "error 2" in everyday.say("run_in_terminal", Result("I typed “ls x”. It ended with error 2.", items=["$ ls x"]), False, {})
+    assert everyday.say("install_program", Result("nothing sure", items=["VLC"], title="?"), False, {}) == ""
+    assert "6.1" in everyday.say("computer_info", Result("", items=["System: Arch", "Kernel: 6.1"]), False, {}, "check my linux kernel version")

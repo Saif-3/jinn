@@ -26,6 +26,7 @@
 | `portrait.py` | The abstract picture of him, painted by Jinn itself out of counted facts; every form has a reason, his taste is kept, older pictures stay for comparison |
 | `book.py`, `recipes.md` | The builder's book: how each kind of part is made, how to make another one, what went wrong before; repair and redesign read the recipe that fits before they write |
 | `groups.py` | Sorts what he has to do into kinds (time, work, study, home, people, health, money, his own), by his corrections first and by plain words after them |
+| `everyday.py` | Plain everyday wishes (sites, screenshot, music, a command, a message, two programs side by side) understood without a brain, and answered out of the result |
 | `ready.py`, `ui/ready.js` | The first start: looks at the computer, says and shows one step at a time, does it where it can, and tests voice, ear and brains at the end |
 | `teach.py` | He shows it once with the mouse and Jinn can do it: `watch_me` keeps the names of what he presses (never what he types), `do_shown` does it step by step with a look after each, counts what went right, and stops where a step is not there; `mark_screen` puts numbered boxes round everything that can be pressed. `system/ax_watch.py` hears it on Linux, the pointer and `controls.py` on Windows |
 | Models to download | `store.py` |

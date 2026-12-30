@@ -37,7 +37,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, everyday, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from . import book, portrait, sums, ready as first_start  # noqa: E402
 from . import quiet as background  # noqa: E402
 from .browser import BROWSER  # noqa: E402
@@ -798,6 +798,8 @@ class Brain:
             quick = commands.Quick(*asked)
         if quick is None and (asked := onscreen.match(text, session.files) or (onscreen.match(in_bangla, session.files) if in_bangla else None)):
             quick = commands.Quick(*asked)
+        if quick is None and not bench and (asked := everyday.match(text) or (everyday.match(in_bangla) if in_bangla else None)):
+            quick = commands.Quick(*asked)
         if quick is None and not bench and not demanded(text) and (known_way := REFLEX.match(text)) and known_way[0] in TOOLS:
             quick = commands.Quick(known_way[0], known_way[1], _READY.get(known_way[0], ("", "")))  # a brain has done exactly this before
             extra["reflex"] = True
@@ -870,6 +872,8 @@ class Brain:
                     reply = _said_ready(call, language == "bn", result)
                 elif call.name == "is_open" and len(result.items) == 3:
                     reply = onscreen.say_open(result, language == "bn")
+                elif result.ok and not result.doubt and (told := everyday.say(call.name, result, language == "bn", quick.values, text)):
+                    reply = told
                 elif result.ok and (told := direct.say(call.name, result, language == "bn", quick.values)):
                     reply = told
                 elif result.doubt:
