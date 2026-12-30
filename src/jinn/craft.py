@@ -209,7 +209,8 @@ def there() -> list[str]:
 
 
 _NEVER = {"socket", "ssl", "urllib", "http", "ftplib", "smtplib", "requests", "aiohttp", "httpx", "subprocess", "ctypes", "winreg", "multiprocessing", "webbrowser", "pty", "asyncio", "signal", "importlib", "runpy", "code", "msvcrt", "_winapi"}
-_NEVER_CALLED = {"system", "popen", "remove", "unlink", "rmdir", "removedirs", "rmtree", "startfile", "kill", "execv", "execve", "spawnv", "spawnl", "rename", "renames", "replace_file", "chmod", "symlink", "link", "move"}
+_NEVER_CALLED = {"system", "popen", "unlink", "rmdir", "removedirs", "rmtree", "startfile", "execv", "execve", "spawnv", "spawnl", "rename", "renames", "chmod", "symlink", "symlink_to", "hardlink_to"}
+_NEVER_OF_OS = {"remove", "kill", "replace", "link", "move", "truncate"}  # a list has a remove, and a text a replace, too
 
 
 def not_allowed(code: str) -> str:
@@ -222,11 +223,13 @@ def not_allowed(code: str) -> str:
         names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
         if bad := next((n for n in names if n.split(".")[0] in _NEVER), ""):
             return f"it uses {bad}"
+        if isinstance(node, ast.ImportFrom) and node.module in ("os", "shutil") and (bad := next((a.name for a in node.names if a.name in _NEVER_CALLED | _NEVER_OF_OS | {"*"}), "")):
+            return f"it uses {bad} of {node.module}"
         if isinstance(node, ast.Call):
             f = node.func
             if isinstance(f, ast.Name) and f.id in ("eval", "exec", "compile", "__import__", "input", "breakpoint"):
                 return f"it uses {f.id}()"
-            if isinstance(f, ast.Attribute) and f.attr in _NEVER_CALLED:
+            if isinstance(f, ast.Attribute) and (f.attr in _NEVER_CALLED or f.attr in _NEVER_OF_OS and isinstance(f.value, ast.Name) and f.value.id in ("os", "shutil")):
                 return f"it uses .{f.attr}()"
         if isinstance(node, ast.Attribute) and node.attr.startswith("__") and node.attr not in ("__name__", "__doc__"):
             return f"it uses {node.attr}"

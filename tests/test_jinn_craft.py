@@ -260,6 +260,11 @@ def test_windows_runs_nothing_that_reaches_further(line, why):
     assert why in craft.not_allowed(line) and craft.not_allowed(GOOD) == ""
 
 
+def test_a_list_may_remove_and_a_text_replace():
+    assert craft.not_allowed("a = [1]\na.remove(1)\nb = 'x'.replace('x', 'y')\n") == ""
+    assert craft.not_allowed("from os import remove as gone\ngone('a')\n") and craft.not_allowed("import shutil\nshutil.move('a', 'b')\n")
+
+
 def test_keys_and_all_of_his_files_are_not_given(home):
     (home.home / ".env").write_text("KEY=1")
     for name in (".env", str(home.home)):
