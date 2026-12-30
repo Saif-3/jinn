@@ -97,6 +97,7 @@ _KEY_LOG: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_log", asyncio.Task)
 _KEY_RING: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_ring", asyncio.Task)
 _KEY_LU: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_lu", asyncio.Task)
 _KEY_WATCH: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_watch", asyncio.Task)
+_KEY_GREET: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_greet", asyncio.Task)
 
 
 def clean_for_speech(text: str) -> str:
@@ -1554,7 +1555,7 @@ async def _hands_off(app: web.Application) -> None:
     HANDS.stop()
     EYES.stop()
     FOLLOWER.stop()
-    for key in (_KEY_WATCH, _KEY_LOG, _KEY_RING, _KEY_LU):
+    for key in (_KEY_GREET, _KEY_WATCH, _KEY_LOG, _KEY_RING, _KEY_LU):
         if running := app.get(key):
             running.cancel()
     if journal.JOURNAL.dirty:
@@ -1577,6 +1578,7 @@ async def _open_eyes(app: web.Application) -> None:
     EYES.follow()
     FOLLOWER.follow()
     app[_KEY_WATCH] = asyncio.create_task(online.watch())
+    app[_KEY_GREET] = asyncio.create_task(brain.warm())  # which of the online brains are there, before he asks
 
 
 def main() -> None:

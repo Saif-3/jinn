@@ -116,7 +116,14 @@ def order(eyes: bool = False) -> list[str]:
     return free or names[:1]
 
 
+_IN_VAIN: dict[str, int] = {}
+
+
 def full(name: str, seconds: float = 90) -> None:
+    # Asked in vain again and again, it is left alone twice as long each time: every one of these questions was a second of his waiting.
+    _IN_VAIN[name] = _IN_VAIN.get(name, 0) + 1
+    if seconds >= 60:
+        seconds = max(seconds, min(1800.0, seconds * 2 ** (_IN_VAIN[name] - 1)))
     _RESTS[name] = time.monotonic() + seconds
     if all(time.monotonic() < _RESTS.get(n, 0) for n in (model(), *_LITES)):
         STATE["until"] = min(_RESTS[n] for n in (model(), *_LITES))
@@ -145,6 +152,8 @@ async def ask(http: aiohttp.ClientSession, payload: dict, eyes: bool = False) ->
         reply.release()
     if reply.status in (429, 503):
         full(name, await _rest(reply) if reply.status == 429 else 6)
+    if reply.status == 200:
+        _IN_VAIN.pop(name, None)
     STATE["answered"] = name
     return reply
 

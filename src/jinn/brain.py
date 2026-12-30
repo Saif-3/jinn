@@ -1755,7 +1755,7 @@ async def _fill(text: str, name: str, model: str, extra: dict[str, Any]) -> Call
 HEDGE = 0.9  # seconds; an online brain that has not begun by then gets a rival
 _BUSY = {"until": 0.0, "answered": ONLINE_MODEL}
 _FULL = (404, 410, 429, 500, 502, 503, 504)
-_GONE = {"until": 0.0}
+_GONE = {"until": 0.0, "asks": False}
 
 
 def gone(model: str, status: int) -> bool:
@@ -1766,13 +1766,28 @@ def gone(model: str, status: int) -> bool:
     return status in (404, 410)
 
 
+async def back_again(key: str) -> None:
+    """Whether the large model is there again is asked beside his question and not in front of it."""
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15), connector=_line(), connector_owner=False) as http:
+            asked = {"model": ONLINE_MODEL, "messages": [{"role": "user", "content": "Say yes."}], "max_tokens": 1}
+            async with http.post(f"{NVIDIA}/chat/completions", json=asked, headers={"Authorization": f"Bearer {key}"}) as reply:
+                if not gone(ONLINE_MODEL, reply.status):
+                    _GONE["until"] = 0.0 if reply.status == 200 else time.monotonic() + 120
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
+        _GONE["until"] = time.monotonic() + 120
+    finally:
+        _GONE["asks"] = False
+
+
 def large() -> str:
     """The large online brain, or the one that stands in for it while it is not there."""
-    return ONLINE_RESERVE if time.monotonic() < _GONE["until"] else ONLINE_MODEL
+    return ONLINE_RESERVE if _GONE["until"] else ONLINE_MODEL
 
 
 # The way to the online brains stays open between two questions. Every question opened a new one until 31 Dec 2026, and from
 # Dhaka the greeting alone (name, line, lock) took most of a second before the first word was even sent.
+_BESIDE: set[asyncio.Task] = set()
 _LINES: "weakref.WeakKeyDictionary[Any, aiohttp.TCPConnector]" = weakref.WeakKeyDictionary()
 _WARM = {"at": 0.0, "off": False}
 
@@ -1789,7 +1804,10 @@ async def warm() -> None:
     along, only a greeting, and nothing at all while he has chosen the laptop only."""
     if _WARM["off"] or time.monotonic() - _WARM["at"] < 45:
         return
-    _WARM["at"] = time.monotonic()
+    first, _WARM["at"] = not _WARM["at"], time.monotonic()
+    if first and (key := nvidia_key()) and not _GONE["until"] and not _GONE["asks"]:
+        _GONE["asks"] = True
+        await back_again(key)  # known before his first question, not found out by it
     hosts = [NVIDIA] * bool(nvidia_key()) + [gemini.URL] * bool(gemini.usable())
 
     async def greet(url: str) -> None:
@@ -1805,7 +1823,11 @@ async def warm() -> None:
 async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str, deep: bool, large: bool = False, prefer: str = "") -> aiohttp.ClientResponse:
     """The first online brain that has room for this question."""
     order = [ONLINE_MODEL, ONLINE_RESERVE, ONLINE_MODEL, ONLINE_RESERVE] if time.monotonic() > _BUSY["until"] else [ONLINE_RESERVE, ONLINE_MODEL, ONLINE_RESERVE]
-    if time.monotonic() < _GONE["until"]:
+    if _GONE["until"]:
+        if time.monotonic() > _GONE["until"] and key and not _GONE["asks"]:
+            _GONE["asks"] = True
+            _BESIDE.add(task := asyncio.get_running_loop().create_task(back_again(key)))
+            task.add_done_callback(_BESIDE.discard)
         order = [ONLINE_RESERVE] * 2
         prefer = prefer or ("gemini" if re.search(r"[\u0980-\u09ff]{3}", str(next((m.get("content") for m in reversed(payload.get("messages", [])) if m.get("role") == "user"), ""))) else "")  # the smaller one writes broken Bangla
     if large:
