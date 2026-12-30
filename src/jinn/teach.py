@@ -490,11 +490,11 @@ def say(result: Result, bengali: bool, tool: str) -> str:
     if tool == "mark_screen":
         if result.title.startswith("Pressed"):
             return (f"“{result.items[0]}” চেপেছি।" if bengali else f"Pressed “{result.items[0]}”.") + ((" কিন্তু তাতে কিছু বদলায়নি।" if bengali else " But nothing changed after it.") if result.doubt else "")
-        return f"{n}টা জিনিসে নম্বর দিয়ে বক্স এঁকেছি। যেটা চাও তার নম্বর বলো।" if bengali else f"{n} things have a box with a number. Say the number of the one you want."
+        return f"{n}টা জিনিসে নম্বর দিয়ে বক্স এঁকেছি। যেটা চান তার নম্বর বলুন।" if bengali else f"{n} things have a box with a number. Say the number of the one you want."
     if tool == "do_shown":
-        return ("তুমি যেভাবে দেখিয়েছিলে, সেভাবেই করেছি।" if bengali else "Done, the way you showed me.") + ((" তবে শেষ ধাপটায় কিছু বদলাতে দেখিনি।" if bengali else " But I did not see anything change after one step.") if result.doubt else "")
+        return ("আপনি যেভাবে দেখিয়েছিলেন, সেভাবেই করেছি।" if bengali else "Done, the way you showed me.") + ((" তবে শেষ ধাপটায় কিছু বদলাতে দেখিনি।" if bengali else " But I did not see anything change after one step.") if result.doubt else "")
     if result.title == "Watching":
-        return "দেখছি। তুমি করে দেখাও, শেষ হলে বলো “দেখানো শেষ”। কী টাইপ করছ সেটা দেখি না।" if bengali else "I am watching. Show me, and say “that's it” when you are through. What you type I do not look at."
+        return "দেখছি। আপনি করে দেখান, শেষ হলে বলুন “দেখানো শেষ”। কী টাইপ করছেন সেটা দেখি না।" if bengali else "I am watching. Show me, and say “that's it” when you are through. What you type I do not look at."
     if result.title.startswith("Learned: "):
         name = result.title[9:]
         return f"শিখেছি: “{name}”, {n} ধাপে। " + ", ".join(result.items[:6]) + (" ..." if n > 6 else "") + "। এখন থেকে বললেই করব।" if bengali else f"Learned: “{name}”, in {n} steps. " + ", ".join(result.items[:6]) + ("…" if n > 6 else "") + ". Say it, and I do it."
@@ -504,8 +504,8 @@ def say(result: Result, bengali: bool, tool: str) -> str:
         return "ঠিক আছে, এটা রাখিনি।" if bengali else "All right, I did not keep it."
     if result.title == "Shown":
         if not n:
-            return "এখনো কিছু দেখাওনি। বলো “আমি দেখাচ্ছি”, তারপর মাউসে করে দেখাও।" if bengali else "Nothing yet. Say “watch me”, then show it with the mouse."
-        return ("মাউসে যা শিখিয়েছ: " if bengali else "What you have shown me: ") + "; ".join(i.split("|")[0] for i in result.items) + ("।" if bengali else ".")
+            return "এখনো কিছু দেখাননি। বলুন “আমি দেখাচ্ছি”, তারপর মাউসে করে দেখান।" if bengali else "Nothing yet. Say “watch me”, then show it with the mouse."
+        return ("মাউসে যা শিখিয়েছেন: " if bengali else "What you have shown me: ") + "; ".join(i.split("|")[0] for i in result.items) + ("।" if bengali else ".")
     return ""
 
 

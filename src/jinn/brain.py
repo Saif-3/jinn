@@ -38,7 +38,7 @@ from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, q
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
 from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
-from . import ready as first_start  # noqa: E402
+from . import book, portrait, ready as first_start  # noqa: E402
 from . import quiet as background  # noqa: E402
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
@@ -133,6 +133,9 @@ Act
 - Commands: run_in_terminal, in a window that he sees, and you get the output word for word. If it waits for his password, tell him to type it there. Never say that you cannot run a command or see its output. computer_info tells everything about this computer. Tabs: browser_tab knows their true numbers; never count tabs from a picture. Your own settings: own_setting. n8n is on his computer: use the tool n8n.
 - You see his screen (look_at_screen, what_is_on_screen, take_screenshot), and he has allowed it. Never say that you cannot see it. Look anew each time; what you saw a minute ago is old. What he asks for again is done again: an answer without a tool means that nothing was done.
 - Alarms, timers, reminders and things to do: set_reminder with the time in his own words, and agenda to list, finish or take away. Say the day and hour exactly as the tool gives them. When he tells you of an appointment or a deadline with a day, ask once whether you should remind him.
+- Work with a length (“tomorrow I write for an hour”): agenda with do=work. His tasks lie as lanterns of light on rafts, one for each kind; agenda can also open a kind, sort, rename, move, begin or bring one to the front. “Show my tasks” opens his plans.
+- He shows you something with the mouse: watch_me. He names something that he has shown: do_shown. Something cannot be found by its name: mark_screen puts numbered boxes, and he says the number. The first set-up: help_setup. How a part of you is made, and before you build something new into yourself: builders_book. A picture of himself: paint_me.
+- A long or deep wish: take it apart first. What is the source, what is to be made, what does it have to say, what is forbidden, when is it good? Do each part, and check each at the end. What you do not know about him you say, you never invent it.
 - Installing: install_program with the name, or with what he wants to do; it asks him itself. Never with run_command, never a file from a website.
 - Your own source code is open to you, all of it, and so is any project of his: read_code. When he asks how you work, how you were built or why you did something, look there and explain from the real lines, never from what you believe about yourself.
 - A website, landing page or portfolio: make_page, and change_page to alter it. Work on a whole software project (a folder of code: add, mend, explain, plan, test): code_project, and code_control while it works. One new program, script, game or small web app: write_program, and change_program to alter it. Both are tried before he sees them.
@@ -757,6 +760,10 @@ class Brain:
             quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
         elif online and not bench and ((meant := goal.about(text)) or goal.wanted(text) and not coder.wanted(text) and not demanded(text) & {"install_program"}):
             return await self._pursue(session, text, meant, language, emit, ask, extra, work, used, started)
+        elif asked := portrait.match(text) or (portrait.match(in_bangla) if in_bangla else None):
+            quick = commands.Quick(*asked)
+        elif asked := book.match(text) or (book.match(in_bangla) if in_bangla else None):
+            quick = commands.Quick(*asked)
         elif asked := first_start.match(text) or (first_start.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
         elif asked := teach.match(text) or (teach.match(in_bangla) if in_bangla else None):
@@ -843,6 +850,8 @@ class Brain:
                     reply = told
                 elif call.name == "read_code" and (told := mirror.say(result, language == "bn")):
                     reply = told
+                elif call.name == "paint_me":
+                    reply = portrait.say(result, language == "bn")
                 elif call.name == "help_setup":
                     reply = await first_start.spoken(result, language == "bn")
                 elif call.name in ("watch_me", "do_shown", "mark_screen"):

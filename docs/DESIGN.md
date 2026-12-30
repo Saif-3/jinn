@@ -14,6 +14,17 @@ Three rules decide every question:
 2. **One act, one picture, always the same.** 54 acts, 54 drawings, no chance in them. No drawing is used for two acts. A test checks this.
 3. **Never hold up the work.** An animation may follow the work. It may not delay it.
 
+## Beta 20: glass, water and light (31 December 2026)
+
+- **One place, seen from different sides.** There is one night over one water. Every view is a place on it, and every pane is glass before it. So the camera moves, and pages are never exchanged like slides.
+- **Still by default.** Water, Orb, sky and lighthouse rest until something real happens. A state may move; decoration may not.
+- **Liquid means an amount.** Light in a jar is always how much is left or how much is done. It is used for nothing else.
+- **The sky means Jinn's state**, the raft's ring means the kind, the lantern's colour means timer (green), alarm (amber), reminder (blue) or task (violet).
+- **Glass**: more blur and veil the more there is to read (glass.js, PANES). One pane over another darkens the lower words.
+- **One bright button** in a card, cream; everything else is glass. Amber is still his yes or no.
+- Things that stand together belong together. Nothing is scattered: at home all lanterns stand on one raft, only what is near in time swims alone.
+- At least 60 pictures a second on his laptop; the quality goes down before that does.
+
 ## Two voices, two colours
 
 Colour is rank. It is only there when it says something, so nearly everything is one quiet, cold light.

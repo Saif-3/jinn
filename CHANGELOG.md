@@ -1,5 +1,22 @@
 # What changed
 
+## Beta 20, 31 December 2026
+
+- **Clear glass over living water** on every page (glass.js). The water moves a little when he speaks, types or takes the mouse, and is still otherwise. The Orb is glass with an eye; nine states; the small one beside the bar shows at once when work stands still (eye.js).
+- **Light in the sky that says what Jinn does**: teal at rest, white when it listens, violet when it thinks, green when it works, amber when it asks, red after a fault. Its height is the voice.
+- **Space**: round rafts far apart, things that one recognises, Jinn swims to a folder; the internet is a lighthouse that is dark when nothing goes.
+- **Lanterns**: timers, alarms, reminders and tasks are jars of glass on the water; the light in them runs down with the time or fills with the work. To the front, back, left, right, more time, by voice and by mouse.
+- **Plans** (plans.js, groups.py): every kind of thing on its own raft, sorted by Jinn, corrected by him and learned; name, time, kind and share done are changed there.
+- **Work with a length**: “tomorrow I write the report for an hour”. It asks once for the hour, calls when it is time, and then the clock runs.
+- **Watch me** (teach.py): he shows something with the mouse, and Jinn does it later, step by step, with a box round each thing and a look after each press. Names are kept, never places and never what he types.
+- **Numbered boxes** round everything that can be pressed: “press five”.
+- **The first start** (ready.py): one step at a time, spoken, with a light round what has to be pressed; at the end the voice speaks, the ear must understand it, and each brain must answer.
+- **The builder's book** (book.py, recipes.md): how every kind of part is made, how to make another one, what went wrong; read before Jinn mends or changes itself.
+- **A picture of him** (portrait.py), painted by Jinn itself out of counted facts, with a reason for every form.
+- **Harbour**: windows that were put down gather by kind and open as a tree. **Ctrl+K** finds everything. **Six rooms** instead of twelve tiles. The display is in English or in Bangla.
+- A step that failed and was told as done is corrected, in Live too.
+- Not tried yet: Windows, watching on his own desktop, the first start on a new computer.
+
 ## Beta 19, 30 December 2026
 
 - **Taught once, understood for the whole kind of work** (apprentice.py). When something went wrong, he explained, and then it went right, the log of that piece of work is made into one lesson: what kind of work it was, why the first way was wrong, the way that worked, with places left open for other names. Another brain that has not seen it has to do six new wishes with the lesson and without it; a lesson that does not help is not kept. Until now it kept “Downloads left, Documents right”: the example and not what it stood for.

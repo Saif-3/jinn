@@ -420,6 +420,11 @@ async def mend(problem: str, learning: Any, say: Any = lambda _: None) -> dict[s
     record, wrong, said = happened(learning), "", ""
     if near := trail(problem, record):
         record += f"\n\nPlaces in the code that say what he heard (the cause is most often there or in what leads there):\n{near}"
+    from . import book
+
+    recipe = book.page(problem, 1, 2600)  # how this kind of part is made, and what went wrong with it before
+    if recipe:
+        record += f"\n\nFrom your own builder's book:\n{recipe}"
     say("looking for the place")
     for again in range(3):
         first = await _think(
@@ -539,6 +544,6 @@ async def undo_repair(files: Files) -> Result:
     return Result(f"Taken back: {about} You start again in a few seconds.", title="The old code is back", items=[about], show={"reload": 14})
 
 
-TOOLS["fix_myself"] = Tool("fix_myself", "He says that something of Jinn itself does not work or works wrongly, and wants it repaired: you look into your own code and mend it. Not for his files, his programs or the look", {"problem": "what he did or said, what happened, and what should have happened, in his words, with every detail"}, fix_myself, "Looking for my mistake")
+TOOLS["fix_myself"] = Tool("fix_myself", "He says that something of Jinn itself does not work or works wrongly, and wants it repaired: you look into your own code and mend it. Also when he wants you to be able to do something small and new yourself (say NEW: before it). Not for his files, his programs or the look", {"problem": "what he did or said, what happened, and what should have happened, in his words, with every detail"}, fix_myself, "Looking for my mistake")
 TOOLS["install_repair"] = Tool("install_repair", "Put in the repair of yourself that is ready, when he says so", {}, install_repair, "Mending myself", _install_question)
 TOOLS["undo_repair"] = Tool("undo_repair", "Take back the last repair that you made on yourself", {}, undo_repair, "Taking the repair back")

@@ -7,7 +7,7 @@
   const HUE = { alarm: "#ffcf7a", reminder: "#7cd8ff", timer: "#8fe6b4", task: "#c6a8ff" };
   const RAFT = { time: "#ffcf7a", work: "#7cd8ff", study: "#a9b6ff", home: "#8fe6b4", people: "#ff9fc4", health: "#7df0d4", money: "#ffd27a", other: "#9db4d0" }, MORE = ["#c6a8ff", "#8fd8ff", "#ffb38a", "#b8f08a"];
   let kit = null, rows = [], groups = [], on = false, at = "", one = "", panel = null, bar = null, names = null, frame = 0, hold = null, drawn = "";
-  const bn = () => kit.bn(), say = (b, e) => (bn() ? b : e), city = () => window.jinn.city, many = (n) => n.toLocaleString(bn() ? "bn-BD" : "en");
+  const bn = () => window.jinn.tongue?.now === "bn", say = (b, e) => (bn() ? b : e), city = () => window.jinn.city, many = (n) => n.toLocaleString(bn() ? "bn-BD" : "en");
   const hue = (id) => RAFT[id] || MORE[Math.max(0, groups.filter((g) => g.mine).findIndex((g) => g.id === id)) % MORE.length];
   const called = (id) => { const g = groups.find((x) => x.id === id); return g ? (bn() ? g.bn : g.en) : id; };
   const mine = (id) => rows.filter((r) => r.group === id);

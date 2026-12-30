@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   let kit = null, card = null, now = null, ring = null, soon = 0, said = "", proof = null, busy = false;
-  const bn = () => kit.bn(), say = (b, e) => (bn() ? b : e), pick = (two) => (bn() ? two.bn : two.en);
+  const bn = () => window.jinn.tongue?.now === "bn", say = (b, e) => (bn() ? b : e), pick = (two) => (bn() ? two.bn : two.en), aloud = (b, e) => (bn() || kit.bn() ? b : e); // what is shown follows the display, what is said follows him
   const post = (url, body) => kit.post(url, body), get = (url) => fetch(url).then((r) => r.json()).catch(() => null);
   const SIGN = { key: "spark", live: "talk", mic: "ear", parts: "speaker", brain: "mind", hands: "hand", eyes: "eye", test: "pulse" };
 
@@ -12,7 +12,7 @@
     now = await get("/api/ready");
     if (!now || !card) return;
     draw();
-    if (speak && said !== now.now + bn()) (said = now.now + bn()), kit.say?.(pick(now.say));
+    if (speak && said !== now.now + bn()) (said = now.now + bn()), kit.say?.(aloud(now.say.bn, now.say.en));
     soon = setTimeout(() => card && !busy && !card.contains(document.activeElement?.matches?.("input") ? document.activeElement : null) && look(true), now.busy ? 2500 : 6000);
   }
   /** A light round the thing that he has to press. */
@@ -69,7 +69,7 @@
     results.good = Object.values(results).every(Boolean);
     await post("/api/ready", { tested: results }).catch(() => {});
     (busy = false), kit.sound?.(results.good ? "yes" : "no");
-    if (!results.good) kit.say?.(say("একটা জিনিস এখনো ঠিক হয়নি, লাল লাইনটা দেখুন।", "One thing is not right yet. Look at the red line."));
+    if (!results.good) kit.say?.(aloud("একটা জিনিস এখনো ঠিক হয়নি, লাল লাইনটা দেখুন।", "One thing is not right yet. Look at the red line."));
     look(results.good);
   }
 

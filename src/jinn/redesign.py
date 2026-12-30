@@ -163,7 +163,11 @@ async def change_own_design(files: Files, wish: str) -> Result:
         raise ToolError("Say what should look different")
     if not brain.nvidia_key():
         raise ToolError("For this the online brain is needed, and its key is not set")
+    from . import book
+
     guide = GUIDE.read_text("utf-8").split("---", 2)[-1]
+    if recipe := book.page(wish, 1, 0):
+        guide += f"\n\n{recipe}"
     try:
         for again in range(3):
             first = await school.ask_teacher(f"{guide}\n\nThe pieces of the page, with the line where each begins:\n{index()}\n\nSaif wishes: {wish}\n\nWhich pieces must be read to do exactly this, and no more? Answer only with JSON: {{\"pieces\": [{{\"file\": \"city.js\", \"from\": 10, \"to\": 60}}]}}. At most 6 pieces, together at most 600 lines.", 4000, think=True)

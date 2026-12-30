@@ -22,12 +22,14 @@
 | Ears and voices | `speech/`, `say.py` |
 | Eyes, hands, face | `eyes.py`, `watch.py`, `hands.py`, `hand_camera.py`, `face.py`, `sight.py`, `shown.py` |
 | Learning | `daybook.py` (every day as a map), `study.py`, `school.py`, `judge.py`, `knowledge.py`, `learning.py`, `memory.py`, `review.py`, `trainset.py`, `tunnel.py`, `journal.py` (its log), `honest.py` (the truth about its work, another way after a failure, the same mistake caught), `deeds.py`, `insight.py`, `mentor.py` (Claude, asked when Jinn is stuck; off until he turns it on), `verify.py`, `tending.py`, `patterns.py`, `follow.py` |
+| `portrait.py` | The abstract picture of him, painted by Jinn itself out of counted facts; every form has a reason, his taste is kept, older pictures stay for comparison |
+| `book.py`, `recipes.md` | The builder's book: how each kind of part is made, how to make another one, what went wrong before; repair and redesign read the recipe that fits before they write |
 | `groups.py` | Sorts what he has to do into kinds (time, work, study, home, people, health, money, his own), by his corrections first and by plain words after them |
 | `ready.py`, `ui/ready.js` | The first start: looks at the computer, says and shows one step at a time, does it where it can, and tests voice, ear and brains at the end |
 | `teach.py` | He shows it once with the mouse and Jinn can do it: `watch_me` keeps the names of what he presses (never what he types), `do_shown` does it step by step with a look after each, counts what went right, and stops where a step is not there; `mark_screen` puts numbered boxes round everything that can be pressed. `system/ax_watch.py` hears it on Linux, the pointer and `controls.py` on Windows |
 | Models to download | `store.py` |
 | Linux and Windows | `system/`: `place` (folders), `machine` (memory, heat, opening things), `win_desk`, `win_input`, `uinput`, `door` (server to window) |
-| Page | `ui/`: `panes.js` (windows side by side), `dock.js`, `tray.js`, `dictate.js` (writing with the voice), `terminal.js`, `coder.js`, `scribe.js` (the code while it is written), `lu.js`, `tree.js`, `agenda.js`, `app.js` (bar, talk, settings), `scene.js` and `dial.js` (Orb), `city.js` (space), `stage.js` (mind), `bench.js`, `rooms.js` (pictures, web), `coach.js` (teacher), `acts.js` (one picture for each act), `paint.js` (draws on the graphics card) |
+| Page | `ui/`: `glass.js` (panes, Orb and eye), `eye.js` (the small ball beside the bar), `city.js` (sky, water, rafts, lanterns), `plans.js` (his tasks by kind), `ready.js` (first start), `tongue.js` (English or Bangla), `palette.js` (Ctrl+K), `panes.js` (windows side by side), `dock.js`, `tray.js`, `dictate.js` (writing with the voice), `terminal.js`, `coder.js`, `scribe.js` (the code while it is written), `lu.js`, `tree.js`, `agenda.js`, `app.js` (bar, talk, settings), `scene.js` and `dial.js` (Orb), `city.js` (space), `stage.js` (mind), `bench.js`, `rooms.js` (pictures, web), `coach.js` (teacher), `acts.js` (one picture for each act), `paint.js` (draws on the graphics card) |
 
 ## Adding a tool
 

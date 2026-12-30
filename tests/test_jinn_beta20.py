@@ -411,3 +411,59 @@ def test_any_time_keeps_only_the_day(lanterns):
     say("tomorrow I will work on the video for one hour"), say("any time")
     row = lanterns.AGENDA.open()[-1]
     assert row["at"] is None and row["day"] and row["span"] == 3600
+
+
+# ── The builder's book, and the picture of him ────────────────────────────
+
+from jinn import book, portrait  # noqa: E402
+
+
+def test_the_book_names_only_code_that_is_there():
+    for recipe in book.recipes():
+        for file, names in recipe.where:
+            for name in names:
+                assert book.lines(file, name), f"{recipe.name}: {file} has no {name}"
+            assert (book.HERE / file).is_file() or (book.HERE.parent.parent / file).is_file(), file
+
+
+@pytest.mark.parametrize("wish, recipe", [("make a timer for cooking", "waits for its hour"), ("বাতিগুলো কীভাবে বানিয়েছ", "on the water"), ("teach yourself to be faster on every gpu", "Quick on every"), ("sort my tasks by category", "Sorting things")])
+def test_the_right_recipe_is_found(wish, recipe):
+    assert any(recipe in r.name for r in book.find(wish)) and "RECIPE" in book.page(wish)
+
+
+def test_he_can_ask_how_it_is_made():
+    assert book.match("how did you build the lanterns?")[0] == "builders_book" and book.match("how do you make tea") is None and book.match("make a timer") is None
+
+
+def his_days(n=60):
+    base = portrait.datetime(2026, 12, 20, 23, 0).timestamp()
+    return [{"asked": ("ভিডিও এডিট করো" if i % 2 else "make a website for my project"), "time": base + i * 90, "good": i % 5 != 0, "steps": [{"tool": f"t{i % 9}"}]} for i in range(n)]
+
+
+def test_the_picture_rests_only_on_what_was_counted():
+    traits = {t["id"]: t for t in portrait.known(his_days())}
+    assert traits["night"]["strong"] == 1.0 and traits["two"]["strong"] > 0.9 and "60" in traits["night"]["en"] and "asks" not in traits
+    assert portrait.known(his_days(10)) == []  # too little is known: nothing is invented
+
+
+def test_the_picture_is_painted_checked_and_has_reasons(monkeypatch, tmp_path):
+    from jinn import agenda, deeds
+
+    monkeypatch.setattr(portrait, "BOOK", tmp_path / "portrait.json")
+    monkeypatch.setattr(agenda.AGENDA, "_own", tmp_path / "agenda.json")
+    monkeypatch.setattr(deeds.DEEDS, "rows", lambda days=60: his_days())
+    real = portrait.paint
+    monkeypatch.setattr(portrait, "paint", lambda f, seed: real(f, seed, (320, 180)))
+    files = Files(tmp_path)
+    result = asyncio.run(portrait.paint_me(files, "paint"))
+    assert result.title == "Painted" and len(list((tmp_path / "Documents/Jinn/Portraits").glob("*.png"))) == 1 and "because" in result.text
+    assert portrait.match("why is it like that?")[1]["do"] == "why" and portrait.match("আরও শান্ত করো")[1]["do"] == "bend"
+    asyncio.run(portrait.paint_me(files, "bend", "make it calmer and more blue"))
+    assert portrait._book()["taste"] == {"calm": 0.35, "blue": 0.35}
+    assert asyncio.run(portrait.paint_me(files, "bend", "that is not me")).title == "Not him"
+
+
+def test_the_deep_wish_is_understood_and_others_are_not_taken_for_it():
+    wish = "Based on everything you know about me, create an abstract colour pattern that represents my personality. No characters, no text, just colours and patterns."
+    assert portrait.match(wish)[0] == "paint_me" and portrait.match("আমার ব্যক্তিত্ব নিয়ে একটা ছবি আঁকো")[0] == "paint_me"
+    assert portrait.match("draw a cat") is None and portrait.match("make a colour pattern for my website") is None

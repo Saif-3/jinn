@@ -10,7 +10,8 @@
   let kit = null, rows = [], rev = -1, tags = null, big = null, panel = null, small_ = false, chime = 0, beat = 0, ear = null;
 
   let tongue = null, coming = null; // in the language in which he asked for it
-  const bengali = () => tongue ?? kit.bn(), say = (bn, en) => (bengali() ? bn : en), speaks = (r) => (tongue = /[\u0980-\u09ff]/.test(`${r.said} ${r.text}`) || (kit.bn() && !r.text));
+  const bengali = () => window.jinn.tongue?.now === "bn", say = (bn, en) => (bengali() ? bn : en), aloud = (bn, en) => (tongue ?? kit.bn() ? bn : en), // what is shown follows the display, what is said follows him
+    speaks = (r) => (tongue = /[\u0980-\u09ff]/.test(`${r.said} ${r.text}`) || (kit.bn() && !r.text));
   const name = (r) => r.text || { alarm: say("অ্যালার্ম", "Alarm"), timer: say("টাইমার", "Timer"), reminder: say("রিমাইন্ডার", "Reminder"), task: say("কাজ", "To do") }[r.kind];
   const lang = () => (bengali() ? "bn-BD" : []);
   /** “রাত ১১:৪২” and not “১১:৪২ PM”. */
@@ -52,7 +53,7 @@
     return all >= 1 ? say(`${many(all)} মিনিটের মধ্যে`, `of ${all} minute${all === 1 ? "" : "s"}`) : say(`${many(all * 60)} সেকেন্ডের মধ্যে`, `of ${Math.round(all * 60)} seconds`);
   }
   /** 5400 seconds: “1 hour 30 minutes”. */
-  function long(s) { const m = Math.round(s / 60), H = Math.floor(m / 60), M = m % 60; return [H && say(`${many(H)} ঘণ্টা`, `${H} hour${H > 1 ? "s" : ""}`), M && say(`${many(M)} মিনিট`, `${M} minute${M > 1 ? "s" : ""}`)].filter(Boolean).join(" ") || say(`${many(s)} সেকেন্ড`, `${s} seconds`); }
+  function long(s, bn = bengali()) { const m = Math.round(s / 60), H = Math.floor(m / 60), M = m % 60, n = (x) => x.toLocaleString("bn-BD"), one = (b, e) => (bn ? b : e); return [H && one(`${n(H)} ঘণ্টা`, `${H} hour${H > 1 ? "s" : ""}`), M && one(`${n(M)} মিনিট`, `${M} minute${M > 1 ? "s" : ""}`)].filter(Boolean).join(" ") || one(`${n(s)} সেকেন্ড`, `${s} seconds`); }
   const main = (r) => (r.span && !r.run && !r.part ? long(r.span) : r.kind === "task" && !r.run && (r.part || !r.at) ? `${many(r.part || 0)}%` : r.at ? left(r) : "");
 
   // ── The tags beside the clock ───────────────────────────────────────────
@@ -179,7 +180,7 @@
     }
     (card.tabIndex = -1), card.focus({ preventScroll: true }); // not on “Done”: he may be typing in the moment in which it comes
     bell(true), post("rang", r);
-    setTimeout(() => big?.id === r.id && kit.say?.(starts ? say(`সাইফ, এখন ${r.text}, ${long(r.span)}। শুরু করব?`, `Saif, it is time for ${r.text}, ${long(r.span)}. Shall we begin?`) : over ? say(`${r.text}, সময় শেষ। হয়েছে, নাকি আরও সময় লাগবে?`, `${r.text}: the time is over. Is it done, or do you need more?`) : r.kind === "timer" && !r.text ? say("সময় শেষ।", "The time is up.") : r.kind === "alarm" && !r.text ? say("সাইফ, সময় হয়ে গেছে।", "Saif, it is time.") : say(`সাইফ, মনে করিয়ে দিচ্ছি: ${r.text}।`, `Saif, a reminder: ${r.text}.`)), 1500);
+    setTimeout(() => big?.id === r.id && kit.say?.(starts ? aloud(`সাইফ, এখন ${r.text}, ${long(r.span, true)}। শুরু করব?`, `Saif, it is time for ${r.text}, ${long(r.span, false)}. Shall we begin?`) : over ? aloud(`${r.text}, সময় শেষ। হয়েছে, নাকি আরও সময় লাগবে?`, `${r.text}: the time is over. Is it done, or do you need more?`) : r.kind === "timer" && !r.text ? aloud("সময় শেষ।", "The time is up.") : r.kind === "alarm" && !r.text ? aloud("সাইফ, সময় হয়ে গেছে।", "Saif, it is time.") : aloud(`সাইফ, মনে করিয়ে দিচ্ছি: ${r.text}।`, `Saif, a reminder: ${r.text}.`)), 1500);
   }
   function shut(then) {
     const was = big;
@@ -232,7 +233,7 @@
     did(what) { if (what.did === "front") what.to && ((spot = [{ left: 0.2, middle: 0.5, right: 0.8 }[what.to] ?? spot[0], spot[1]]), keep()), load().then(() => front(rows.find((r) => r.id === what.item?.id))); else if (what.did === "back") back(), toggle(false); else if (what.did === "set" && what.item) (coming = what.item.id), load().then(() => rise(what.item)); else if (what.did === "list") load().then(() => (kit.small() ? toggle(true) : kit.plans(what.group || ""))); else load(); },
     take, jar: (r, size) => jar(r, size), name: (r) => (speaks(r), name(r)), under: (r) => (speaks(r), under(r)), hour: (r) => (speaks(r), hour(r)), short: (r) => (speaks(r), [name(r), r.at && (r.kind === "timer" || r.run ? left(r) : hour(r))].filter(Boolean).join(", ")),
     /** It was put somewhere by itself: where, in one line. */
-    note: (r, where) => kit.note?.(kit.bn() ? `“${name(r)}” রাখলাম “${where}”-এ${r.at ? `, ${hour(r)}` : ""}।` : `“${name(r)}” is under “${where}”${r.at ? `, ${hour(r)}` : ""}.`),
+    note: (r, where) => kit.note?.(bengali() ? `“${name(r)}” রাখলাম “${where}”-এ${r.at ? `, ${hour(r)}` : ""}।` : `“${name(r)}” is under “${where}”${r.at ? `, ${hour(r)}` : ""}.`),
     changed(now) { if (now !== undefined && now !== rev) load(); },
     timer: (minutes) => kit.post("/api/agenda", { do: "timer", minutes }).then((x) => x.json()).then((told) => { const mine = told.rows.find((r) => r.id === told.id); (coming = told.id), take(told), mine && rise(mine); }).catch(() => {}),
     /** What is set for one day, for the calendar. */

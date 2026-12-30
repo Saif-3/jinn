@@ -1089,6 +1089,18 @@
       g.line([...spots.slice(0, i + 1), at], LILAC, 3, 0.8), g.glow(...at, 16, LILAC, 0.5);
       g.line([at, [at[0] + 6, at[1] + 15], [at[0] + 9, at[1] + 9], [at[0] + 15, at[1] + 8], at], SNOW, 2.4);
     },
+    paint_me(g, t, e) { // two currents of colour come from both sides, meet, and light up where they meet
+      const c = e ? 1 : smooth(span((t % 3.6) / 3.6, 0.05, 0.85));
+      for (const [s, color] of [[-1, MINT], [1, SUN]]) for (let k = 0; k < 3; k++) { const p = []; for (let i = 0; i <= 26; i++) { const x = -78 + i * 6; p.push([x, s * (24 - 24 * Math.exp(-((x / 34) ** 2))) + sin(x * 0.05 + t * 0.7 + k) * 7 + k * 6 * s]); } g.drawn(p, c, color, 3.4 - k, 0.9 - k * 0.25); }
+      g.glow(0, 0, 40 * c, SNOW, 0.6 * c), g.dot(0, 0, 5 * c, SNOW, c);
+      for (let i = 0; i < 9; i++) g.dot(-70 + rnd(i) * 140, -52 + rnd(i + 30) * 104, 1.8, ICE, c * (0.4 + 0.6 * abs(sin(t * 1.4 + i))));
+    },
+    builders_book(g, t, e) { // a book opens, and out of its page a thing rises as a drawing
+      const c = e ? 1 : smooth(span((t % 3.2) / 3.2, 0.05, 0.8)), w = 58;
+      for (const s of [-1, 1]) g.line([[0, 48], [s * w, 38], [s * w, -2], [0, 8], [0, 48]], ICE, 2.6), [16, 24, 32].forEach((y) => g.line([[s * 10, y + 4], [s * (w - 10), y - 3]], MIST, 1.6, 0.6));
+      const y = mix(10, -40, c), a = 15 * c;
+      g.glow(0, y, 34, SUN, 0.5 * c), g.line([[-a, y - a], [a, y - a], [a, y + a], [-a, y + a], [-a, y - a]], SUN, 2.4, c), g.line([[-a, y - a], [-a + 9 * c, y - a - 9 * c], [a + 9 * c, y - a - 9 * c], [a, y - a]], SUN, 2, c), g.line([[a + 9 * c, y - a - 9 * c], [a + 9 * c, y + a - 9 * c], [a, y + a]], SUN, 2, c);
+    },
     help_setup(g, t, e) { // steps on the water, one after the other they light up, and he goes over them
       const n = 5, c = e ? n : (t * 0.9) % (n + 0.7);
       for (let i = 0; i < n; i++) { const x = -64 + i * 32, y = 30 - i * 15, k = smooth(clamp(c - i)); g.box(x - 13, y, 26, 8, 4, { stroke: k > 0 ? MINT : MIST, fill: k > 0 ? MINT : null, inside: 0.3 * k, wide: 2, alpha: 0.4 + 0.6 * k }); }
