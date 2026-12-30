@@ -830,6 +830,24 @@ async def _settings(request: web.Request) -> web.Response:
     return web.json_response(SETTINGS.all(), headers=_NO_STORE)
 
 
+async def _ready(request: web.Request) -> web.Response:
+    """The first start, step by step: how far it is (GET); leave a step out, the microphone was heard, or ask the brains (POST)."""
+    from jinn import ready
+
+    if request.method == "POST":
+        body = await _read_object(request)
+        if body.get("brains") is True:
+            return web.json_response({"brains": await ready.brains()}, headers=_NO_STORE)
+        if isinstance(body.get("skip"), str) and body["skip"] in ready.ORDER:
+            ready._keep(skipped=sorted({*ready._kept().get("skipped", []), body["skip"]}))
+        if body.get("mic"):
+            ready._keep(mic=str(body["mic"])[:80])
+        if isinstance(body.get("tested"), dict):
+            ready._keep(tested={k: v is True for k, v in list(body["tested"].items())[:8]} | {"at": int(time.time())})
+    ready.STATE["on"] = time.monotonic()
+    return web.json_response(await ready.look(), headers=_NO_STORE)
+
+
 async def _agenda(request: web.Request) -> web.Response:
     """What lies ahead (GET), and his presses on it (POST)."""
     from jinn import agenda
@@ -1414,6 +1432,8 @@ def create_app(
     app.router.add_get("/api/tunnel", _tunnel)
     app.router.add_get("/api/live", _live)
     app.router.add_get("/api/agenda", _agenda)
+    app.router.add_get("/api/ready", _ready)
+    app.router.add_post("/api/ready", _ready)
     app.router.add_post("/api/agenda", _agenda)
     app.router.add_get("/api/coder", _coder)
     app.router.add_post("/api/coder", _coder)

@@ -1324,3 +1324,17 @@ body.docked #bench > header { left: 106px; } body.docked #bench .parts { left: 1
 html.clear :is(#plan, #planbar) { background: none; box-shadow: none; }
 body[data-view="plans"] :is(#tags, #hearth) { display: none; } body:not([data-shape="full"]) :is(#raftnames, #plan, #planbar) { display: none; }
 body[data-view="plans"]:has(#plan) #viewkeys { right: calc(min(440px, 44vw) + 40px); }
+
+/* The first start: one card, one step, and a light round what he has to press. */
+#ready { position: fixed; z-index: 62; left: 50%; bottom: calc(var(--base) + 26px); transform: translate(-50%, 0); display: grid; gap: 15px; width: min(640px, 92vw); padding: 20px 26px 24px; border-radius: 28px; background: #0b1f40; color: #fff; }
+html.clear #ready { background: none; box-shadow: none; }
+#ready header { display: flex; align-items: center; gap: 16px; color: #b9cfea; font-size: 15px; } #ready header > button { margin-left: auto; }
+#ready .dots { display: flex; gap: 7px; } #ready .dots i { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px #8fb0d6; transition: width 0.3s; } #ready .dots i[data-how="ok"] { background: #58d6a3; box-shadow: none; } #ready .dots i[data-how="busy"] { background: #7cd8ff; box-shadow: none; } #ready .dots i[data-how="skipped"] { opacity: 0.4; } #ready .dots i[data-now="true"] { width: 24px; border-radius: 5px; background: #ffe2a8; box-shadow: none; }
+#ready .step_ { display: flex; align-items: flex-start; gap: 16px; } #ready .sign { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 50%; background: #7cd8ff24; } #ready h3 { margin: 0 0 4px; font-size: 22px; font-weight: 640; } #ready .step_ p { margin: 0; color: #dbe9fb; font-size: 16.5px; line-height: 1.55; }
+#ready .pair { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; } #ready input { flex: 1; min-width: 170px; height: 42px; padding: 0 14px; border: 0; border-radius: 14px; background: #04102699; color: #fff; font: 500 15.5px var(--ui); }
+#ready .told { margin: 0; color: #cfe4ff; font-size: 15px; } #ready .bad { color: #ffc2cc; } #ready .small_ { margin: 0; color: #a9c1de; font-size: 14px; line-height: 1.5; }
+#ready .going { height: 9px; margin-top: 8px; border-radius: 5px; background: #ffffff1c; overflow: hidden; } #ready .going i { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #4fb8e8, #8fe6d0); transition: width 0.8s; }
+#ready .proof { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; } #ready .proof li { display: grid; grid-template-columns: 14px auto 1fr; align-items: baseline; gap: 11px; font-size: 15.5px; } #ready .proof li i { width: 11px; height: 11px; border-radius: 50%; background: #7cd8ff; animation: waits 1s ease-in-out infinite alternate; } #ready .proof li[data-how="ok"] i { background: #58d6a3; animation: none; } #ready .proof li[data-how="bad"] i { background: #ff6f86; animation: none; } #ready .proof span { color: #b9cfea; overflow-wrap: anywhere; }
+@keyframes waits { to { opacity: 0.3; } }
+#here { position: fixed; z-index: 63; border-radius: 26px; box-shadow: 0 0 0 2px #ffe2a8, 0 0 22px 2px #ffd27a80; pointer-events: none; animation: herebeat 1.5s ease-in-out infinite alternate; } @keyframes herebeat { to { box-shadow: 0 0 0 3.5px #ffe2a8, 0 0 34px 8px #ffd27a55; } }
+body:has(#ready) :is(#hearth, #tags) { visibility: hidden; } body:not([data-shape="full"]) :is(#ready, #here) { display: none; }

@@ -325,3 +325,52 @@ def test_more_time_keeps_what_has_gone_by(lanterns):
     row = lanterns.AGENDA.open()[0]
     longer = lanterns.AGENDA.more(row["id"], 5)
     assert 299 < longer["at"] - row["at"] < 301 and longer["made"] == row["made"]
+
+
+# ── The first start ───────────────────────────────────────────────────────
+
+from jinn import gemini, ready, store  # noqa: E402
+
+
+@pytest.fixture
+def bare(monkeypatch, tmp_path):
+    """A computer on which nothing is there yet."""
+    monkeypatch.setattr(ready, "FILE", tmp_path / "ready.json")
+    monkeypatch.setattr(gemini, "key", lambda: "")
+    monkeypatch.setattr(store, "there", lambda part, ollama: False)
+    monkeypatch.setitem(ready.STATE, "on", 0.0)
+    fetched = []
+    monkeypatch.setattr(store, "begin", fetched.append)
+    return fetched
+
+
+def test_the_first_step_is_the_key_and_it_goes_on_from_there(bare, monkeypatch):
+    now = asyncio.run(ready.look())
+    assert now["now"] == "key" and {s["id"]: s["how"] for s in now["steps"]}["live"] == "waits" and not now["done"]
+    asyncio.run(ready.help_setup(Files(), "skip"))
+    assert asyncio.run(ready.look())["now"] == "mic"
+    ready._keep(mic="EarPods")
+    result = asyncio.run(ready.help_setup(Files(), "do"))
+    assert "english-ear" in bare and "bangla-voice" in bare and result.show["ready"]["do"] == "open"
+
+
+def test_with_a_key_live_comes_next_and_only_with_his_yes(bare, monkeypatch):
+    monkeypatch.setattr(gemini, "key", lambda: "x")
+    monkeypatch.setattr(ready, "SETTINGS", type("S", (dict,), {"set": lambda self, name, value: self.__setitem__(name, value)})(live=False, eyes=False))
+    assert asyncio.run(ready.look())["now"] == "live"
+    asyncio.run(ready.help_setup(Files(), "next"))
+    assert ready.SETTINGS["live"] is False
+    asyncio.run(ready.help_setup(Files(), "do"))
+    assert ready.SETTINGS["live"] is True and asyncio.run(ready.look())["now"] == "mic"
+
+
+def test_what_is_needed_cannot_be_left_out(bare):
+    ready._keep(skipped=["key"])
+    assert "cannot be left out" in asyncio.run(ready.help_setup(Files(), "skip")).text
+
+
+@pytest.mark.parametrize("said, do", [("help me set up", "start"), ("সেটআপে সাহায্য করো", "start"), ("সেটআপ কীভাবে করব", "start"), ("how do I set you up", "start")])
+def test_the_guide_opens_by_voice(bare, said, do):
+    assert ready.match(said)[1] == {"do": do} and ready.match("yes") is None and ready.match("set up a meeting") is None
+    ready.STATE["on"] = ready.time.monotonic()
+    assert ready.match("হ্যাঁ")[1] == {"do": "do"} and ready.match("পরেরটা")[1] == {"do": "next"} and ready.match("play a song") is None

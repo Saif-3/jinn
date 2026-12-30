@@ -562,6 +562,7 @@
         if (event.show?.section) setTimeout(() => [...document.querySelectorAll(".rail .way")].find((n) => n.textContent.trim() === event.show.section)?.click(), 700);
         if (event.show?.gallery) setTimeout(() => rooms.gallery.open(event.show.gallery), 350);
         if (event.show?.agenda) window.jinn.agenda.did(event.show.agenda);
+        if (event.show?.ready) window.jinn.ready.did(event.show.ready);
         if (event.show?.code) setTimeout(() => rooms.coder.open(), 350);
         if (event.show?.lu) setTimeout(() => rooms.lu.open(), 350);
         if (event.show?.tree) setTimeout(() => rooms.tree.open(event.show.tree), 350);
@@ -3284,7 +3285,7 @@
       if (Object.values(state).includes("busy")) readyPage.soon = setTimeout(() => list.isConnected && fill(), 1500);
     }
     await fill();
-    return [h(".top", null, headline, about), list];
+    return [h(".top", null, headline, about, pill("pri", "Step by step with Jinn", () => (closeSheet(), window.jinn.ready.open()))), list];
   }
   /** He says a word and sees it arrive. Nothing is recorded; only the loudness is looked at. */
   async function tryMicrophone(line, again) {
@@ -3330,7 +3331,7 @@
     const now = await fetch("/api/senses").then((r) => r.json()).catch(() => null);
     if (!now) return;
     remember("jinn.met", "yes");
-    if ((now.ears.length || now.voice.length || now.microphone || !recall("jinn.mic.heard", "")) && !sheetKind && !run && !talk) go("ready");
+    if ((now.ears.length || now.voice.length || now.microphone || !recall("jinn.mic.heard", "")) && !sheetKind && !run && !talk) window.jinn.ready.open();
   }
 
   async function go(name) {
@@ -3413,6 +3414,24 @@
       h("ol.steps", null, step("1", h("span", null, "Open Google AI Studio and sign in"), pill("sec.sm", "Open the page", () => tools.outside("https://aistudio.google.com/apikey"))), step("2", h("span", null, "Press “Create API key” and copy it")), step("3", h("span", null, "Paste it here"), h(".pair", null, input, pasteInto(input)))),
       h(".two", null, pill("sec", "Later", closeSheet), go_), said);
     setTimeout(() => input.focus(), 60);
+  }
+  /** One word, only to see that it arrives: how loud it is, nothing else. Gives the name of the microphone, or "". */
+  async function hearOnce(where) {
+    const bars = h(".hearing", { "aria-hidden": "true" }, ...Array.from({ length: 28 }, () => h("i")));
+    where?.append(bars), talk && stopTalk();
+    let stream = null, context = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: recall("jinn.mic", "") ? { deviceId: { ideal: recall("jinn.mic", "") } } : true }), context = new AudioContext();
+      const look_ = context.createAnalyser(), wave = new Float32Array(1024), began = performance.now(), name = stream.getAudioTracks()[0].label || "yes"; let loud = 0;
+      context.createMediaStreamSource(stream).connect(look_);
+      while (performance.now() - began < 9000) {
+        look_.getFloatTimeDomainData(wave); const level = Math.sqrt(wave.reduce((s, v) => s + v * v, 0) / wave.length);
+        bars.append(bars.firstElementChild), (bars.lastElementChild.style.height = `${Math.min(30, 3 + level * 260)}px`), (loud = level > 0.012 ? loud + 1 : Math.max(0, loud - 0.4));
+        if (loud > 8) return remember("jinn.mic.heard", name), name;
+        await new Promise((done) => setTimeout(done, 40));
+      }
+    } catch { /* refused, or there is none: then nothing was heard */ } finally { stream?.getTracks().forEach((t) => t.stop()), context?.close().catch(() => {}), bars.remove(); }
+    return "";
   }
   const pasteInto = (input) => pill("sec", "Paste", async () => { input.value = "", input.focus(); if (inWindow) tellWindow("paste"); else window.jinn.paste(await navigator.clipboard.readText().catch(() => "")); });
   /** What Jinn is made of on this computer: every part with its size, where it comes from, and one button. */
@@ -4640,7 +4659,10 @@
     bn: () => lastLanguage === "-bn", known: () => (person = { ...person, learned: true, on: true, who: "owner" }), say: speakAlone, ask: (text) => send(text),
   };
   page.insertBefore(inside.keys, $("corner")), page.insertBefore(inside.bar, $("corner")), (inside.bar.hidden = true);
-  rooms.give(tools), coach.give(tools), window.jinn.agenda.give({ ...tools, note, plans: (group = "", id = "") => (stage.now === "plans" ? window.jinn.plans.open(group, id) : look("plans", group).then(() => id && window.jinn.plans.open(group, id))) }), window.jinn.plans.give({ ...tools, note });
+  rooms.give(tools), coach.give(tools), window.jinn.agenda.give({ ...tools, note, plans: (group = "", id = "") => (stage.now === "plans" ? window.jinn.plans.open(group, id) : look("plans", group).then(() => id && window.jinn.plans.open(group, id))) }), window.jinn.plans.give({ ...tools, note }), window.jinn.ready.give({ ...tools, note, paste: pasteInto, ask: (text) => send(text),
+    voices: (lang) => (lang === "bn" ? { voice: voiceBn } : { voice: voiceEn }), play: (sound_) => new Audio(URL.createObjectURL(sound_)).play().catch(() => {}),
+    /** Live on or off, as its switch in the settings does it. */
+    live: async (on) => { const ok = await setting("live", on); if (ok !== false && on && !talk) setTimeout(() => $("mic")?.click(), 600); return ok; }, hear: hearOnce });
   build();
   if (recall("jinn.panel", "")) page.classList.add("talking");
   scene.bare(); // its body are the rings now; the glass is gone

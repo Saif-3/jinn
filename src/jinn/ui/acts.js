@@ -1089,6 +1089,12 @@
       g.line([...spots.slice(0, i + 1), at], LILAC, 3, 0.8), g.glow(...at, 16, LILAC, 0.5);
       g.line([at, [at[0] + 6, at[1] + 15], [at[0] + 9, at[1] + 9], [at[0] + 15, at[1] + 8], at], SNOW, 2.4);
     },
+    help_setup(g, t, e) { // steps on the water, one after the other they light up, and he goes over them
+      const n = 5, c = e ? n : (t * 0.9) % (n + 0.7);
+      for (let i = 0; i < n; i++) { const x = -64 + i * 32, y = 30 - i * 15, k = smooth(clamp(c - i)); g.box(x - 13, y, 26, 8, 4, { stroke: k > 0 ? MINT : MIST, fill: k > 0 ? MINT : null, inside: 0.3 * k, wide: 2, alpha: 0.4 + 0.6 * k }); }
+      const i = min(n - 1, floor(c)), k = smooth(clamp((c - i) * 1.4)), x = mix(-64 + max(0, i - 1) * 32, -64 + i * 32, k), y = mix(30 - max(0, i - 1) * 15, 30 - i * 15, k) - 12 - sin(k * PI) * 13;
+      g.glow(x, y, 20, ICE, 0.6), g.node(x, y, 6, SNOW);
+    },
     watch_me(g, t, e) { // his pointer goes from thing to thing; an eye follows, and every thing that he used keeps a box
       const spots = [[-50, -26, 40], [4, -26, 34], [44, 16, 40]], c = e ? 3 : (t * 0.8) % 3.6, i = min(2, floor(c)), k = smooth(clamp(c - i)), from = i ? spots[i - 1] : [-70, 40], to = spots[i], x = mix(from[0], to[0], k), y = mix(from[1], to[1], k);
       windowed(g, -78, -58, 156, 100, ICE, 0.7);
