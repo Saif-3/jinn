@@ -154,7 +154,7 @@ def install() -> int:
         )
         done = subprocess.run(
             ["powershell", "-NoProfile", "-Command", script],
-            env=os.environ | {"JINN_PY": str(python), "JINN_SRC": str(SOURCE), "JINN_ICON": str(ICON.with_name("jinn-3.ico"))},
+            env=os.environ | {"JINN_PY": str(python), "JINN_SRC": str(SOURCE), "JINN_ICON": str(ICON.with_name("jinn-4.ico"))},
         )
         print("Jinn is in the Start menu and on the desktop." if not done.returncode else "The shortcut could not be made.")
         return done.returncode

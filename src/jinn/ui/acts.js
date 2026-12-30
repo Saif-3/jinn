@@ -511,6 +511,12 @@
       for (let i = 1; i < across; i++) g.line([[-88 + (i * 176) / across, 74], [-88 + (i * 176) / across, 74 + 8 * s]], SUN, 2, s * mark);
       g.line([[-88, 78], [mix(-88, 88, s), 78]], SUN, 2.2, s * mark);
     },
+    window_setup(g, t, e, k) { // the windows as he left them, with a ribbon that keeps their place
+      const c = e ? 1 : span((t % 2.4) / 2.4, 0.08, 0.7), keeps = /save|keep/.test(k.how || ""), s = span(c, 0.45, 1);
+      g.box(-94, -66, 188, 132, 9, { stroke: MIST, alpha: 0.4, wide: 1.4 });
+      [[-88, -60, 108, 120, ICE], [26, -60, 62, 57, LILAC], [26, 3, 62, 57, MINT]].forEach(([x, y, w, h, color], i) => { const own = keeps ? 1 : back(span(c, i * 0.12, 0.6 + i * 0.12)); windowed(g, mix(x * 0.4, x, own), mix(y * 0.4 + 20, y, own), w * mix(0.5, 1, own), h * mix(0.5, 1, own), color, 0.5 + 0.5 * own, 0.16); });
+      const y = mix(-92, -66, keeps ? back(s) : 1); g.line([[62, y], [62, y + 34], [71, y + 26], [80, y + 34], [80, y], [62, y]], SUN, 2.4, keeps ? s : 0.9), g.glow(71, y + 14, 26, SUN, 0.5 * (keeps ? s : 1));
+    },
     where_windows(g, t, e) { // a rule runs over the screen and finds where each window begins and ends
       const c = e ? 1 : 0.5 - 0.5 * cos(t * 1.9), x = mix(-88, 88, c);
       g.box(-94, -62, 188, 124, 9, { stroke: MIST, alpha: 0.4, wide: 1.4 });

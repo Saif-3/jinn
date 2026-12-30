@@ -979,3 +979,25 @@ def test_a_bengali_order_is_not_given_to_the_english_ear():
     from jinn import server
 
     assert server._ENDS_BENGALI.search("ডাউনলোড বোল্ডারটা খোলো") and not server._ENDS_BENGALI.search("ওপেন দা ডোর")
+
+
+# ── Arrangements of windows with a name ─────────────────────────────────────────
+def test_an_arrangement_is_kept_and_comes_back(tmp_path, monkeypatch):
+    from jinn import arrange, setups
+
+    monkeypatch.setattr(setups, "FILE", tmp_path / "setups.json")
+    monkeypatch.setitem(onscreen.STATE, "open", [{"kind": "folder", "key": "folder", "name": "Downloads", "place": "Downloads", "url": ""}, {"kind": "terminal", "key": "terminal", "name": "", "place": "", "url": ""}])
+    monkeypatch.setitem(onscreen.STATE, "windows", [{"kind": "folder", "key": "folder", "x": 0, "y": 0, "w": 60, "h": 100}, {"kind": "terminal", "key": "terminal", "x": 60, "y": 0, "w": 40, "h": 100}])
+    assert len(arrange.inside_now()) == 2
+    files = Files(home=tmp_path)
+    kept = setups.match("এই সাজানোটা পড়া নামে রাখো")
+    assert kept[:2] == ("window_setup", {"do": "save", "name": "পড়া"})
+    asyncio.run(setups.window_setup(files, **kept[1]))
+    assert setups.match("save this layout as work")[1] == {"do": "save", "name": "work"} and setups.match("bring the open windows") is None
+    back = setups.match("পড়ার সাজানোটা আনো")
+    assert back[1] == {"do": "bring", "name": "পড়া"}
+    shown = asyncio.run(setups.window_setup(files, **back[1])).show["layout"]
+    assert shown["items"][0]["folder"] == "Downloads" and shown["items"][1]["key"] == "terminal" and shown["boxes"] == [[0.0, 0.0, 0.6, 1.0], [0.6, 0.0, 0.4, 1.0]]
+    assert setups.match("আমার সাজানোগুলো দেখাও")[1] == {"do": "list"}
+    asyncio.run(setups.window_setup(files, "forget", "পড়া"))
+    assert setups.rows() == {} and setups.match("পড়ার সাজানোটা আনো") is None

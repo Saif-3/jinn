@@ -4279,7 +4279,7 @@
     if (small()) chat.hidden = !showing || (sheetKind && sheetKind !== "note");
     else if ($("found").hidden) chat.hidden = false;
     field.hidden = Boolean(talk);
-    field.placeholder = run ? told() : !connected ? "Jinn is starting…" : "Ask Jinn…";
+    field.placeholder = run && small() ? told() : !connected ? "Jinn is starting…" : "Ask Jinn…";
     $("wave").hidden = !talk;
     $("words").hidden = !talk || !(talk.words || run || !ready);
     const since = run && !run.answered && run.since ? (performance.now() - run.since) / 1000 : 0; // he sees that it works, and for how long

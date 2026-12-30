@@ -74,13 +74,13 @@ def his(days: float = 45, deeds: Any = None) -> list[dict[str, Any]]:
 
 def quick(text: str) -> tuple[str, dict[str, str]] | None:
     """What Jinn does with this sentence without asking any brain: the same order as in brain.answer."""
-    from . import agenda, arrange, bar, book, branches, coder, commands, craft, direct, everyday, follow, journal, lu, mirror, panes, patterns, portrait, ready, research, scratch, sums, teach, words
+    from . import agenda, arrange, bar, book, branches, coder, commands, craft, direct, everyday, follow, journal, lu, mirror, panes, patterns, portrait, ready, research, scratch, setups, sums, teach, words
     from . import quiet as background
     from .reflex import REFLEX
 
     said = words.mend(_nfc(text))
     for one in dict.fromkeys(filter(None, (said, words.banglish(said)))):
-        for match in (sums.match, research.match, portrait.match, book.match, ready.match, teach.match, lu.match, mirror.match, bar.match, arrange.match, panes.match, direct.match, commands.match, journal.match, agenda.match, background.match, scratch.match, craft.match, patterns.match, branches.match, follow.match, coder.match, everyday.match):
+        for match in (sums.match, research.match, portrait.match, book.match, ready.match, teach.match, lu.match, mirror.match, bar.match, setups.match, arrange.match, panes.match, direct.match, commands.match, journal.match, agenda.match, background.match, scratch.match, craft.match, patterns.match, branches.match, follow.match, coder.match, everyday.match):
             if hit := match(one):
                 return (hit.tool, hit.values) if hasattr(hit, "tool") else (hit[0], hit[1])
     if hit := REFLEX.match(said):

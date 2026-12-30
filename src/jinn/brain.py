@@ -39,7 +39,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, everyday, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mood, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, proof, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, everyday, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mood, setups, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, proof, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from . import book, portrait, sums, ready as first_start  # noqa: E402
 from . import quiet as background  # noqa: E402
 from .browser import BROWSER  # noqa: E402
@@ -810,6 +810,8 @@ class Brain:
             quick = commands.Quick(*asked)
         elif asked := bar.match(text) or (bar.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
+        elif asked := setups.match(text) or (setups.match(in_bangla) if in_bangla else None):
+            quick = commands.Quick(*asked)
         elif asked := arrange.match(text) or (arrange.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
         elif asked := panes.match(text) or (panes.match(in_bangla) if in_bangla else None):
@@ -908,6 +910,8 @@ class Brain:
                     reply = bar.say(result, language == "bn")
                 elif call.name == "windows_inside":
                     reply = panes.say(result, language == "bn")
+                elif call.name == "window_setup":
+                    reply = setups.say(result, language == "bn")
                 elif call.name in ("arrange_windows", "where_windows") or call.name == "window_control" and result.title == "Arranged":
                     reply = _said_ready(call, language == "bn", result)
                 elif call.name == "is_open" and len(result.items) == 3:
