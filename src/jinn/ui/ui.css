@@ -1418,7 +1418,7 @@ body:not([data-shape="small"]) #minilamp { display: none; }
 #doing .steps [data-state="ask"] .st { background: #ffc870; }
 #doing .steps [data-state="go"] .st { animation: doing-dot 1.15s ease-in-out infinite; }
 #doing .steps .about { overflow: hidden; color: var(--text-2); text-overflow: ellipsis; white-space: nowrap; }
-body.open[data-shape="full"] #doing, body[data-shape="small"] #doing { display: none; }
+body.open[data-shape="full"] #doing, body.crowded #doing, body[data-shape="small"] #doing { display: none; }
 body:has(#doing:not([hidden]))[data-shape="full"] #caption { bottom: calc(var(--base) + 74px); }
 @media (min-width: 981px) { body.talking #doing { left: calc(50% + 200px); max-width: min(560px, calc(100vw - 500px)); } }
 @media (prefers-reduced-motion: reduce) { #doing, #doing .dots i, #doing .steps .st { animation: none !important; } }

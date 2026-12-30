@@ -1032,3 +1032,9 @@ def test_bangla_is_written_by_the_one_that_can(monkeypatch):
 
     assert asyncio.run(go()) == [brain.ONLINE_WRITER, brain.ONLINE_RESERVE, brain.ONLINE_RESERVE]
     assert not brain._writer()
+
+
+def test_the_voice_is_given_back_before_the_next_answer():
+    page = (ROOT / "src/jinn/ui/app.js").read_text(encoding="utf-8")
+    send = page[page.index("async function send(") :][:1400]
+    assert "if (held && !live) goOn();" in send

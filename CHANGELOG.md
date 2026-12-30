@@ -15,6 +15,13 @@
 - **The builder's book** (book.py, recipes.md): how every kind of part is made, how to make another one, what went wrong; read before Jinn mends or changes itself.
 - **A picture of him** (portrait.py), painted by Jinn itself out of counted facts, with a reason for every form.
 - **Harbour**: windows that were put down gather by kind and open as a tree. **Ctrl+K** finds everything. **Six rooms** instead of twelve tiles. The display is in English or in Bangla.
+- **An eye that feels with him** (mood.py, feel.js). Plain rules read his words on this computer: praise, blame, sadness, surprise, a joke, good night. The eye smiles, sinks its lid, grows soft, reads line by line while it searches, grows sleepy when nothing happens; the brain is told in one line how he said it. The ball itself is clear again: no net of threads, no coloured ring.
+- **The line of what Jinn does now** (doing.js), with the time, how far it is, and all steps behind it. Only real steps.
+- **Downloads come over the water**: a jar from the lighthouse to the raft where the file belongs, filled as far as the file has come. Where it goes: the place he names, else by its kind.
+- **Arrangements of windows with a name** (setups.py).
+- **Learning that proves itself** (proof.py): what Live did for him is learned from his own words and tried at night without the internet; notes shine only when they lay before an answer that was good; the report shows each day.
+- **Everyday wishes need no brain** (everyday.py, sums.py), found by trying 115 wishes on his laptop.
+- **Sooner**: a known or learned wish no longer waits for the large ear; plain talk carries 36 tools and a door instead of 137; the line to the online brain stays open; a model that is not there is looked for beside his question. Bangla is written by the largest free model, not by the small one.
 - A step that failed and was told as done is corrected, in Live too.
 - Not tried yet: Windows, watching on his own desktop, the first start on a new computer.
 

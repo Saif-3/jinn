@@ -1017,7 +1017,7 @@
     const cut = (text) => {
       // How much longer than the last one a piece may be, so that it is ready in time: the slower the making, the less.
       const grow = Math.min(1.6, 0.92 / effort);
-      const most = nth ? Math.max(38, Math.min(270, (sizes || 60) * grow)) : effort > 0.28 ? 54 : 81; // the first piece is short where the voice takes its time: the sound begins sooner
+      const most = nth ? Math.max(38, Math.min(270, (sizes || 60) * grow)) : effort > 0.28 ? 36 : 81; // the first piece is short where the voice takes its time: the sound begins sooner
       if (text.length <= most) return [text, ""];
       const ends = (rule) => [...text.slice(0, most).matchAll(rule)].map((m) => m.index + 1).filter((i) => i > 18).at(-1);
       const at = ends(/[.!?।,;:](?=\s)/gu) || ends(/\s(?=(?:and|or|but|because|so|which|while|then|আর|এবং|কিন্তু|তাই|তারপর)\s)/gu);
@@ -2084,6 +2084,9 @@
     long: [["I am still working on it.", "Still on it, this takes a little."], ["এখনো কাজ করছি।", "একটু সময় লাগছে, থামিনি।"]],
   };
   async function send(text, spoken = false, live = false, half = false) {
+    // He had begun to speak over the last words of an answer, and that answer had then ended by itself: nobody gave the voice back, and
+    // the next answer was written but never heard (found on 31 Dec 2026 by walking through the ear).
+    if (held && !live) goOn();
     const mine_ = spoken && !live ? pace : null;
     pace = null;
     // It must never look as if it had stopped: a word when the answer takes longer than a breath, one more when it takes long.
@@ -4274,12 +4277,15 @@
     const open = Boolean(sheetKind) || shown.has || (small() && showing);
     page.classList.toggle("open", open);
     page.classList.toggle("dot", dot && small() && !open && !openCard && !dictation.on); // to ask something or show an answer it opens by itself
+    // Where windows stand, or the workbench with its shelf, the line of what Jinn does is written in the bar itself: over them it would lie on his things.
+    const crowded = stage.now === "bench" || [...document.querySelectorAll(".pane")].some((n) => !n.hidden && n.offsetWidth);
+    page.classList.toggle("crowded", crowded);
     page.classList.toggle("wide", typed || Boolean(run) || Boolean(talk));
     page.classList.toggle("heard", Boolean(talk?.words) || Boolean(talk && run));
     if (small()) chat.hidden = !showing || (sheetKind && sheetKind !== "note");
     else if ($("found").hidden) chat.hidden = false;
     field.hidden = Boolean(talk);
-    field.placeholder = run && small() ? told() : !connected ? "Jinn is starting…" : "Ask Jinn…";
+    field.placeholder = run && (small() || crowded) ? told() : !connected ? "Jinn is starting…" : "Ask Jinn…";
     $("wave").hidden = !talk;
     $("words").hidden = !talk || !(talk.words || run || !ready);
     const since = run && !run.answered && run.since ? (performance.now() - run.since) / 1000 : 0; // he sees that it works, and for how long
