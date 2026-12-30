@@ -78,3 +78,8 @@ def test_half_a_sentence_does_nothing_whatever_the_brain_wants(monkeypatch, tmp_
 def test_half_a_sentence_starts_no_quick_command(monkeypatch, tmp_path, home):  # noqa: F811
     models, events, _, _ = talk(monkeypatch, tmp_path, home, ["And then?"], [], "open downloads", spoken=True, half=True)
     assert text_of(events) == "And then?" and not any(e["type"] == "tool" for e in events)
+
+
+def test_a_brain_that_insists_is_stopped(monkeypatch, tmp_path, home):  # noqa: F811
+    models, events, _, _ = talk(monkeypatch, tmp_path, home, [("list_folder", {"folder": "Downloads"})] * 2, [], "ডাউনলোড ফোল্ডারের", spoken=True, half=True)
+    assert "তারপর?" in text_of(events) and not any(e["type"] == "tool" for e in events)

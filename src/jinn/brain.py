@@ -948,7 +948,11 @@ class Brain:
                 continue
             if online and not bench and any(call.name == "work_it_out" for call in calls):  # the brain itself found that this needs a plan
                 return await self._pursue(session, text, "", language, emit, ask, extra, work, used, started)
-            if extra.get("half") and calls and not nudge:  # half a sentence is no order, whatever the brain makes of it
+            if extra.get("half") and calls and nudge:  # it wants to act a second time: then the program asks
+                reply = f"“{text.strip(' .।,')}”, তারপর? কী করব বলুন।" if language == "bn" else f"“{text.strip(' .,')}”, and then? Tell me what to do."
+                await emit({"type": "delta", "text": reply})
+                break
+            if extra.get("half") and calls:  # half a sentence is no order, whatever the brain makes of it
                 nudge, calls, said = "(His sentence broke off, so do nothing with it on his computer. Ask him in one short, friendly sentence how it goes on.)", [], ""
                 offered = []
                 continue
