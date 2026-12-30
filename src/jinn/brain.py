@@ -10,6 +10,7 @@ model finishes that answer.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import json
 import os
@@ -17,6 +18,7 @@ import re
 import time
 import unicodedata
 import uuid
+import weakref
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
@@ -698,6 +700,7 @@ class Brain:
         """
         local_model = local_model or best("reading" if _THINKS.search(text) else "tools")
         _BEAT.set(_signs(emit))
+        _WARM["off"] = offline
         if felt := mood.read(text):
             await emit({"type": "mood", "name": felt[0], "strong": felt[1]})
         started = time.monotonic()
@@ -1768,6 +1771,37 @@ def large() -> str:
     return ONLINE_RESERVE if time.monotonic() < _GONE["until"] else ONLINE_MODEL
 
 
+# The way to the online brains stays open between two questions. Every question opened a new one until 31 Dec 2026, and from
+# Dhaka the greeting alone (name, line, lock) took most of a second before the first word was even sent.
+_LINES: "weakref.WeakKeyDictionary[Any, aiohttp.TCPConnector]" = weakref.WeakKeyDictionary()
+_WARM = {"at": 0.0, "off": False}
+
+
+def _line() -> aiohttp.TCPConnector:
+    loop = asyncio.get_running_loop()
+    if (kept := _LINES.get(loop)) is None or kept.closed:
+        kept = _LINES[loop] = aiohttp.TCPConnector(keepalive_timeout=70, ttl_dns_cache=900, limit=24)
+    return kept
+
+
+async def warm() -> None:
+    """He begins to speak: the way online is opened now, so that it is open when his sentence is done. Nothing of his goes
+    along, only a greeting, and nothing at all while he has chosen the laptop only."""
+    if _WARM["off"] or time.monotonic() - _WARM["at"] < 45:
+        return
+    _WARM["at"] = time.monotonic()
+    hosts = [NVIDIA] * bool(nvidia_key()) + [gemini.URL] * bool(gemini.usable())
+
+    async def greet(url: str) -> None:
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8), connector=_line(), connector_owner=False) as http, http.get(f"{url}/models") as reply:
+                await reply.read()
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
+            pass  # then the question itself finds out
+
+    await asyncio.gather(*map(greet, hosts))
+
+
 async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str, deep: bool, large: bool = False, prefer: str = "") -> aiohttp.ClientResponse:
     """The first online brain that has room for this question."""
     order = [ONLINE_MODEL, ONLINE_RESERVE, ONLINE_MODEL, ONLINE_RESERVE] if time.monotonic() > _BUSY["until"] else [ONLINE_RESERVE, ONLINE_MODEL, ONLINE_RESERVE]
@@ -1788,7 +1822,13 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
             return await gemini.ask(http, payload, large)
         if model == "omni":
             return await omni.ask(http, payload)
-        return await http.post(f"{NVIDIA}/chat/completions", json=payload | {"model": model}, headers={"Authorization": f"Bearer {key}"})
+        for again in (True, False):
+            try:
+                return await http.post(f"{NVIDIA}/chat/completions", json=payload | {"model": model}, headers={"Authorization": f"Bearer {key}"})
+            except (aiohttp.ServerDisconnectedError, aiohttp.ClientOSError):
+                if not again:
+                    raise  # the kept line had been closed over there: once more on a new one
+        raise AssertionError
 
     # Not one after the other: whoever has not begun after a moment gets a rival, and the first who answers is taken.
     asked: dict[asyncio.Task, str] = {}
@@ -1898,7 +1938,8 @@ async def _online(messages: list[dict[str, Any]], key: str, deep: bool, must_che
     thinking = False
     useful = time.monotonic()
     try:
-        async with aiohttp.ClientSession(timeout=timeout) as http:
+        async with aiohttp.ClientSession(timeout=timeout, connector=_line(), connector_owner=False) as http:
+            _WARM["at"] = time.monotonic()
             async with await _knock(http, payload, key, deep, large, prefer) as resp:
                 if resp.status != 200:
                     from . import online as keys
@@ -1914,6 +1955,8 @@ async def _online(messages: list[dict[str, Any]], key: str, deep: bool, must_che
                     if not line.startswith("data:"):
                         continue
                     if (data := line[5:].strip()) == "[DONE]":
+                        with contextlib.suppress(asyncio.TimeoutError, aiohttp.ClientError):
+                            await asyncio.wait_for(resp.content.read(), 0.25)  # read to its end, or the line could not be used again
                         break
                     event = json.loads(data)
                     if event.get("error"):

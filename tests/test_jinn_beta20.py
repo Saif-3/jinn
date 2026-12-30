@@ -914,3 +914,44 @@ def test_a_known_wish_does_not_wait_for_the_large_ear(said, known):
     if known is not None:
         assert server.known_wish(said) is known
     assert not {"write_file", "trash_file", "power", "send_message"} - server._LARGE_EAR
+
+
+def test_the_way_online_stays_open_between_two_questions(monkeypatch):
+    from aiohttp import web
+
+    from jinn import brain
+
+    seen = []
+
+    async def go():
+        async def chat(request):
+            seen.append(request.transport.get_extra_info("peername")[1])
+            reply = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+            await reply.prepare(request)
+            await reply.write(b'data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: [DONE]\n\n')
+            return reply
+
+        async def models(request):
+            seen.append(request.transport.get_extra_info("peername")[1])
+            return web.json_response({"data": []})
+
+        app = web.Application()
+        app.router.add_post("/chat/completions", chat), app.router.add_get("/models", models)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        monkeypatch.setattr(brain, "NVIDIA", f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}")
+        monkeypatch.setattr(brain, "nvidia_key", lambda: "k")
+        monkeypatch.setattr(brain.gemini, "usable", lambda: False)
+        monkeypatch.setitem(brain._WARM, "at", -99.0), monkeypatch.setitem(brain._WARM, "off", False)
+        await brain.warm()
+        for _ in range(3):
+            assert [x async for x in brain._online([{"role": "user", "content": "x"}], "k", False, False, plain=True)] == ["hi"]
+        monkeypatch.setitem(brain._WARM, "at", -99.0), monkeypatch.setitem(brain._WARM, "off", True)
+        await brain.warm()  # the laptop only: nobody is greeted
+        await brain._line().close()
+        await runner.cleanup()
+
+    asyncio.run(go())
+    assert len(seen) == 4 and len(set(seen)) == 1

@@ -672,9 +672,11 @@ def _of_one(low: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
         return "agenda", {"do": "front", "about": min(hit, key=lambda r: r["at"] or 9e12)["id"], "when": side}, ("", "")
     for look, do in ((_TO_FRONT, "front"), (_HOW_LONG, "left")):
         if m := look.match(low):
-            about = (m["a"] or m["b"] or "").strip()
+            about = re.sub(_nfc(r"^(?:আমার|amar|my|the)(?= ) ?"), "", (m["a"] or m["b"] or "").strip())
             if do == "left" and not about:
                 about = "timer"
+            if do == "left" and (thing := re.search(_nfc(_THING), low)) and not _which(about, soft=False):
+                about = thing[0]  # “টাইমার” is a timer, not a “টাইমা”
             hit = _which(about, soft=bool(re.search(_THING, about)))
             if hit and not (do == "left" and not hit[0]["at"]):
                 return "agenda", {"do": do, "about": hit[0]["id"] if len(hit) == 1 or do == "left" else about}, ("", "")

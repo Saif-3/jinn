@@ -1309,6 +1309,7 @@ def _gone(request: web.Request) -> bool:
 async def _listen(request: web.Request) -> web.Response:
     """Turn a recording into text."""
     language = request.query.get("language", "auto")
+    asyncio.get_running_loop().create_task(brain.warm())
     if language.startswith("quick-"):  # he talks while Jinn talks: one small ear, at once and beside everything else
         study.LAST_USED[0] = time.monotonic()
         audio = _sound(await request.read())
