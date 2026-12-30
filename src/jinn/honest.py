@@ -167,7 +167,7 @@ What was done: {steps}
 What failed: {failed}
 {known}{found}
 Rules: never the same call with the same values again. Nothing that sends, pays or deletes without him. If only he can solve it (a password, a sign-in, a missing device), say so and leave "try" empty. Say honestly when you do not know the cause.
-Answer only with JSON: {{"cause": "the real cause in one plain sentence, in English", "cause_bn": "the same in simple everyday Bangla, as Jinn (জিন) says it of itself with আমি, without technical words", "mistake": "what Jinn itself did wrong, or empty when it was not its fault", "search": "two to six words to look up on the internet when that would settle it, otherwise empty", "try": [{{"tool": "name", "with": {{"parameter": "value"}}, "why": "a few words"}}], "ways": [{{"en": "a way that is left, one short sentence", "bn": "the same in simple Bangla"}}]}}
+Answer only with JSON: {{"cause": "the real cause in one plain sentence, in English", "cause_bn": "the same in simple everyday Bangla, as Jinn (জিন) says it of itself with আমি, without technical words, calling him আপনি", "mistake": "what Jinn itself did wrong, or empty when it was not its fault", "search": "two to six words to look up on the internet when that would settle it, otherwise empty", "try": [{{"tool": "name", "with": {{"parameter": "value"}}, "why": "a few words"}}], "ways": [{{"en": "a way that is left, one short sentence", "bn": "the same in simple Bangla, calling him আপনি"}}]}}
 At most two in "try", the surest first; two or three in "ways"."""
 
 

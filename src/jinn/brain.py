@@ -705,6 +705,8 @@ class Brain:
         if quick is None and not bench and not demanded(text) and (known_way := REFLEX.match(text)) and known_way[0] in TOOLS:
             quick = commands.Quick(known_way[0], known_way[1], _READY.get(known_way[0], ("", "")))  # a brain has done exactly this before
             extra["reflex"] = True
+        if half:
+            quick = None  # the end of his sentence is missing: nothing is started with the beginning
         if quick is None and (nameless := _NAMELESS.match(_nfc(text))) and not self._something_meant(session):
             sends = bool(re.search(_nfc(r"(?i)send|পাঠ|সেন্ড|path"), nameless["bn"] or nameless["en"]))
             reply = (("কী পাঠাব, আর কাকে?" if sends else "কোনটা মুছব? নামটা বলুন।") if language == "bn" else "What shall I send, and to whom?" if sends else "Which one shall I delete? Tell me its name.")

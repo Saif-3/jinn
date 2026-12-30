@@ -73,3 +73,8 @@ def test_it_means_what_lies_open(monkeypatch, tmp_path, home):  # noqa: F811
 def test_half_a_sentence_does_nothing_whatever_the_brain_wants(monkeypatch, tmp_path, home):  # noqa: F811
     models, events, _, _ = talk(monkeypatch, tmp_path, home, [("list_folder", {"folder": "Downloads"}), "ডাউনলোড ফোল্ডারের কী করব?"], [], "ডাউনলোড ফোল্ডারের", spoken=True, half=True)
     assert text_of(events) == "ডাউনলোড ফোল্ডারের কী করব?" and not any(e["type"] == "tool" for e in events)
+
+
+def test_half_a_sentence_starts_no_quick_command(monkeypatch, tmp_path, home):  # noqa: F811
+    models, events, _, _ = talk(monkeypatch, tmp_path, home, ["And then?"], [], "open downloads", spoken=True, half=True)
+    assert text_of(events) == "And then?" and not any(e["type"] == "tool" for e in events)
