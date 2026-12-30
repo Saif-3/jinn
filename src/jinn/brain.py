@@ -188,6 +188,18 @@ _HERE = {
         "parameters": {"type": "object", "properties": {}},
     },
 }
+# In plain talk the online brain gets these, and a door to all the others. All 137 at once cost it a second before its first word,
+# in every answer, also in “how are you” (measured on his laptop on 31 Dec 2026: 0.7 s without them, 1.6 s with them).
+_FOR_TALK = ("web_search", "read_page", "recall", "remember", "forget", "learn_word", "current_time", "weather", "calculate", "system_status", "what_is_on_screen", "find_files", "read_file", "open_file", "my_log",
+             "work_it_out", "ask_book", "research", "set_reminder", "agenda", "open_app", "play_video", "read_code", "think_in_branches")  # fmt: skip
+_MORE_TOOLS = {
+    "type": "function",
+    "function": {
+        "name": "more_tools",
+        "description": "Only a few of your tools stand here. If he wants anything done for which none of these fits (windows, tabs, mouse and keyboard, sending, files, programs, pages, pictures, music, settings, code, n8n, LU and much more), call this first: then all of them are before you. Never say that you cannot do something before you have looked here",
+        "parameters": {"type": "object", "properties": {}},
+    },
+}
 # The small local model reads slowly and is confused by long instructions.
 LOCAL_PROMPT = """You are Jinn (জিন), the assistant that Saif (S-A-I-F) made. He is talking to you now; his word comes first. You run on his Linux laptop. Use a tool when the question is about the laptop, its files, or arithmetic; call it directly. write_file makes missing folders by itself; edit_file changes a file that exists. Do every part of the request, then stop. Say something was done only if a tool did it. Never say that you are only a text assistant: your tools really control this laptop. Anything else he asks (a question, a story, code, a summary, a translation, advice) you simply answer yourself, warmly and briefly, as a friend would speak. "It", "that" and "the last one" mean what you two just talked about. If you do not know a fact, say so. In Bengali always call him আপনি. Start with the answer itself, in plain words without stars or headings."""
 _REPLY_IN = {
@@ -1031,7 +1043,12 @@ class Brain:
                 stream = _just(Call(tool, {}))  # nothing to choose, so save the model's time
             elif online:
                 first = only if only and not used and not nudge else set()
-                stream = _nvidia(messages, key, deep and not first, bool(first) or force or in_a_file and used in ([], ["find_files"]), prefer=prefer, sure=bool(first) or in_a_file and not used, **({"only": first} if first else {}))
+                if not first and picks and picks[0][0] == "talk" and not (work or nudge or force or wish or in_a_file or bench or used or "all_tools" in extra):
+                    likely = tools_for(text)
+                    first, few = {*_FOR_TALK, *(n for n, _ in picks), *(likely if len(likely) < 40 else ())}, True
+                else:
+                    few = False
+                stream = _nvidia(messages, key, deep and not first or deep and few, bool(first) and not few or force or in_a_file and used in ([], ["find_files"]), prefer=prefer, sure=bool(first) and not few or in_a_file and not used, **({"only": first} if first else {}), **({"few": True} if few else {}))
             else:
                 if reminded:
                     messages.append({"role": "user", "content": "Do not describe it. Call the right tool now."})
@@ -1107,6 +1124,9 @@ class Brain:
                 continue
             finally:
                 await stream.aclose()
+            if any(call.name == _MORE_TOOLS["function"]["name"] for call in calls):  # it wants to see all of them
+                extra["all_tools"] = True
+                continue
             if any(call.name == _HERE["function"]["name"] for call in calls):
                 # What this needs was kept on the laptop, so the model there answers with everything in view.
                 online, went_private, must_check, nudge, force = False, True, False, "", False
@@ -1939,13 +1959,13 @@ async def _nvidia(messages: list[dict[str, Any]], key: str, deep: bool, must_che
             await stream.aclose()
 
 
-async def _online(messages: list[dict[str, Any]], key: str, deep: bool, must_check: bool, plain: bool = False, large: bool = False, length: int = 400, prefer: str = "", sure: bool = False, only: set[str] | None = None) -> AsyncIterator[str | Call | None]:
+async def _online(messages: list[dict[str, Any]], key: str, deep: bool, must_check: bool, plain: bool = False, large: bool = False, length: int = 400, prefer: str = "", sure: bool = False, only: set[str] | None = None, few: bool = False) -> AsyncIterator[str | Call | None]:
     """only: nothing but these tools. plain: only words, no tools. sure: a tool must be used, no way around it. large: the question holds a picture, which the large model alone can see."""
     messages = [covered(m) for m in messages]
     payload = {
         "model": ONLINE_MODEL,
         "messages": messages,
-        "tools": [tool.schema() for tool in TOOLS.values() if not only or tool.name in only] + ([] if SETTINGS["share"] else [_HERE]) + ([_NO_TOOL] if must_check and not sure else []),
+        "tools": [tool.schema() for tool in TOOLS.values() if not only or tool.name in only] + ([] if SETTINGS["share"] else [_HERE]) + ([_NO_TOOL] if must_check and not sure else []) + ([_MORE_TOOLS] if few else []),
         "tool_choice": "required" if must_check else "auto",
         "stream": True,
         "temperature": 0.3,

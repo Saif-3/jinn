@@ -622,3 +622,15 @@ def test_notes_with_invented_numbers_are_dropped():
 def test_everything_private_stays_when_he_uses_the_laptop_only(monkeypatch, tmp_path, home):
     models, *_ = talk(monkeypatch, tmp_path, home, [], ["ok"], "my secret plan", offline=True)
     assert not models.sent_online
+
+
+def test_plain_talk_carries_few_tools_and_a_door_to_all(monkeypatch, tmp_path, home):
+    async def picked(_text, count=3):
+        return [("talk", 0.9), ("weather", 0.02)]
+
+    monkeypatch.setattr(brain.chooser, "pick", picked)
+    models, events, _, _ = talk(monkeypatch, tmp_path, home, [("more_tools", {}), "Fine, and you?"], [], "how do you feel about rainy evenings?")
+    first, second = (json.loads(sent)["tools"] for sent in models.sent_online)
+    names = {t["function"]["name"] for t in first}
+    assert len(first) < 35 and "more_tools" in names and "web_search" in names and "window_control" not in names
+    assert "window_control" in {t["function"]["name"] for t in second} and len(second) > 100 and text_of(events) == "Fine, and you?"
