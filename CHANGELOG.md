@@ -1,5 +1,23 @@
 # What changed
 
+## Beta 17, 30 December 2026
+
+- **Windows inside Jinn never lie over each other** (panes.js, dock.js). They share the room, change places, are pulled at every edge, and are moved by word. What is open stands in a dock. The web no longer opens by itself: searching happens unseen.
+- **Buttons and tabs by their true names** (controls.py). Programs tell screen readers what they consist of (AT-SPI on Linux, UI Automation on Windows); the same is asked here. In a hidden desktop with a real Brave: all tabs, buttons and icons in 0.15 seconds instead of 10 to 35 by eye. An icon that had to be found by eye is known by its look the next time. A browser has to be started once with it; Jinn asks.
+- **All of the mouse and keyboard** (mousekeys.py), and **a book of shortcuts** (shortcuts.py) for browsers, YouTube, WhatsApp, mail, editors, files and office, used by itself where that is quicker, looked up when missing and believed when two pages agree.
+- **The truth about its own work** (honest.py). What it says is compared with what the tools reported, before he hears it. After a failure two brains and the internet look for the cause and another way; what helped is kept; the same mistake is stopped before the third time. In a trial with broken tools it had said “I clicked Save” without a click; that is caught now.
+- **The code can be watched while it is written** (scribe.py, scribe.js), in a small window that he can put away while the work goes on.
+- **Every day is kept in pieces** (daybook.py): “what did we do yesterday” is told from the whole day.
+- **It reads its own source** (mirror.py) and explains how it was built.
+- **Files are saved whole or not at all** (keep.py), read back, with the old versions kept.
+- **The small Jinn is not in the way** (bar.py): eight places, a dot, fades, steps aside, is not in the picture when the screen is looked at. Dragged by hand it had never found its corner, because it stands in no list of windows; mended.
+- **A question for permission lies in front of everything**, and afterwards his own window comes back.
+- **Half a sentence is no order.** In voice mode a sentence that breaks off waits for its end; when it stays unclear, Jinn asks.
+- **The voice to text beside a fan** (dictate.js): the end of a sentence was never heard in steady noise.
+- **A new icon:** the orb and its dial as they stand inside Jinn: one light, three arcs in the same colours, on the same night blue. Drawn once more, thicker, for 16 to 32 pixels.
+- Mended on the way: “a program that adds up Documents/bills.csv” had taken the table for the place of the program.
+- Not tried yet: all of this on a real Windows; the real microphone and mouse.
+
 ## Beta 16, 30 December 2026
 
 - **Jinn writes Python and works with it** (craft.py). When no tool does it, Jinn writes a small program, tries it with made-up data, runs it on his files (only to read, in a closed box without internet), corrects itself up to five times, has the result looked at by another brain, and keeps what worked as a tool of its own. The same wish again needs no brain and no internet. In quiet hours it practises on tasks that he could have. The ideas come from smolagents, Voyager and the paper CodeMem; no code was taken.

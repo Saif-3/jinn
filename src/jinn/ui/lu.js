@@ -40,6 +40,7 @@
       const b = h("button", { role: "listitem", dir: "auto", onclick: () => ((pick = x.id), draw(true)) }, h("span", null, x.wish), h("small", null, x.state === "waiting" ? (x.at * 1000 > Date.now() ? at(x.at) : "Next") + (x.repeat ? ", again and again" : "") : x.wants?.length ? "Needs your yes" : STATES[x.state] || x.state));
       return b.classList.toggle("on", x.id === t?.id), (b.dataset.state = x.wants?.length ? "working" : x.last && x.state === "waiting" ? x.last : x.state), b;
     }) : [h("p.none", null, "Nothing yet. Give it something below, or say “LU, …”.")]));
+    now.tasks.length ? list.setAttribute("role", "list") : list.removeAttribute("role"); // an empty list is no list for a screen reader
     one.replaceChildren(...(t ? [h("p.task", { dir: "auto" }, t.wish),
       ...(live ? [h("ol.plan", null, ...now.goal.plan.map((p) => { const li = h("li", { dir: "auto" }, p.step); return li.classList.toggle("done", p.state === "done"), li.classList.toggle("now", p.state === "now"), li; })), h(".steps", null, ...now.goal.log.map((s) => { const p = h("p", null, h("b", null, s.title || s.tool), " ", h("code", { dir: "auto" }, Object.values(s.with).join(", ").slice(0, 160))); return p.classList.add(s.ok ? "good" : "bad"), p; }))] : []),
       ...(t.said && !live ? [h("p.said", { dir: "auto" }, t.said)] : []),
