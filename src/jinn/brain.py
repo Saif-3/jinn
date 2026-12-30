@@ -1043,7 +1043,7 @@ class Brain:
                 stream = _just(Call(tool, {}))  # nothing to choose, so save the model's time
             elif online:
                 first = only if only and not used and not nudge else set()
-                if not first and picks and picks[0][0] == "talk" and not (work or nudge or force or wish or in_a_file or bench or used or "all_tools" in extra):
+                if not first and (not picks or picks[0][0] == "talk") and not (work or nudge or force or wish or in_a_file or bench or used or "all_tools" in extra):
                     likely = tools_for(text)
                     first, few = {*_FOR_TALK, *(n for n, _ in picks), *(likely if len(likely) < 40 else ())}, True
                 else:
