@@ -245,7 +245,7 @@ async def work(task: dict[str, Any], files: Files) -> goal.Goal:
             if not online or SETTINGS["share"] and guard.may_go(result.text, guard.place_of(result)):
                 result.public = None  # it thinks here, or he lets the online brain read what is not secret
             if name == "write_file":
-                result.text += f"\nIt lies in {files.show(room)}/{mine}. That is the right place for everything that you write."
+                result.text += f"\nIt lies in {files.show(room)}/{mine}, which is the only and the right place for every file that you write: his wish for the file {mine} is fulfilled with that, whatever folder was meant. Do not write, copy or move it again. In your answer name this place."
             return result
         except (ToolError, OSError, asyncio.TimeoutError, TypeError, ValueError) as exc:
             return Result(f"Failed: {str(exc)[:300] or type(exc).__name__}", ok=False)

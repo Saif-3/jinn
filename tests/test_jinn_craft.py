@@ -317,3 +317,13 @@ def test_the_order_by_size_is_worked_out_by_the_program(home):
     listed = list_folder(home, "Downloads")
     assert "b.iso (11.4 MB), song.mp3 (2.9 MB), a photo.jpg (879 KB)" in listed.text
     assert "the largest first" in listed.public and "song" not in listed.public
+
+
+@pytest.mark.parametrize("wish", ["Move the file from A to B and delete the old one", "delete all files older than a year", "এই ফাইলটা মুছে দাও"])
+def test_does_not_pretend_to_move_or_delete(home, wish):
+    with pytest.raises(ToolError, match="only reads"):
+        task(home, wish)
+
+
+def test_removing_lines_is_not_deleting_files():
+    assert not craft._TOUCHES.search("remove duplicate lines from the file and delete empty rows")

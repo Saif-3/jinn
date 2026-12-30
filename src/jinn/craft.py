@@ -57,7 +57,7 @@ def check():
     # Makes SMALL data of its own in a temporary folder (two to four lines, round numbers that anybody adds up in his head), calls main with it, and asserts the figures that you worked out by hand. Three to five asserts, one of them for one difficult case that his data really have.
     ...
 ```
-If the wish cannot be done with what is given (a second file is missing, or it needs the internet), answer only: <need>what is missing, one short question to him in his language</need>
+If the wish cannot be done with what is given (a second file is missing, it needs the internet, or his original itself would have to be moved, deleted or changed), answer only: <need>what is missing, one short question to him in his language</need>
 Rules:
 - Python {python}, its standard library, and: {libraries}. Nothing else can be installed.
 - Look at the data as it really is (you see its beginning). Read text as UTF-8 with errors="replace", and expect empty lines, missing values, Bangla letters and digits, and file names with spaces.
@@ -376,6 +376,7 @@ def _main_part(code: str) -> str:
     return "\n".join(line for n, line in enumerate(code.splitlines(), 1) if n not in gone)
 
 
+_TOUCHES = re.compile(_nfc(r"(?i)\b(?:delete|remove|trash|move|rename) (?:the |this |that |my |these |all |old |every |original )*(?:file|files|folder|folders|original|originals|old one)\b|(?:ফাইল|ফোল্ডার)(?:টা|গুলো|টি)? (?:মুছে|ডিলিট|সরিয়ে|সরাও)"))
 _NOTHING = re.compile(_nfc(r"(?i)\bno [\w .*]{1,30} (?:was |were )?found|\bnothing (?:was )?found|not found|পাওয়া যায়নি|নেই।?\s*$|^\W*error"))
 _HALF = {"দেড়": 1.5, "আড়াই": 2.5, "der": 1.5, "arai": 2.5, "adhai": 2.5}
 _ONE = {_nfc(w): n for n, w in enumerate("শূন্য এক দুই তিন চার পাঁচ ছয় সাত আট নয় দশ এগারো বারো".split())}
@@ -594,6 +595,8 @@ def _lay_down(files: Files, made: list[Path], out: Path) -> list[Path]:
 
 async def python_task(files: Files, task: str, data: str = "") -> Result:
     task = " ".join(task.split())[:3000]
+    if _TOUCHES.search(_nfc(task)):  # a copy was made, and “moved” was said (30 Dec 2026)
+        raise ToolError("A program of yours cannot move, rename, delete or change his own files: it only reads them and makes new ones. Use move_file, rename_file, trash_file or edit_file for that")
     inputs = _inputs(files, data)
     private = any(_STAYS in beginning(p, files) for p in inputs)
     out = Path(tempfile.mkdtemp(prefix="jinn-made-"))
@@ -684,7 +687,7 @@ async def practice(ask: Any = None) -> str:
 
 TOOLS["python_task"] = Tool(
     "python_task",
-    "Write a Python program for a task with his files and run it at once, when no other tool does it: counting, adding up and comparing in tables and texts, converting, renaming lists, cutting and joining files, subtitles, pictures in rows, reading PDF, exact calculations over data. It tries itself, is examined and is kept as your own tool for the next time. It only reads his files; what it makes lies in Documents/Jinn/Made. Not for apps, games or websites (write_program) and not for his code projects (code_project)",
+    "Write a Python program for a task with his files and run it at once, when no other tool does it: counting, adding up and comparing in tables and texts, converting, renaming lists, cutting and joining files, subtitles, pictures in rows, reading PDF, exact calculations over data. It tries itself, is examined and is kept as your own tool for the next time. It only reads his files and cannot move, rename, delete or change them; what it makes lies in Documents/Jinn/Made. Not for apps, games or websites (write_program) and not for his code projects (code_project)",
     {"task": "the whole wish in his own words, with every detail", "data": "the files or folders it needs, separated by ; (numbers such as file 2, or paths). Leave out if everything stands in the wish"},
     python_task, "Writing a program and running it", confirm=_question,
 )  # fmt: skip
