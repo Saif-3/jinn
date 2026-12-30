@@ -271,6 +271,10 @@ def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
         if before:
             return f"মনে রাখলাম। আগে জানতাম: “{before}”, এখন সেটা বদলে নিয়েছি।" if bengali else f"I will remember that. Before, I had: “{before}”. I changed it."
         return "ঠিক আছে, মনে রাখলাম।" if bengali else "All right, I will remember that."
+    if call.name == "forget" and result and result.items:
+        return f"ভুলে গেলাম: “{'; '.join(result.items)}”। ফেরত চাইলে বলবেন “ফিরিয়ে আনো”।" if bengali else f"I have forgotten it: “{'; '.join(result.items)}”. Say “bring it back” if you want it again."
+    if call.name == "bring_back" and result and result.items:
+        return f"আবার মনে রাখলাম: “{'; '.join(result.items)}”।" if bengali else f"I remember it again: “{'; '.join(result.items)}”."
     if call.name == "visit" and isinstance(call.arguments, dict):
         from .rooms import ROOMS
 
@@ -283,6 +287,7 @@ def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
 
 _SEVERAL = re.compile(_nfc(r"(?i)তারপর|এরপর|দুই(?:টা|টি|টো)|তিন(?:টা|টি)|চার(?:টা|টি)|\b(?:then|two|three|four|both|each)\b"))
 _LEAK = re.compile(r"^\s*(?:I am|I'm|আমি) (?:Nemotron|নেম[\w\u0980-\u09ff]*)[^.।\n]{0,30}[.।]\s*|^\s*বাংলা(?:য়| ভাষায়)? উত্তর[^।\n]{0,40}(?:অনুমোদিত|দেওয়া হলো|দিচ্ছি)।\s*|\s*\((?:Reply|Answer|Write) in (?:natural )?(?:Bengali|English)[^)]*\)")
+_BACK = re.compile(_nfc(r"(?i)^.{0,60}(?:ফিরিয়ে (?:আনো|দাও)|ফেরত (?:আনো|দাও)|আবার মনে (?:রাখো|করো)|(?:bring|get|take) (?:it|that|this|them)?.{0,30}back|remember (?:it|that|this) again)\W*$"))
 _KEEP_IT = re.compile(_nfc(r"(?i)^\W*(?:please |জিন,? |jinn,? )*(?:remember|note|keep in mind|do ?n['’]?t forget|মনে রেখো|মনে রাখো|মনে রাখুন)(?: that| this)?\s*[:：,]?\s+|[,।.!; ]+(?:please )?(?:(?:এটা|কথাটা|এইটা|eta) )?(?:(?:তুমি )?মনে (?:রাখো|রেখো|রাখবে|রাখবা|রাখুন|রেখে দাও|রাখিও)|mone rakh(?:o|ba|ben|io)|remember (?:that|this|it))\W*$"))
 
 
@@ -422,7 +427,7 @@ _DEMANDS = [
         (r"\bbring back\b.{0,40}\b(?:forgot|forgotten|memory|remembered)\b|(?:ভুলে|মনে|মেমোরি).{0,30}ফিরিয়ে আনো", {"bring_back"}),
         (r"^\W*(?:(?:please|jinn|now|ok|can you) )*(?:do (?:some |a |deep |real |more )*)?re-?search\b(?! (?:paper|center|centre)s?\b)|(?:রিসার্চ|গবেষণা|research) ?কর(?:ো|ে|েন|ুন)", {"research"}),
         (r"\b(?:best|top|strongest|newest|latest|leading)\b.{0,34}\b(?:ai|llm|language|coding|vision|open|image|video) ?models?\b|\b(?:ai|llm)s? models?\b.{0,40}\b(?:best|top|leading|ranking|newest)\b|সেরা (?:এ ?আই|ওপেন|ai).{0,12}মডেল|(?:মডেল|ai)(?:ের)? (?:র‍্যাঙ্কিং|ranking)", {"model_ranking"}),
-        (r"\b(?:free|other) ai(?:s| tools?| apps?| sites?)?\b|(?:ফ্রি|অন্য) (?:এ ?আই|ai)|\bopen (?:freebuff|pinokio|clip ?champ|perchance|duck\.?ai|lm ?studio|whisper ?web|upscayl|meta ai)\b", {"open_helper"}),
+        (r"\b(?:free|other) ai(?:s| tools?| apps?| sites?)?\b|(?:ফ্রি|অন্য) (?:এ ?আই|ai)|\bopen (?:freebuff|pinokio|clip ?champ|perchance|duck\.?ai|lm ?studio|whisper ?web|upscayl|meta ai)\b|(?:কোনটা|কোন (?:সাইট|প্রোগ্রাম|টুল|অ্যাপ)\S*) (?:খুলব|ব্যবহার করব|নেব)|\bwhich (?:one|site|tool|program|app) (?:should|do) i (?:open|use|take)\b", {"open_helper"}),
         (r"\b(?:what|which)(?:['’]?s| is| comes| number| letter| would)?\b.{0,30}\bnext\b.{0,60}(?:\d+\s*[,;]\s*){2}|(?:\d+\s*[,;]\s*){2,}\d*\s*(?:\?|_+|…|\.\.\.)|\b(?:find|see|what is|what['’]?s|detect) (?:the|a) (?:pattern|rule)\b.{0,40}\d|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:কী|কি|বের|খুঁজ|ধর)|(?:এরপর|এর পরে|পরের).{0,14}(?:কত|কী|কি|সংখ্যা)", {"find_pattern"}),
         (r"\blearn (?:a |this |the |my )?(?:new )?(?:pattern|rule)\b|(?:=>|->|→).{1,80}(?:=>|->|→)|(?:প্যাটার্ন|নিয়ম)(?:টা|টি)? (?:শেখ|শিখ)", {"learn_pattern"}),
         (r"\buse (?:the |my )?(?:pattern|rule)\b|\b(?:pattern|rule) \w+ (?:for|on)\b|প্যাটার্ন(?:টা)? (?:ব্যবহার|লাগা)", {"use_pattern"}),
@@ -662,6 +667,8 @@ class Brain:
             quick = commands.match(text, BROWSER.on_shorts) or (commands.match(in_bangla, BROWSER.on_shorts) if in_bangla else None)
         if quick is None and (asked := journal.match(text) or (journal.match(in_bangla) if in_bangla else None)):
             quick = commands.Quick(*asked)
+        if quick is None and _BACK.search(_nfc(text)) and session.turns and (gone := next((r.items for _, _, done in session.turns[-1].work for c, r in done if c.name == "forget" and r.ok and r.items), None)):
+            quick = commands.Quick("bring_back", {"about": gone[0]}, ("", ""))
         if quick is None and (asked := agenda.match(text)):
             quick = commands.Quick(*asked)
         if quick is None and (asked := craft.match(text) or (craft.match(in_bangla) if in_bangla else None) or patterns.match(text) or branches.match(text) or follow.match(text) or coder.match(text)):
@@ -683,6 +690,8 @@ class Brain:
                     reply = agenda.SAID[""][language != "bn"]
                 elif call.name == "python_task" and (told := craft.told(result, language == "bn")):
                     reply = told
+                elif call.name in ("bring_back", "forget"):
+                    reply = _said_ready(call, language == "bn", result)
                 elif call.name == "own_tools" and (told := craft.say(result, language == "bn")):
                     reply = told
                 elif call.name == "lu" and (told := lu.say(result, language == "bn")):

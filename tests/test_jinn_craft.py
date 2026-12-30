@@ -373,3 +373,62 @@ def test_the_limit_of_a_day_is_not_asked_again_and_again():
 
     assert asyncio.run(gemini._rest(Reply("Quota exceeded: requests per day limit. Please retry in 7h25m31.8s."))) == 3600
     assert asyncio.run(gemini._rest(Reply("Quota exceeded: requests per minute. Please retry in 20s."))) == 90
+
+
+@pytest.mark.parametrize(
+    "said_, tool, where",
+    [("Downloads-এ jog নামে ফাইল বানাও", "write_file", "Downloads/jog.txt"), ("create a file called jog in Downloads", "write_file", "Downloads/jog.txt"), ("Documents-এ Shop নামে একটা ফোল্ডার বানাও", "create_folder", "Documents/Shop"),
+     ("make a new folder called Old bills in my Documents", "create_folder", "Documents/Old bills"), ("ডাউনলোডসে jog নামে ফাইল বানাও", "write_file", "Downloads/jog.txt"), ("create a file called todo.md", "write_file", "Documents/todo.md")],
+)  # fmt: skip
+def test_a_file_is_not_a_folder(said_, tool, where):
+    from jinn import direct
+
+    found = direct.match(said_)
+    assert found and found[0] == tool and (not where or next(iter(found[1].values())) == where), found
+
+
+@pytest.mark.parametrize("said_", ["create a file called notes with my shopping list", "make a website called jog", "open the file called jog", "create a file about physics"])
+def test_more_than_an_empty_file_goes_to_the_brain(said_):
+    from jinn import direct
+
+    assert not direct.match(said_) or direct.match(said_)[0] not in ("write_file", "create_folder")
+
+
+def test_the_newer_day_takes_the_place_of_the_older(tmp_path):
+    from jinn.memory import Memory
+
+    m = Memory(tmp_path)
+    m.add("Saif's exam on 12 January")
+    assert m.add("Saif's exam on 20 January") == "Saif's exam on 12 January"
+    assert not m.add("Saif's wedding on 3 March") and len(m.facts()) == 2
+
+
+def test_what_the_run_through_the_sheet_found(tmp_path, monkeypatch):
+    from jinn import agenda, patterns
+
+    assert agenda.series("রাত ৯টা থেকে ৫ মিনিট পর পর ৫টা অ্যালার্ম দাও")[2] == "রাত 9টা অ্যালার্ম দাও"  # “থেকে” had become the name of all five
+    assert agenda.series("from 9 pm every 5 minutes 3 alarms")[:2] == (3, 300.0)
+    assert "ঘুম থেকে" in agenda.series("সকাল ৭টা থেকে ১০ মিনিট পর পর ৩টা অ্যালার্ম দাও ঘুম থেকে ওঠার জন্য")[2]
+    monkeypatch.setattr(patterns, "_book", lambda: {"names": {}})
+    assert patterns.match("use the pattern names for Saif Rahman") == ("use_pattern", {"name": "names", "things": "Saif Rahman"}, ("", ""))
+    assert patterns.match("use the pattern other for Saif Rahman") is None
+    assert demanded("ভিডিও কাটব, কোনটা খুলব?") == {"open_helper"}
+
+
+def test_every_quick_way_gives_its_tool_all_that_it_needs():
+    """“LU, …” and “your own tools” were understood, and then failed with “Missing: when” and “Missing: name”."""
+    from jinn import commands, direct, lu
+    from jinn.tools import TOOLS
+
+    said_ = ["LU, find the best free video editors for Linux and write a comparison", "Install Locally Uncensored", "Open Locally Uncensored", "LU, stop", "তোমার নিজের টুলগুলো দেখাও", "ask me before everything", "open settings", "ব্যাকলগ দেখাও", "is n8n running", "computer info", "close the active window", "Calculator কি খোলা?"]
+    hit = 0
+    for one in said_:
+        for way in (lu.match, craft.match, direct.match, commands.match):
+            if found := way(one):
+                name, values = (found.tool, found.values) if hasattr(found, "tool") else found[:2]
+                TOOLS[name].arguments(values)
+                hit += 1
+                break
+    assert hit >= 9
+    with pytest.raises(ToolError):
+        TOOLS["hand_control"].arguments({})

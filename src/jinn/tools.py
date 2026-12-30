@@ -220,7 +220,10 @@ class Tool:
         for name, others in _ALSO_CALLED.items():  # models mix up these names
             if name in self.params and name not in given and (other := next((o for o in others if o in given and o not in self.params), "")):
                 given = given | {name: given[other]}
-        missing = [k for k, v in self.params.items() if "(optional" not in v and not str(given.get(k, "")).strip()]
+        # What the function itself has an answer for is not missing: “LU, …” failed each time with “Missing: when” (found on
+        # 30 Dec 2026). A switch is the exception: whether on or off has to be said.
+        known = {k for k, p in inspect.signature(self.run).parameters.items() if p.default is not inspect.Parameter.empty and k != "state"}
+        missing = [k for k, v in self.params.items() if "(optional" not in v and k not in known and not str(given.get(k, "")).strip()]
         if missing:
             raise ToolError(f"Missing: {', '.join(missing)}")
         return {k: str(given[k]) for k in self.params if given.get(k) is not None}

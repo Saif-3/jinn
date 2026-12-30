@@ -506,6 +506,7 @@ _KINDWORD = r"(?:alarms?|reminders?|timers?|অ্যালার্ম\S*|এ�
 _SERIES = [
     rf"(?P<n>{_N})(?:টা|টি|ta|ti)? (?:\w+ )?{_KINDWORD}.*?(?:spaced|every|each|apart|gap(?: of)?|interval(?: of)?|with) (?:by |of |out by |out )*(?P<m>{_N})[ -]?(?P<u>{_UNIT})(?: (?:apart|gap|interval|each|between(?: them)?))?",
     rf"(?P<n>{_N})(?:টা|টি|ta|ti)? (?:\w+ )?{_KINDWORD}.*?(?P<m>{_N}) ?(?P<u>{_UNIT})(?: (?:apart|gap|interval|between them)|\S* (?:পর ?পর|অন্তর|ব্যবধানে|por ?por))",
+    rf"(?:every|each) (?P<m>{_N}) ?(?P<u>{_UNIT})\S*,? (?:set |for |make |give me )*(?P<n>{_N}) {_KINDWORD}",
     rf"(?P<m>{_N}) ?(?P<u>{_UNIT})\S* (?:পর ?পর|অন্তর|ব্যবধানে|por ?por|apart).*?(?P<n>{_N})(?:টা|টি| ta|ta|ti)? {_KINDWORD}",
 ]
 
@@ -519,7 +520,7 @@ def series(text: str) -> tuple[int, float, str] | None:
             rest = said[:a] + " " + said[b:]
             n0, n1 = m.span("n")
             rest = rest[:n0] + " " + rest[n1:] if n0 < a else rest[: n0 - (b - a) + 1] + " " + rest[n1 - (b - a) + 1 :]
-            return n, step, " ".join(re.sub(_nfc(r"(?i)\b(?:spaced|apart|gap|interval|intervals|between them|every|each|out by)\b|পর ?পর|অন্তর|ব্যবধানে|\bpor ?por\b|(?<= )টা(?= )"), " ", rest).split())
+            return n, step, " ".join(re.sub(_nfc(r"(?i)\b(?:spaced|apart|gap|interval|intervals|between them|every|each|out by)\b|পর ?পর|অন্তর|ব্যবধানে|\bpor ?por\b|(?<= )টা(?= )|(?<!ঘুম )(?<!\S)থেকে(?: শুরু(?: করে)?)?(?!\S)|\b(?:from|starting(?: at| from)?)\b(?= \d)"), " ", rest).split())
     return None
 
 

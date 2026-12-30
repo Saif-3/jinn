@@ -74,6 +74,8 @@ def clash(new: str, old: str) -> bool:
     left, right = (w - figures(w) - _MOVES for w in (one, two))
     if figures(one) and figures(two) and figures(one) != figures(two) and len(left) >= 2 and len(right) >= 2 and (left <= right or right <= left):
         return True
+    if left and left == right and figures(one) and figures(two) and figures(one) != figures(two) and (figures(one) | figures(two)) & set(_MONTHS):
+        return True  # “exam on 12 January”, then “exam on 20 January”: one word and a day
     opposite = bool(_NOT.search(new)) != bool(_NOT.search(old)) or bool(re.search(r"(?i)\balways\b", new)) != bool(re.search(r"(?i)\balways\b", old)) and bool(re.search(r"(?i)\bnever\b", new + old))
     plain = lambda w: w - {"not", "never", "always", "don", "doesn", "না", "নেই", "কখনো", "সবসময়"}  # noqa: E731
     one, two = plain(one), plain(two)

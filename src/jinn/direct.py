@@ -244,6 +244,31 @@ _N8N_START = _R(r"(?:start|run|turn on|launch) (?:the |my |local )?n8n|n8n(?:ট
 _N8N_LIST = _R(r"(?:show|list|what|which)(?: me)?(?: are)?(?: all)?(?: the| my)? (?:n8n )?workflows?(?: (?:are |do i have )?in (?:my )?n8n| do i have)?|n8n(?:-?এ|ে)? (?:কী কী|কি কি|কোন কোন) (?:ওয়ার্কফ্লো )?আছে")
 
 
+_NEW = [
+    re.compile(_nfc(r"(?i)^\W*(?:(?P<where>[\w\u0980-\u09ff /.~-]{2,60}?)(?:-?(?:এ|তে|য়|য়|র মধ্যে|এর মধ্যে|er moddhe)| ফোল্ডারে) )?(?P<name>[\w\u0980-\u09ff. -]{1,50}?) (?:নামে|নামের|name)(?: একটা| একটি| ekta)?(?: নতুন| খালি)? (?P<kind>ফাইল|ফোল্ডার|file|folder) (?:বানাও|বানান|তৈরি করো|তৈরি করুন|খোলো|banao|toiri koro)\W*$")),
+    re.compile(r"(?i)^\W*(?:please )?(?:create|make) (?:a |an |me a )?(?:new |empty )?(?P<kind>file|folder) (?:called|named|with the name) [“\"']?(?P<name>[\w\u0980-\u09ff. -]{1,50}?)[”\"']?(?: (?:in|inside|on) (?:my |the )?(?P<where>[\w\u0980-\u09ff /.~-]{2,60}?)(?: folder)?)?\W*$"),
+]
+_PLACES = {_nfc(k): v for k, v in {"ডাউনলোডস": "Downloads", "ডাউনলোড": "Downloads", "ডকুমেন্টস": "Documents", "ডকুমেন্ট": "Documents", "ডেস্কটপ": "Desktop", "পিকচারস": "Pictures", "ভিডিওস": "Videos"}.items()}
+
+
+def _new_thing(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
+    """“Make a file called jog in Downloads”. The online brain made a folder of it (30 Dec 2026)."""
+    said = re.sub(rf"^(?:আমার )?({'|'.join(sorted(_PLACES, key=len, reverse=True))})(?:ে|-?এ|তে)(?= )", r"\1-এ", _nfc(text).strip())
+    if len(said) > 160 or "\n" in said or re.search(_nfc(r"(?i)\b(?:with|containing|and|then|that)\b|আর |তারপর|লেখা|যাতে"), said):
+        return None  # there is more to it than an empty one
+    if not (m := next((m for rule in _NEW if (m := rule.match(said))), None)):
+        return None
+    name, where = m["name"].strip(" ."), (m["where"] or "").strip()
+    where = _PLACES.get(where, where)
+    if not name or re.fullmatch(_nfc(r"(?i)(?:এই|ওই|একটা|this|that|the same)"), name):
+        return None
+    folder = m["kind"].lower() in ("folder", "ফোল্ডার")
+    if not folder and not re.search(r"\.\w{1,5}$", name):
+        name += ".txt"
+    path = f"{where}/{name}" if where else name if folder else f"Documents/{name}"
+    return ("create_folder", {"folder": path}, ("ফোল্ডারটা বানিয়েছি।", "The folder is made.")) if folder else ("write_file", {"file": path, "content": ""}, (f"ফাইলটা বানিয়েছি: {path}", f"The file is made: {path}"))
+
+
 def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     said = re.sub(r"[.!?।,;:“”\"]+", " ", _nfc(text).replace("’", "'"))
     said = " ".join(said.split()).strip()
@@ -256,6 +281,8 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
         return "visit", {"place": "home"}, ("বড় হয়ে গেলাম।", "I am large again.")
     if _MEMORY_PAGE.fullmatch(said):
         return "visit", {"place": "settings: Memory"}, ("সেটিংসের মেমোরি পাতা খুলেছি।", "The memory page of the settings.")
+    if made := _new_thing(text):
+        return made
     for rule, name, value in _SET:
         if rule.fullmatch(said):
             return "own_setting", {"name": name, "value": value}, nothing

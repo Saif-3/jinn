@@ -1680,6 +1680,11 @@
   async function explain(sense) {
     const now = await fetch("/api/senses").then((r) => r.json()).catch(() => null), camera = sense === "camera", mouth_ = sense === "mouth", off = now?.[sense], missing = (camera ? now?.hands : mouth_ ? now?.voice : now?.ears) || [];
     if (!off && !missing.length) return false;
+    if (mouth_ && !off) { // said once: it came over the settings that he had just opened, after every answer (30 Dec 2026)
+      if (explain.told) return true;
+      explain.told = true;
+      if (sheetKind && sheetKind !== "note") return true;
+    }
     const name = camera ? "camera" : "microphone";
     openSheet("sense", h(".head", null, h("span", { role: "heading", "aria-level": "2" }, off ? `Windows keeps the ${name} shut` : camera ? "My eyes for hands are not here yet" : mouth_ ? "My voice is not here yet" : "My ears are not here yet"), round("close", "Close", closeSheet)),
       off ? h("p.tip", null, off) : h("p.tip", null, `Still to be fetched: ${missing.join(", ")}. Until then ${camera ? "I cannot see your hands" : mouth_ ? "I can only write my answers" : "I cannot understand your voice"}.`),

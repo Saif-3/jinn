@@ -446,8 +446,13 @@ _ASKS = re.compile(
 )
 
 
+_USES = re.compile(_nfc(r"(?is)\W*(?:please )?(?:use|apply) (?:the |my )?(?:pattern (?P<a>[\w“”\"' -]{1,40}?)) (?:for|on|to|with)\s*:?\s+(?P<x>.+)|\W*(?P<b>[\w“”\"' -]{1,40}?) প্যাটার্ন(?:টা)? (?:দিয়ে|ব্যবহার করো|বসাও)\s*:?\s*(?P<y>.+)"))
+
+
 def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """“2, 4, 8, 16, ?”: the rule is found here in a moment, and no model is needed for it."""
+    if (m := _USES.fullmatch(_nfc(said).strip())) and (name := next((k for k in _book() if _nfc(k).casefold() == (m["a"] or m["b"]).strip(" “”\"'").casefold()), "")):
+        return "use_pattern", {"name": name, "things": (m["x"] or m["y"]).strip(" .।")}, ("", "")
     found = _ASKS.fullmatch(_nfc(said))
     if not found or not re.search(r"(?i)next|pattern|rule|complete|\?|_|…|\.\.\.|পর|প্যাটার্ন", said):
         return None
