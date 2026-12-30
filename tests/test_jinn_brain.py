@@ -260,7 +260,7 @@ def test_offline_mode_never_calls_nvidia(monkeypatch, tmp_path, home):
 @pytest.mark.parametrize("status", [429, 500, 401])
 def test_falls_back_to_local(monkeypatch, tmp_path, home, status):
     models, events, _, _ = talk(monkeypatch, tmp_path, home, [status], ["local answer"], "hello")
-    assert text_of(events) == "local answer" and events[0]["type"] == "fallback" and events[-1]["online"] is False
+    assert text_of(events) == "local answer" and next(e for e in events if e["type"] != "mood")["type"] == "fallback" and events[-1]["online"] is False
 
 
 def test_bad_tool_calls_are_told_to_the_model(monkeypatch, tmp_path, home):

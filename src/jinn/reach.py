@@ -265,7 +265,32 @@ def _download_name(reply: aiohttp.ClientResponse) -> str:
 _WEB_TIME = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=60)
 
 
-async def _download_question(files: Files, url: str) -> tuple[str, str]:
+_HOMES = {
+    "Pictures": (r"jpe?g|png|gif|webp|bmp|svg|heic|avif|tiff?", r"\bpictures?\b|\bphotos?\b|পিকচারস?|ছবির ফোল্ডার"),
+    "Music": (r"mp3|flac|ogg|opus|m4a|wav|aac", r"\bmusic\b|মিউজিক|গানের ফোল্ডার"),
+    "Videos": (r"mp4|mkv|webm|avi|mov|m4v", r"\bvideos?\b|ভিডিওস?"),
+    "Documents": (r"(?!)", r"\bdocuments?\b|ডকুমেন্টস?"),
+    "Desktop": (r"(?!)", r"\bdesktop\b|ডেস্কটপ"),
+}
+
+
+def home_for(files: Files, name: str, folder: str = "") -> Path:
+    """Where a download belongs: the place he names, else by what it is, else Downloads."""
+    if folder.strip():
+        named = files.path(folder.strip(), must_exist=False)
+        if named.is_dir():
+            return named
+    said, ending = unicodedata.normalize("NFC", files.asked).casefold(), name.rsplit(".", 1)[-1].casefold()
+    for place_, (_, words) in _HOMES.items():
+        if re.search(rf"(?:{unicodedata.normalize('NFC', words)})(?:\S{{0,3}})? ?(?:folder|ফোল্ডার\S*)?.{{0,12}}(?:e |te |এ |তে |ে |-এ|ফোল্ডারে|রাখো|rakho)|\b(?:to|in|into) (?:my |the )?(?:{words})", f"{said} ") and (files.home / place_).is_dir():
+            return files.home / place_
+    for place_, (endings, _) in _HOMES.items():
+        if re.fullmatch(endings, ending) and (files.home / place_).is_dir():
+            return files.home / place_
+    return files.path("Downloads", must_exist=False)
+
+
+async def _download_question(files: Files, url: str, folder: str = "") -> tuple[str, str]:
     try:
         async with aiohttp.ClientSession(timeout=_WEB_TIME, headers=AGENT) as http:
             reply = await _open_download(http, url)
@@ -273,16 +298,19 @@ async def _download_question(files: Files, url: str) -> tuple[str, str]:
             reply.close()
     except (aiohttp.ClientError, asyncio.TimeoutError):
         raise ToolError("The download address did not answer") from None
-    return "Download this file?", f"{name}\n{_size(size) if size else 'size unknown'} · from {host}\n→ ~/Downloads"
+    return "Download this file?", f"{name}\n{_size(size) if size else 'size unknown'} · from {host}\n→ {files.show(home_for(files, name, folder))}"
 
 
-async def download_file(files: Files, url: str) -> Result:
-    folder = files.path("Downloads")
+async def download_file(files: Files, url: str, folder: str = "") -> Result:
+    from .tools import TELL
+
+    tell, wanted = TELL.get(), folder
     try:
         async with aiohttp.ClientSession(timeout=_WEB_TIME, headers=AGENT) as http:
             reply = await _open_download(http, url)
             async with reply:
                 name = _download_name(reply)
+                folder = home_for(files, name, wanted)
                 stem, dot, ending = name.partition(".")
                 target, number = folder / name, 1
                 while target.exists():
@@ -290,7 +318,8 @@ async def download_file(files: Files, url: str) -> Result:
                     target = folder / f"{stem} ({number}){dot}{ending}"
                 if (reply.content_length or 0) > MAX_DOWNLOAD:
                     raise ToolError("That file is larger than 4 GB")
-                part, size = target.with_name(target.name + ".part"), 0
+                part, size, whole, began, told = target.with_name(target.name + ".part"), 0, reply.content_length or 0, time.monotonic(), 0.0
+                at = "/".join(folder.relative_to(files.home).parts[:2]) if files.home in folder.parents else "Downloads"
                 try:
                     with part.open("xb") as handle:
                         async for piece in reply.content.iter_chunked(1 << 18):
@@ -298,6 +327,10 @@ async def download_file(files: Files, url: str) -> Result:
                             if size > MAX_DOWNLOAD:
                                 raise ToolError("That file is larger than 4 GB")
                             await asyncio.to_thread(handle.write, piece)
+                            if tell and (now := time.monotonic()) - told > 0.25:  # the real share, for the thing on the water and the line that says what goes on
+                                told = now
+                                pace = size / max(0.2, now - began)
+                                await tell(f"Downloading {target.name}", part=round(size / whole, 4) if whole else None, much=f"{_size(size)} of {_size(whole)}" if whole else _size(size), left=round((whole - size) / pace) if whole else None, file=target.name, kind=target.suffix.lstrip(".").lower() or "file", at=at)
                     part.rename(target)
                 finally:
                     part.unlink(missing_ok=True)
@@ -1189,7 +1222,7 @@ async def recall(files: Files, about: str) -> Result:
 for tool in (
     Tool("web_search", "Search the internet in the background, for an answer that you need: the whole web, Wikipedia, projects on GitHub (say github in the query), or today's news. He sees no page" if not _search_key() else "Search the internet", {"query": "what to look for"}, web_search, "Searching the web"),
     Tool("read_page", "Read a public web page in the background, for its text and links, without showing it", {"url": "address"}, read_page, "Reading the page"),
-    Tool("download_file", "Download a file from the internet to Downloads. Needs the direct address of the file; find it with read_page", {"url": "direct address of the file"}, download_file, "Downloading", _download_question),
+    Tool("download_file", "Download a file from the internet: a document, song, video, picture or program. It goes to the folder he names, else pictures to Pictures, music to Music, videos to Videos and the rest to Downloads. Needs the direct address of the file; find it with read_page", {"url": "direct address of the file", "folder": "Documents, Downloads, Music and so on, only when he named one (optional)"}, download_file, "Downloading", _download_question),
     Tool("open_website", "Open a web address in Jinn's browser window, where Saif sees it, only to look at it. To do something there in his own account (write, compose, press, fill in) use work_on_screen or send_message at once instead. To search, use search_in_browser", {"url": "address", "where": "“his” for a new tab in his own browser, otherwise leave out (optional)"}, open_website, "Opening the website"),
     Tool("look_at_page", "Read what is now in Jinn's browser window, with its links, buttons and fields by number", {}, look_at_page, "Reading the page"),
     Tool("click_on_page", "Click a link or button in Jinn's browser window", {"element": "number from the last page"}, click_on_page, "Clicking", _click_question),

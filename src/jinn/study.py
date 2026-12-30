@@ -157,9 +157,12 @@ def growth() -> dict[str, Any]:
         fields[note.get("field", "other")] = fields.get(note.get("field", "other"), 0) + 1
     newest = NOTES.notes[-700:]
     place = {note["id"]: i for i, note in enumerate(newest)}
+    from . import proof
+
+    helped = {place[k]: v for k, v in proof.used().items() if k in place}
     pairs = [[i, place[to]] for i, note in enumerate(newest) for to in note.get("links", []) if to in place]
     return {
-        "notes": len(NOTES.notes), "links": sum(len(note.get("links", [])) for note in NOTES.notes), "nodes": [n.get("field", "other") for n in newest], "pairs": pairs, "times": [n.get("time", 0) // 60 for n in newest], "goal": GOAL, "level": min(1.0, len(NOTES.notes) / GOAL), "fields": fields, "answers": record["answers"], "dropped": record["dropped"],
+        "notes": len(NOTES.notes), "links": sum(len(note.get("links", [])) for note in NOTES.notes), "nodes": [n.get("field", "other") for n in newest], "used": [[i, v["n"], v["last"]] for i, v in helped.items()], "pairs": pairs, "times": [n.get("time", 0) // 60 for n in newest], "goal": GOAL, "level": min(1.0, len(NOTES.notes) / GOAL), "fields": fields, "answers": record["answers"], "dropped": record["dropped"],
         "exams": record["exams"][-12:], "studying": _busy[0], "waits": waits(), "latest": [n["text"][:110] for n in NOTES.notes[-3:]][::-1],
         "today": today(), "his": rehearse.shown(), "school": school.shown(set()), "voices": sum(1 for _ in VOICES.glob("*.wav")) if VOICES.is_dir() else 0,
     }  # fmt: skip
@@ -214,7 +217,14 @@ def report(days: int = 14) -> dict[str, Any]:
     for _, one in kept:
         one["lessons"] = one["lessons"][-60:][::-1]
         one["exams"].sort(key=lambda e: e["time"])
-    return {"days": [{"day": name, **one} for name, one in kept], "notes": len(NOTES.notes), "dropped": _record().get("dropped", 0), "now": _busy[0], "waits": waits()}
+    from . import proof
+
+    done = proof.days(days)
+    for name in done:  # a day on which it worked for him and studied nothing is a day too
+        if name not in book:
+            kept.append((name, day(time.mktime(time.strptime(name, "%Y-%m-%d")) + 43200)))
+    kept = sorted(kept, reverse=True)[:days]
+    return {"days": [{"day": name, **one, "work": done.get(name)} for name, one in kept], "live": proof.shown(), "notes": len(NOTES.notes), "dropped": _record().get("dropped", 0), "now": _busy[0], "waits": waits()}
 
 
 def told(bengali: bool) -> str:
@@ -584,8 +594,10 @@ async def _for_him(record: dict) -> str:
         _busy[0] = "what you taught it last"
         if said := await apprentice.step():
             return said
-    from . import mentor
+    from . import mentor, proof
 
+    if said := await proof.step():  # what he said to Live has to work without the internet too
+        return said
     if said := await mentor.step():  # what the master advised to learn is examined here; he himself is not asked
         return said
     if rehearse.due():

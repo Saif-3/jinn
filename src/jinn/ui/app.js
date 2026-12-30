@@ -587,6 +587,7 @@
       progress(event) {
         const line = rows[event.id];
         if (line) line.children[1].textContent = `${event.title}…`;
+        if (event.part !== undefined) window.jinn.flow?.part(event);
         if (event.visit) visit(event.visit);
         if (event.code) rooms.scribe.see(event.code, event.title);
       },
@@ -613,7 +614,7 @@
           if (question?.card === card) question = null;
           openCard = null;
           closeSheet();
-          scene.mark("ask", false);
+          scene.mark("ask", false), window.jinn.doing.asks(false);
           dial.asks(false);
           stage.step.ask(false);
           sound(allow ? "yes" : "no");
@@ -634,7 +635,7 @@
         reply.steps.querySelectorAll(".st.go").forEach((mark) => (mark.className = "st no"));
         if (openCard) (openCard = null), sheetKind === "ask" && closeSheet();
         question = null;
-        scene.mark("ask", false);
+        scene.mark("ask", false), window.jinn.doing.asks(false);
         dial.asks(false);
         scene.mark("shield", false);
       },
@@ -1617,6 +1618,16 @@
     }
     return [h(".chapters", null, ...out)];
   }
+  /** What became of the work of that day, and what Live taught: counted from the log. */
+  function worked_(work, live, days) {
+    const all = days.filter((d) => d.work).slice(0, 14).reverse(), most = Math.max(1, ...all.map((d) => d.work.done + d.work.failed)), n = (v, word, tone = "") => h(`.count${tone ? `.${tone}` : ""}`, null, h("b", null, (v || 0).toLocaleString("en")), h("span", null, word));
+    const sum = work && work.done + work.failed;
+    return h("section.worked", null, h("h3", null, "What it did for you"),
+      work ? h(".counts", null, n(work.done, "went well"), n(work.failed, "went wrong", "bad"), n(work.quick, "without any brain"), n(work.live, "learned from Live"), n(work.proven, "proven offline", "good"), n(work.helped, "answers helped by its own notes")) : h("p", null, "Nothing was asked on this day."),
+      all.length > 1 ? h(".course", { role: "img", "aria-label": all.map((d) => `${d.day}: ${d.work.done} well, ${d.work.failed} wrong`).join("; ") }, ...all.map((d) => h("i", { "data-tip": `${new Date(`${d.day}T12:00`).toLocaleDateString("en", { day: "numeric", month: "short" })}|${d.work.done} went well, ${d.work.failed} went wrong` }, h("u", { style: `height:${(100 * d.work.failed) / most}%` }), h("s", { style: `height:${(100 * d.work.done) / most}%` })))) : "",
+      sum && work.wrong.length ? h("details", null, h("summary", null, "What went wrong, and whether another way was found"), ...work.wrong.map((w) => h("p", { dir: "auto", "data-good": String(w.mended) }, w.asked, h("small", null, w.mended ? "Another way was found" : w.why === "tool failed" ? "Still open: a step failed" : w.why === "he asked again" ? "Still open: you asked again" : "Still open")))) : "",
+      live?.live ? h("details", null, h("summary", null, `From Live: ${live.live} sentences of yours, ${live.quick + live.brain} of them work without the internet now`), ...live.lately.map((l) => h("p", { dir: "auto", "data-good": String(Boolean(l.way)) }, l.he, h("small", null, l.way === "quick" ? "Known at once, offline" : l.way === "brain" ? "Understood by the brain on this laptop" : "Not proven yet")))) : "");
+  }
   async function showReport(which = 0) {
     if (which === 0 && !paper.hidden && paper.dataset.is === "report") return void (paper.hidden = true);
     paper.dataset.is = "report";
@@ -1629,6 +1640,7 @@
     showPaper("What Jinn has learned",
       h("p.now", null, h("i", { "data-on": String(Boolean(told.now)) }), told.now ? `Learning now: ${told.now}` : `Not learning at this moment. ${told.waits}.`, h("button.btn.sec.sm", { onclick: () => learnNow() }, told.now ? "Stop" : "Learn now")),
       h(".days", { role: "group", "aria-label": "Day" }, ...told.days.map((d, i) => h("button", { "aria-pressed": String(i === which), onclick: () => showReport(i || -0.5) }, date(d.day), h("small", null, `${d.notes} notes`)))),
+      worked_(one.work, told.live, told.days),
       h(".two", null,
         h("section", null, h("h3", null, "Read and kept"), h("p", null, h("b.big", null, one.notes.toLocaleString("en")), " new notes. Every note is checked against its source before it is kept."), h(".bars", null, ...Object.entries(one.fields).sort((a, b) => b[1] - a[1]).map(([name, n]) => h(".bar", null, h("span", null, name), h("i", { style: `width:${(100 * n) / Math.max(...Object.values(one.fields))}%` }), h("em", null, n))))),
         h("section", null, h("h3", null, "The models teach each other"), one.passed + one.failed ? h("p", null, h("b.big", null, one.passed), ` lessons passed the test, ${one.failed} did not help and were thrown away.`) : h("p", null, "No lessons on this day."), h(".lessons", null, ...one.lessons.map((l) => h("p", { "data-good": String(l.good) }, h("time", null, time(l.time * 1000)), l.said))))),
@@ -2094,6 +2106,8 @@
     current.rows = [mine, reply.node];
     const steps = makeSteps(reply);
     setState(chosen().id === "deep" ? "hard" : "normal", "Thinking");
+    window.jinn.doing.begin(text);
+    current.abort.signal.addEventListener("abort", () => (window.jinn.doing.end(), window.jinn.feel.search()));
     if (voiceOn && !live) current.speaker = makeSpeaker(() => {
       if (current.speaker?.soft) return; // that was only "let me think"
       current.answered = true;
@@ -2128,7 +2142,10 @@
         if (event.type === "alive") continue;
         if (event.type === "delta" && !answer && goes) window.jinn.city?.online("in");
         if (event.type === "done" || event.type === "error" || event.type === "tool") home();
-        if (event.type === "delta") {
+        if (event.type === "mood") {
+          window.jinn.feel.set(event.name, event.strong);
+        } else if (event.type === "delta") {
+          if (!answer) window.jinn.doing.think("Writing the answer");
           if (maybeMusic && current.speaker && !answer && (await music.now()).playing) {
             current.speaker.stop(); // he is listening to the song, so the answer is only written
             current.speaker = null;
@@ -2141,6 +2158,7 @@
           current.speaker?.add(event.text);
         } else if (event.type === "done") {
           finished = true;
+          window.jinn.doing.end(), window.jinn.feel.search();
           current.turn = event.turn;
           // Live is told every answer and says it itself. Only when nothing may go online is it kept from Live, and then this computer says it.
           if (live && voiceOn && settings.share !== true && !event.online && answer.trim() && !maybeMusic) (current.speaker = makeSpeaker(() => run === current && setState("speak", "Speaking"))), current.speaker.add(answer);
@@ -2158,29 +2176,33 @@
           if (["search_in_browser", "open_website", "click_on_page", "media_control", "play_video"].includes(event.name)) maybeMusic = true;
           if (event.name === "watch_screen") setTimeout(lookAlong, 1500);
           setState("tool", event.label);
+          window.jinn.doing.tool(event), window.jinn.feel.search(event.name);
           steps.start(event);
         } else if (event.type === "scan") {
-          stage.scan(event);
+          stage.scan(event), window.jinn.doing.scan(event);
         } else if (event.type === "goal") {
           if (!small()) window.jinn.goal.show(event);
           if (event.say) setState("tool", event.say);
         } else if (event.type === "progress") {
-          steps.progress(event);
+          steps.progress(event), window.jinn.doing.progress(event);
         } else if (event.type === "unseen") {
-          steps.unseen(event);
+          steps.unseen(event), window.jinn.feel.set("sorry");
         } else if (event.type === "result") {
           steps.end(event);
+          window.jinn.feel.search("", event.ok), event.ok || event.title === "Not allowed" || window.jinn.feel.set("sorry");
+          window.jinn.doing.result(event);
           setState("normal", "Thinking");
         } else if (event.type === "confirm") {
           setState("listen", "Your answer?");
+          window.jinn.doing.asks(true);
           steps.ask(event);
         } else if (event.type === "preparing") {
           setState("tool", event.label);
         } else if (event.type === "thinking") {
-          setState("hard", "Thinking deeply");
+          setState("hard", "Thinking deeply"), window.jinn.doing.think("Thinking deeply");
         } else if (event.type === "private") {
           home();
-          setState("normal", "Private, thinking on this PC");
+          setState("normal", "Private, thinking on this PC"), window.jinn.doing.think("Private, thinking on this PC");
           scene.mark("shield", true);
         } else if (event.type === "fallback") {
           answer = answer.slice(0, event.keep);
@@ -2211,7 +2233,7 @@
       reply.write(`${answer ? `${answer}\n\n` : ""}${problem.message}.`.replace("..", "."));
       reply.tell(h("button.btn.sec.sm", { onclick: () => run || send(text) }, "Try again"));
       run = null;
-      setState("error", "That did not work");
+      setState("error", "That did not work"), window.jinn.doing.end(false), window.jinn.feel.search(), window.jinn.feel.set("sorry");
       idleTimer = setTimeout(rest, talk ? 1500 : 4000);
       refresh();
       return;
@@ -2263,7 +2285,8 @@
         const held = live.held.splice(0);
         held.forEach((chunk) => pour(live, chunk));
         if (held.length && live.tail <= 0) line.send(JSON.stringify({ do: "pause" }));
-      } else if (now.type === "again") live.ready = false;
+      } else if (now.type === "mood") window.jinn.feel.set(now.name, now.strong);
+      else if (now.type === "again") live.ready = false;
       else if (now.type === "end") over(now.why.replace(/[.?]$/, "")), (live.ended = true), line.close();
       else if (now.type === "hush") hush(), (live.own = null);
       else if (now.type === "amiss") live.own?.reply?.tell("Live only said so. Now it is really done"), (live.own = null);
@@ -4240,6 +4263,8 @@
     const secs = run?.since && !run.answered ? Math.floor((performance.now() - run.since) / 1000) : 0, still = scene.asks || page.dataset.orb === "speak" ? 0 : Math.floor(wakeMini.quiet());
     if (still >= 25) return `Nothing has come for ${still} s. Stop, or wait`;
     if (still >= 8) return `Waiting: ${label.toLowerCase()}, ${secs} s`;
+    const doing = window.jinn.doing;
+    if (doing.words && page.dataset.orb !== "speak") return `${doing.words}… ${secs > 0 ? doing.time : ""}`.trim();
     return label + (/[?.]$/.test(label) ? "" : "…") + (secs > 0 ? ` ${secs} s` : "");
   }
   function refresh() {

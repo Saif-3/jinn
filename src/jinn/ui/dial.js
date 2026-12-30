@@ -74,7 +74,10 @@
           if (Math.abs(to - ring[at]) < 0.0015 && Math.abs(ring[v]) < 0.003) ring[at] = ring[v] = 0;
         }
       }
-      ring.ca = Math.cos(ring.a), ring.sa = Math.sin(ring.a), ring.cb = Math.cos(ring.b), ring.sb = Math.sin(ring.b);
+      { // they sway about the ball like water in a bowl and never cross it: it stays clear, whatever it does (31 Dec 2026)
+        const a = 0.34 * Math.sin(ring.a), b = 0.34 * Math.sin(ring.b);
+        (ring.ca = Math.cos(a)), (ring.sa = Math.sin(a)), (ring.cb = Math.cos(b)), (ring.sb = Math.sin(b));
+      }
       if (look === "idle" && i < 2) ring.z += (Math.round(ring.z / TAU) * TAU - ring.z) * soft; // time and gauges come to stand upright
     });
     const cx = Math.cos(axis.x), sx = Math.sin(axis.x), cy = Math.cos(axis.y), sy = Math.sin(axis.y);
@@ -122,15 +125,7 @@
       if (r > 170 && !(i === 1 && window.jinn.hearth)) g.say(`dial${i}`, `${name} ${value}%`, p[0], p[1], { size: 14, alpha: 0.8 * flat, color: "#c9dcf8", align: i === 0 ? "left" : i === 2 ? "right" : "center" });
     });
 
-    const all = about.fields.reduce((sum, f) => sum + f[1], 0);
-    let from = 0;
-    for (const [, count, color] of about.fields) {
-      const part_ = (count / all) * TAU;
-      arc(RINGS[2], from + 0.022, from + part_ - 0.022, color, 2.6, 0.8);
-      if (open > 0.02 && part_ > 0.12) band(RINGS[2], from + 0.022, from + part_ - 0.022, 0.06 * open, color, 0.6 * open);
-      from += part_;
-    }
-    if (!all) arc(RINGS[2], 0, TAU, MIST, 1.4, 0.3);
+    arc(RINGS[2], 0, TAU, MIST, 1.4, 0.3); // one quiet line; what it knows, field by field, is seen in the mind
 
     // The voice: bars go outwards for Jinn and inwards for him.
     const inward = scene.levels.mic >= scene.levels.voice, bands = scene.levels.bands;

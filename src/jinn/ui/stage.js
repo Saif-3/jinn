@@ -50,6 +50,8 @@
     one.canvas.hidden = false;
     Object.assign(one.canvas.style, { width: `${shown}px`, height: `${shown}px`, opacity: about.alpha, transform: `translate3d(${x - shown / 2}px, ${y - shown / 2}px, 0)` });
   }
+  /** These really go out: lights fly to the lighthouse while they ask, and back from it with what was found. */
+  const GOES_OUT = new Set(["web_search", "read_page", "research", "open_website", "search_in_browser", "look_at_page", "weather", "find_program", "install_program", "check_online_brain", "download_program", "ask_master", "build_from_scratch", "play_video", "model_ranking"]);
   const SHOWS_ITSELF = new Set(["visit", "agenda", "set_reminder", "help_setup", "windows_inside"]);
   const step = {
     start({ id, name, label: text, how = "", count = 0, words = "", at = "", to = "", kind = "", file = "" }) {
@@ -59,6 +61,7 @@
       if (!view && name !== "find_files") pose(goes ? "table" : "work");
       const one = { id, name, label: text, how, count, words, at, to, kind, goes, born: clock, over: -1, ok: true, left: -1, slot: -1 };
       steps.push(one);
+      if (GOES_OUT.has(name)) (one.net = true), city?.online("out");
       if (goes && flow.has(name, { kind })) flow.begin({ id, name, kind, file, at, to });
       city?.go(at);
       if (to) setTimeout(() => city?.go(to), 1100);
@@ -68,6 +71,7 @@
       const one = steps.find((s) => s.id === id);
       if (!one) return;
       if (one.goes) flow.end({ id, ok, ...thing });
+      if (one.net) city?.online(ok ? "in" : ""), ok && setTimeout(() => steps.some((s) => s.net && s.over < 0) || city?.online(""), 1500);
       one.ok = ok;
       if (level !== undefined) one.level = level;
       one.over = Math.max(clock, one.born + LEAST);
@@ -385,10 +389,14 @@
       g.piece(x[0], x[1], m[0], m[1], color, see(x), color, see(m), wide), g.piece(m[0], m[1], y[0], y[1], color, see(m), color, see(y), wide * 0.86);
     }
     for (const [name, hub] of Object.entries(hubs)) { const p = sight(hub), see = front(p[3]) * a * (eye.near && eye.near !== name ? 0.25 : 1); g.glow(p[0], p[1], 20 * eye.big, colorOf(name), 0.5 * see), g.node(p[0], p[1], 3.4 * Math.min(1.6, eye.big), colorOf(name), see); }
-    // Thoughts: a light leaves a note, runs down its branch to the root, and on to the middle.
-    if (!calm && branches.length && sparks.length < (mind.studying ? 34 : 18) && Math.random() < dt * (mind.studying ? 16 : 7)) {
-      let one = branches[Math.floor(Math.random() * branches.length)];
-      if (one.at[4] < then.at) {
+    // Light runs only where something truly worked: from a note that lay before a good answer of the last weeks, down its branch to the
+    // root and on to the middle. The oftener it helped, the oftener it runs. Until 31 Dec 2026 any note was taken by chance.
+    const helped = mind.used || [];
+    if (!calm && helped.length && branches.length && sparks.length < 22 && Math.random() < dt * Math.min(9, 1.2 + helped.length * 0.6)) {
+      let sum = 0, want = Math.random() * helped.reduce((all, [, n]) => all + Math.min(8, n), 0), which = helped[0];
+      for (const row of helped) if ((sum += Math.min(8, row[1])) >= want) { which = row; break; }
+      let one = places[which[0]]?.[5];
+      if (one && one.at[4] < then.at) {
         const points = [], name = one.at[3];
         for (; one?.mid; one = one.from) points.push(one.at, one.mid);
         points.push(hubs[name], [0, 1, 2].map((k) => (hubs[name][k] + CORE[k]) / 2 * 0.9), CORE);
@@ -414,6 +422,10 @@
       if (f > 0.5) notes.push([p[0], p[1], at[3], at[4]]);
     }
     for (const [p, at] of fresh) { const t = clamp((then.at - at[4]) / 10); g.node(p[0], p[1], 5 * (1 - t) + 1.5, SNOW, a), g.ring(p[0], p[1], 6 + t * 26, colorOf(at[3]), 1.8, (1 - t) * a); } // just then it was learned
+    for (const [i, n] of mind.used || []) { // the notes that helped him stand out, with a ring that grows with how often
+      const at = places[i], p = at && at[4] < then.at && sight(at), see = p ? (0.35 + 0.65 * front(p[3])) * a * (eye.near && eye.near !== at[3] ? 0.3 : 1) : 0;
+      if (p) g.node(p[0], p[1], 2.4 * grow, "#ffffff", see), g.ring(p[0], p[1], (4.5 + Math.min(6, n)) * grow, colorOf(at[3]), 1.3, 0.8 * see);
+    }
     born = born.filter(([i, at]) => { // a new note: it is born with a ring round it
       const t = clock - at, p = places[i] && sight(places[i]);
       if (!p || t > 3) return false;

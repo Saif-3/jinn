@@ -60,7 +60,7 @@ def test_an_act_tells_only_what_its_picture_needs():
     assert space.acting("set_volume", {"level": "mute"}) == {"level": 0.0}
     assert space.acting("window_control", {"action": "Close", "window": "secret.txt"}) == {"how": "close"}
     assert space.acting("use_keyboard", {"text": "hello world"}) == {"count": 11, "words": "hello world"}
-    assert space.acting("read_file", {"file": "Documents/a.txt"}) == {}
+    assert space.acting("read_file", {"file": "Documents/a.txt"}) == {"about": "Documents/a.txt"}
     assert space.acting("open_app", "nonsense") == {}
 
 

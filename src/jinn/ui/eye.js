@@ -32,17 +32,21 @@
   const mix = (a, b, x) => a + (b - a) * x;
   /** An eye on this canvas. now(): { state, level, look: [x, y] or null }. Gives a function that wakes it. */
   window.jinn.eyeOn = (canvas, now) => {
-    const pen = canvas.getContext("2d"), is = { x: 0, y: 0, wide: 0.34, lid: 1, level: 0, turn: 0, color: "", fade: 1, old: "" };
-    let frame = 0, last = 0, blink = 0, soon = 0, heard = performance.now(), sparks = [], live = 0, amber = 0;
+    const pen = canvas.getContext("2d"), is = { x: 0, y: 0, wide: 0.34, lid: 1, top: 1, low: 1, smile: 0, tilt: 0, big: 1, dim: 0, hop: 0, vh: 0, level: 0, turn: 0, color: "", fade: 1, old: "" };
+    let frame = 0, last = 0, blink = 0, soon = 0, heard = performance.now(), sparks = [], live = 0;
+    const feel = window.jinn.feel, CALM = { top: 1, low: 1, smile: 0, tilt: 0, big: 1, dim: 0, wide: null, to: null };
+    feel?.on((_, hop) => { hop && !calm && (is.vh = 3 * hop), wake(), [2000, 3500, 5200, 9200, 14200].forEach((ms) => setTimeout(wake, ms)); });
     function draw(at) {
       frame = 0;
       const dt = min(0.05, last ? (at - last) / 1000 : 0.016), { state = "idle", level = 0, look = null, busy = false } = now(), quiet = busy ? (at - heard) / 1000 : 0, slow = busy && quiet > 8, late = busy && quiet > 25, [color, wide, open_, run_, lx, ly] = LOOKS[late ? "ask" : state] || LOOKS.idle;
       const run = busy && !run_ ? 1.3 : run_, open = slow ? 0.62 : open_; // nothing comes any more: it waits with half closed lids, and the light on its rim stands still
       last = at;
-      const ease = (k) => (calm ? 1 : 1 - Math.exp(-dt * k)), to = look || [lx + (run ? sin(at / 900) * 0.18 : 0), ly];
+      const ease = (k) => (calm ? 1 : 1 - Math.exp(-dt * k)), pose = feel?.pose || CALM, seeks = state !== "ask" && feel?.searches, to = seeks && !calm ? feel.line(at / 1000) : state !== "ask" && pose.to ? pose.to : look || [lx + (run ? sin(at / 900) * 0.18 : 0), ly], pupil = seeks ? 0.2 : pose.wide !== null && state !== "ask" ? 0.24 + pose.wide * 0.34 : wide;
       if (color !== is.color) (is.old = is.color || color), (is.color = color), (is.fade = 0);
-      is.fade = min(1, is.fade + dt * 5), is.x = mix(is.x, to[0], ease(11)), is.y = mix(is.y, to[1], ease(11)), is.wide = mix(is.wide, wide + is.level * 0.25, ease(9)), is.lid = mix(is.lid, open, ease(8)), is.level = mix(is.level, level, ease(level > is.level ? 24 : 8)), live = mix(live, run && !slow ? 1 : 0, ease(5)), is.turn += dt * (run ? run * live : 0.05), blink = max(0, blink - dt * 5.2);
-      const S = canvas.width, h = S / 2, r = h * (0.86 + is.level * 0.05), ex = h + is.x * r * 0.26, ey = h + is.y * r * 0.26, q = r * (0.64 + is.level * 0.06), shut = is.lid * (1 - sin(min(1, blink) * PI) * 0.96);
+      is.fade = min(1, is.fade + dt * 5), is.x = mix(is.x, to[0], ease(11)), is.y = mix(is.y, to[1], ease(11)), is.wide = mix(is.wide, pupil + is.level * 0.25, ease(9)), is.lid = mix(is.lid, open, ease(8)), is.level = mix(is.level, level, ease(level > is.level ? 24 : 8)), live = mix(live, run && !slow ? 1 : 0, ease(5)), is.turn += dt * (run ? run * live : 0.05), blink = max(0, blink - dt * 5.2);
+      for (const key of ["top", "low", "smile", "tilt", "big", "dim"]) is[key] = mix(is[key], pose[key], ease(9));
+      is.vh += (-is.hop * 95 - is.vh * 7.5) * min(dt, 0.03), is.hop += is.vh * min(dt, 0.03);
+      const S = canvas.width, h = S / 2, r = h * (0.86 + is.level * 0.05), ex = h + is.x * r * 0.26, ey = h + is.y * r * 0.26 - is.hop * r * 0.5, q = r * (0.64 + is.level * 0.06) * is.big, shut = is.lid * (1 - sin(min(1, blink) * PI) * 0.96);
       pen.setTransform(1, 0, 0, 1, 0, 0), pen.globalAlpha = 1, pen.clearRect(0, 0, S, S);
       const round = (x, y, k) => (pen.beginPath(), pen.arc(x, y, k, 0, TAU));
       const halo = pen.createRadialGradient(h, h, r * 0.8, h, h, h); // its light on the bar
@@ -55,10 +59,14 @@
       // the eye, behind its lids
       pen.save();
       if (shut < 0.98) pen.beginPath(), pen.moveTo(ex - q * 1.25, ey), pen.quadraticCurveTo(ex, ey - q * 2.3 * shut, ex + q * 1.25, ey), pen.quadraticCurveTo(ex, ey + q * 2.3 * shut, ex - q * 1.25, ey), pen.clip();
+      if (is.top < 0.985 || is.low < 0.985 || is.smile > 0.015) { // the lids of a feeling: the same shape as in the large eye
+        const up = -q * 1.32 * is.top + q * 0.04 * (1 - is.top), down = q * 1.36 * is.low, c = cos(is.tilt), s = sin(is.tilt), put = (x, y) => [ex + x * c - y * s, ey + x * s + y * c];
+        pen.beginPath(), pen.moveTo(...put(-q * 1.3, up)), pen.lineTo(...put(q * 1.3, up)), pen.lineTo(...put(q * 1.3, down)), pen.quadraticCurveTo(...put(0, down - q * 2 * is.smile), ...put(-q * 1.3, down)), pen.closePath(), pen.clip();
+      }
       for (const [c, a] of [[is.old, 1 - is.fade], [is.color, is.fade]]) if (a > 0.01) pen.save(), (pen.globalAlpha = a), pen.translate(ex, ey), pen.rotate(is.turn * 0.25), pen.drawImage(iris(c, 128), -q, -q, q * 2, q * 2), pen.restore();
       const p = q * is.wide, heart = pen.createRadialGradient(ex, ey, 0, ex, ey, p * 1.9);
       heart.addColorStop(0, "#ffffff"), heart.addColorStop(0.34, "#ffffff"), heart.addColorStop(0.52, color + "c0"), heart.addColorStop(1, color + "00"), (pen.fillStyle = heart), round(ex, ey, p * 1.9), pen.fill();
-      pen.globalAlpha = 0.5, pen.strokeStyle = color, pen.lineWidth = S * 0.012, round(ex, ey, q * 0.98), pen.stroke(), pen.restore();
+      pen.globalAlpha = 0.5, pen.strokeStyle = color, pen.lineWidth = S * 0.012, round(ex, ey, q * 0.98), pen.stroke(), is.dim > 0.01 && ((pen.globalAlpha = is.dim * 0.6), (pen.fillStyle = "#071429"), round(ex, ey, q), pen.fill()), pen.restore();
       pen.globalAlpha = 0.85, pen.fillStyle = "#ffffff", round(ex - q * 0.34, ey - q * 0.4, S * 0.022), pen.fill(); // the room in it
       const shine = pen.createLinearGradient(0, h - r, 0, h - r * 0.25);
       shine.addColorStop(0, "#ffffff70"), shine.addColorStop(1, "#ffffff00"), (pen.globalAlpha = 0.5), (pen.fillStyle = shine), pen.beginPath(), pen.ellipse(h, h - r * 0.58, r * 0.62, r * 0.30, 0, 0, TAU), pen.fill(), pen.restore();
@@ -71,7 +79,7 @@
       for (const s of sparks) { const e = s.t * s.t, d = r * (1 - e) + q * 0.5 * e, a = s.a + s.t * 1.1; (pen.fillStyle = "#ffffff"), (pen.globalAlpha = sin(s.t * PI)), round(mix(h, ex, e) + cos(a) * d, mix(h, ey, e) + sin(a) * d, S * (0.034 - 0.014 * s.t)), pen.fill(); }
       const many = state === "hard" ? 3 : state === "tool" ? 1 : 2, long = state === "tool" ? 1.7 : state === "hard" ? 0.5 : 0.7;
       if (run) for (let i = 0, k = 0; i < many; i++, k = (i / many) * TAU) (pen.globalAlpha = 0.95 * live), (pen.strokeStyle = "#ffffff"), (pen.lineCap = "round"), (pen.lineWidth = S * 0.028), pen.beginPath(), pen.arc(h, h, r, is.turn * 2 + k, is.turn * 2 + k + long), pen.stroke();
-      const moves = busy || sparks.length || state !== "idle" && state !== "success" && !calm || level > 0.02 || is.level > 0.02 || blink > 0 || is.fade < 1 || Math.abs(is.x - to[0]) + Math.abs(is.y - to[1]) + Math.abs(is.wide - wide) + Math.abs(is.lid - open) > 0.012;
+      const moves = busy || sparks.length || state !== "idle" && state !== "success" && !calm || level > 0.02 || is.level > 0.02 || blink > 0 || is.fade < 1 || Math.abs(is.x - to[0]) + Math.abs(is.y - to[1]) + Math.abs(is.wide - pupil) + Math.abs(is.lid - open) + Math.abs(is.top - pose.top) + Math.abs(is.low - pose.low) + Math.abs(is.hop) + Math.abs(is.vh) * 0.1 > 0.012;
       if (moves) frame = requestAnimationFrame(draw);
       else (last = 0), calm || soon || (soon = setTimeout(() => ((soon = 0), document.hidden || ((blink = 1), wake())), 4200 + Math.random() * 6500));
     }

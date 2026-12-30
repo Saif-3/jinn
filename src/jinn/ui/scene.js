@@ -773,7 +773,8 @@ void main() {
     use("cloud");
     gl.bindVertexArray(cloud);
     gl.drawArrays(gl.POINTS, 0, Math.round(PARTICLES * (melt.now >= 1 ? 0 : 1 - 0.6 * melt.now)));
-    if (net.nodes && melt.now < 0.99) {
+    // At home the ball is clear water with an eye in it (31 Dec 2026: “the simple one is good”); the net of notes is seen in the mind.
+    if (net.nodes && melt.opens && melt.now > 0.01 && melt.now < 0.99) {
       use("threads");
       gl.bindVertexArray(net.threads);
       gl.bindBuffer(gl.ARRAY_BUFFER, net.endsBuffer);

@@ -44,6 +44,8 @@
       }
     });
   };
+  // A jar on the water has the colour of the place it goes to; red is kept for what goes wrong.
+  const HUES = { Documents: "#8fd8ff", Downloads: "#7cd8ff", Music: "#c3a6ff", Pictures: "#ff9fc4", Videos: "#9db4ff", Desktop: "#ffd9a0" }, hue = (at) => HUES[(at || "").split("/")[0]] || CYAN;
   let flights = [], clock = 0;
 
   /** Where the whole thing hangs while it is made: over its folder, but free of the edges. */
@@ -55,6 +57,7 @@
 
   function draw(f, dt) {
     f.t += dt;
+    if (f.cargo) return f.over < 0 || f.t - f.over < 3.4 || city.cargo.list.some((c) => c.id === f.id); // city.js draws it
     const { mode } = f, b = body(f.kind), size = f.size, ended = f.over >= 0;
     // How far it is: it creeps while the work goes on, and only the end of the work lets it finish.
     const long = { come: 1.9, write: 1.7, change: 1.4, move: 1.3, send: 1.7, burst: 1.1, read: 1.5, open: 0.9, here: 0.8 }[mode];
@@ -161,6 +164,11 @@
     },
     has: (name, one = {}) => Boolean(OF[name]) && (name === "send_message" || Boolean(one.kind)),
     begin(one) { // { id, name (of the act), kind, file, at, to }
+      if (OF[one.name] === "come" || OF[one.name] === "send") {
+        const goes = OF[one.name] === "send";
+        flights.push({ id: one.id, mode: OF[one.name], cargo: true, kind: one.kind || "message", name: one.file || "", at: one.at || "", t: 0, over: -1, ok: true });
+        return void city.cargo.start({ id: one.id, to: one.at || "", out: goes, color: goes ? LIGHT : hue(one.at), name: (one.file || "").slice(0, 34), part: goes ? 0.9 : 0.06 });
+      }
       const mode = OF[one.name], tall = scene.home().bottom;
       flights.push({ id: one.id, mode, kind: one.kind || "message", name: one.file || "", at: one.at || "", to: one.to || "", size: Math.max(130, Math.min(280, tall * 0.29)), t: 0, go: 0, lift: { come: 0.35, move: 0.5, send: 0.6, burst: 0.75, read: 0.5, open: 0.45 }[mode] || 0.25, most: { come: 0.82, write: 0.86, move: 0.02, send: 0.02, burst: 0, open: 0.05 }[mode] ?? 0.8, over: -1, ok: true });
     },
@@ -171,8 +179,17 @@
       if (file) f.name = file;
       if (at) f.at = at;
       f.over = f.t, f.ok = ok;
+      if (f.cargo) city.cargo.part(id, { to: f.at || "", name: (f.name || "").slice(0, 34) }), city.cargo.end(id, ok, ok ? "" : "Stopped"), ok && f.at && setTimeout(() => glow(f.at, GREEN), 2400);
     },
-    stop: () => (flights = []),
+    /** The real share of a download, as the program counts it. */
+    part({ id, part = null, much = "", left = null, file = "", kind = "", at = "" }) {
+      const f = flights.find((one) => one.id === id);
+      if (!f?.cargo) return;
+      Object.assign(f, { name: file || f.name, at: at || f.at, kind: kind || f.kind });
+      const known = part !== null, wait = left === null || left < 2 ? "" : left < 90 ? `, ${left} s left` : `, ${Math.round(left / 60)} min left`;
+      city.cargo.part(id, { to: f.at || "", known, part: known ? Math.max(0.04, Math.min(0.985, part)) : Math.min(0.9, 1 - Math.exp(-f.t / 14)), name: (f.name || "").slice(0, 34), color: hue(f.at), says: known ? `${Math.round(part * 100)}% · ${much}${wait}` : much });
+    },
+    stop: () => ((flights = []), city.cargo.clear()),
     get busy() { return flights.some((f) => f.mode !== "here"); },
     probe: () => flights.at(-1)?.go ?? 9,
     get waits() { return flights.some((f) => f.over < 0); },

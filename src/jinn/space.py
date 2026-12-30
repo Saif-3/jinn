@@ -21,6 +21,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import aiohttp
 
@@ -65,6 +66,11 @@ def moving(name: str, given: Any, files: Files) -> dict:
     try:
         if name in ("download_file", "download_picture"):
             ending = re.search(r"/[^/?#]*(\.[a-z0-9]{2,5})(?:[?#]|$)", str(given.get("url", "")).lower())
+            if name == "download_file":
+                from .reach import home_for
+
+                into, what = home_for(files, f"x{ending[1]}" if ending else "x", str(given.get("folder") or "")), ending[1][1:] if ending else "file"
+                return {"kind": what, "at": "/".join(into.relative_to(files.home).parts[:2]) if files.home in into.parents else "Downloads"}
             return {"kind": "jpg", "at": str(given.get("folder") or "Pictures").strip("~/").split("/")[0]} if name == "download_picture" else {"kind": ending[1][1:] if ending else "file", "at": "Downloads"}
         if name in ("write_file", "create_folder"):
             told = _thing(files, files.path(str(given.get("file") or given.get("folder") or ""), must_exist=False))
@@ -108,6 +114,12 @@ def acting(name: str, given: Any) -> dict:
         told["count"] = min(400, len(said))
         if name in ("use_keyboard", "type_on_page", "remember", "search_here") or name in ("write_file", "edit_file", "send_message") and len(said) < 200:
             told["words"] = showable(said)
+    # What it is about, in a few of its own words: for the line that says what Jinn does just now.
+    about = next((str(given[k]) for k in ("url", "query", "question", "name", "file", "folder", "what", "task", "wish", "subject", "to", "town", "command", "windows", "app", "about", "expression", "topic") if given.get(k)), "")
+    if about.startswith(("http://", "https://")):
+        about = (urlsplit(about).hostname or "").removeprefix("www.")
+    if about and not re.fullmatch(r"(?i)\[?(?:file|folder|picture|link)?[ _]?#?\d+\]?", about.strip()):
+        told["about"] = showable(" ".join(about.split())[:70])
     if name == "set_volume" and (level := re.search(r"\d+", str(given.get("level", "")))):
         told["level"] = min(100, int(level[0])) / 100
     elif name == "set_volume" and "mute" == str(given.get("level", "")).strip().lower():

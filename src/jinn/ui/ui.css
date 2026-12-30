@@ -1270,7 +1270,7 @@ body.docked { --dock: 88px; }
 @media (prefers-reduced-motion: reduce) { .pane.glides, #ghost, #dock * { transition: none !important; } }
 /* ── Clear glass (glass.js) ─────────────────────────────────────────────────
    The card draws the panes, so the page itself keeps its panels empty. When the card cannot do it, everything above holds. */
-html.clear :is(#bar, #tray, .pair, #views, #dock, #talk, #terminal, #yours, #talks, #paper, #day, #alert, #when .due, #goal, #signs, #facing, #sculpt, .glass.room, #shelf, .shelf, #lens, .lens, #web, #gallery, #coach, #tree, #lu, #coder, #bench > header, #bench .parts, #bench aside.surface, #bench .tray, #places_, #compass, #harbour, [data-pane]) { background: none; box-shadow: none; }
+html.clear :is(#bar, #doing, #tray, .pair, #views, #dock, #talk, #terminal, #yours, #talks, #paper, #day, #alert, #when .due, #goal, #signs, #facing, #sculpt, .glass.room, #shelf, .shelf, #lens, .lens, #web, #gallery, #coach, #tree, #lu, #coder, #bench > header, #bench .parts, #bench aside.surface, #bench .tray, #places_, #compass, #harbour, [data-pane]) { background: none; box-shadow: none; }
 /* ── The Harbour: everything that is open or was put down, as a tree that grows out of the dock (dock.js) ── */
 #harbour { position: fixed; z-index: 26; left: 98px; bottom: calc(var(--base) + 10px); width: min(620px, calc(100vw - 116px)); max-height: calc(100vh - var(--base) - 40px); overflow: auto; padding: 16px 18px 18px; border-radius: 22px; background: linear-gradient(160deg, #15305af2, #081528fa); box-shadow: inset 0 0 0 1px #a9d2ff33, 0 26px 60px #00030ab3; }
 #harbour > header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } #harbour > header b { flex: 1; font-size: 18px; font-weight: 640; } #harbour > header small { color: var(--text-2); font-size: 14px; font-weight: 480; }
@@ -1344,7 +1344,7 @@ body:has(#ready) :is(#hearth, #tags) { visibility: hidden; } body:not([data-shap
 #talk { border-radius: 0 var(--pane) var(--pane) 0; }
 html.clear :is(#agenda, #plan, #planbar, #ready, #lampcard, #ringing .call, #palette .slab, body.roomy > #sheet) { background: none; box-shadow: none; }
 html.clear body.roomy > #sheet .rail { background: #ffffff0a; border-radius: var(--pane) 0 0 var(--pane); } html.clear body.roomy > #sheet::after { box-shadow: none; }
-html.clear [data-over]:not(#a), html.frost :is(#bar, #tray, .pair, #views, #dock, #talk, #terminal, #yours, #talks, #paper, #day, #alert, #goal, #signs, #facing, #sculpt, .glass.room, #shelf, .shelf, #lens, .lens, #web, #gallery, #coach, #tree, #lu, #coder, #bench > header, #bench .parts, #bench aside.surface, #bench .tray, #places_, #compass, #harbour, #agenda, #plan, #planbar, #ready, #lampcard, #ringing .call, #palette .slab, body.roomy > #sheet, [data-pane]):not(#a) { background: linear-gradient(165deg, #10244699, #050f22cc 60%); backdrop-filter: blur(26px) brightness(0.62); box-shadow: inset 0 0 0 1px #a9d2ff3d, inset 0 1px 0 #d9ecff4d, 0 20px 50px #00030a8c; }
+html.clear [data-over]:not(#a), html.frost :is(#bar, #doing, #tray, .pair, #views, #dock, #talk, #terminal, #yours, #talks, #paper, #day, #alert, #goal, #signs, #facing, #sculpt, .glass.room, #shelf, .shelf, #lens, .lens, #web, #gallery, #coach, #tree, #lu, #coder, #bench > header, #bench .parts, #bench aside.surface, #bench .tray, #places_, #compass, #harbour, #agenda, #plan, #planbar, #ready, #lampcard, #ringing .call, #palette .slab, body.roomy > #sheet, [data-pane]):not(#a) { background: linear-gradient(165deg, #10244699, #050f22cc 60%); backdrop-filter: blur(26px) brightness(0.62); box-shadow: inset 0 0 0 1px #a9d2ff3d, inset 0 1px 0 #d9ecff4d, 0 20px 50px #00030a8c; }
 body[data-rings] .actor, body:is(.roomy, :has(#day:not([hidden]))) #tags { visibility: hidden; }
 body[data-view="space"] #tags { bottom: calc(var(--base) + 66px); }
 #tags.away { visibility: hidden; }
@@ -1380,3 +1380,46 @@ body:not([data-shape="small"]) #minilamp { display: none; }
 .outer #minilamp { height: 36px; gap: 9px; margin: 0; padding: 0 4px 0 8px; background: none; cursor: pointer; } .outer #minilamp b { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; } .outer #minilamp .rnd { opacity: 0.6; } .outer #minilamp .rnd:hover { opacity: 1; }
 .outer:not(:has(#minilamp, .here)) #bar { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { [data-shape="small"] #bar > * { animation: none; } }
+/* The report: what became of the work of a day. */
+#paper .worked .counts { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 6px 0 14px; } #paper .count { display: grid; min-width: 92px; } #paper .count b { font-size: 28px; font-weight: 340; line-height: 1.15; font-variant-numeric: tabular-nums; } #paper .count span { color: #b4cbe8; font-size: 14px; }
+#paper .count.good b { color: #8fe6b4; } #paper .count.bad b { color: #ffb4a6; }
+#paper .course { display: flex; align-items: flex-end; gap: 5px; height: 76px; margin: 2px 0 12px; } #paper .course i { flex: 0 1 26px; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; border-radius: 4px; background: #ffffff08; overflow: hidden; } #paper .course u { background: #ff8f7d; } #paper .course s { background: linear-gradient(#7cd8ff, #38d39a); }
+#paper .worked details { margin: 6px 0; } #paper .worked summary { padding: 6px 0; color: #dcebff; font-size: 15.5px; cursor: pointer; } #paper .worked details p { display: flex; justify-content: space-between; gap: 18px; margin: 0; padding: 6px 0 6px 12px; border-left: 2px solid #ff8f7d; font-size: 15px; } #paper .worked details p[data-good="true"] { border-color: #38d39a; } #paper .worked details small { flex: none; color: #9dbbdd; font-size: 13.5px; }
+
+/* ── What Jinn does just now (doing.js) ───────────────────────────────── */
+#doing { position: fixed; z-index: 14; left: 50%; bottom: calc(var(--base) + 14px); width: max-content; max-width: min(640px, calc(100vw - 40px)); transform: translateX(-50%); border-radius: 20px; overflow: hidden; --part: 0; --live: var(--ice); animation: doing 0.36s cubic-bezier(0.22, 1.1, 0.32, 1); transition: left var(--move) var(--ease); }
+@keyframes doing { from { opacity: 0; transform: translate(-50%, 12px) scale(0.96); } }
+#doing.goes { opacity: 0; transform: translate(-50%, 8px); transition: opacity 0.3s, transform 0.3s; }
+#doing .head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 7px 14px 7px 16px; border: 0; background: none; color: var(--text); font: inherit; font-size: 14.5px; text-align: left; cursor: pointer; }
+#doing .head:focus-visible { outline: 2px solid var(--ice); outline-offset: -3px; border-radius: 18px; }
+#doing .head b { font-weight: 580; white-space: nowrap; }
+#doing .head .about { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text-2); text-overflow: ellipsis; white-space: nowrap; }
+#doing .head .about:empty, #doing .part:empty { display: none; }
+#doing .part { color: var(--live); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#doing time { margin-left: auto; padding-left: 8px; color: var(--text-3); font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#doing .turn { width: 7px; height: 7px; margin: 3px 2px 0 4px; border: solid var(--text-3); border-width: 1.6px 1.6px 0 0; transform: rotate(-45deg); transition: transform 0.25s var(--ease); }
+#doing .head[aria-expanded="true"] .turn { transform: rotate(135deg); margin-top: -4px; }
+#doing .dots { display: flex; gap: 3.5px; }
+#doing .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--live); animation: doing-dot 1.15s ease-in-out infinite; }
+#doing .dots i:nth-child(2) { animation-delay: 0.16s; }
+#doing .dots i:nth-child(3) { animation-delay: 0.32s; }
+@keyframes doing-dot { 0%, 70%, 100% { opacity: 0.35; transform: none; } 35% { opacity: 1; transform: translateY(-3px); } }
+#doing .fill { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: linear-gradient(90deg, transparent, var(--live)); transform: scaleX(var(--part)); transform-origin: left; transition: transform 0.4s linear, opacity 0.3s; }
+#doing[data-asks] { --live: #ffc870; }
+#doing[data-done] { --live: #66eab0; }
+#doing[data-bad] { --live: #ff8068; }
+#doing[data-done] .dots i { animation: none; opacity: 1; }
+#doing[data-done] .dots i:nth-child(n + 2) { display: none; }
+#doing .steps { width: min(600px, calc(100vw - 60px)); max-height: min(320px, 40vh); margin: 0; padding: 12px 14px 4px 16px; overflow: auto; list-style: none; }
+#doing .steps li { display: grid; grid-template-columns: 10px auto minmax(0, 1fr) auto; align-items: baseline; gap: 10px; padding: 5px 0; font-size: 14px; }
+#doing .steps .st { width: 7px; height: 7px; border-radius: 50%; background: var(--ice); transform: translateY(-1px); }
+#doing .steps [data-state="ok"] .st { background: #66eab0; }
+#doing .steps [data-state="no"] .st { background: #ff8068; }
+#doing .steps [data-state="ask"] .st { background: #ffc870; }
+#doing .steps [data-state="go"] .st { animation: doing-dot 1.15s ease-in-out infinite; }
+#doing .steps .about { overflow: hidden; color: var(--text-2); text-overflow: ellipsis; white-space: nowrap; }
+body.open[data-shape="full"] #doing, body[data-shape="small"] #doing { display: none; }
+body:has(#doing:not([hidden]))[data-shape="full"] #caption { bottom: calc(var(--base) + 74px); }
+@media (min-width: 981px) { body.talking #doing { left: calc(50% + 200px); max-width: min(560px, calc(100vw - 500px)); } }
+@media (prefers-reduced-motion: reduce) { #doing, #doing .dots i, #doing .steps .st { animation: none !important; } }
+body:has(#doing:not([hidden])) #hearth { opacity: 0; pointer-events: none; }

@@ -51,6 +51,12 @@ _IN = {folder: _R(rf"(?:what(?: is|'s| do i have) (?:in|inside)|list|show me wha
 _RAIN = _R(r"(?:will it|is it going to|does it look like it will) rain(?: (?P<d1>today|tomorrow|tonight))?(?: (?:in|at) (?P<t1>[a-z][a-z ]{2,24}?))?(?: (?P<d2>today|tomorrow|tonight))?|(?:(?P<d3>আজকে?|কালকে?|আগামীকাল) )?(?:কি )?(?:(?P<t2>[\u0980-\u09ff]{2,20}?)(?:তে|য়|ে) )?(?P<d4>আজকে?|কালকে?|আগামীকাল)? ?(?:কি )?বৃষ্টি (?:হবে|নামবে|আসবে)(?: কি(?: ?না)?)?")
 
 
+_THIS = r"(?:(?:this|the|that|my|current|active|front|open) )*(?:window|program|app)"
+_THIS_BN = r"(?:(?:এই|সামনের|এখনকার|খোলা) )?(?:উইন্ডো|জানালা|window)(?:টা|টাকে|ta)?"
+_WINDOW = {
+    "hide": _R(rf"(?:minimi[sz]e|hide) {_THIS}|{_THIS_BN} (?:মিনিমাইজ|minimize) {_DOIT}|{_THIS_BN} (?:নামাও|নামিয়ে (?:রাখো|দাও)|লুকাও)"),
+    "maximise": _R(rf"(?:maximi[sz]e|enlarge) {_THIS}|make {_THIS} (?:full ?screen|bigger|large|as large as possible)|{_THIS_BN} (?:ম্যাক্সিমাইজ|বড়|maximize) {_DOIT}"),
+}
 _NEWS = _R(r"(?:(?:what(?: is|'s| are)|tell me|show me|give me|read(?: me)?|any) )?(?:the )?(?:latest |today'?s? |newest |current |breaking )*(?:news|headlines)(?: (?:today|now))?(?: (?:about|on|of|from|in) (?:the )?(?P<a>[\w\u0980-\u09ff -]{2,50}?))?(?: today| now)?|(?:আজকের |আজকে |সর্বশেষ |নতুন |তাজা |এখনকার )*(?:খবর|সংবাদ)(?:গুলো|টা)? ?(?:কী|কি|বলো|শোনাও|দেখাও|পড়ো|পড়ে শোনাও|জানাও)?|(?P<b>[\w\u0980-\u09ff ]{2,40}?)(?:ের|র|এর)? (?:আজকের |সর্বশেষ |নতুন |তাজা )*(?:খবর|সংবাদ)(?:গুলো|টা)? ?(?:কী|কি|বলো|শোনাও|দেখাও|জানাও)")
 
 
@@ -86,6 +92,9 @@ def match(text: str) -> Wish | None:
     if m := _RAIN.fullmatch(said):
         when = " ".join(m[g] or "" for g in ("d1", "d2", "d3", "d4"))
         return "weather", {k: v for k, v in (("town", (m["t1"] or m["t2"] or "").strip()), ("day", "tomorrow" if re.search(_nfc(r"(?i)tomorrow|কাল|kal"), when) else "today")) if v}, ("", "")
+    for action, rule in _WINDOW.items():
+        if rule.fullmatch(said):
+            return "window_control", {"action": action}, (("নামিয়ে রেখেছি।", "It is down.") if action == "hide" else ("বড় করেছি।", "It fills the screen."))
     if m := _NEWS.fullmatch(said):
         about = next((g.strip() for g in m.groupdict().values() if g), "")
         if not re.search(_nfc(r"(?i)\b(?:it|this|that|my|me|you|your)\b|আমার|তোমার|এটা|ওটা"), about):

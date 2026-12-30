@@ -176,7 +176,7 @@ def test_ollama_down_is_an_error_not_a_canned_answer(monkeypatch):
     async def t(client, fake):
         monkeypatch.setattr(brain, "OLLAMA", "http://127.0.0.1:9")
         ev = await chat(client, "hi")
-        assert [e["type"] for e in ev] == ["error"]
+        assert [e["type"] for e in ev if e["type"] != "mood"] == ["error"]
         h = await (await client.get("/api/health")).json()
         assert h["ollama"] is False and h["model_ready"] is False
 

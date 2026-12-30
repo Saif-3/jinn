@@ -4,12 +4,15 @@ import asyncio
 import json
 import re
 import unicodedata
+from pathlib import Path
 
 import pytest
 
 from jinn import honest, live, onscreen, panes, space
 from jinn.brain import Call
 from jinn.tools import Files, Result
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def did(name, ok=True, text="done"):
@@ -561,7 +564,7 @@ def test_a_drawing_never_lies_over_a_window():
     ("স্ক্রিনশট নাও", "take_screenshot", ""), ("take a screenshot", "take_screenshot", ""), ("একটা রবীন্দ্রসংগীত চালাও", "play_video", "রবীন্দ্রসংগীত"), ("play some calm music", "play_video", "calm music"),
     ("run df -h in the terminal", "run_in_terminal", "df -h"), ("check my linux kernel version", "computer_info", ""), ("install VLC", "install_program", "VLC"), ("ভিএলসি ইনস্টল করো", "install_program", "VLC"),
     ("রহিমকে হোয়াটসঅ্যাপে লেখো আমি আসছি", "send_message", "আমি আসছি"), ("send a whatsapp message to Rahim: I am coming", "send_message", "I am coming"),
-    ("ব্রেভ আর ফাইল ম্যানেজার পাশাপাশি রাখো", "arrange_windows", "Brave; Dolphin"), ("ডাউনলোড ফোল্ডারে কী আছে?", "list_folder", "Downloads"), ("what is in my downloads", "list_folder", "Downloads"),
+    ("ব্রেভ আর ফাইল ম্যানেজার পাশাপাশি রাখো", "arrange_windows", "Brave; Dolphin"), ("minimize this window", "window_control", "hide"), ("সামনের উইন্ডোটা বড় করো", "window_control", "maximise"), ("এই জানালাটা নামিয়ে রাখো", "window_control", "hide"), ("ডাউনলোড ফোল্ডারে কী আছে?", "list_folder", "Downloads"), ("what is in my downloads", "list_folder", "Downloads"),
 ])
 def test_everyday_wishes_need_no_brain(said, tool, has):
     from jinn import everyday
@@ -756,3 +759,149 @@ def test_news_at_once(said, query):
     assert (found is None) if query is None else found[:2] == ("web_search", {"query": unicodedata.normalize("NFC", query)})
     told = everyday.say("web_search", Result("", title="Headlines", items=["Rain stops play · New Age, 31 Dec", "Bridge opens · Prothom Alo, 30 Dec"]), False, {})
     assert "1. Rain stops play (New Age)." in told and "2. Bridge opens (Prothom Alo)." in told
+
+
+def _live(monkeypatch, tmp_path):
+    from jinn import deeds, proof, rehearse, school
+    from jinn.reflex import Reflex
+
+    reflex = Reflex(tmp_path)
+    monkeypatch.setattr("jinn.reflex.REFLEX", reflex)
+    monkeypatch.setattr(proof, "FOLDER", tmp_path)
+    monkeypatch.setattr(deeds.DEEDS, "last", [])
+    added = []
+
+    async def add(text, **about):
+        added.append((text, about))
+
+    monkeypatch.setattr(school.WAYS, "add", add)
+    return proof, deeds.DEEDS, reflex, added, rehearse
+
+
+def test_what_he_said_to_live_is_known_without_the_internet(monkeypatch, tmp_path):
+    proof, book_, reflex, added, _ = _live(monkeypatch, tmp_path)
+    he, wish = "আমার পদার্থ বিজ্ঞানের জায়গাটা একবার মেলে ধরো", "open his physics folder"
+    assert proof.offline(he) is None  # before: nobody without the internet knew what that means
+    book_.last.append({"id": "t1", "good": True, "asked": wish, "steps": [{"tool": "open_website", "with": {"url": "https://physics.org/"}, "ok": True}]})
+    row = asyncio.run(proof.learn(he, wish, "t1"))
+    assert row["way"] == "quick" and row["proven"] and not row["knew"]
+    assert proof.offline(he) == ("open_website", {"url": "https://physics.org/"})
+    assert asyncio.run(proof.learn(he, wish, "t1")) is None  # once is enough
+    # A deed that must not go without a brain is no quick way: it becomes an example, and is proven at night by the small brain.
+    book_.last.append({"id": "t2", "good": True, "asked": "send", "steps": [{"tool": "send_message", "with": {"app": "whatsapp", "to": "Rafi", "text": "ok"}, "ok": True}]})
+    row = asyncio.run(proof.learn("রাফিরে একটু ওইটা জানায়ে রাখো ভাই", "send", "t2"))
+    assert row["way"] == "" and added and added[0][1]["tool"] == "send_message"
+
+    async def chosen(text):
+        return "send_message"
+
+    monkeypatch.setattr(proof, "chosen", chosen)
+    assert "understood without the internet" in asyncio.run(proof.step()) and proof.shown()["brain"] == 1 and proof.shown()["quick"] == 1 and proof.shown()["open"] == 0
+    assert asyncio.run(proof.step()) == ""
+
+
+@pytest.mark.parametrize("he, steps, good", [
+    ("मेरा फोल्डर खोलो भाई", 1, True), ("ঠিক আছে ওটা খোলো তো ভাই", 2, True), ("ওই জিনিসটা একটু খোলো", 1, False), ("ok", 1, True),
+])
+def test_live_teaches_nothing_wrong(he, steps, good, monkeypatch, tmp_path):
+    """Written down in other letters, several steps, or a failure: nothing is learned from it."""
+    proof, book_, *_ = _live(monkeypatch, tmp_path)
+    book_.last.append({"id": "x", "good": good, "asked": "w", "steps": [{"tool": "open_website", "with": {"url": "https://a.b"}, "ok": True}] * steps})
+    assert proof.from_live(he, "w", "x") is None
+
+
+def test_live_keeps_his_words_with_the_wish():
+    heard = live.Heard(lambda he, you: None)
+    heard.hear({"serverContent": {"inputTranscription": {"text": "পদার্থবিজ্ঞানের ফোল্ডারটা "}}})
+    heard.hear({"serverContent": {"inputTranscription": {"text": "খোলো"}}})
+    heard.hear({"toolCall": {"functionCalls": [{"id": "7", "name": "do_on_computer", "args": {"wish": "open the physics folder"}}]}})
+    assert heard.asked["7"] == ("পদার্থবিজ্ঞানের ফোল্ডারটা খোলো", "open the physics folder")
+
+
+def test_light_runs_only_from_notes_that_helped(monkeypatch, tmp_path):
+    proof, book_, *_ = _live(monkeypatch, tmp_path)
+    monkeypatch.setattr(book_, "rows", lambda days=60: [{"id": "bad", "time": 0, "good": False}])
+    proof.worked(["n1", "n2"], "a"), proof.worked(["n1"], "b"), proof.worked(["n3"], "bad")
+    used = proof.used()
+    assert used["n1"]["n"] == 2 and used["n2"]["n"] == 1 and "n3" not in used
+    stage = (book.HERE / "ui/stage.js").read_text("utf-8")
+    assert "mind.used" in stage and "branches[Math.floor(Math.random() * branches.length)]" not in stage
+
+
+# ── What he feels, the eye, and the line that says what Jinn does now ──────────
+FELT = {
+    "glad": ["খুব সুন্দর হয়েছে!", "ধন্যবাদ জিন", "দারুণ কাজ করছো", "well done", "it works!", "খারাপ না", "খুব সুন্দরই বানিয়েছো তুমি"],
+    "hurt": ["ভালো হয়নি", "তুমি ভুল করছো", "কাজ করছে না তো", "that is wrong", "তুমি কিছুই পারো না", "you don't understand", "not good"],
+    "care": ["আমার মন খারাপ", "আজকে খুব ক্লান্ত লাগছে", "আমার মাথা ব্যথা করছে", "I am so tired today", "পরীক্ষায় ফেল করেছি", "ভালো লাগছে না"],
+    "wow": ["ওয়াও", "বাহ", "তাই নাকি"], "laugh": ["হাহাহা", "মজা পাইছি"], "night": ["শুভ রাত্রি", "good night jinn"], "hello": ["হ্যালো", "কেমন আছো?"],
+    None: ["Downloads ফোল্ডার খোলো", "write a sad poem", "একটা দুঃখের গান চালাও", "find the song Happy", "what is wrong with this code", "delete the wrong file", "ছবিটা সুন্দর করে আঁকো", "how do I fix a wrong path in linux?", "আজকে কী কী কাজ আছে", ""],
+}
+
+
+@pytest.mark.parametrize(("feeling", "words"), [(f, w) for f, all_ in FELT.items() for w in all_])
+def test_a_feeling_is_read_from_his_words_and_not_from_a_wish(feeling, words):
+    from jinn import mood
+
+    found = mood.read(words)
+    assert (found and found[0]) == feeling
+
+
+def test_the_brain_is_told_how_he_says_it():
+    from jinn import mood
+
+    assert "warm" in mood.hint("আমার মন খারাপ") and mood.hint("open Downloads") == ""
+
+
+def _node(code: str) -> str:
+    import shutil
+    import subprocess
+
+    if not (node := shutil.which("node")):
+        pytest.skip("no node here")
+    ran = subprocess.run([node, "-e", code], capture_output=True, text=True, timeout=30, cwd=ROOT / "src/jinn/ui", check=False)
+    assert ran.returncode == 0, ran.stderr[-800:]
+    return ran.stdout.strip()
+
+
+def test_every_feeling_of_the_rules_has_a_shape_of_the_eye():
+    from jinn import mood
+
+    page = "global.window={jinn:{}};require('./feel.js');const f=window.jinn.feel,o={};"
+    names = ["glad", "hurt", "care", "wow", "laugh", "night", "hello"]
+    assert {n for f in FELT.values() for w in f if (n := (mood.read(w) or [None])[0])} == set(names)
+    out = json.loads(_node(page + f"for(const n of {json.dumps(names)}){{f.clear();f.set(n,1);const p=f.pose;o[n]=[p.top,p.low,p.smile,p.big]}}console.log(JSON.stringify(o))"))
+    assert out["glad"][2] > 0.4 and out["hurt"][0] < 0.5 and out["wow"][3] > 1.2 and len({tuple(v) for v in out.values()}) == len(names)
+
+
+def test_the_eye_searches_only_while_something_is_searched():
+    assert _node("global.window={jinn:{}};require('./feel.js');const f=window.jinn.feel;f.search('find_files');const a=f.searches;f.search('',true);const b=f.searches;f.search('set_volume');console.log(a,b,f.searches)") == "true false false"
+
+
+def test_every_tool_has_its_words_for_the_line_in_bangla():
+    page = (ROOT / "src/jinn/ui/tongue.js").read_text(encoding="utf-8")
+    known = {pair.split("=")[0].strip() for pair in re.split(r"[|\n]", page[page.index("LIST = `") : page.index("`;")]) if "=" in pair}
+    from jinn import server  # noqa: F401  (all tools are known then)
+    from jinn.tools import TOOLS
+
+    assert not sorted({t.label for t in TOOLS.values()} - known)
+
+
+def test_the_home_view_keeps_the_ball_clear():
+    scene, dial = ((ROOT / "src/jinn/ui" / f).read_text(encoding="utf-8") for f in ("scene.js", "dial.js"))
+    assert "net.nodes && melt.opens" in scene and "of about.fields" not in dial
+
+
+# ── Downloads go to the place he names, or to the one of their kind ─────────────
+@pytest.mark.parametrize(
+    ("said", "name", "folder", "place"),
+    [("download it", "p.pdf", "", "Downloads"), ("download the song", "p.mp3", "", "Music"), ("download it", "p.jpg", "", "Pictures"), ("ভিডিওটা নামাও", "v.mp4", "", "Videos"),
+     ("download it to my documents", "p.pdf", "", "Documents"), ("ডকুমেন্টসে রাখো", "p.pdf", "", "Documents"), ("download it", "p.jpg", "Documents", "Documents")],
+)  # fmt: skip
+def test_a_download_goes_where_it_belongs(tmp_path, said, name, folder, place):
+    from jinn import reach
+
+    for one in ("Downloads", "Music", "Pictures", "Videos", "Documents"):
+        (tmp_path / one).mkdir()
+    files = Files(home=tmp_path)
+    files.asked = said
+    assert reach.home_for(files, name, folder) == tmp_path / place

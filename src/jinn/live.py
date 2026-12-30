@@ -26,7 +26,7 @@ from typing import Any
 import aiohttp
 from aiohttp import web
 
-from . import gemini, guard, honest
+from . import gemini, guard, honest, mood, proof
 from .journal import JOURNAL
 from .settings import SETTINGS
 
@@ -188,13 +188,18 @@ class Heard:
 
     def __init__(self, keep: Callable[[str, str], None]):
         self.keep, self.he, self.you, self.next, self.done = keep, "", "", "", False
+        self.saying, self.felt = "", ""  # the sentence he is in, and the feeling the eye already shows for it
         self.called = False  # since his last sentence something was handed on; what is said then is the report about it
         self.words = 0  # how much he has said; the same wish again without a new word from him is a stutter of Google's
         self.failed, self.report = "", ""  # what became of the wish that was handed on, when it did not work; what Live says about it
+        self.asked: dict[str, tuple[str, str]] = {}  # what was handed on: his own words, and Google's
         self.before, self.wrong, self.told = "", "", 0.0  # his last answer; what has to be put right; when that was done last
 
     def hear(self, said: dict) -> None:
         now = said.get("serverContent") or {}
+        for one in (said.get("toolCall") or {}).get("functionCalls") or []:
+            self.asked[str(one.get("id"))] = (" ".join((self.he + self.next).split()), str((one.get("args") or {}).get("wish", "")))
+            self.asked = dict(list(self.asked.items())[-6:])
         if said.get("toolCall"):  # Jinn does it and keeps it; what is still written down of this wish is not a second one
             self.he, self.you, self.next, self.done, self.called = "", "", "", True, True
         if self.called:  # the report about it: a step that failed must not be told as done
@@ -300,7 +305,7 @@ async def serve(request: web.Request, mind: Any) -> web.StreamResponse:
                             for twin in twins(said, heard.words, wished):  # the same wish twice within seconds ran twice, and the second time failed
                                 await google.send_json({"toolResponse": {"functionResponses": [{"id": twin, "name": TOOL["name"], "response": {"result": "This is being done already, or was done a moment ago. Its answer comes with the first call. Say nothing about this."}, "scheduling": "SILENT"}]}})
                             heard.hear(said)
-                            await _to_page(page, said)
+                            await _to_page(page, said, heard)
                             if heard.wrong:
                                 wrong, heard.wrong = heard.wrong, ""
                                 await page.send_json({"type": "amiss"})
@@ -364,12 +369,17 @@ async def _from_page(page: web.WebSocketResponse, google: aiohttp.ClientWebSocke
                 text, speak = ("Done by the page itself; he sees it.", False) if told.get("here") is True else answer(turn)  # done by the page itself, such as putting a folder down
                 if heard and turn and told.get("here") is not True and honest.admits(str(turn.get("answer", ""))):
                     heard.failed = guard.clean(str(turn["answer"]))[:400]
+                if heard and turn and told.get("here") is not True and (his := heard.asked.pop(str(told.get("id")), None)):
+                    try:
+                        await proof.learn(his[0], his[1], str(turn["id"]))  # known without the internet from now on, and proven
+                    except (OSError, ValueError) as exc:
+                        print(f"Jinn: learning from Live: {exc}", flush=True)
                 reply = {"id": told.get("id"), "name": TOOL["name"], "response": {"result": text}, "scheduling": "WHEN_IDLE" if speak else "SILENT"}
                 await google.send_json({"toolResponse": {"functionResponses": [reply]}})
     await google.close()
 
 
-async def _to_page(page: web.WebSocketResponse, said: dict) -> None:
+async def _to_page(page: web.WebSocketResponse, said: dict, heard: Heard | None = None) -> None:
     if "setupComplete" in said:
         return await page.send_json({"type": "ready"})
     if call := said.get("toolCall"):
@@ -387,6 +397,13 @@ async def _to_page(page: web.WebSocketResponse, said: dict) -> None:
     for name, kind in (("inputTranscription", "he"), ("outputTranscription", "you")):
         if text := (now.get(name) or {}).get("text"):
             await page.send_json({"type": kind, "text": text})
+            if kind == "he" and heard is not None:
+                heard.saying = (heard.saying + text)[-600:]
+                if (felt := mood.read(heard.saying)) and felt[0] != heard.felt:
+                    heard.felt = felt[0]
+                    await page.send_json({"type": "mood", "name": felt[0], "strong": felt[1]})
     if now.get("turnComplete"):
+        if heard is not None:
+            heard.saying = heard.felt = ""
         await page.send_json({"type": "over"})
 

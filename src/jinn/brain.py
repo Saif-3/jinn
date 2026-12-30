@@ -37,7 +37,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, everyday, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, everyday, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mood, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, proof, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from . import book, portrait, sums, ready as first_start  # noqa: E402
 from . import quiet as background  # noqa: E402
 from .browser import BROWSER  # noqa: E402
@@ -698,6 +698,8 @@ class Brain:
         """
         local_model = local_model or best("reading" if _THINKS.search(text) else "tools")
         _BEAT.set(_signs(emit))
+        if felt := mood.read(text):
+            await emit({"type": "mood", "name": felt[0], "strong": felt[1]})
         started = time.monotonic()
         text = words.mend(_nfc(text))  # his own words, and Bangla in Latin letters read as Bangla
         in_bangla = words.banglish(text)
@@ -1358,6 +1360,8 @@ class Brain:
             await asyncio.to_thread(journal.JOURNAL.turn, text, reply, ran, time.monotonic() - started)
             await asyncio.to_thread(self.learning.record, turn, text, reply, brain, ran, offline)
             await asyncio.to_thread(deeds.DEEDS.add, turn, text, reply, work, model, time.monotonic() - started, offline)
+            if extra.get("note_ids") and model != "instant" and not more:
+                await asyncio.to_thread(proof.worked, extra["note_ids"], turn)
             if extra.get("of_kind") and model != "instant" and work and all(result.ok for _, _, results in work for _, result in results):
                 await asyncio.to_thread(apprentice.counted, True)
         except OSError:
@@ -1419,7 +1423,7 @@ class Brain:
                     return []
 
             near, ways, found["picks"] = await asyncio.gather(soon(NOTES.near(text, 3 if online else 2, 0.42 if online else 0.5)), soon(school.similar(text)), soon(chooser.pick(text)))
-            found["notes"] = [n["text"] for n in near]
+            found["notes"], found["note_ids"] = [n["text"] for n in near], [n["id"] for n in near]
             if ways:  # what the models taught each other about wishes like this one
                 found["ways"] = ways
         if not online:
@@ -1551,6 +1555,8 @@ class Brain:
             more += "\n\nFrom your log of tasks, about this very wish:\n- " + "\n- ".join(extra["before"])
         if extra.get("review"):
             more += "\n\nHe asks you to look at your own work. This is the true record, kept by the program and not by you. Speak only from it, never from what you believe you did. Name one thing that went well and the mistakes that really happened, then say what you will do differently, and keep that with remember:\n" + extra["review"]
+        if feels := mood.hint(text):
+            more += f"\n\nHow he says it: {feels}"
         if extra.get("rule"):
             more += "\n\nHe is telling you how to do something from now on. Call remember with that rule in one clear sentence, then do it if there is something to do."
         if online:

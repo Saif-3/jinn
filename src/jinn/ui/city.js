@@ -406,7 +406,7 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
   function drawGate(dt) {
     gateOpen += (gateTo - gateOpen) * (1 - Math.exp(-dt * 5)), (gateTo = max(0, gateTo - dt * 1.6));
     const out_ = gateColor !== CYAN; (netUp += ((out_ ? gateOpen : 0) - netUp) * (1 - Math.exp(-dt * 6))), (netDown += ((out_ ? 0 : gateOpen) - netDown) * (1 - Math.exp(-dt * 6)));
-    const other = gateOpen < 0.05 && window.jinn.flow?.busy, a = max(gateOpen, view === "table" && !other ? 0.62 : 0.3) * eye.show * grow[0], p = gatePlace(), sx = -sin(p.a), sz = cos(p.a);
+    const other = gateOpen < 0.05 && window.jinn.flow?.busy, a = max(gateOpen, view === "table" && !other ? 0.62 : 0.3) * eye.show * risen_(), p = gatePlace(), sx = -sin(p.a), sz = cos(p.a);
     if (a < 0.03) return;
     const c = gateAt(), foot = at(p.x, 0, p.z);
     if (!c[2]) return;
@@ -479,12 +479,14 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
       }
       if (m.kind === "trip") return trip_(m, dt);
       if (m.kind === "net") { // a question that really goes out to the large model, or its answer coming in
-        const p = gatePlace(), k = m.out ? m.t : 1 - m.t, x = mix(J.x, p.x, k), z = mix(J.z, p.z, k), q = at(x, 0.02 + 0.25 * k * k, z), see = sin(clamp(m.t) * PI) * a;
-        g.glow(q[0], q[1], 13 * q[2], m.out ? WHITE : CYAN, 0.8 * see), g.dot(q[0], q[1], 1.9 * q[2], "#ffffff", see);
+        const p = gatePlace(), k = m.out ? m.t : 1 - m.t, x = mix(J.x, p.x, k), z = mix(J.z, p.z, k), see = sin(clamp(m.t) * PI) * a, bow = m.bow ??= (Math.random() - 0.5) * 0.5, over = (u) => { const w = sin(u * PI), l = hypot(p.x - J.x, p.z - J.z) || 1; return at(mix(J.x, p.x, u) - ((p.z - J.z) / l) * bow * w, mix(0.14, RAFT + 0.46, u) + 0.34 * w, mix(J.z, p.z, u) + ((p.x - J.x) / l) * bow * w); }, tail = [];
+        for (let i = 0; i < 9; i++) { const u = clamp(k + (m.out ? -1 : 1) * i * 0.026), q = over(u); tail.push([q[0], q[1]]); }
+        const q = over(k); g.line(tail, m.out ? WHITE : CYAN, 1.7, 0.45 * see), g.glow(q[0], q[1], 13 * q[2], m.out ? WHITE : CYAN, 0.8 * see), g.dot(q[0], q[1], 1.9 * q[2], "#ffffff", see);
         return m.t < 1;
       }
       return false;
     });
+    if (net.on && view === "room") gateTo = max(gateTo, 0.75);
     if (net.on && a_() > 0.05) {
       gateTo = max(gateTo, 0.75), net.wait -= dt;
       if (net.wait < 0) (net.wait = net.in ? 0.09 : 0.2), movers.push({ kind: "net", out: !net.in, t: 0, long: 0.95 });
@@ -583,12 +585,62 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
       if (over && !held_) g.say(`file_lamp${l.id}`, l.name, l.p[0], l.p[1] - h - 22, { size: 14, bold: 600, kind: "glass", alpha: 1 });
     }
   }
+  /** What comes from the internet, or goes out: a jar of glass like the lanterns, on the water between the lighthouse and a raft. How far it
+      has come and how full it is are the same number: the real share of the bytes. It leaves a wake, and the water moves under it. */
+  let cargo_ = [];
+  const smooth = (x) => ((x = clamp(x)), x * x * (3 - 2 * x));
+  function drawCargo(dt) {
+    if (!cargo_.length || eye.show < 0.1) return;
+    lantern || makeLantern();
+    const gate_ = gatePlace(), ease = (k) => 1 - Math.exp(-dt * k);
+    cargo_ = cargo_.filter((c) => {
+      c.t += dt, (c.at_ += (c.part - c.at_) * ease(c.part >= 1 ? 3.2 : 2.4));
+      const b = find(c.to), end = b ? [b.x, b.z] : [J.x, J.z], len = hypot(end[0], end[1]) || 1, reach = b ? (b.s || 0.3) * 0.55 + 0.10 : 0.16, land = [end[0] * (1 + reach / len), end[1] * (1 + reach / len)], from = [gate_.x * 0.93, gate_.z * 0.93];
+      const a0 = Math.atan2(from[1], from[0]); let a1 = Math.atan2(land[1], land[0]); while (a1 - a0 > PI) a1 -= TAU; while (a1 - a0 < -PI) a1 += TAU;
+      const r0 = hypot(...from), r1 = hypot(...land), outer = max(r0, r1) + 0.16; // round the outside, where no raft lies in the way
+      c.way = (x) => { const e = smooth(clamp(x)), a = a0 + (a1 - a0) * e, r = r0 + (r1 - r0) * e + (outer - max(r0, r1)) * sin(e * PI) * min(1, abs(a1 - a0)); return [cos(a) * r, sin(a) * r]; };
+      const x = c.out ? 1 - c.at_ : c.at_;
+      [c.x, c.z] = c.way(x);
+      if (c.state === "there") { // up from the water, over the edge of the raft, and down among the other things
+        c.hop = min(1, (c.hop || 0) + dt / 1.05); const e = smooth(c.hop); (c.x += (end[0] - c.x) * e), (c.z += (end[1] - c.z) * e), (c.y = sin(c.hop * PI) * 0.30 + e * (b ? b.h * 0.7 : 0.05));
+      } else c.y = (c.y || 0) + ((c.state === "lost" ? -0.16 : 0) - (c.y || 0)) * ease(1.5);
+      if (c.state === "gone" || (c.out && c.at_ > 0.985)) c.climb = min(1, (c.climb || 0) + dt / 0.9), (c.y = c.climb * c.climb * 1.5); // out: up into the beam
+      const end_ = c.state === "there" ? (c.hop >= 1 ? 1 : 0) : c.state === "lost" ? clamp((c.off || 0) - 1.6) : c.climb >= 1 ? 1 : 0; c.off = c.state === "lost" ? (c.off || 0) + dt : 0;
+      c.show += ((end_ ? 0 : 1) - c.show) * ease(end_ ? 4 : 3);
+      c.size = (c.big || 0.085) * (c.state === "there" ? 1 - 0.55 * smooth(c.hop) : 1 - 0.7 * (c.climb || 0));
+      if (!calm && c.state === "on" && abs(c.part - c.at_) > 0.004 && clock - (c.rip || 0) > 0.42) (c.rip = clock), rips.push({ x: c.x, z: c.z, t: 0, k: 0.55 }), rips.length > 8 && rips.shift();
+      c.p = at(c.x, c.y + c.size * 1.4, c.z);
+      return !(end_ && c.show < 0.03);
+    });
+    gateTo = max(gateTo, cargo_.some((c) => c.state === "on") ? 0.85 : 0), cargo_.length && (gateColor = cargo_.at(-1).out ? WHITE : CYAN);
+    for (const c of cargo_) { // the way it has come shines, the way before it is only hinted at
+      const see = c.show * a_(), n = 34, behind = [], before = [], here_ = c.out ? 1 - c.at_ : c.at_;
+      for (let i = 0; i <= n; i++) { const x = i / n, [px, pz] = c.way(x), q = at(px, 0.004, pz); (c.out ? x >= here_ : x <= here_) ? behind.push([q[0], q[1]]) : before.push([q[0], q[1]]); }
+      if (c.state !== "lost") behind.length > 1 && g.line(behind, c.color, 2.2, 0.34 * see), before.length > 1 && g.way(before, c.color, 1.4, 0.30 * see, 5, 9, calm ? 0 : (c.out ? 1 : -1) * clock * 16);
+      if (!calm && c.state === "on") for (let i = 0; i < 3; i++) { const u = (clock * 0.45 + i / 3) % 1, [px, pz] = c.way(c.out ? 1 - u * c.at_ : u * c.at_), q = at(px, 0.012, pz); g.glow(q[0], q[1], 9 * q[2], c.color, 0.6 * see * sin(u * PI)), g.dot(q[0], q[1], 1.6 * q[2], "#ffffff", 0.9 * see * sin(u * PI)); }
+      const unit = c.p[2] * 0.2888 * innerHeight; c.high = c.size * unit * 1.5, g.glow(c.p[0], c.p[1], c.high * 3.2, c.state === "lost" ? RED : c.color, 0.30 * see);
+    }
+    const u = lantern.at; gl.useProgram(lantern.p), gl.bindVertexArray(empty), gl.uniformMatrix4fv(u.uVP, false, vp), gl.uniform3fv(u.uEye, stand), gl.uniform1f(u.uTime, calm ? 0 : clock);
+    for (const pass of [1, 0, 2]) for (const c of cargo_) {
+      if (pass === 0 && (c.y > 0.05 || c.state === "there")) continue;
+      gl.uniform4f(u.uAt, c.x, c.y + c.size * (0.10 + 0.05 * sin(clock * 1.3)), c.z, 0.62 + clock * 0.10), gl.uniform4f(u.uSize, c.size, 1.25, 0, 0.05 * sin(clock * 1.1)), gl.uniform4f(u.uHue, ...g.rgb(c.state === "lost" ? RED : c.color), c.show), gl.uniform4f(u.uIs, c.known || c.state !== "on" ? max(0.04, c.at_) : 0.45 + 0.25 * sin(clock * 1.6), 1.05, 0.25, c.seed), gl.uniform1f(u.uPass, pass), gl.drawArrays(gl.TRIANGLES, 0, 36);
+    }
+    gl.useProgram(null);
+    for (const c of cargo_) { if (!c.p[2] || c.climb > 0.1) continue; const y = c.p[1] - c.high - 34, a = c.show * a_(); c.name && g.say(`cargo${c.id}`, c.name, c.p[0], y, { size: 15, bold: 640, alpha: a, kind: "glass" }), c.says && g.say(`cargo_${c.id}`, c.says, c.p[0], y + 25, { size: 13.5, bold: 560, alpha: 0.9 * a, color: c.state === "lost" ? "#ffb9b1" : "#cfe6ff" }); }
+  }
+  const cargo = {
+    /** out: it goes to the internet. to: the raft, or "" for Jinn itself. */
+    start(one) { cargo_ = cargo_.filter((c) => c.id !== one.id), cargo_.push({ part: 0.02, at_: 0, t: 0, show: 0, state: "on", color: CYAN, y: 0, known: false, seed: cargo_.length * 2.3, ...one }); },
+    part(id, more) { const c = cargo_.find((o) => o.id === id); c && Object.assign(c, more); },
+    end(id, ok, says = "") { const c = cargo_.find((o) => o.id === id); if (!c) return; if (ok) { (c.part = 1), (c.known = true), (c.says = says); const wait = () => (c.at_ > 0.97 || c.t > 90 ? (c.state = c.out ? "gone" : "there") : setTimeout(wait, 60)); wait(); } else (c.state = "lost"), (c.part = c.at_), (c.says = says); },
+    clear: () => (cargo_ = []), get busy() { return cargo_.length > 0; }, get list() { return cargo_.map(({ id, at_, state, x, z, name }) => ({ id, at: at_, state, x, z, name })); },
+  };
   const slotless = (l) => l.size * l.unit > 18;
   /** The lantern under the pointer. */
   const lampAt = (px, py) => (eye.show > 0.3 ? lamps_.find((l) => !l.gone && l.p && l.p[2] && abs(px - l.p[0]) < max(slotless(l) ? 20 : 10, l.size * l.unit * 1.4) && abs(py - l.p[1]) < max(slotless(l) ? 24 : 12, l.size * l.unit * 1.7)) : null);
   const AURA = { idle: ["#2fa7a0", 0.62], wake: ["#8fd8ff", 1], listen: ["#9fdcff", 1], easy: ["#6f9bff", 0.9], normal: ["#8a86ff", 1], hard: ["#a45cff", 1.2], tool: ["#38d39a", 1.05], speak: ["#4fc3ff", 1], success: ["#4fe0b0", 1.1], error: ["#ff5a78", 1.05], ask: ["#ffb648", 1.1], off: ["#2fa7a0", 0.2] }, aura = [0.18, 0.65, 0.63, 0, 0];
   let auraOn = true;
-  const net = { on: false, in: false, wait: 0 }, a_ = () => eye.show * grow[0];
+  const net = { on: false, in: false, wait: 0 }, risen_ = () => max(grow[0], grow[tops.length + 1] || 0), a_ = () => eye.show * risen_();
 
   // ── Each picture ──────────────────────────────────────────────────────
   const mood = [0.1, 0.5, 0.7, 0], moodTo = [0.1, 0.5, 0.7, 0], unity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
@@ -614,7 +666,7 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
     for (let i = 0; i < 4; i++) mood[i] += (moodTo[i] - mood[i]) * (1 - Math.exp(-dt * 3));
     // The folders lie under the surface until there is work: then they come up out of it, one after the other.
     const up = view === "table" || view === "work" || view === "cards";
-    for (let i = 0; i < MOST; i++) { tint[i * 4 + 3] += (tintTo[i * 4 + 3] - tint[i * 4 + 3]) * (1 - Math.exp(-dt * (tintTo[i * 4 + 3] > tint[i * 4 + 3] ? 12 : 1.3))); const to = up && mesh && i <= tops.length + 1 ? 1 : 0; grow[i] += (to - grow[i]) * (calm ? 1 : clamp(dt * (to ? 5.5 : 7)) * (!to || upFor > i * 0.055 ? 1 : 0)); }
+    for (let i = 0; i < MOST; i++) { tint[i * 4 + 3] += (tintTo[i * 4 + 3] - tint[i * 4 + 3]) * (1 - Math.exp(-dt * (tintTo[i * 4 + 3] > tint[i * 4 + 3] ? 12 : 1.3))); const tower = i === tops.length + 1 && view === "room" && (net.on || gateOpen > 0.12), to = (up || tower) && mesh && i <= tops.length + 1 ? 1 : 0; grow[i] += (to - grow[i]) * (calm ? 1 : clamp(dt * (to ? (tower ? 2.6 : 5.5) : tower || i === tops.length + 1 ? 2.2 : 7)) * (!to || tower || upFor > i * 0.055 ? 1 : 0)); } // at home the lighthouse alone comes up out of the water, when something goes out
     upFor = up ? upFor + dt : 0;
     waves = waves.filter((w) => (w.r += dt * 1.5) < 5);
     const horizon = at(behind[0], 0, behind[1]);
@@ -655,7 +707,7 @@ const beam = () => { const u = use(door), p = gatePlace(); gl.uniform4f(u.uGate,
     gl.enable(gl.DEPTH_TEST), gl.depthMask(false), max(netUp, netDown) > 0.02 && beam(), gl.depthMask(true);
     if (ball && J.y > -0.12) window.jinn.glass.orb({ ...spot_(J.y), alpha: lit * soft((J.y + 0.12) / 0.16) }, width, height);
     gl.disable(gl.DEPTH_TEST);
-    moving(dt), drawGate(dt), drawLamps(dt);
+    moving(dt), drawGate(dt), drawLamps(dt), drawCargo(dt);
     use(spot), gl.bindVertexArray(mesh.lamps.array), gl.drawArrays(gl.POINTS, 0, mesh.lamps.count);
     gl.bindVertexArray(null);
     for (const [name, color] of alerts) { // something needs him there
@@ -678,7 +730,7 @@ const beam = () => { const u = use(door), p = gatePlace(); gl.uniform4f(u.uGate,
 
   window.jinn.city = {
     build, draw, at, head, foot, wave, touch,
-    gate: gateAt,
+    gate: gateAt, cargo,
     /** Into a folder: its layers part and he goes in. Without a name: out again, and they close. */
     enter(name = "") { const p = name && where.get(name.split("/")[0]); (entered = p ? p.id : 0), (eye.nearTo = p ? 1.85 : 1), p && wave(CYAN, 0.5); return Boolean(p); },
     get entered() { return entered > 0; },
