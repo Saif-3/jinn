@@ -1,0 +1,141 @@
+"""What the programs on the desktop tell about their own buttons, fields and tabs, by name (AT-SPI, made for screen readers).
+
+Run with the system's Python, which has gi. One JSON wish on stdin, one JSON answer on stdout. Nothing here guesses."""
+
+import json
+import sys
+import time
+
+import gi
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi  # noqa: E402
+
+ROLES = {
+    "push button": "button", "button": "button", "toggle button": "button", "entry": "field", "text": "field", "password text": "password", "combo box": "field", "page tab": "tab", "link": "link", "menu item": "menu", "check menu item": "menu", "radio menu item": "menu", "menu": "menu",
+    "check box": "switch", "switch": "switch", "radio button": "switch", "slider": "slider", "list item": "item", "table cell": "item", "tree item": "item", "document web": "page", "spin button": "field", "icon": "item", "heading": "heading",
+}  # fmt: skip
+WINDOW = Atspi.CoordType.WINDOW
+
+
+def frames(pids: list, title: str) -> list:
+    desk, found = Atspi.get_desktop(0), []
+    for i in range(desk.get_child_count()):
+        app = desk.get_child_at_index(i)
+        if app is None:
+            continue
+        try:
+            mine = app.get_process_id() in pids
+            for k in range(app.get_child_count()):
+                frame = app.get_child_at_index(k)
+                if frame is None:
+                    continue
+                name = frame.get_name() or ""
+                near = bool(title) and (name == title or name.split(" - ")[0] == title.split(" - ")[0])
+                if mine or near:
+                    found.append((mine * 1 + near * 2 + frame.get_state_set().contains(Atspi.StateType.ACTIVE) * 1, frame))
+        except Exception:  # noqa: BLE001  (a program that is just ending)
+            continue
+    return [f for _, f in sorted(found, key=lambda x: -x[0])]
+
+
+def walk(frame, most: int = 9000, seconds: float = 4.0):  # noqa: ANN001, ANN201
+    """Everything that can be seen, with the way to it. What is hidden is not gone into."""
+    began, todo, n = time.monotonic(), [(frame, ())], 0
+    while todo and n < most and time.monotonic() - began < seconds:
+        thing, way = todo.pop(0)
+        n += 1
+        try:
+            states = thing.get_state_set()
+            if way and not states.contains(Atspi.StateType.SHOWING) and thing.get_role_name() != "page tab":
+                continue
+            yield thing, way, states
+            for k in range(min(400, thing.get_child_count())):
+                child = thing.get_child_at_index(k)
+                if child is not None:
+                    todo.append((child, (*way, k)))
+        except Exception:  # noqa: BLE001
+            continue
+
+
+def address_of(thing) -> str:  # noqa: ANN001
+    for ask in (lambda: thing.get_document_iface().get_document_attribute_value("DocURL"), lambda: thing.get_document_iface().get_document_attributes().get("DocURL"), lambda: (thing.get_attributes() or {}).get("URL")):
+        try:
+            if found := ask():
+                return str(found)
+        except Exception:  # noqa: BLE001, S112
+            continue
+    return ""
+
+
+def told(thing, way, states) -> dict | None:  # noqa: ANN001
+    role = ROLES.get(thing.get_role_name())
+    if not role:
+        return None
+    name = (thing.get_name() or thing.get_description() or "").strip()
+    editable = states.contains(Atspi.StateType.EDITABLE)
+    if role == "field" and not editable and thing.get_role_name() == "text":
+        return None  # words that are only read
+    if not name and role not in ("field", "password", "page"):
+        return None
+    box = thing.get_extents(WINDOW)
+    if box.width < 2 or box.height < 2:
+        return None
+    one = {"name": name[:160], "role": role, "x": box.x, "y": box.y, "w": box.width, "h": box.height, "way": list(way)}
+    if states.contains(Atspi.StateType.SELECTED) or states.contains(Atspi.StateType.CHECKED) or states.contains(Atspi.StateType.PRESSED):
+        one["on"] = True
+    if states.contains(Atspi.StateType.FOCUSED):
+        one["focus"] = True
+    if not states.contains(Atspi.StateType.ENABLED) and not states.contains(Atspi.StateType.SENSITIVE):
+        one["off"] = True
+    if role == "page" and (address := address_of(thing)):
+        one["url"] = address[:300]
+    return one
+
+
+def go(frame, way):  # noqa: ANN001, ANN201
+    for k in way:
+        frame = frame.get_child_at_index(k)
+        if frame is None:
+            return None
+    return frame
+
+
+def main() -> dict:
+    wish = json.load(sys.stdin)
+    found = frames(wish.get("pids") or [], wish.get("title", ""))
+    if not found:
+        return {"error": "silent"}  # this program tells nothing about itself
+    if wish["do"] == "read":
+        for frame in found[:3]:
+            rows = [t for thing, way, states in walk(frame) if (t := told(thing, way, states))]
+            if rows:
+                box = frame.get_extents(WINDOW)
+                return {"frame": [box.x, box.y, box.width, box.height], "title": frame.get_name(), "rows": rows[:1500]}
+        return {"error": "silent"}
+    for frame in found[:3]:
+        thing = go(frame, wish["way"])
+        if thing is None or (thing.get_name() or thing.get_description() or "").strip()[:160] != wish["name"]:
+            thing = next((x for x, way, states in walk(frame) if (t := told(x, way, states)) and t["name"] == wish["name"] and t["role"] == wish["role"]), None)
+        if thing is None:
+            continue
+        if wish["do"] == "focus":
+            return {"done": bool(thing.grab_focus())}
+        if wish["do"] == "write":
+            thing.grab_focus()
+            return {"done": bool(thing.set_text_contents(wish["text"]))}
+        many = thing.get_n_actions()
+        names = [(thing.get_action_name(k) or "").lower() for k in range(many)]
+        chosen = next((k for word in ("press", "click", "activate", "jump", "select", "open", "check", "toggle", "do", "") for k, name in enumerate(names) if word in name), None)
+        if chosen is None:
+            return {"error": "it cannot be pressed this way"}
+        return {"done": bool(thing.do_action(chosen)), "how": names[chosen]}
+    return {"error": "gone"}
+
+
+if __name__ == "__main__":
+    try:
+        answer = main()
+    except Exception as exc:  # noqa: BLE001
+        answer = {"error": f"{type(exc).__name__}: {exc}"[:200]}
+    print(json.dumps(answer, ensure_ascii=False))

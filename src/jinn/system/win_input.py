@@ -146,6 +146,8 @@ VK_NAMES.update(
         "right": 0x27,
         "down": 0x28,
         "help": 0x2F,
+        "insert": 0x2D,
+        "print": 0x2C,
         "capslock": 0x14,
         "f1": 0x70,
         "f2": 0x71,

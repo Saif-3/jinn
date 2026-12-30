@@ -1096,7 +1096,7 @@ TOOLS = {
 
 
 # With "ask before every step" these ask too. They touch the screen, but cost nothing.
-_STEPS = {"open_file", "open_folder", "open_app", "open_website", "search_in_browser", "click_on_page", "type_on_page", "click_on_screen", "use_keyboard", "window_control", "browser_go", "play_video", "run_code", "watch_screen", "move_file"}
+_STEPS = {"open_file", "open_folder", "open_app", "open_website", "search_in_browser", "click_on_page", "type_on_page", "click_on_screen", "use_keyboard", "window_control", "browser_go", "play_video", "run_code", "watch_screen", "move_file", "use_mouse", "use_shortcut", "search_here"}
 
 
 async def question_for(tool: Tool, files: Files, values: dict[str, str]) -> tuple[str, str] | None:

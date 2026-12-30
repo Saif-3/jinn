@@ -75,6 +75,8 @@ KEY_CODES: dict[str, int] = {
     "down": 125,
     "up": 126,
     "help": 114,
+    "insert": 114,
+    "print": 105,
     "capslock": 57,
     "f1": 122,
     "f2": 120,
@@ -147,6 +149,9 @@ ALIASES: dict[str, str] = {
     "backtick": "`",
     "grave": "`",
     "plus": "+",
+    "printscreen": "print",
+    "prtsc": "print",
+    "ins": "insert",
 }
 
 MODIFIER_FLAGS: dict[str, int] = {

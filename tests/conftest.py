@@ -12,6 +12,7 @@ os.environ.setdefault("JINN_HANDS", "no")
 os.environ.setdefault("JINN_NOTIFY", "no")
 os.environ["JINN_JOURNAL"] = tempfile.mkdtemp(prefix="jinn-journal-")  # never into his own log
 os.environ.setdefault("JINN_HOME_DATA", tempfile.mkdtemp(prefix="jinn-test-"))
+os.environ.setdefault("JINN_DATA", tempfile.mkdtemp(prefix="jinn-data-"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -22,7 +23,7 @@ gemini.FILE = Path(os.environ["JINN_HOME_DATA"]) / "no-gemini.env"
 
 import pytest  # noqa: E402
 
-from jinn import journal  # noqa: E402
+from jinn import honest, journal  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -31,4 +32,10 @@ def own_log(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(journal.JOURNAL, "folder", tmp_path_factory.mktemp("journal"))
     monkeypatch.setattr(journal.JOURNAL, "files", [])
     monkeypatch.setattr(journal.JOURNAL, "dirty", 0.0)
+    monkeypatch.setattr(honest, "WAYS", honest.Ways(tmp_path_factory.mktemp("ways") / "ways.json"))
+
+    async def nobody(*a, **k):  # no brain is asked for another way, unless the test itself is about it
+        return None
+
+    monkeypatch.setattr(honest, "find_way", nobody)
     return journal.JOURNAL

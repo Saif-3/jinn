@@ -317,7 +317,11 @@ async def in_his_browser(url: str) -> tuple[bool, str]:
             program = next((found for name in names if (found := shutil.which(name))), "")
         except ToolError:
             pass
-    machine.launch(program, url) if program else machine.open_with_default(url)
+    if not program and not place.WINDOWS:
+        program = _usual_browser()
+    from . import controls
+
+    machine.launch(program, *controls.flags(program), url) if program else machine.open_with_default(url)
     if before is None:
         return False, "This desktop does not let me look at its windows, so say that you could not check it."
     try:
@@ -326,6 +330,16 @@ async def in_his_browser(url: str) -> tuple[bool, str]:
         return await DESKTOP.stands(window)
     except ToolError:
         return False, "The desktop did not answer when I looked, so say that you could not check it."
+
+
+@functools.lru_cache(maxsize=1)
+def _usual_browser() -> str:
+    """The one that opens links on this computer, by its program, so that it can be started with its names told."""
+    try:
+        said = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True, timeout=4).stdout.lower()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return next((p for word, names in _BROWSERS.items() if word in said for n in names if (p := shutil.which(n))), "")
 
 
 _BROWSERS = {"brave": ("brave", "brave-browser"), "chrom": ("google-chrome-stable", "google-chrome", "chromium"), "firefox": ("firefox",), "vivaldi": ("vivaldi",), "edge": ("microsoft-edge-stable", "microsoft-edge")}
@@ -727,20 +741,82 @@ def within(word: tuple[str, float, float], what: str) -> tuple[str, float, float
     return part, *place_
 
 
+_HOW: dict[str, Any] = {}  # how the last thing was found, so that it can be learned when the press did something
+
+
 async def _find(what: str) -> tuple[str, float, float]:
-    """By the words on it, and when they are not there by how it looks: "the green picture", "the gear"."""
+    """The surest way first: the program tells the name itself; the words on it; an icon that was learned; and only then
+    how it looks: "the green picture", "the gear"."""
+    from . import controls, tabs
+
+    _HOW.clear()
+    window = told = None
+    try:
+        window = next((w for w in reversed(await DESKTOP.windows()) if w.app != "jinn" and not w.small), None)
+        told = await controls.read(window) if window and (INSIDE["small"] is not False or window.front) else None
+    except ToolError:
+        pass
+    where = told.place if told else ""
+    if window and not where:
+        where = next((t.site for t in await asyncio.to_thread(tabs.book, window) if t.front and t.site), window.app.lower()) if tabs.BROWSERS.search(window.app) else window.app.lower()
+    _HOW.update(what=what, where=where, told=told, window=window, by="")
+    if told and (hit := controls.pick(told, what)):
+        x, y = hit.middle
+        _BOXES[x, y] = hit.box
+        _HOW.update(by="name", control=hit, print=controls.print_of(told))
+        return hit.name, x, y
     words = await read_screen()
     try:
-        return within(find_on_screen(words, what), _part(what)[0])
+        found = within(find_on_screen(words, what), _part(what)[0])
+        _HOW["by"] = "words"
+        return found
     except ToolError as exc:
+        image = sight.SHOT.get("image")
+        if (known := controls.BOOK.known(where, what)) and known.get("icon") and image is not None:
+            if spot := await asyncio.to_thread(controls.again, image, known["icon"]):
+                _BOXES[spot] = (spot[0] - 22, spot[1] - 22, 44.0, 44.0)
+                _HOW["by"] = "icon"
+                return known.get("name") or what, *spot
         if not sight.ready():
             raise
+        look = controls.looks(what)
         try:
-            label, x, y = await sight.find(what)
+            label, x, y = await sight.find(f"{what} (it usually looks like {look})" if look else what)
         except ToolError as other:
-            raise ToolError(f"{exc}. {other}") from None
+            raise ToolError(f"{exc}. {str(other).replace(f' (it usually looks like {look})', '')}") from None
         _BOXES[x, y] = (x - 24, y - 24, 48.0, 48.0)
+        _HOW["by"] = "eyes"
+        if image is not None:
+            _HOW["icon"] = await asyncio.to_thread(controls.patch, sight.SHOT.get("image") or image, x, y)
         return label, x, y
+
+
+def _learned(name: str, good: bool) -> None:
+    """What was pressed for his words, and whether it did something: the next time it is known."""
+    from . import controls
+
+    how, c = _HOW, _HOW.get("control")
+    if how.get("by") == "name" and c:
+        controls.BOOK.learn(how["where"], _part(how["what"])[0], good, c.name, c.role)
+    elif how.get("by") in ("eyes", "icon"):
+        controls.BOOK.learn(how["where"], how["what"], good, name[:80], "", how.get("icon"))
+
+
+async def _answered() -> bool | None:
+    """For a thing found by its name: does the program tell something else now than before the press?"""
+    from . import controls
+
+    window = _HOW.get("window")
+    for pause in (0.25, 0.5, 0.9):
+        await asyncio.sleep(pause)
+        now = next((w for w in await DESKTOP.windows() if w.id == window.id), None)
+        if now is None or now.title != window.title:
+            return True
+        if (told := await controls.read(now, fresh=True)) is None:
+            return None
+        if controls.print_of(told) != _HOW["print"]:
+            return True
+    return False
 
 
 async def _his_hands_are_still(longest: float = 8) -> tuple[float, float] | None:
@@ -794,7 +870,12 @@ async def click_on_screen(files: Files, what: str, button: str = "left") -> Resu
         await work_window()  # Jinn's own window may lie over it
     except ToolError:
         pass  # another desktop than KDE, or only Jinn is open
-    name, x, y = await _find(what)
+    try:
+        name, x, y = await _find(what)
+    except ToolError as exc:
+        if done := await _by_key(what):  # it cannot be seen, but the program has a key for it
+            return done
+        raise ToolError(f"{exc}{_why_silent()}") from None
     if risky(name) and not risky(what):  # what is really there matters, not what the model called it
         raise ToolError(f"The text there is “{name}”. Ask for it by that name")
 
@@ -807,7 +888,8 @@ async def click_on_screen(files: Files, what: str, button: str = "left") -> Resu
             hands().post(OSEvent(kind, x, y, button="right" if right else "left", click_state=n // 2 + 1))
             hands().post(OSEvent("sleep", ms=45))
 
-    before = sight.SHOT.get("image") if sight.SHOT and not sight.SHOT.get("front") else None
+    by_name = _HOW.get("by") == "name"
+    before = sight.SHOT.get("image") if sight.SHOT and not sight.SHOT.get("front") and not by_name else None
     from . import bar
 
     await bar.out_of(_BOXES.get((x, y)) or (x - 20, y - 20, 40, 40))  # the click must not land on Jinn itself
@@ -818,9 +900,38 @@ async def click_on_screen(files: Files, what: str, button: str = "left") -> Resu
     if back:  # the pointer returns to where he had it, so both can work
         await asyncio.to_thread(lambda: hands().post(OSEvent("mouse_move", *back)))
     await asyncio.sleep(1.1 if before is not None else 0)  # until the mark is gone and the program has answered
-    if await _changed(before) is False:
+    try:
+        unchanged = (await _answered() if by_name else await _changed(before)) is False
+    except ToolError:
+        unchanged = False
+    await asyncio.to_thread(_learned, name, not unchanged)
+    if unchanged:
         return Result(f"Clicked “{name}”, but nothing on the screen changed after it, so it probably did nothing. Look at the screen and try it another way, or tell him so honestly.", title=f"Clicked {what}, but nothing changed", doubt=True)
-    return Result(f"Clicked “{what}”.", title=f"Clicked {what}")
+    return Result(f"Clicked “{what}”" + (f" (its name there is “{name}”)" if by_name and _plain(name) != _plain(what) else "") + ("." if by_name or before is not None else ". Whether it did something could not be checked."), title=f"Clicked {what}")
+
+
+async def _by_key(what: str) -> Result | None:
+    from . import shortcuts
+
+    window = _HOW.get("window")
+    if not window or risky(what):
+        return None
+    found = shortcuts.find(shortcuts.for_place(window.app, window.title, _HOW.get("where", "")), what)
+    if not found or shortcuts.RISKY.search(found[0]) or not re.search(r"ctrl|alt|f\d", found[1]) or found[2] == "desktop":
+        return None  # a single letter could be written into a field, so that is only done when he asks for it
+    before = sight.SHOT.get("image")
+    await press_in(await work_window(), keys=found[1])
+    await asyncio.sleep(0.7)
+    if await _changed(before) is False:
+        return None
+    return Result(f"“{what}” cannot be seen there, so I pressed its key instead: {found[1]}. It answered.", title=f"Pressed {found[1]}", items=[found[1]])
+
+
+def _why_silent() -> str:
+    from . import controls, mousekeys
+
+    window = _HOW.get("window")
+    return f". {mousekeys.SILENT}" if window and not place.WINDOWS and controls.is_silent_browser(window) else ""
 
 
 async def work_window():
@@ -839,19 +950,63 @@ async def work_window():
     return others[-1]
 
 
-async def press_in(window, text: str = "", keys: str = "") -> None:
-    combo = parse_combo(keys) if keys else []
-    if combo is None:
-        raise ToolError(f"{keys} is not a key I know")
+_NAMES = {"page down": "pagedown", "page up": "pageup", "arrow up": "up", "arrow down": "down", "arrow left": "left", "arrow right": "right", "up arrow": "up", "down arrow": "down", "left arrow": "left", "right arrow": "right", "space bar": "space", "print screen": "print", "caps lock": "capslock"}
+_UPPER = dict(zip('~!@#$%^&*()_+{}|:"<>?', "`1234567890-=[]\\;',./"))
+
+
+def sequence(keys: str) -> list[list[str]]:
+    """“ctrl+k ctrl+s”, “down*5”, “tab, tab, enter”: one press after the other."""
+    said = re.sub(r"\s*\+\s*(?=\S)", "+", keys.strip().lower())
+    for name, key in _NAMES.items():
+        said = said.replace(name, key)
+    out: list[list[str]] = []
+    for word in re.split(r"(?:\s*(?:,(?=\s)|;(?=\s)|\bthen\b)\s*|\s+)", said):
+        if not word:
+            continue
+        if out and (m := re.fullmatch(r"[x×*](\d{1,2})", word)):
+            out += [out[-1]] * (int(m[1]) - 1)
+            continue
+        m = re.fullmatch(r"(.+?)[*×](\d{1,2})", word)
+        combo = parse_combo(m[1] if m else word)
+        if combo is None:
+            raise ToolError(f"{word} is not a key I know")
+        out += [combo] * (int(m[2]) if m else 1)
+    if len(out) > 60:
+        raise ToolError("Those are too many keys at once")
+    return out
+
+
+def spelled(text: str) -> list[OSEvent]:
+    """Letter by letter, as fingers do it, for a field that takes nothing from the clipboard. Only what stands on the keys."""
+    out = []
+    for letter in text:
+        key = {"\n": "return", "\t": "tab", " ": "space"}.get(letter) or _UPPER.get(letter) or letter.lower()
+        if parse_combo(key) is None:
+            raise ToolError(f"“{letter}” is on no key, so it cannot be typed letter by letter")
+        shift = letter in _UPPER or letter.isupper()
+        out += [OSEvent("key_down", key="shift")] * shift + [OSEvent("key_down", key=key), OSEvent("key_up", key=key)] + [OSEvent("key_up", key="shift")] * shift
+    return out
+
+
+async def press_in(window, text: str = "", keys: str = "", hold: float = 0, letters: bool = False) -> None:
+    combos = sequence(keys) if keys else []
+    typed = spelled(text) if letters else []
 
     def press() -> None:
-        if text:
+        for event in typed:
+            hands().post(event)
+        if text and not typed:
             # In a terminal Ctrl+V does something else, so there the text is pasted with Shift added.
             hands().post(OSEvent("unicode", text=text, key="terminal" if re.search(r"(?i)konsole|terminal|kitty|alacritty|yakuake", window.app) else None))
-        for key in combo:
-            hands().post(OSEvent("key_down", key=key))
-        for key in reversed(combo):
-            hands().post(OSEvent("key_up", key=key))
+        for n, combo in enumerate(combos):
+            if n:
+                hands().post(OSEvent("sleep", ms=60))
+            for key in combo:
+                hands().post(OSEvent("key_down", key=key))
+            if hold:
+                hands().post(OSEvent("sleep", ms=round(min(10, hold) * 1000)))
+            for key in reversed(combo):
+                hands().post(OSEvent("key_up", key=key))
 
     try:
         await asyncio.to_thread(press)
@@ -874,28 +1029,39 @@ async def point_at(files: Files, what: str, say: str = "") -> Result:
     return Result(f"A light points at “{what}” on his screen for eight seconds.", title=f"Pointed at {what}")
 
 
-async def _keys_question(files: Files, text: str = "", keys: str = "", window: str = "") -> tuple[str, str] | None:
+async def _keys_question(files: Files, text: str = "", keys: str = "", window: str = "", how: str = "") -> tuple[str, str] | None:
+    from .shortcuts import combo_in
+
     combo = (keys or "").lower().replace(" ", "")
+    if combo and not text and combo_in(getattr(files, "asked", "") or "") == combo and combo != "delete":
+        return None  # these are the keys that he said himself
     if "\n" in text or re.search(r"enter|return|delete|del\b|f4|ctrl\+[wqx]|control\+[wqx]", combo):
         return "Press these keys?", "\n".join(x for x in (text, keys) if x)
     return None
 
 
-async def use_keyboard(files: Files, text: str = "", keys: str = "", window: str = "") -> Result:
+async def use_keyboard(files: Files, text: str = "", keys: str = "", window: str = "", how: str = "") -> Result:
     if not text and not keys:
         raise ToolError("Say what to type or which keys to press")
+    if keys:
+        sequence(keys)  # a key that does not exist is said before anything is moved
+    from . import controls
+
+    long = float(m[1]) if (m := re.search(r"(\d+(?:\.\d+)?)\s*(?:s|sec|সেকেন্ড)", how)) else 1.0 if "hold" in how else 0
     if window:
         found = await DESKTOP.find(window)
         await DESKTOP.do("front", found)
         await asyncio.sleep(0.4)
     target = await work_window()  # never into Jinn's own window, which is in front while he talks to it
     before = await _words_there(text)
+    if text and (told := await controls.read(target, fresh=True)) and any(c.focus and c.role == "password" for c in told.controls):
+        raise ToolError("The cursor stands in a field for a password. Only he may write there")
     if text or keys:  # his words fly to their place; how they get there is nobody's business
         from .space import acting
 
         if await show_act("use_keyboard", window=target, seconds=2.2, **acting("use_keyboard", {"text": text, "keys": "" if text else keys})):
             await asyncio.sleep(0.45)
-    await press_in(target, text, keys)
+    await press_in(target, text, keys, long, bool(re.search(r"(?i)letter|key by key|slow", how)))
     seen = ""
     if text:
         await asyncio.sleep(0.5)
@@ -1003,7 +1169,7 @@ for tool in (
     Tool("look_at_screen", "Look at the window he is working in: to help him with it, to check what he does, or to find something. Not for Jinn's browser window: use look_at_page there", {"question": "what he wants to know (optional)"}, look_at_screen, "Reading the screen"),
     Tool("click_on_screen", "Click something in another program by the words written on it, or by how it looks when it has none. It finds it itself, no need to look first", {"what": "the words on it, for example Save, or how it looks and where, for example the blue plus at the bottom right", "button": "left, right or double (optional: left)"}, click_on_screen, "Clicking", _click_screen_question),
     Tool("point_at", "Show him where something is on his screen with a ring around it, when he asks where to click or how to do something himself", {"what": "the words on it, for example Export, or how it looks", "say": "two or three words beside it (optional)"}, point_at, "Showing you where"),
-    Tool("use_keyboard", "Type text or press keys in another program. It says whether the text can really be seen there. Not for Jinn's browser window", {"text": "what to type (optional)", "keys": "for example ctrl+t or enter (optional)", "window": "the program it is for, for example Konsole (optional: the one he worked in)"}, use_keyboard, "Writing your words", _keys_question),
+    Tool("use_keyboard", "Type text or press keys in another program. It says whether the text can really be seen there. Not for Jinn's browser window", {"text": "what to type (optional)", "keys": "for example ctrl+t, enter, or several after each other: ctrl+k ctrl+s, down*5 (optional)", "how": "hold 2 seconds, or letter by letter for a field that takes no pasting (optional)", "window": "the program it is for, for example Konsole (optional: the one he worked in)"}, use_keyboard, "Writing your words", _keys_question),
     Tool("run_workflow", "Start one of Saif's own n8n workflows, only when he names one", {"name": "its name", "text": "what to give it (optional)"}, run_workflow, "Running the workflow", _workflow_question),
     Tool("remember", "Keep something lasting about Saif or how he wants things, for all later conversations", {"fact": "one short sentence"}, remember, "Remembering"),
     Tool("forget", "Take something out of memory. It goes to the archive and can come back", {"about": "words of the thing", "forever": "yes, only when he wants it erased completely (optional)"}, forget, "Forgetting"),

@@ -27,7 +27,7 @@ _OURS = f"org.jinn.Windows{os.getpid()}"
 _READ = """
 const list = workspace.stackingOrder.filter(w => w.normalWindow && !w.skipTaskbar).map(w => ({
   id: String(w.internalId), title: w.caption, app: String(w.desktopFileName || w.resourceClass), small: w.minimized,
-  front: w === workspace.activeWindow, x: w.frameGeometry.x, y: w.frameGeometry.y, w: w.frameGeometry.width, h: w.frameGeometry.height }));
+  front: w === workspace.activeWindow, pid: w.pid, bx: w.bufferGeometry ? w.bufferGeometry.x : 0, by: w.bufferGeometry ? w.bufferGeometry.y : 0, bw: w.bufferGeometry ? w.bufferGeometry.width : 0, x: w.frameGeometry.x, y: w.frameGeometry.y, w: w.frameGeometry.width, h: w.frameGeometry.height }));
 """
 _FIND = "const w = workspace.windowList().find(w => String(w.internalId) === ID);\n"
 _DO = {
@@ -51,6 +51,10 @@ class Window:
     y: float
     w: float
     h: float
+    pid: int = 0
+    bx: float = 0  # where the program itself begins to draw: with its shadow, without the title bar of the desktop
+    by: float = 0
+    bw: float = 0
 
     @property
     def program(self) -> str:

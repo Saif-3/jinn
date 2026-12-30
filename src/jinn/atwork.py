@@ -33,6 +33,8 @@ Answer with ONE JSON object and nothing else:
 - A caption above or beside a field is not the field: give x and y in the middle of the field's own box.
 - The body of a mail is the large empty area under the subject line; it has no words of its own, so give x and y in the middle of that empty area.
 - then: when more fields can already be seen, put their steps here at once (at most 6, each an object like this one, only click, type and key). The screen is not looked at between them, so nothing that opens a menu, a window or a page, and never the final step. Only after a type step; after a click the screen has to be looked at first.
+- Rows of the list that begin with [button], [field], [switch], [link] … come from the program itself: name, kind and place are exact, also of icons. Prefer them to everything else, by their n.
+- When “Keys that work here” has a key for what you want, a key step is quicker and surer than a click. A single letter only when no field has the cursor.
 - key: text is one combination such as enter, tab, escape, ctrl+t, ctrl+enter, ctrl+l, alt+left, pagedown.
 - scroll: text is up or down.
 - open: text is a full web address; it opens in a new tab of his browser. Prefer it to hunting for a site by clicking.
@@ -68,8 +70,42 @@ async def outside() -> None:
                 return
 
 
+_KIND: dict[tuple[float, float], str] = {}  # what the program itself told: a button, a field …
+
+
+async def _all_there() -> list[tuple[str, float, float]]:
+    """The words on the screen, and before them everything that the program in front tells by its true name."""
+    from . import controls
+
+    words = await reach.read_screen()
+    _KIND.clear()
+    try:
+        told = await controls.read(await reach.work_window(), fresh=True)
+    except ToolError:
+        told = None
+    if told is None:
+        return words
+    rows = []
+    for c in controls.listed(told, 110):
+        if c.role == "password":
+            continue
+        reach._BOXES[c.middle] = c.box
+        _KIND[c.middle] = c.role + (", on" if c.on else "") + (", the cursor is in it" if c.focus and c.role == "field" else "")
+        rows.append((guard.clean(c.name) or "(field without a name)", *c.middle))
+    names = {r[0].casefold() for r in rows}
+    return rows + [w for w in words if w[0].casefold() not in names]
+
+
+def _keys_here(window: Any) -> str:
+    from . import shortcuts
+
+    site = next(iter(re.findall(r"(?i)youtube|whatsapp|gmail|facebook|github|google (?:docs|meet)", window.title)), "")
+    rows = [r for r in shortcuts.for_place(window.app, window.title, site) if r[2] not in ("every program", "desktop") and not shortcuts.RISKY.search(r[0])]
+    return shortcuts.told(rows, 40)
+
+
 def _listed(words: list[tuple[str, float, float]], wide: float, tall: float) -> str:
-    rows = [f"{i}: {text[:60]} ({x / wide * 1000:.0f},{y / tall * 1000:.0f})" for i, (text, x, y) in enumerate(words)]
+    rows = [f"{i}: {f'[{_KIND[x, y]}] ' if (x, y) in _KIND else ''}{text[:60]} ({x / wide * 1000:.0f},{y / tall * 1000:.0f})" for i, (text, x, y) in enumerate(words)]
     return "\n".join(rows[:230])
 
 
@@ -195,10 +231,11 @@ async def next_step(goal: str, done: list[str], words: list[tuple[str, float, fl
     image, _ = await sight.picture()
     listed = guard.clean(_listed(words, image.width, image.height))
     try:
-        front = next((f"{w.program}: {w.title[:90]}" for w in await DESKTOP.windows() if w.front and w.app != "jinn"), "")
+        window = next((w for w in await DESKTOP.windows() if w.front and w.app != "jinn"), None)
+        front, quick = (f"{window.program}: {window.title[:90]}", _keys_here(window)) if window else ("", "")
     except ToolError:
-        front = ""
-    text = f"His goal: {goal}\nToday is {time.strftime('%A, %d %B %Y, %H:%M')}. Window in front: {front or 'unknown'}\n\nWhat you did so far:\n{chr(10).join(done[-12:]) or '(nothing yet)'}\n\nWords on the screen now:\n{listed}\n\nThe next step as JSON:"
+        front = quick = ""
+    text = f"His goal: {goal}\nToday is {time.strftime('%A, %d %B %Y, %H:%M')}. Window in front: {front or 'unknown'}{f'{chr(10)}Keys that work here: {quick}' if quick else ''}\n\nWhat you did so far:\n{chr(10).join(done[-12:]) or '(nothing yet)'}\n\nWords on the screen now:\n{listed}\n\nThe next step as JSON:"
     for again in (True, False):
         said = ""
         try:
@@ -226,7 +263,7 @@ async def work(files: Files, goal: str, allowed: bool = False) -> tuple[bool, st
     for number in range(STEPS):
         if time.monotonic() - began > SECONDS:
             return False, "It took too long, so I stopped", done
-        words = await reach.read_screen()
+        words = await _all_there()
         if lost := _missing(typed, words):
             done[-1] += f". But “{lost[:60]}” cannot be read on the screen now: that field was probably not active, look before you go on"
         typed = []

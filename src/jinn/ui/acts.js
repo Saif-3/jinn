@@ -231,6 +231,56 @@
       g.ring(0, -46, 16 + out(beat) * 26, ICE, 2, 1 - beat);
       g.dot(0, -46, 4 + sin(t * 5), k.ok === false ? ROSE : SNOW);
     },
+    think_again(g, t, e, k) { // the way is closed; two others are felt for, and one of them goes through
+      const c = e ? 1 : (t % 3) / 3, n = smooth(clamp(c * 3)), m = smooth(clamp(c * 2.4 - 0.9));
+      g.line([[-74, 0], [mix(-74, -20, n), 0]], ICE, 3.2);
+      g.line([[-12, -13], [-12, 13]], ROSE, 5, n), g.glow(-12, 0, 22, ROSE, n * 0.5);
+      for (const [sign, far, hue] of [[-1, 0.45, SUN], [1, 1, k.ok === false ? MIST : MINT]]) {
+        const u = m * far, way = [];
+        for (let i = 0; i <= 20; i++) { const s = (i / 20) * u; way.push([mix(-22, 72, s), sign * sin(min(1, s * 1.5) * PI) * 40]); }
+        if (u > 0.02) g.line(way, hue, 3, 0.95), g.node(...way[20], 4, hue, e && far < 1 ? 0.3 : 1);
+      }
+      if (c > 0.85) g.ring(72, 0, 12 + sin(t * 6) * 2, k.ok === false ? MIST : MINT, 2.6, 0.9);
+    },
+    use_mouse(g, t, e, k) { // the hand's own way: over there, pressed, or taken along
+      const c = e ? 1 : (t % 2.2) / 2.2, m = smooth(clamp(c * 1.7)), x = mix(-58, 44, m), y = 30 - sin(m * PI) * 62 - m * 34, drag = /drag|hold/.test(k.how || ""), down = c > 0.62 || drag;
+      const way = []; for (let i = 0; i <= 18; i++) { const u = (m * i) / 18; way.push([mix(-58, 44, u), 30 - sin(u * PI) * 62 - u * 34]); }
+      g.line(way, drag ? SUN : ICE, 2.2, 0.5);
+      g.box(26, -20, 40, 30, 7, { stroke: c > 0.62 ? MINT : MIST, fill: MINT, wide: 2, alpha: c > 0.62 ? 1 : 0.5, inside: c > 0.62 ? 0.3 : 0 });
+      if (drag) g.box(x - 11, y - 20, 22, 16, 4, { fill: SUN, stroke: SUN, wide: 1.8, inside: 0.5 });
+      g.line([[x, y], [x + 8, y + 18], [x + 12, y + 11], [x + 19, y + 10], [x, y]], k.ok === false ? ROSE : SNOW, 2.8);
+      if (down) for (let i = 0; i < 2; i++) { const r = out(clamp((c - 0.62) * 2.6 - i * 0.2)); if (r > 0 && r < 1) g.ring(x, y, 6 + r * 34, i ? ICE : SNOW, 2.6 - r * 2, 1 - r); }
+    },
+    use_shortcut(g, t, e, k) { // two keys come down together, and what they mean lights up
+      const press = e ? 1 : smooth(clamp(sin(t * 3.2) * 1.4)), up = 1 - press;
+      [[-34, "Ctrl"], [18, String(k.how || "K").split(/[+ ]/).pop().slice(0, 1).toUpperCase()]].forEach(([x, name], i) => {
+        const y = 14 - up * (7 + i * 3), wide = i ? 38 : 54;
+        g.box(x - wide / 2, 24, wide, 12, 5, { stroke: MIST, wide: 1.4, alpha: 0.4 });
+        g.box(x - wide / 2, y - 16, wide, 32, 8, { fill: ICE, stroke: ICE, wide: 2.4, inside: 0.12 + press * 0.4 });
+        g.say(name, x, y + 1, 14, SNOW);
+      });
+      g.line([[-34, -14], [-34, -34], [40, -34], [40, -46]], k.ok === false ? ROSE : SUN, 2.2, press);
+      g.node(40, -52, 5 + press * 4, k.ok === false ? ROSE : e ? MINT : SUN, press);
+    },
+    search_here(g, t, e, k) { // the field on the page itself, and the page answers
+      windowed(g, -70, -52, 140, 106, ICE, 1);
+      const c = e ? 1 : (t % 2.6) / 2.6, n = clamp(c * 2);
+      g.box(-52, -32, 104, 20, 10, { stroke: SUN, fill: SUN, wide: 2.2, inside: 0.1 });
+      g.ring(-40, -22, 5, SUN, 2.2), g.line([[-36, -18], [-32, -14]], SUN, 2.4);
+      if (k.words) g.within(-26, -34, 74 * n, 24, 0, () => g.say(k.words.length > 12 ? `${k.words.slice(0, 11)}…` : k.words, 10, -21, 11, SNOW));
+      else g.line([[-26, -22], [mix(-26, 44, n), -22]], SNOW, 3);
+      for (let i = 0; i < 3; i++) { const u = out(clamp(c * 3 - 1.4 - i * 0.35)); if (u) g.box(-52, 0 + i * 16, 104 * u, 11, 4, { fill: MINT, stroke: MINT, wide: 1.4, alpha: u, inside: 0.25 }); }
+    },
+    what_is_here(g, t, e) { // every button says its own name
+      windowed(g, -70, -52, 140, 106, ICE, 1);
+      const spots = [[-46, -22], [0, -22], [46, -22], [-46, 22], [0, 22], [46, 22]], c = e ? 7 : (t * 2.2) % 7.5;
+      spots.forEach(([x, y], i) => { const on = clamp(c - i); g.box(x - 15, y - 13, 30, 20, 6, { fill: on ? SUN : ICE, stroke: on ? SUN : ICE, wide: 1.8, alpha: 0.4 + on * 0.6, inside: on * 0.3 }); if (on) g.line([[x - 13, y + 15], [mix(x - 13, x + 13, on), y + 15]], SNOW, 2.8, on); });
+    },
+    wake_browser(g, t, e) {
+      const c = e ? 1 : (t % 2.4) / 2.4, shut = sin(clamp(c * 1.2) * PI);
+      g.at(0, 0, 0, 1 - shut * 0.55, () => { windowed(g, -62, -46, 124, 92, ICE, 1); for (let i = 0; i < 3; i++) g.box(-54 + i * 36, -60, 32, 14, 5, { fill: SUN, stroke: SUN, wide: 1.6, inside: 0.3 }); });
+      g.ring(0, 4, 20 + shut * 8, e ? MINT : SUN, 2.8, 0.9), g.node(20 * cos(t * 5), 4 + 20 * sin(t * 5), 4, SNOW, e ? 0 : 1);
+    },
     use_keyboard(g, t, e, k) {
       if (k.how) { // keys pressed together: rings on one thread
         const keys = String(k.how).split(/\s*\+\s*/).slice(0, 4), wide = 46, press = e ? sin(min(1, e * 1.4) * PI) : 0.5 + 0.5 * sin(t * 5);

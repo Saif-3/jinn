@@ -196,6 +196,35 @@ def book(window) -> list[Tab]:
     return tabs
 
 
+async def open_tabs(window) -> list[Tab]:
+    """The tabs as the browser itself tells them now; its book is a second or two behind, but it knows the addresses."""
+    from . import controls
+
+    written = await asyncio.to_thread(book, window)
+    told = await controls.read(window)
+    rows = controls.tabs_of(told) if told else []
+    if not rows:
+        return written
+    left, out = list(written), []
+    for n, c in enumerate(rows, 1):
+        name = controls.tab_name(c.name)
+        same = next((t for t in left if _plain(t.title) == _plain(name)), None) or (left[0] if len(left) == len(rows) - n + 1 and not out else None)
+        if same:
+            left.remove(same)
+        front = c.on or not any(r.on for r in rows) and _plain(window.title) == _plain(name)
+        out.append(Tab(n, name, told.url if front and told.url else same.url if same and _plain(same.title) == _plain(name) else "", front))
+    return out
+
+
+async def press_tab(window, tab: int) -> bool:
+    """The tab itself is pressed, by its name, without the mouse and without counting."""
+    from . import controls
+
+    told = await controls.read(window, fresh=True)
+    rows = controls.tabs_of(told) if told else []
+    return await controls.act(told, rows[tab - 1]) if 0 < tab <= len(rows) else False
+
+
 _ORDER = {
     "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10, "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14, "fifteenth": 15,
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
@@ -256,7 +285,7 @@ async def browser_tab(files: Files, which: str = "", do: str = "") -> Result:
 
     said, do = _nfc(which).strip(), do.strip().lower()
     window = await browser_window()
-    tabs = await asyncio.to_thread(book, window)
+    tabs = await open_tabs(window)
     if do in ("list", "find", "where", "current") or not said and not do:
         if not tabs:
             raise ToolError(f"{window.program} does not tell which tabs are open. Take a look at the screen instead")
@@ -300,7 +329,8 @@ async def browser_tab(files: Files, which: str = "", do: str = "") -> Result:
     if keys:
         await reach.press_in(window, keys=keys)
     elif number and number != here:
-        await go_to(window, tabs, number)
+        if number <= 8 or not await press_tab(window, number):
+            await go_to(window, tabs, number)
     want = next((t for t in tabs if t.number == number), None)
     for _ in range(12):  # until the window says so itself
         await asyncio.sleep(0.12)

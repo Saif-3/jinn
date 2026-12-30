@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, installer, journal, lu, mirror, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -141,7 +141,7 @@ Act
 - When he wants to choose or see files, open the folder with open_folder instead of asking him for names.
 - A new tab, Brave, or a search that he wants to see: search_in_browser or open_website, in your own Brave window. If he wants it in his own browser or profile, use open_website with where = "his"; what is there you see with look_at_screen and work in with work_on_screen. A command you run shows its output in the terminal of your own window, where he sees it.
 - To search where he can see it: search_in_browser. For an answer you need yourself: web_search and read_page. On a website use the numbered elements with click_on_page and type_on_page. If a page asks to prove that a human is there, never try it: tell him to do it in Jinn's browser window, then go on.
-- Work on his screen with more than one step (“go to X, click Y, write Z”): work_on_screen once, with the whole goal. One single click: click_on_screen. A mail or WhatsApp message: send_message, which does all of it. Never tell him to click it himself, and never say that a window is private: you see and use everything on his screen.
+- Work on his screen with more than one step (“go to X, click Y, write Z”): work_on_screen once, with the whole goal. One single click: click_on_screen. A search inside the page or program he has open: search_here. What a button or icon there is called: what_is_here. Where a key does it quicker: use_shortcut (new tab, back, mute, full screen, find a file). A mail or WhatsApp message: send_message, which does all of it. Never tell him to click it himself, and never say that a window is private: you see and use everything on his screen.
 - For a song or a long video: play_video at once, with every word he said about it, then say almost nothing, because he is listening. Shorts: open_website https://www.youtube.com/shorts, then browser_go next_short.
 - Restart, turn off, lock or sleep: power. It asks him by itself. Never say that you cannot, and never send him to a menu.
 - Refresh, back, next short, full screen, new tab: browser_go.
@@ -226,7 +226,8 @@ _TOOLS_FOR = [
     (r"\b(browser|website|page|click|scroll|youtube|google|facebook)\b|\w\.(?:com|org|net|io|bd|dev)\b|ব্রাউজার|ওয়েবসাইট|ইউটিউব|গুগল|ফেসবুক|ক্লিক|স্ক্রল", ["show_page", "close_view", "search_in_browser", "open_website", "look_at_page", "click_on_page", "type_on_page", "scroll_page"]),
     (r"\b(search|internet|online|news|look up)\b|সার্চ|ইন্টারনেট|অনলাইনে|খবর", ["web_search", "read_page", "search_in_browser"]),
     (r"\b(download)\b|ডাউনলোড কর", ["download_file", "read_page", "web_search"]),
-    (r"\b(tabs?)\b|ট্যাব", ["browser_tab", "browser_go"]),
+    (r"\b(tabs?)\b|ট্যাব", ["browser_tab", "browser_go", "search_here", "what_is_here"]),
+    (r"\b(shortcuts?|hot ?keys?|mouse|cursor|pointer|drag|double click|right click|buttons?|icons?)\b|শর্টকাট|মাউস|কার্সর|বাটন|আইকন|ড্র্যাগ|ডাবল ক্লিক|রাইট ক্লিক", ["use_shortcut", "use_mouse", "what_is_here", "use_keyboard", "click_on_screen"]),
     (r"\b(compose|fill in|form|sign ?up|settings? of|go to .{2,30} and)\b", ["work_on_screen", "click_on_screen"]),
     (r"\b(whatsapp|e?mail|message|reply|send)\b|হোয়াটসঅ্যাপ|ইমেইল|মেইল|মেসেজ|রিপ্লাই|পাঠাও|পাঠিয়ে", ["send_message"]),
     (r"\bnotifications?\b|নোটিফিকেশন", ["notifications"]),
@@ -805,6 +806,7 @@ class Brain:
                 if reply.strip():
                     return await self._finish(session, text, reply.strip(), "local", local_model.split("/")[-1], [call.name], [("", [call], [(call, result)])], offline, emit, started, extra, private=True, said=True)
 
+        stopped: set[str] = set()
         for _ in range(MAX_STEPS):
             if not online and not used and demanded(text) == {"remember"} and (fact := _fact_in(text)):
                 # Without the online brain the small one said “I will remember”, and kept nothing (30 Dec 2026). His own words are the fact.
@@ -817,6 +819,10 @@ class Brain:
                     await emit({"type": "delta", "text": reply})
                     break
             messages = self._messages(session, text, work, online, spoken, language, extra)
+            troubled = bool(work) and bool(honest.open_failures(work))
+            if extra.get("way") and troubled:  # a step failed, and it is known by now why, and what else there is
+                messages.append({"role": "user", "content": honest.nudge(extra["way"], language == "bn")})
+            quiet = troubled and online and not went_private and "way" not in extra  # nothing is given up before another way was looked for
             if nudge:
                 messages.append({"role": "user", "content": nudge})
             looks_up = not work and not nudge and (tool := facts.wanted(text)) is not None and (not online or facts.simple(text))
@@ -887,7 +893,7 @@ class Brain:
                         claimed, forgets = True, bool(_FORGETS.search(ready))
                         break
                     said += (ready := _LEAK.sub("", ready))
-                    if not hold:
+                    if not hold and not quiet:
                         await emit({"type": "delta", "text": ready})
                 else:
                     if held and not calls and not said and (only := _ONLY_A_TOOL.fullmatch(held)) and only[1] in TOOLS:
@@ -905,7 +911,7 @@ class Brain:
                         claimed, forgets = True, bool(_FORGETS.search(held))
                     elif held := _LEAK.sub("", held):
                         said += held
-                        if not hold:
+                        if not hold and not quiet:
                             await emit({"type": "delta", "text": held})
             except BrainError as exc:
                 if not online:
@@ -949,6 +955,13 @@ class Brain:
             if hold:
                 said = ""  # guesses written before it looked
             must_check, nudge, force = False, "", False
+            if quiet and not calls:
+                extra["way"] = await self._other_way(text, work, emit, language)
+                if extra["way"]:
+                    continue
+                await emit({"type": "delta", "text": said})
+            elif quiet and said.strip():
+                await emit({"type": "delta", "text": said})
             reply += said
             if not calls:
                 break
@@ -960,6 +973,10 @@ class Brain:
                     result = Result("This was already done, with the result above. Do not call it again; do the next part or answer.")
                 else:
                     ONLY_HERE.set(not online)
+                    if same not in stopped and (stop := honest.WAYS.caught(call.name, call.arguments)):
+                        stopped.add(same)  # the same mistake a third time: not before it was thought over
+                        results.append((call, Result(stop, stop, ok=False, title="Caught")))
+                        continue
                     if not online and call.name == "write_file" and isinstance(call.arguments, dict) and (named := _NAMED_FILE.search(text)):
                         call.arguments["file"] = named[0]  # the place he named, not one it likes better
                     result = await self._use(call, session.files, emit, ask, language == "bn")
@@ -1011,6 +1028,11 @@ class Brain:
                 reply += ready
                 await emit({"type": "delta", "text": ready})
                 break
+            if extra.get("way"):
+                extra["way"]["try"] = []  # it has had its try
+            if online and not went_private and "way" not in extra and honest.open_failures(work) and sum(not r.ok or r.doubt for _, _, done in work for _, r in done) >= 2:
+                extra["way"] = await self._other_way(text, work, emit, language)
+                repeats = 0 if extra["way"] else repeats
             if repeats >= 2:  # it is going in circles: say what was really done
                 done = "; ".join(" ".join(x.title.split())[:70] + (f": {' '.join(', '.join(x.items[:2]).split())[:120]}" if x.items else "") for x in list(finished.values())[-6:]) or "-"
                 reply = f"{'এই পর্যন্ত করতে পেরেছি' if language == 'bn' else 'This is what I did'}: {done}"
@@ -1078,6 +1100,17 @@ class Brain:
         self, session: Session, text: str, reply: str, brain: str, model: str, used: list[str], work: list, offline: bool, emit: Emit, started: float, extra: dict[str, Any], private: bool = False, said: bool = False
     ) -> None:
         """Keep the turn, and tell the page that the answer is complete."""
+        bengali = detect_language(reply) == "bn" if reply.strip() else detect_language(text) == "bn"
+        more = honest.truth(text, reply, work, bengali, extra.get("way"))
+        if (way := extra.get("way")) and not more and honest.open_failures(work) and way["ways"] and not honest.suggests(reply):
+            more = "\n\n" + honest.report(way, bengali)
+        if more and said:
+            await emit({"type": "delta", "text": more})
+        reply += more
+        try:
+            await asyncio.to_thread(honest.WAYS.note, text, work, extra.get("way"))
+        except (OSError, ToolError, ValueError) as exc:
+            print(f"Jinn: what failed was not kept: {exc}", flush=True)
         if not said:
             await emit({"type": "delta", "text": reply})
         turn = uuid.uuid4().hex
@@ -1104,6 +1137,16 @@ class Brain:
                 "knew": len(extra.get("notes", [])),
             }
         )
+
+    async def _other_way(self, text: str, work: list, emit: Emit, language: str) -> dict[str, Any]:
+        """Why it failed, and what else there is: asked of two brains and the internet, once for an answer."""
+        await emit({"type": "tool", "id": (id_ := uuid.uuid4().hex), "name": "think_again", "label": "Looking for another way"})
+        try:
+            way = await asyncio.wait_for(honest.find_way(text, work), 70) or {}
+        except asyncio.TimeoutError:
+            way = {}
+        await emit({"type": "result", "id": id_, "ok": bool(way), "title": "Why it failed" if way else "No other way found", "items": [x for x in (way.get("cause_bn" if language == "bn" else "cause") or way.get("cause", ""), way.get("url", "")) if x] if way else []})
+        return way
 
     @staticmethod
     def _learn_from(text: str, files: Files, model: str, work: list) -> None:
@@ -1137,7 +1180,7 @@ class Brain:
                 found["ways"] = ways
         if not online:
             await self.memory.think_of(text)  # it gets eight facts, so they have to be the right eight
-        found["before"] = await asyncio.to_thread(deeds.DEEDS.advice, text)
+        found["before"] = [*await asyncio.to_thread(honest.WAYS.told, text), *await asyncio.to_thread(deeds.DEEDS.advice, text)][:6]
         found["lessons"] = self.learning.relevant(text) or ((bangla := words.banglish(text)) and self.learning.relevant(bangla)) or []
         if session.files.held and session.files.held.exists():
             found["held"] = session.files.handle(session.files.held)

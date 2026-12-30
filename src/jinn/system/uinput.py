@@ -31,7 +31,7 @@ _KEYS = {
     "f11": 87, "f12": 88, "escape": 1, "delete": 14, "tab": 15, "return": 28, "control": 29, "shift": 42, "rightshift": 54,
     "option": 56, "space": 57, "capslock": 58, "rightcontrol": 97, "rightoption": 100, "home": 102, "up": 103, "pageup": 104,
     "left": 105, "right": 106, "end": 107, "down": 108, "pagedown": 109, "forwarddelete": 111, "cmd": 125, "rightcmd": 126,
-    "keypadenter": 96,
+    "keypadenter": 96, "+": 13, "print": 99, "insert": 110, "help": 138,
 }  # fmt: skip
 
 

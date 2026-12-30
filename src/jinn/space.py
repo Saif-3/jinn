@@ -99,13 +99,13 @@ def acting(name: str, given: Any) -> dict:
     if not isinstance(given, dict):
         return {}
     told: dict[str, Any] = {}
-    how = given.get("action") or given.get("direction") or given.get("state") or (given.get("keys") if name == "use_keyboard" else "")
+    how = given.get("action") or given.get("direction") or given.get("state") or (given.get("keys") if name == "use_keyboard" else given.get("do") if name == "use_mouse" else given.get("keys") or given.get("what") if name == "use_shortcut" else "")
     if how:
         told["how"] = str(how)[:24].lower()
-    said = str(given.get("text") or given.get("fact") or given.get("content") or "")
+    said = str(given.get("text") or (given.get("query") if name == "search_here" else "") or given.get("fact") or given.get("content") or "")
     if said:
         told["count"] = min(400, len(said))
-        if name in ("use_keyboard", "type_on_page", "remember") or name in ("write_file", "edit_file", "send_message") and len(said) < 200:
+        if name in ("use_keyboard", "type_on_page", "remember", "search_here") or name in ("write_file", "edit_file", "send_message") and len(said) < 200:
             told["words"] = showable(said)
     if name == "set_volume" and (level := re.search(r"\d+", str(given.get("level", "")))):
         told["level"] = min(100, int(level[0])) / 100

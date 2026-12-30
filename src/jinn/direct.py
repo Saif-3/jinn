@@ -303,6 +303,10 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     if m := _CLOSE_APP.fullmatch(said):
         app = _APPS.get(_part(m, "bn"), "") if _part(m, "bn") else _part(m, "app").lower()
         return "window_control", {"action": "close", "window": "konsole" if app in ("terminal", "console", "jinn terminal") and not place.WINDOWS else app}, nothing
+    from . import mousekeys
+
+    if found := mousekeys.match(text):
+        return found
     for rule, do in _TABS:
         if m := rule.fullmatch(said):
             named = _part(m, "w") or _part(m, "x")
@@ -322,6 +326,10 @@ def say(tool: str, result: Result, bengali: bool, values: dict | None = None) ->
         return ""
     first = result.items[0] if result.items else ""
     short = lambda t: re.sub(r" [-–—] (?:Brave|Google Chrome|Mozilla Firefox|Microsoft\W*Edge)$", "", t)  # noqa: E731
+    if tool in ("use_mouse", "use_shortcut", "search_here", "what_is_here", "wake_browser"):
+        from . import mousekeys
+
+        return mousekeys.say(tool, result, bengali, values or {})
     if tool == "browser_tab":
         rows = [re.sub(r" ← in front$", "", i) for i in result.items]
         if result.title == "Tabs":
