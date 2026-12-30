@@ -563,10 +563,10 @@ def list_folder(files: Files, folder: str = "home") -> Result:
         except OSError:
             continue
     if len(sized) > 2:  # a brain took 879 KB for more than 2.9 MB (30 Dec 2026), so the program says the order
-        order = "\nThe files by size, the largest first, worked out by the program: " + ", ".join(f"{name} ({_size(n)})" for n, name in sorted(sized, reverse=True)[:12])
-        result.text += order
-        if result.public is not None:
-            result.public += order if "." in result.public else ""
+        first, head = sorted(sized, reverse=True)[:12], "\nThe files by size, the largest first, worked out by the program: "
+        result.text += head + ", ".join(f"{p.name} ({_size(n)})" for n, p in first)
+        if result.public is not None:  # the names stay here
+            result.public += head + ", ".join(f"[{files.handle(p)}] ({_size(n)})" for n, p in first)
     return result
 
 
