@@ -39,3 +39,11 @@ def own_log(tmp_path_factory, monkeypatch):
 
     monkeypatch.setattr(honest, "find_way", nobody)
     return journal.JOURNAL
+
+
+@pytest.fixture(autouse=True)
+def _claude_is_never_really_asked(monkeypatch):
+    """A question to Claude counts towards somebody's plan."""
+    from jinn import claude_link
+
+    monkeypatch.setattr(claude_link, "program", lambda: None)

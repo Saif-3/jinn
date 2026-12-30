@@ -38,7 +38,7 @@ from .system import place
 from .tools import TELL, TOOLS, Files, Result, Tool, ToolError
 
 ROOT = place.DATA / "scratch"
-TRIES, A_DAY, IDEAS = 6, 24, 4
+TRIES, A_DAY, IDEAS = 7, 24, 4
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
 _LIST = Path(__file__).parent / "ground/build-your-own-x.json"
 
@@ -233,23 +233,12 @@ def telling(check: str) -> str:
     return ast.unparse(ast.fix_missing_locations(_Telling().visit(ast.parse(check))))
 
 
-async def _deep(prompt: str, length: int) -> tuple[str, str]:
-    """The large brain with time to think: slow, for a part that would not come quickly."""
-    from . import school
-
-    return await school.ask_teacher(prompt, length + 9000, think=True), "Nemotron, thinking"
-
-
-async def _write(who: Any, prompt: str) -> tuple[str, str]:
+async def _why(who: Any, part: Part, code: str, faults: list[str]) -> str:
+    """Before it is written a third time, the other brain looks for the cause. Thinking and writing at once went round in circles."""
     from . import verify
 
-    if who is not _deep:
-        return await verify._asked(who, prompt, 7000)
-    try:
-        return await asyncio.wait_for(_deep(prompt, 7000), 280)
-    except Exception as exc:  # noqa: BLE001  (full, closed or too slow: the next one takes its turn)
-        print(f"Jinn scratch: the thinking brain: {type(exc).__name__}", flush=True)
-        return "", ""
+    said, _ = await verify._asked(who, f"A Python module has to do this:\n{part.spec}\n\nThe last version:\n```python\n{code[:9000]}```\nWhat its examination said, the last one last:\n" + "\n".join(f"- {f[:700]}" for f in faults[-3:]) + "\n\nGo through the last fault step by step with its values, line by line of the code, until you see where it goes wrong. Then answer: the wrong lines, the real cause, and what has to stand there instead; and if the way itself is wrong, which algorithm is right. At most 170 words, no whole program.", 1100)
+    return " ".join(said.split())[:1500]
 
 
 async def examined(code: str, part: Part) -> tuple[bool, str]:
@@ -308,15 +297,13 @@ async def build(id: str, ask: list[Any] | None = None, tell: Any = None) -> dict
     code = fault = by = ""
     faults: list[str] = []
     began, turn = time.monotonic(), row["fails"]
-    from .brain import nvidia_key
-
-    thinks = [_deep] if ask is None and nvidia_key() else []
-    turns = [brains[turn % len(brains)], *(thinks or [brains[0]]), brains[(turn + 1) % len(brains)], *(thinks or [brains[-1]]), brains[turn % len(brains)], *(thinks or [brains[0]])]  # quick and thinking ones in turn
     for n in range(TRIES):
         if tell:
             await tell(f"{part.name}: try {n + 1}")
         after = f"\n\nThis was written, and it failed:\n```python\n{code[:9000]}```\nThe examination says:\n{fault[:1500]}\n" + ("The same fault came twice. The way itself is wrong: think again from the beginning and choose another one.\n" if len(faults) > 1 and faults[-1][:90] == faults[-2][:90] else "") + "Find the cause, not only this one case, and write the whole module again." if code else ""
-        said, who = await _write(turns[n % len(turns)], first + after)
+        if len(faults) > 1 and (cause := await _why(brains[(turn + n // 2 + 1) % len(brains)], part, code, faults)):
+            after += f"\nSomebody else looked at it and says (he may be wrong too): {cause}\n"
+        said, who = await verify._asked(brains[(turn + n // 2) % len(brains)], first + after, 7000)
         if not (new := _program(said)):
             continue
         code, by = new, who
