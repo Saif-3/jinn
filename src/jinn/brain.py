@@ -195,6 +195,12 @@ _HERE = {
 # in every answer, also in “how are you” (measured on his laptop on 31 Dec 2026: 0.7 s without them, 1.6 s with them).
 _FOR_TALK = ("web_search", "read_page", "recall", "remember", "forget", "learn_word", "current_time", "weather", "calculate", "system_status", "what_is_on_screen", "find_files", "read_file", "open_file", "my_log",
              "work_it_out", "ask_book", "research", "set_reminder", "agenda", "open_app", "play_video", "read_code", "think_in_branches")  # fmt: skip
+# An order, by its first word in English or its last in Bangla: then every tool lies before it. “Type hello world here” was answered
+# with “Typed.” when only the tools of talk were there (31 Dec 2026).
+_TO_DO = re.compile(unicodedata.normalize("NFC",
+    r"(?i)^\W*(?:(?:hey|ok|okay|please|jinn|now|can you|could you|will you|i want you to|let'?s|go and) )*(?:search|type|write|press|click|scroll|open|close|show|bring|put|move|copy|paste|delete|remove|rename|save|send|download|install|run|start|stop|play|pause|turn|set|switch|make|create|build|draw|paint|take|find|look|read|check|go|change|fix|add|remind|wake|call|sort|unzip|zip|convert|translate|lock|restart|minimi[sz]e|maximi[sz]e|arrange|remember|forget|list|get|use|do|try|test|learn|watch|record|print|mute|connect|disconnect|update|upload)\b"
+    r"|(?:করো|কর|করে দাও|করে দেন|করুন|দাও|দেন|খোলো|খুলো|লেখো|লিখো|লেখ|চাপো|ক্লিক|চালাও|থামাও|দেখাও|আনো|রাখো|সরাও|নামাও|পাঠাও|খুঁজো|খোঁজো|বানাও|আঁকো|শোনাও|পড়ো|নাও|যাও|ধরো|মুছো|কাটো|বদলাও|সাজাও|বন্ধ|চালু|koro|kor|dao|kholo|lekho|likho|chalao|dekhao|ano|rakho|pathao|khojo|banao|nao|jao)(?: তো| না| এখন| জিন| please| to)?[\s।.!?]*$"
+))  # fmt: skip
 _MORE_TOOLS = {
     "type": "function",
     "function": {
@@ -1050,7 +1056,7 @@ class Brain:
                 stream = _just(Call(tool, {}))  # nothing to choose, so save the model's time
             elif online:
                 first = only if only and not used and not nudge else set()
-                if not first and (not picks or picks[0][0] == "talk") and not (work or nudge or force or wish or in_a_file or bench or used or "all_tools" in extra):
+                if not first and (not picks or picks[0][0] == "talk") and not (work or nudge or force or wish or in_a_file or bench or used or "all_tools" in extra or _TO_DO.search(_nfc(text))):
                     likely = tools_for(text)
                     first, few = {*_FOR_TALK, *(n for n, _ in picks), *(likely if len(likely) < 40 else ())}, True
                 else:

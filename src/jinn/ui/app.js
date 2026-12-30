@@ -966,7 +966,7 @@
     const levels = await ready;
     if (speaker.signal.aborted) return;
     // A slow moment: a little more silence before the first word is better than a hole after every sentence.
-    if (effort > 0.75 && speaker.next && out.ctx && out.ends < out.ctx.currentTime) await Promise.race([speaker.next.catch(() => {}), new Promise((go) => setTimeout(go, Math.min(1800, (effort - 0.6) * 2600)))]);
+    if (effort > 0.75 && speaker.next && out.ctx && out.ends < out.ctx.currentTime) await Promise.race([speaker.next.catch(() => {}), new Promise((go) => setTimeout(go, Math.min(800, (effort - 0.6) * 1800)))]);
     if (speaker.signal.aborted) return;
     unlockSound();
     if (out.ctx.state !== "running") await Promise.race([out.ctx.resume(), new Promise((go) => setTimeout(go, 1500))]);

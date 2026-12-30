@@ -1038,3 +1038,26 @@ def test_the_voice_is_given_back_before_the_next_answer():
     page = (ROOT / "src/jinn/ui/app.js").read_text(encoding="utf-8")
     send = page[page.index("async function send(") :][:1400]
     assert "if (held && !live) goOn();" in send
+
+
+@pytest.mark.parametrize("heard", ["ডাউনলোড বোল্ডারটা খোলো", "ডকুমেন্টস ফোলার খোল।", "স্ক্রিনশ নাও", "স্ক্রিনস নাও", "হুম যাও।", "আজকের খবর শোনাও।", "উইন্ডোটা মিনিমাইজ করো।", "ওয়ার্ল্ড বেঞ্চ খোলো।"])
+def test_the_slips_of_the_small_ear_are_known(heard):
+    from jinn import server
+
+    assert server.known_wish(server.small_ear(unicodedata.normalize("NFC", heard)))
+    assert server.small_ear("আমার ফোল্ডার আর রোড") == "আমার ফোল্ডার আর রোড"
+
+
+def test_an_order_has_every_tool_before_it():
+    from jinn import brain
+
+    for said in ("search for the best laptop 2026 in my browser", "type hello world here", "এখানে hello লেখো", "please open it"):
+        assert brain._TO_DO.search(unicodedata.normalize("NFC", said)), said
+    for said in ("রবীন্দ্রনাথ কে ছিলেন?", "why is the sky blue", "আমার মন খারাপ", "how do I learn faster?"):
+        assert not brain._TO_DO.search(unicodedata.normalize("NFC", said)), said
+
+
+def test_a_word_taught_twice_is_simply_known():
+    from jinn import words
+
+    assert words.learn_word(Files(), "Brave", "brave").ok

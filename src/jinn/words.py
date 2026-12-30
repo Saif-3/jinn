@@ -207,6 +207,8 @@ def taught(text: str) -> tuple[str, str] | None:
 
 
 def learn_word(files: Files, said: str, means: str) -> Result:
+    if " ".join(_nfc(said).casefold().split()) == " ".join(_nfc(means).casefold().split()):  # known so well that it was already read as what it means
+        return Result(f"He has taught this before: it is understood as “{means}”.", title="Known already", items=[means])
     try:
         one = learn(said, means)
     except ValueError as exc:

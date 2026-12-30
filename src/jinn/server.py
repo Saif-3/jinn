@@ -1223,7 +1223,24 @@ def known_wish(text: str) -> bool:
         found = rehearse.quick(text)
     except Exception:  # a matcher must never cost him his words
         return False
+    if found and found[0] == "window_control" and re.search(r"(?i)minimi|maximi|hide", str(found[1].get("action", ""))):
+        return True  # nothing is lost by it
+    if found and found[0] == "web_search" and re.search(unicodedata.normalize("NFC", r"(?i)news|খবর"), str(found[1].get("query", ""))) and len(text.split()) < 6:
+        return True
     return bool(found) and found[0] not in _LARGE_EAR and (found[0] != "set_reminder" or len(text.split()) <= 6)
+
+
+# What the small ear writes for these words, heard in two voices on his laptop (31 Dec 2026). Only its own slips, never his words.
+_SLIPS = [(re.compile(unicodedata.normalize("NFC", a)), unicodedata.normalize("NFC", b)) for a, b in (
+    (r"(?:ফোলার|ফোরডার|বোল্ডার|ফোলডার|ফলডার|ফোল্ডা)(?=টা|ে|\s|।|$)", "ফোল্ডার"), (r"ডাউন ?(?:রোড|লোড|লোর)", "ডাউনলোড"), (r"স্ক্রিন(?:শ|স|শর্ট| শট)(?=\s)", "স্ক্রিনশট"),
+    (r"ওয়া(?:র্ল্ড|র্ক|ক) ?বেঞ্চ", "ওয়ার্কবেঞ্চ"), (r"^হুম(?= যাও)", "হোমে"), (r"(?<=নিজের )(?:লদ|লব|লগে)(?=\s)", "লগ"), (r"^ইউটিউব হল[।.]?$", "ইউটিউব খোলো"), (r"(?<=\s)খোল(?=[।.]?$)", "খোলো"),
+)]  # fmt: skip
+
+
+def small_ear(text: str) -> str:
+    for pattern, meant in _SLIPS:
+        text = pattern.sub(meant, text)
+    return text
 
 
 _ENDS_BENGALI = re.compile(
@@ -1241,7 +1258,7 @@ def _hear_long(audio: np.ndarray, language: str) -> str:
             piece = piece[: 14 * 16000 + int(loud.argmin()) * 1600 + 800]
         audio = audio[piece.size :]
         # A whole command in Bengali: the small ear needs a fifth of a second for it, the large one three.
-        small = ears.second_opinion(piece) if language.startswith("auto") and piece.size < 16000 * 6 else ""
+        small = small_ear(ears.second_opinion(piece)) if language.startswith("auto") and piece.size < 16000 * 6 else ""
         if re.search(r"[\u0980-\u09ff]", small) and known_wish(small):
             texts.append(small)
             continue
