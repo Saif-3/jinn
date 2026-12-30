@@ -483,6 +483,13 @@ _DUTY = r"(?:have|has|need|got|gotta|must|should)\b|(?:তে|নো) হবে|
 _TASK = r"(?:take (?:a )?note|note(?: down)?|write down)(?: that)? (?:i|we)(?: must| have to| need to| should|['’]ve got to| got to)|(?:আমার )?(?:একটা |এই )?(?:কাজ|টাস্ক)(?:টা)? (?:লিখে|নোট করে|টুকে) (?:রাখ|রেখ|নাও|নে)\S*|(?:amar )?(?:ekta |ei )?(?:kaj|task)(?:ta)? (?:likhe|note kore) (?:rakh|rekh|nao)\w*|(?:add|put|write|save|note)\b.{1,160}?\b(?:to|on|in) (?:my |the )?(?:to-?do(?: list)?|tasks?(?: list)?|list of (?:tasks|things to do)|task list|(?<=my )list)|(?:(?:add |create |make )?(?:a )?new |add (?:a )?|create (?:a )?)(?:task|to-?do)(?! list)\b|(?:কাজের|টু-?ডু|টাস্কের?) (?:তালিকা|লিস্ট)(?:য়|ে|তে)? .+?(?:যোগ|রাখ|লেখ|লিখ|বসা)\S*(?: করো| দাও)?|(?:নতুন )?টাস্ক (?:যোগ|রাখ|লেখ|লিখ|নাও)\S*(?: করো)?|\btask (?:add|jog) koro"
 _TASK += r"|(?:আমার )?(?:কাজের |টু-?ডু |টাস্কের? )?(?:তালিকা|লিস্ট)(?:য়|ে|তে) (?:লেখো|লিখো|লিখে রাখো|রাখো|যোগ করো)(?= \S|[,:])|(?:এটাও?|সেটাও?|এইটাও?) (?:আমার )?(?:কাজের |টু-?ডু )?(?:তালিকা|লিস্ট)(?:য়|ে|তে) (?:লেখ|লিখ|রাখ|যোগ)\S*(?: রাখো| করো| দাও)?"
 _LIST = r"(?:(?:আমার )?(?:কাজের |টু-?ডু )?(?:তালিকা|লিস্ট)(?:য়|ে|তে|টায়)? (?:এখন )?(?:কী কী|কি কি|কী|কি) (?:কাজ )?আছে|(?:what|which)(?:'s| is| things are)? on my list|(?:what(?:'s| is| are)?|show|tell|read|list|open)(?: me)?(?: is| are)? (?:on )?(?:all )?(?:my |the )?(?:alarms?|reminders?|timers?|to-?dos?(?: list)?|tasks?(?: list)?|agenda|things to do)(?: today| now)?|what do (?:i|we) have (?:to do |planned |on )?(?:for )?(?:today|tomorrow|tonight|this week|on \w+day)?|what do i have to do(?: today| tomorrow| on \w+day)?|what(?:'s| is) (?:on )?(?:for )?(?:my (?:plan|day|schedule) )?(?:for )?(?:today|tomorrow)|(?:আজ(?:কে|কের)?|কাল(?:কে|কের)?|আগামীকাল(?:ের)?)(?: জন্য)? (?:আমার )?(?:কী কী|কি কি|কী|কি) (?:কাজ |প্ল্যান |রিমাইন্ডার )?(?:আছে|করতে হবে|করা লাগবে)|(?:aj|ajke|kal|kalke) (?:amar )?(?:ki ki|ki) (?:kaj )?(?:ache|korte hobe)|(?:do i have|any|which) (?:any )?(?:alarms?|reminders?|tasks?)(?: do i have| set| today)?|(?:আমার )?(?:আজকের? )?(?:কী কী |কি কি |কী |কি |সব )?(?:অ্যালার্ম|এলার্ম|রিমাইন্ডার|টাস্ক|কাজের (?:তালিকা|লিস্ট)|টু-?ডু(?: লিস্ট)?)\S*(?: গুলো)? ?(?:কী কী |কি কি |কী |কি )?(?:আছে|দেখাও|বলো|দাও|খোলো)|আজ(?:কে)? (?:আমার )?(?:কী কী|কি কি|কী|কি) (?:কাজ|করতে হবে)\S*(?: আছে)?|amar (?:ki ki )?(?:kaj|task|alarm|reminder) (?:ache|dekhao))"
+# “টাইমার কতক্ষণ বাকি” set a new timer, and “আমার কাজগুলো দেখাও” went to a brain (31 Dec 2026).
+_THINGS = r"(?:কাজ|টাস্ক|টাইমার|অ্যালার্ম|এলার্ম|রিমাইন্ডার|timer|alarm|reminder|task|kaj)"
+_LEFT = re.compile(_nfc(
+    rf"(?:জিন |আচ্ছা |তো )*(?:আমার |amar )?(?:সব )?{_THINGS}(?:টা|টার|টায়|এর|ের|র|গুলো|গুলা|গুলি|গুলোর|gulo|ta|tar|s)? (?:আর |ar )?(?:(?:কতক্ষণ|কত সময়|কত মিনিট|কত|koto|kotokkhon|kotokhon)(?: সময়| মিনিট)? (?:বাকি|আছে|baki|ache)(?: আছে)?|(?:দেখাও|দেখি|বলো|শোনাও|কী কী|কি কি|dekhao|bolo|ki ki)(?: আছে| ache)?)"
+    r"|(?:আমার |আজকে? |আজকের |কালকে? )*(?:আর )?(?:কী কী|কি কি|কোন কোন|কী|কি) (?:কাজ|টাস্ক|রিমাইন্ডার|অ্যালার্ম) (?:বাকি |করা বাকি )?(?:আছে|আছে আজকে?|বাকি|ache)(?: আজকে?| আমার)?"
+    r"|how (?:long|much time|many minutes)(?: is| are| do i have)?(?: left| to go| remaining)(?: (?:on|in|for|of) (?:my |the )?(?:timer|alarm|task)s?)?"
+), re.I)  # fmt: skip
 _AWAY = r"(?:stop|থামা|thama|cancel|remove|delete|clear|turn off|switch off|drop|take away|forget|লাগবে না|দরকার (?:নেই|নাই)|lagbe na|dorkar (?:nai|nei)|no longer need|do(?: not|n['’]?t) need|not needed|বাতিল|মুছ|সরাও|সরিয়ে|বাদ|বন্ধ|ক্যানসেল|batil|muche|shorao|sorao|bondho|cancel)"
 _DONE = r"(?:done|finished|completed?|did|হয়ে গেছে|শেষ|করেছি|করে ফেলেছি|hoye geche|shesh|korechi)"
 _KINDS = {"alarm": _ALARM, "timer": _TIMER, "reminder": _REMIND, "task": _TASK}
@@ -721,7 +728,7 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
         if found.at and len(_bare(found.rest)) < 14:
             w = AGENDA.waiting
             return "set_reminder", {"kind": w["kind"], "text": w["text"], "when": said}, nothing
-    if re.fullmatch(_nfc(rf"(?:please |jinn )?{_LIST}"), bare) or re.match(_SHOWS, bare) and len(bare) < 110:
+    if _LEFT.fullmatch(bare) or re.fullmatch(_nfc(rf"(?:please |jinn )?{_LIST}"), bare) or re.match(_SHOWS, bare) and len(bare) < 110:
         return "agenda", {"do": "list", "about": said}, nothing
     kind = next((k for k, look in _KINDS.items() if re.search(rf"(?i)(?<![\w\u0980-\u09ff])(?:{_nfc(look)})(?![\w])", low)), "")
     if not kind and "?" not in said and (re.search(_nfc(_SOFT), low) or re.search(_nfc(rf"(?<!\w)(?:{_KEEP})"), low) and re.search(_nfc(_DUTY), low)) and when(said).at:

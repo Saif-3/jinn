@@ -905,3 +905,12 @@ def test_a_download_goes_where_it_belongs(tmp_path, said, name, folder, place):
     files = Files(home=tmp_path)
     files.asked = said
     assert reach.home_for(files, name, folder) == tmp_path / place
+
+
+@pytest.mark.parametrize(("said", "known"), [("ডাউনলোড ফোল্ডারটা খোলো", True), ("আমার কাজগুলো দেখাও", True), ("পাঁচ মিনিটের টাইমার দাও", True), ("ব্ল্যাক হোল কী", False), ("ল্যাপটপ বন্ধ করো", None), ("", False)])
+def test_a_known_wish_does_not_wait_for_the_large_ear(said, known):
+    from jinn import server
+
+    if known is not None:
+        assert server.known_wish(said) is known
+    assert not {"write_file", "trash_file", "power", "send_message"} - server._LARGE_EAR

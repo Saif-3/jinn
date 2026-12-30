@@ -1200,6 +1200,30 @@ def _transcribe(recording: bytes, language: str) -> str:
 _MEANT = [(re.compile(r"(?i)\bbangalore\b"), "Bangla"), (re.compile(r"(?i)\bjin\b"), "Jinn"), (re.compile(r"(?i)^((?:hey|hi|hello|ok|okay)[, ]+)(?:gene|jean|jin|gin|zinn)\b"), r"\1Jinn")]
 
 
+# What one small ear alone may not decide: what ends or removes something, writes his words down, or lives by a number in the sentence.
+_LARGE_EAR = {
+    "power", "window_control", "close_front", "close_view", "browser_go", "browser_tab", "trash_file", "forget", "install_repair", "undo_repair", "own_setting", "use_keyboard", "use_mouse",
+    "windows_inside", "arrange_windows", "write_file", "edit_file", "send_message", "remember", "learn_word", "calculate", "run_command", "run_in_terminal", "use_shortcut", "press_button", "work_on_screen",
+    "web_search", "research", "write_program", "make_page", "download_file", "install_program", "move_file", "rename_file", "create_folder", "change_own_design", "ask_master", "paint_me", "draw_picture",
+}  # fmt: skip
+
+
+def known_wish(text: str) -> bool:
+    """A whole wish that Jinn does without asking any brain, also one it has learned from him: then nobody has to wait for the
+    large ear or for more words. Until 31 Dec 2026 only the built-in commands counted; now everything learned makes it quicker."""
+    if not text or len(text) > 90:
+        return False
+    if commands.match(text) is not None or facts.wanted(text) and facts.simple(text):
+        return True
+    from jinn import rehearse
+
+    try:
+        found = rehearse.quick(text)
+    except Exception:  # a matcher must never cost him his words
+        return False
+    return bool(found) and found[0] not in _LARGE_EAR and (found[0] != "set_reminder" or len(text.split()) <= 6)
+
+
 def _hear_long(audio: np.ndarray, language: str) -> str:
     """Up to 28 seconds at once; anything longer is cut where he takes a breath."""
     texts = []
@@ -1210,7 +1234,7 @@ def _hear_long(audio: np.ndarray, language: str) -> str:
             piece = piece[: 14 * 16000 + int(loud.argmin()) * 1600 + 800]
         audio = audio[piece.size :]
         # A whole command in Bengali: the small ear needs a fifth of a second for it, the large one three.
-        if language.startswith("auto") and piece.size < 16000 * 6 and re.search(r"[\u0980-\u09ff]", text := ears.second_opinion(piece)) and commands.match(text) is not None:
+        if language.startswith("auto") and piece.size < 16000 * 6 and re.search(r"[\u0980-\u09ff]", text := ears.second_opinion(piece)) and known_wish(text):
             texts.append(text)
             continue
         if language.startswith("auto") and (text := ears.surely_english(piece, voice_seconds(piece), language[5:])) and not ears.phantom(text, piece, voice_seconds(piece)):
@@ -1319,7 +1343,7 @@ async def _listen(request: web.Request) -> web.Response:
         state.heard[text] = (recording, language)
         while len(state.heard) > 12:
             state.heard.popitem(last=False)
-    whole = bool(text) and language != "both" and commands.match(text) is not None  # a command that is complete: the page need not wait for more
+    whole = bool(text) and language != "both" and await asyncio.to_thread(known_wish, text)  # a command that is complete: the page need not wait for more
     return web.json_response({"text": text, "command": whole, "seconds": round(time.monotonic() - started, 1)}, headers=_NO_STORE)
 
 

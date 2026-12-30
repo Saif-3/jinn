@@ -1017,7 +1017,7 @@
     const cut = (text) => {
       // How much longer than the last one a piece may be, so that it is ready in time: the slower the making, the less.
       const grow = Math.min(1.6, 0.92 / effort);
-      const most = nth ? Math.max(38, Math.min(270, (sizes || 60) * grow)) : 81;
+      const most = nth ? Math.max(38, Math.min(270, (sizes || 60) * grow)) : effort > 0.28 ? 54 : 81; // the first piece is short where the voice takes its time: the sound begins sooner
       if (text.length <= most) return [text, ""];
       const ends = (rule) => [...text.slice(0, most).matchAll(rule)].map((m) => m.index + 1).filter((i) => i > 18).at(-1);
       const at = ends(/[.!?।,;:](?=\s)/gu) || ends(/\s(?=(?:and|or|but|because|so|which|while|then|আর|এবং|কিন্তু|তাই|তারপর)\s)/gu);
