@@ -100,13 +100,13 @@ async def settle(region: list[float], screen: list[float], longest: float = 25) 
     last, still, mine = None, 0, None
     for _ in range(int(longest / 0.35)):
         await asyncio.sleep(0.35)
-        mine = next((w for w in await DESKTOP.windows() if w.app == "jinn" and w.title.startswith("Jinn bar")), None)
+        mine = await DESKTOP.bar()
         if mine is None:
             return ""
-        still, last = (still + 1, last) if (mine.x, mine.y) == last else (0, (mine.x, mine.y))
+        still, last = (still + 1, last) if mine == last else (0, mine)
         if still >= 2:
             break
-    spot = nearest(mine.x + region[0] + region[2] / 2, mine.y + region[1] + region[3] / 2, *screen)
+    spot = nearest(mine[0] + region[0] + region[2] / 2, mine[1] + region[1] + region[3] / 2, *screen)
     await asyncio.to_thread(door.knock, {"what": "park", "to": spot})
     return spot
 

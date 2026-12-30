@@ -231,11 +231,15 @@ def _name(request: str, ending: str) -> str:
     return "-".join(words[:3]) or {".html": "page"}.get(ending, "program")
 
 
+_WRITTEN = {".py", ".js", ".sh", ".html", ".htm", ".css", ".sql", ".cpp", ".c", ".h", ".java", ".go", ".rs", ".php", ".ts", ".yml", ".yaml", ".rb", ".kt", ".cs", ".bat", ".ps1", ".toml", ".ini"}
+
+
 def _place(files: Any, request: str) -> tuple[Path, str]:
     from jinn.brain import _NAMED_FILE
 
     ending = _ending(request)
-    if named := _NAMED_FILE.search(request):
+    # “A program that adds up Documents/bills.csv”: that is what it reads, not where it is written (30 Dec 2026).
+    if (named := _NAMED_FILE.search(request)) and Path(named[0]).suffix.lower() in _WRITTEN:
         path = files.path(named[0], must_exist=False)
         return path, path.suffix or ending
     if bare := re.search(r"\b[\w-]+\.(?:py|js|sh|html|css|sql|cpp|java|go|rs|php|ts|yml)\b", request):

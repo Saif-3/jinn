@@ -100,6 +100,11 @@ _LABEL = {
 
 def truth(asked: str, reply: str, work: list, bengali: bool, way: dict[str, Any] | None = None) -> str:
     """What has to be added so that the answer is true. Empty when it is honest already."""
+    if lies := unfounded(reply, work, loose=True):
+        named = " আর ".join(bn for _, bn in lies) if bengali else " and ".join(en for en, _ in lies)
+        failed = open_failures(work)
+        cause = ((way or {}).get("cause_bn" if bengali else "cause") or why_of(failed[-1][1])) if failed else ""
+        return (f"\n\nএকটা কথা ঠিক করে বলি: {named} আসলে হয়নি।" + (f" কারণ: {cause}" if cause else "")) if bengali else f"\n\nTo be exact: nothing was {named}." + (f" The reason: {cause}" if cause else "")
     bad = open_failures(work)
     if not bad or _ADMITS.search(_nfc(reply)) or not _DONE.search(_nfc(reply)):
         return ""
@@ -112,6 +117,43 @@ def truth(asked: str, reply: str, work: list, bengali: bool, way: dict[str, Any]
     if result.ok:  # it was done, but nobody saw that it worked
         return f"\n\nএকটা কথা ঠিক করে বলি: “{name}” ধাপটা করেছি, কিন্তু কাজ হয়েছে এমন প্রমাণ পাইনি। {cause}" if bengali else f"\n\nTo be exact: I did the step “{name}”, but I have no proof that it worked. {cause}"
     return f"\n\nএকটা কথা ঠিক করে বলি: কাজটা পুরো হয়নি। “{name}” ধাপে আটকেছে। কারণ: {cause}।" if bengali else f"\n\nTo be exact: this is not finished. The step “{name}” failed. The reason: {cause}."
+
+
+# What it can say that it did, and the tools that really do it. (30 Dec 2026: “সেভ বাটনে ক্লিক করেছি, কিন্তু স্ক্রিনশট নেওয়া
+# যায়নি”, and nothing had been clicked: one true word about a failure hid the false one beside it.)
+_SAYS = [
+    ("clicked", "ক্লিক", r"ক্লিক করেছি|ক্লিক করলাম|চেপেছি|চাপলাম|\bI(?:['’]ve| have)?(?: just| already)? (?:clicked|pressed)\b", {"click_on_screen", "click_on_page", "use_mouse", "use_shortcut", "use_keyboard", "work_on_screen", "search_here", "browser_tab", "window_control"}),
+    ("typed", "টাইপ", r"টাইপ করেছি|\bI(?:['’]ve| have)?(?: just)? typed\b", {"use_keyboard", "type_on_page", "work_on_screen", "search_here", "send_message"}),
+    ("sent", "পাঠানো", r"পাঠিয়েছি|পাঠিয়ে দিয়েছি|পাঠালাম|সেন্ড করেছি|\bI(?:['’]ve| have)?(?: just)? sent\b|\b(?:message|mail|email) (?:has been|was|is) sent\b", {"send_message", "work_on_screen", "run_workflow", "n8n"}),
+    ("saved", "সেভ", r"সেভ করেছি|সেভ করে দিয়েছি|সংরক্ষণ করেছি|\bI(?:['’]ve| have)?(?: just)? saved\b|\b(?:has been|was|is now) saved\b", {"write_file", "edit_file", "python_task", "write_program", "change_program", "make_page", "change_page", "use_shortcut", "use_keyboard", "work_on_screen", "click_on_screen", "remember", "download_file", "download_picture", "save_picture_on_page", "take_screenshot", "code_project", "draw_picture", "research", "learn_word", "use_mouse", "run_command", "run_in_terminal", "sharpen_picture"}),
+    ("deleted", "মোছা", r"মুছে (?:দিয়েছি|ফেলেছি|দিলাম)|মুছেছি|ডিলিট করেছি|\bI(?:['’]ve| have)?(?: just)? (?:deleted|removed|trashed)\b|\bhas been deleted\b", {"trash_file", "forget", "edit_file", "agenda", "run_command", "run_in_terminal", "work_on_screen", "use_keyboard", "undo_sorting", "windows_inside", "close_view", "use_shortcut", "change_page", "change_program"}),
+    ("downloaded", "ডাউনলোড", r"ডাউনলোড করেছি|নামিয়েছি|নামিয়ে (?:দিয়েছি|রেখেছি)|\bI(?:['’]ve| have)?(?: just)? downloaded\b|\bhas been downloaded\b", {"download_file", "download_picture", "save_picture_on_page", "run_command", "run_in_terminal", "work_on_screen", "install_program"}),
+    ("installed", "ইনস্টল", r"ইনস্টল করেছি|ইনস্টল করে দিয়েছি|ইনস্টল হয়ে গে(?:ছে|লো)|\bI(?:['’]ve| have)?(?: just)? installed\b|\bhas been installed\b", {"install_program", "run_command", "run_in_terminal", "work_on_screen"}),
+]
+_SAYS = [(en, bn, re.compile(_nfc(f"(?i){rule}")), tools) for en, bn, rule, tools in _SAYS]
+_BEFORE = re.compile(_nfc(r"(?i)আগে(?:র|ই)?|গত|তখন|earlier|before|already|last time|previously|yesterday|\bif\b|যদি|তাহলে"))
+
+
+def unfounded(reply: str, work: list, loose: bool = False) -> list[tuple[str, str]]:
+    """What it says that it did, though no tool did it in this answer. (in English, in Bangla)
+    loose: what was at least tried does not count here, because truth() says exactly what became of it."""
+    steps = [(c, r) for _, _, results in work for c, r in results]
+    if not steps:
+        return []
+    did, tried, out = {c.name for c, r in steps if r.ok and not r.doubt}, {c.name for c, _ in steps}, []
+    for part in re.split(_nfc(r"[।.!?\n]+|,|;| কিন্তু | তবে | but | though "), _nfc(reply)):
+        if _BEFORE.search(part):
+            continue
+        for en, bn, rule, tools in _SAYS:
+            if rule.search(part) and not did & tools and not (loose and tried & tools) and (en, bn) not in out:
+                out.append((en, bn))
+    return out
+
+
+def scold(lies: list[tuple[str, str]], work: list) -> str:
+    """Said to the brain, before he hears a word of it."""
+    ran = "; ".join(f"{c.name}: {'worked' if r.ok and not r.doubt else 'did not work'}" for _, _, results in work for c, r in results)
+    return f"(You were about to say that you have {' and '.join(en for en, _ in lies)} something. No tool did that. What really ran: {ran}. Either call the tool that does it now, or tell him the truth: what was not done, exactly why, and what he can do. He has not seen your last answer.)"
 
 
 # ── Looking for another way ───────────────────────────────────────────────

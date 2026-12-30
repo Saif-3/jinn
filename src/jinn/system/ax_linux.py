@@ -101,8 +101,25 @@ def go(frame, way):  # noqa: ANN001, ANN201
     return frame
 
 
+def woken() -> bool:
+    """The programs of KDE and GNOME tell their names only while somebody listens. True when that had to be said just now."""
+    from gi.repository import Gio, GLib
+
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        ask = lambda how, values, back: bus.call_sync("org.a11y.Bus", "/org/a11y/bus", "org.freedesktop.DBus.Properties", how, values, back, Gio.DBusCallFlags.NONE, 1500)  # noqa: E731
+        if ask("Get", GLib.Variant("(ss)", ("org.a11y.Status", "IsEnabled")), GLib.VariantType("(v)")).unpack()[0]:
+            return False
+        ask("Set", GLib.Variant("(ssv)", ("org.a11y.Status", "IsEnabled", GLib.Variant("b", True))), None)
+        return True
+    except GLib.Error:
+        return False
+
+
 def main() -> dict:
     wish = json.load(sys.stdin)
+    if wish["do"] == "read" and woken():
+        time.sleep(0.7)  # they notice it a moment later
     found = frames(wish.get("pids") or [], wish.get("title", ""))
     if not found:
         return {"error": "silent"}  # this program tells nothing about itself

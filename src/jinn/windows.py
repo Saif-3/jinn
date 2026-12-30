@@ -131,6 +131,11 @@ class Desktop:
     async def windows(self) -> list[Window]:
         return [Window(**w) for w in json.loads(await self._run(_READ))]
 
+    async def bar(self) -> tuple[float, float] | None:
+        """Where the small Jinn lies. It stands in no list of windows, because it has no place in the taskbar."""
+        found = json.loads(await self._run("const list = workspace.stackingOrder.filter(w => w.caption.startsWith('Jinn bar')).map(w => [w.frameGeometry.x, w.frameGeometry.y]);"))
+        return tuple(found[-1]) if found else None
+
     async def pointer(self) -> tuple[float, float]:
         x, y = json.loads(await self._run("const list = [workspace.cursorPos.x, workspace.cursorPos.y];"))
         return x, y
@@ -219,6 +224,11 @@ class WindowsDesktop(Desktop):
         from .system import win_desk
 
         return [Window(**w) for w in await asyncio.to_thread(win_desk.windows)]
+
+    async def bar(self) -> tuple[float, float] | None:
+        from .system import win_desk
+
+        return await asyncio.to_thread(win_desk.place_of, "Jinn bar")
 
     async def pointer(self) -> tuple[float, float]:
         from .system import win_desk

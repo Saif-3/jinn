@@ -66,16 +66,13 @@ def test_the_nearest_place_after_he_dragged_it():
 
 
 def test_dragged_by_hand_it_settles_at_the_nearest_corner(small, monkeypatch):
-    from types import SimpleNamespace
-
     from jinn.windows import DESKTOP
 
     places = iter([(300, 200), (1300, 420), (1480, 430), (1480, 430), (1480, 430), (1480, 430)])
 
-    async def windows():
-        x, y = next(places)
-        return [SimpleNamespace(app="jinn", title="Jinn bar", x=x, y=y, w=420, h=640)]
+    async def lies():
+        return next(places)
 
-    monkeypatch.setattr(DESKTOP, "windows", windows)
+    monkeypatch.setattr(DESKTOP, "bar", lies)  # not among the windows: it has no place in the taskbar
     assert asyncio.run(bar.settle([70, 596, 280, 44], [1920, 1080])) == "bottom right"
     assert small == [{"what": "park", "to": "bottom right"}]

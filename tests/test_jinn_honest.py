@@ -8,7 +8,7 @@ import pytest
 
 from jinn import honest
 from jinn.brain import Call
-from jinn.tools import TOOLS, Result, Tool, ToolError
+from jinn.tools import TOOLS, Files, Result, Tool, ToolError
 from test_jinn_brain import home, talk, text_of  # noqa: F401
 
 FIND = importlib.import_module("jinn.honest").find_way  # before the fixture puts a stand-in there
@@ -159,3 +159,27 @@ def test_the_way_is_checked_before_it_is_believed(monkeypatch, broken):
     way = asyncio.run(FIND("get me into whatsapp", work, searched=False))
     assert [t["tool"] for t in way["try"]] == ["open_website"] and len(way["ways"]) == 2
     assert asyncio.run(FIND("my password is hunter2, log me in", work, searched=False)) is None
+
+
+def test_one_true_word_does_not_hide_a_false_one(monkeypatch, tmp_path, home, broken):  # noqa: F811
+    look = Call("look_at_screen", {})
+    work = done((look, Result("Failed: No picture of the screen could be taken", ok=False)))
+    assert honest.unfounded("সেভ বাটনে ক্লিক করেছি, কিন্তু স্ক্রিনশট নেওয়া যায়নি।", work) == [("clicked", "ক্লিক")]
+    assert "ক্লিক আসলে হয়নি" in honest.truth("সেভ করো", "সেভ বাটনে ক্লিক করেছি, কিন্তু স্ক্রিনশট নেওয়া যায়নি।", work, True)
+    assert honest.unfounded("আগেই ক্লিক করেছি।", work) == [] and honest.unfounded("I clicked it.", []) == []
+    assert honest.unfounded("I clicked it and it opened.", done((CLICK, GOOD))) == []
+
+
+def test_it_is_told_before_he_hears_it(monkeypatch, tmp_path, home, broken):  # noqa: F811
+    finds(monkeypatch, None)
+    models, events, _, _ = talk(monkeypatch, tmp_path, home, [("open_website", {"url": "https://shop.example"}), "I have sent the message.", "The shop is open. I have not sent anything."], [], "go to the shop and then tell them that I am late")
+    assert text_of(events) == "The shop is open. I have not sent anything." and "No tool did that" in models.sent_online[2]
+
+
+def test_a_file_that_is_read_is_not_written_over(home):  # noqa: F811
+    from jinn import program
+
+    (home / "Documents").mkdir(exist_ok=True)
+    files = Files(home)
+    path, ending = program._place(files, "write a python program that adds up the prices in Documents/bills.csv")
+    assert path.suffix == ".py" and "bills.csv" not in path.name and program._place(files, "write Documents/sum.py for me")[0].name == "sum.py"

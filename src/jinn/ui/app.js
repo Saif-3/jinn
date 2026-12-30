@@ -290,9 +290,11 @@
   let dot = recall("jinn.dot", "") === "1";
   window.jinn.dot = (on) => (remember("jinn.dot", (dot = on) ? "1" : ""), (region = [0, 0, 0, 0]), refresh(), setTimeout(tellRegion, 260));
   // It fades while nobody needs it, so that what lies under it can be seen through. The pointer or a word brings it back.
-  let near_ = 0, faint = false;
+  let near_ = 0, lately_ = 0, faint = false;
   const fades = () => {
     const now = small() && !run && !talk && !showing && !sheetKind && !openCard && !field.value && performance.now() - near_ > 4500 && recall("jinn.fades", "on") !== "off";
+    if (run || talk || page.dataset.orb === "speak") lately_ = performance.now(); // as a dot it opens for an answer, and goes back into the dot when he has had time to read it
+    if (dot && small() && showing && !openCard && !sheetKind && !field.value && performance.now() - Math.max(near_, lately_) > 8000 + Math.min(16000, ($("chat").lastElementChild?.textContent.length || 0) * 45)) unfold(false);
     if (now !== faint) (faint = now), page.classList.toggle("faint", now), tellWindow("fade", { to: now ? 0.42 : 1 });
   };
   setInterval(fades, 400);
@@ -1369,6 +1371,8 @@
       if (put) return down(one), bn ? `${one.name} সরিয়ে রেখেছি। বাঁ পাশের ডকে আছে, চাপলে আবার আসবে।` : `${one.name} is put down. It waits in the dock at the left.`;
       return gone_(one), (one.gone || one.close)(), bn ? "বন্ধ করেছি।" : "Closed.";
     }
+    /** While Jinn is still at work: a window is put away or brought back, and the work goes on. */
+    const aside = (text) => (small() || !(open().length || kept.length) ? "" : hear(text));
     /** Any button of Jinn's own window by the words on it. What removes something, and a yes to a question, needs his hand or its own words. */
     const HEAVY = /^(?:remove|forget|delete|allow|yes|disconnect|really|get all|download)/i;
     function press(said) {
@@ -1448,7 +1452,7 @@
     const PLACES_ = /\b(?:terminal|console|web|browser|manual|report|space|mind|bench|settings?|tray|calendar|conversation|edith|lu|trees?|desktop|taskbar)\b|টার্মিনাল|ব্রাউজার|ওয়েব|ম্যানুয়াল|রিপোর্ট|স্পেস|মাইন্ড|বেঞ্চ|সেটিংস|ট্রে|ক্যালেন্ডার|এডিথ|ইডিথ/;
     /** Whether a sentence speaks of a window and not of the files in the folder: “make the terminal large” opened the first file (30 Dec 2026). */
     const means = (said) => /window|উইন্ডো|জানালা/.test(said) || (/^(?:সব|sob|shob|all|every)/.test(said) && ELSEWHERE.test(said) && /সরাও|সরি|বন্ধ|সাজা|sor|shor|bond|close|hide|saj|shaj/.test(said)) || PLACES_.test(said) || [...open(), ...kept].some((o) => !["file", "folder", "pictures"].includes(o.kind) && new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা| ta|\\s|$)`.normalize("NFC")).test(said));
-    return { bar: dock.bar, means, show, fresh, arrange, allDown, hear: obey, open, kinds, put, keys, flick, report: all, shut, push };
+    return { bar: dock.bar, means, show, fresh, aside, arrange, allDown, hear: obey, open, kinds, put, keys, flick, report: all, shut, push };
   })();
   function ownWords(text, reply, current) {
     const said = text.normalize("NFC");
@@ -2351,6 +2355,8 @@
     if (!text || talk) return;
     if (run) {
       if (stops(wordsOf(text))) return stop(), (field.value = ""), fit(), caption.write(/[\u0980-\u09ff]/.test(text) ? "থামলাম।" : "Stopped."); // at once, whatever it is doing
+      const did = !run.answered && inside.aside(text);
+      if (did) return (field.value = ""), fit(), caption.write(did);
       if (!run.answered && waits !== text) {
         waits = text;
         return note("Jinn is still working. This goes out when it is done. Enter again sends it now.");
@@ -2885,6 +2891,8 @@
       if (mine.turn?.sure) return; // he is already saying something else
       return run ? goOn() : rest();
     }
+    const did = run && !run.answered && !turn.over && inside.aside(text);
+    if (did) return caption.write(did), goOn(); // only the window was meant: what he waits for is not broken off
     if (run) {
       const { text: before, answered, rows } = run, enough = stops(heard) || nearlyStop(heard) || turn.over && endsInStop(heard, own);
       stop();

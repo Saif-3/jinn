@@ -822,6 +822,7 @@ class Brain:
             troubled = bool(work) and bool(honest.open_failures(work))
             if extra.get("way") and troubled:  # a step failed, and it is known by now why, and what else there is
                 messages.append({"role": "user", "content": honest.nudge(extra["way"], language == "bn")})
+            careful = bool(work) and "scolded" not in extra and not went_private  # after a tool its words are compared with what the tool did, before he hears them
             quiet = troubled and online and not went_private and "way" not in extra  # nothing is given up before another way was looked for
             if nudge:
                 messages.append({"role": "user", "content": nudge})
@@ -893,7 +894,7 @@ class Brain:
                         claimed, forgets = True, bool(_FORGETS.search(ready))
                         break
                     said += (ready := _LEAK.sub("", ready))
-                    if not hold and not quiet:
+                    if not hold and not quiet and not careful:
                         await emit({"type": "delta", "text": ready})
                 else:
                     if held and not calls and not said and (only := _ONLY_A_TOOL.fullmatch(held)) and only[1] in TOOLS:
@@ -911,7 +912,7 @@ class Brain:
                         claimed, forgets = True, bool(_FORGETS.search(held))
                     elif held := _LEAK.sub("", held):
                         said += held
-                        if not hold and not quiet:
+                        if not hold and not quiet and not careful:
                             await emit({"type": "delta", "text": held})
             except BrainError as exc:
                 if not online:
@@ -959,8 +960,10 @@ class Brain:
                 extra["way"] = await self._other_way(text, work, emit, language)
                 if extra["way"]:
                     continue
-                await emit({"type": "delta", "text": said})
-            elif quiet and said.strip():
+            if careful and not calls and (lies := honest.unfounded(said, work)):
+                extra["scolded"], nudge = True, honest.scold(lies, work)
+                continue
+            if (quiet or careful) and not hold and said.strip():
                 await emit({"type": "delta", "text": said})
             reply += said
             if not calls:

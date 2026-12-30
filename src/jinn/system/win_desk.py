@@ -99,6 +99,20 @@ def windows() -> list[dict]:
     return found[::-1]
 
 
+def place_of(title: str) -> tuple[float, float] | None:
+    """The upper left point of the window whose title begins so, also when it has no place in the taskbar."""
+    ensure_dpi_aware()
+    found = []
+
+    def one(window, _) -> bool:
+        if _user.IsWindowVisible(window) and _text(window).startswith(title):
+            found.append(_place(window)[:2])
+        return True
+
+    _user.EnumWindows(_EACH(one), 0)
+    return found[0] if found else None
+
+
 def pointer() -> tuple[float, float]:
     ensure_dpi_aware()
     point = wintypes.POINT()
