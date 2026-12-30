@@ -501,7 +501,7 @@ async def build_from_scratch(files: Files, what: str) -> Result:
         if not (new := _program(said)):
             continue
         main = new
-        test = "import contextlib, io, runpy, sys\n\ndef check():\n    sys.argv = ['main.py']\n    said = io.StringIO()\n    try:\n        with contextlib.redirect_stdout(said):\n            runpy.run_path('main.py', run_name='__main__')\n    except SystemExit as end:\n        assert end.code in (None, 0), f'it ended with {end.code}: {said.getvalue()[-600:]}'\n    assert len(said.getvalue().strip()) > 40, 'it showed nothing'\n    open('/made/shown.txt' if __import__('os').path.isdir('/made') else 'made/shown.txt', 'w', encoding='utf-8').write(said.getvalue())\n"
+        test = "import contextlib, io, runpy, sys\n\ndef check():\n    sys.argv = ['main.py']\n    said = io.StringIO()\n    try:\n        with contextlib.redirect_stdout(said):\n            runpy.run_path('main.py', run_name='__main__')\n    except SystemExit as end:\n        assert end.code in (None, 0), f'it ended with {end.code}: {said.getvalue()[-600:]}'\n    assert len(said.getvalue().strip()) > 40, 'it showed nothing'\n    import json, pathlib\n    (pathlib.Path(json.loads(pathlib.Path('given.json').read_text('utf-8'))['out']) / 'shown.txt').write_text(said.getvalue(), 'utf-8')\n"
         out = ROOT / f"try-{os.getpid()}"
         out.mkdir(parents=True, exist_ok=True)
         if place.WINDOWS and (why := craft.not_allowed(main)):
