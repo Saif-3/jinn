@@ -4,7 +4,7 @@ A personal assistant that lives on your own computer. You speak Bangla, English 
 
 ![Jinn at rest](docs/pictures/home.webp)
 
-**Status: Beta 15, December 2026.** Made for one person and used by him every day on Linux and Windows 11. [What works where](#what-works-where) says plainly what has been tried and what has not.
+**Status: Beta 16, December 2026.** Made for one person and used by him every day on Linux and Windows 11. [What works where](#what-works-where) says plainly what has been tried and what has not.
 
 বাংলায় ইনস্টল করার নিয়ম: [docs/SETUP-WINDOWS.md](docs/SETUP-WINDOWS.md#বাংলায়)
 

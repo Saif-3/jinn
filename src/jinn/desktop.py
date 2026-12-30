@@ -28,7 +28,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 HOME = QUrl(sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8786/")
 ICON = Path(__file__).with_name("jinn.svg")
-TITLE = "Jinn · Beta 15"
+TITLE = "Jinn · Beta 16"
 WINDOWS = sys.platform == "win32"
 BAR = (420, 640)  # the small window; only the bar in it can be seen and touched
 DOOR = f"jinn-window-{HOME.port()}"  # where a second start, or Jinn's server, finds this window

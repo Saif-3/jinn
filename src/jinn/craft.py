@@ -307,8 +307,7 @@ def beginning(path: Path, files: Files) -> str:
             kinds[p.suffix.lower() or "none"] = kinds.get(p.suffix.lower() or "none", 0) + 1
         some = "; ".join(str(p.relative_to(path)) for p in rows[:12])
         text = f"a folder with {len(rows)} files ({', '.join(f'{n} {k}' for k, n in sorted(kinds.items(), key=lambda x: -x[1])[:8])}). Some of them: {some}"
-        first = next((p for p in rows if p.suffix.lower() in _TEXTS), None)
-        return text + (f"\nThe beginning of {first.relative_to(path)}:\n{beginning(first, files)}" if first else "")
+        return text + "".join(f"\nThe beginning of {p.relative_to(path)}:\n{beginning(p, files)}" for p in [p for p in rows if p.suffix.lower() in _TEXTS][:4])
     size = path.stat().st_size
     if path.suffix.lower() in _TEXTS or not path.suffix:
         with path.open("rb") as f:

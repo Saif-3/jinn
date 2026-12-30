@@ -1,5 +1,11 @@
 # What changed
 
+## Beta 16, 30 December 2026
+
+- **Jinn writes Python and works with it** (craft.py). When no tool does it, Jinn writes a small program, tries it with made-up data, runs it on his files (only to read, in a closed box without internet), corrects itself up to five times, has the result looked at by another brain, and keeps what worked as a tool of its own. The same wish again needs no brain and no internet. In quiet hours it practises on tasks that he could have. The ideas come from smolagents, Voyager and the paper CodeMem; no code was taken.
+- What the trials with the real brains taught: long thinking was only forty seconds of silence; the brain that examines is bad at sums, so two programs with the same figures outweigh its objection; the sum in the program's own check can be the wrong one; `\w` cuts Bangla words apart.
+- **Windows has no closed box.** There he is asked every time, it works on copies, and a program that wants the internet, other programs or to delete something is not run. Not tried on a real Windows yet.
+
 ## Beta 15, 30 December 2026
 
 Made out of the log of one night of real use (350 talks), where the same few faults came again and again.
