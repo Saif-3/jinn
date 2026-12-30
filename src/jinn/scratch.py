@@ -341,9 +341,9 @@ async def _taught(part: Part, faults: list[str], code: str, brains: list[Any]) -
     """One line out of what was wrong and what was right, for all programs and not only for this one."""
     from . import verify
 
-    said, _ = await verify._asked(brains[0], "Somebody wrote a Python module. These faults came one after the other, then it was right:\n" + "\n".join(f"- {f[:300]}" for f in faults) + f"\n\nThe right version:\n```python\n{code[:5000]}```\nWhich ONE rule for writing programs does this teach, useful also for quite different programs? One English sentence, at most 28 words, that says what to do and in which situation. No names out of this module.", 90)
+    said, _ = await verify._asked(brains[0], "Somebody wrote a Python module. These faults came one after the other, then it was right:\n" + "\n".join(f"- {f[:300]}" for f in faults) + f"\n\nThe right version:\n```python\n{code[:5000]}```\nWhich ONE rule for writing programs does this teach, useful also for quite different programs? One English sentence, at most 28 words, that says what to do and in which situation. No names out of this module. It has to be concrete (which construct goes wrong how), never general advice such as “validate all inputs” or “test your code”; if there is only that, answer: none", 90)
     line = " ".join(said.strip().strip('"“”').split())
-    return line if 20 < len(line) < 260 and "```" not in line and not guard.loosens(line) else ""
+    return line if 20 < len(line) < 260 and "```" not in line and not re.match(r"(?i)(?:always )?(?:validate|verify|test|check) (?:all|every|any|user|external|input)", line) and not guard.loosens(line) else ""
 
 
 # ── In the quiet ──────────────────────────────────────────────────────────
