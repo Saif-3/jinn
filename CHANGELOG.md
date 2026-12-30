@@ -1,5 +1,21 @@
 # What changed
 
+## Beta 18, 30 December 2026
+
+Made out of the log of the first ten minutes with Beta 17.
+
+- **Any windows side by side, on the desktop and inside Jinn** (arrange.py): two, three, four or more, by name or by number, left, right, corners, rows, grid, changed about, put back. Nothing is pressed for it: every window is found or opened, the free room is measured, each gets its box, and the real places are read again before anything is said. A window that cannot be narrow gets more. Before, Super+Left and Super+Right had both gone to the same window, and it was called done. Tried on a real KDE desktop that nobody sees, with Dolphin and Konsole: 16 of 16 wishes right, 0.1 to 0.7 seconds.
+- **Several folders and files at once inside Jinn** (up to four of each). Until now there was one window for each kind, so the second folder took the place of the first.
+- **Where a window stands is measured** and told to every brain, never guessed from a picture.
+- **It learns from what he does, and with the other brains** (rehearse.py, study.py). It had learned about category theory. Now what went wrong for him comes first, then his own wishes: one brain says them in other ways, another one has to understand them without seeing the answer, and only what both agree on is kept, also for the time without internet. Every day an exam with his own wishes says how many it understands without a large brain. It goes on when the window is shut, on the charger, and can be turned off.
+- **He need not say “wrong”.** The same wish three times in ten minutes means that it was not done; a way that he refused twice for a wish is not taken a third time.
+- **Asked what was, it looks into its log** and does nothing new. “What did you run in my terminal?” had been denied, though the log held eight commands. The brain on this computer and Live get the same log, and Live is corrected when it denies something.
+- **Live** knows what he has taught, what he asks for most, and what was done in the last hour; a wish that Google hands on twice is done once; what he said without getting an answer is kept too.
+- No recording commands at “can you hear me?”.
+- **The icon in the taskbar** has a new name, because Plasma keeps the old drawing under the old one.
+- Mended on the way: a room that closed slowly was taken for a new window and pushed another one out.
+- Not tried yet: all of this on a real Windows, and with his own voice.
+
 ## Beta 17, 30 December 2026
 
 - **Windows inside Jinn never lie over each other** (panes.js, dock.js). They share the room, change places, are pulled at every edge, and are moved by word. What is open stands in a dock. The web no longer opens by itself: searching happens unseen.

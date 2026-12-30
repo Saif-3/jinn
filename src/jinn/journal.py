@@ -185,6 +185,58 @@ class Journal:
             said.append("What went wrong lately, so do it another way: " + "; ".join(f"“{f['asked'][:70]}”: {f['why'][:130]}" for f in faults))
         return "\n".join(said)
 
+    _KINDS = (
+        (r"terminal|command|console|konsole|টার্মিনাল|কমান্ড|কনসোল", r"^(?:run_|work_in_terminal)"), (r"code|program|edith|python|script|কোড|প্রোগ্রাম|এডিথ|ইডিথ|পাইথন", r"code|program|craft|python|scribe"), (r"files?|made|wrote|ফাইল|বানি|লিখ", r"file|write|made|move|rename|download"),
+        (r"windows?|folders?|jana?la|উইন্ডো|জানালা|ফোল্ডার|সাজ|পাশাপাশি", r"window|folder|arrange|shortcut|open_app"), (r"search|look up|web|সার্চ|খুঁজ", r"search|visit|browser|web"), (r"mail|message|whatsapp|মেইল|মেসেজ", r"mail|send|whats"), (r"remember|rule|taught|মনে|নিয়ম|শিখ", r"remember|rule"),
+    )  # fmt: skip
+
+    _HOURS = ((r"morning|সকাল|sokal|shokal", 4, 12), (r"noon|দুপুর|dupur", 11, 16), (r"afternoon|বিকেল|বিকাল|bikel|bikal", 14, 19), (r"evening|সন্ধ্যা|সন্ধ্যে|shondha|sondha", 16, 22), (r"\bnight|রাত|\brat(?:e|er)?\b", 19, 29))
+
+    def _then(self, text: str) -> tuple[list[dict], list[dict]]:
+        """All events of the time he asks about, and among them those that fit what he names."""
+        from .daybook import day_of, days_in
+
+        said, now = _nfc(text).casefold(), time.time()
+        named = days_in(text)
+        days = named or {day_of(now)} if named or re.search(_nfc(r"today|this (?:morning|evening|afternoon)|আজ|\baj(?:ke)?\b"), said) else {day_of(now), day_of(now - 86400)}
+        rows = [e for e in self.events(24 * 45) if e.get("kind") in ("did", "fail", "rule", "said") and day_of(e["time"]) in days]
+        if span := next(((a, b) for words, a, b in self._HOURS if re.search(_nfc(words), said)), None):
+            hour = lambda e: time.localtime(e["time"]).tm_hour  # noqa: E731
+            rows = [e for e in rows if span[0] <= hour(e) < span[1] or hour(e) + 24 < span[1]] or rows
+        kinds = [tools for words, tools in self._KINDS if re.search(_nfc(words), said)]
+        return rows, [e for e in rows if e["kind"] != "said" and any(re.search(k, e.get("tool", "") or e["kind"]) for k in kinds)]
+
+    def told_was(self, text: str, bengali: bool) -> str:
+        """“What did you run?” without any brain: the lines of the log themselves, the same ones counted together."""
+        rows, near = self._then(text)
+        near = near or [e for e in rows if e["kind"] in ("did", "fail")]
+        groups: list[list[dict]] = []
+        head = lambda e: (e.get("tool", ""), " ".join(str(e.get("what") or e.get("why") or "").split()[:2]))  # noqa: E731
+        for e in near:
+            groups[-1].append(e) if groups and head(groups[-1][-1]) == head(e) else groups.append([e])
+        if not groups:
+            return "লগে তখনকার কোনো কাজ লেখা নেই।" if bengali else "The log holds nothing done at that time."
+        lines = []
+        for g in groups[-9:]:
+            what = " ".join(str(g[-1].get("what") or g[-1].get("why") or "").split())[:110]
+            many = f" ({len(g)} বার)" if bengali and len(g) > 1 else f" ({len(g)} times)" if len(g) > 1 else ""
+            lines.append(f"- {time.strftime('%H:%M', time.localtime(g[0]['time']))} {what}{many}" + ((", হয়নি" if bengali else ", failed") if g[-1]["kind"] == "fail" else ""))
+        return ("আমার লগে যা লেখা আছে:\n" if bengali else "This stands in my log:\n") + "\n".join(lines)
+
+    def was(self, text: str, most: int = 3600) -> str:
+        """The log for a question about what was: of the days he names, else of today and yesterday; what fits his words first."""
+        rows, near = self._then(text)
+        near = near[-28:]
+        rest = [e for e in rows if e not in near and e["kind"] != "said"][-(14 if near else 34):]
+        talks = [e for e in rows if e["kind"] == "said" and e.get("he") and _words(e["he"]) & _words(text)][-10:]
+        out, size = [], 0
+        for e in sorted([*near, *rest, *talks], key=lambda e: (e in rest, -e["time"])):
+            line = f"{self._when(e['time'])} " + (f"he said: “{' '.join(e['he'].split())[:170]}”" if e["kind"] == "said" else f"{e.get('tool', e['kind'])}{' FAILED' if e['kind'] == 'fail' else ''}: {' '.join(str(e.get('what') or e.get('why') or '').split())[:170]}")
+            if size + len(line) > most:
+                break
+            out.append((e["time"], line)), (size := size + len(line))
+        return "\n".join(line for _, line in sorted(out))
+
     def show(self, path: str) -> str:
         try:
             return "~/" + Path(path).relative_to(self.home).as_posix()

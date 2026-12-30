@@ -150,6 +150,9 @@ def unfounded(reply: str, work: list, loose: bool = False) -> list[tuple[str, st
     return out
 
 
+DENIES = re.compile(_nfc(r"(?i)(?:কোনো|কোন|কিছু)(?:ই)? ?(?:কমান্ড|কোড|কাজ|প্রোগ্রাম|কিছু)?\S* ?(?:চালিয়ে|চালানো|চালাই|করি|করা|খুলি|বন্ধ)\S* ?(?:নেয় না|হয়নি|নাই|নি(?!\S))|\bnothing (?:was|has been) (?:run|done|started|opened)\b"))
+
+
 def scold(lies: list[tuple[str, str]], work: list) -> str:
     """Said to the brain, before he hears a word of it."""
     ran = "; ".join(f"{c.name}: {'worked' if r.ok and not r.doubt else 'did not work'}" for _, _, results in work for c, r in results)

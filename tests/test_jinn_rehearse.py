@@ -125,3 +125,47 @@ def test_what_to_read_next_comes_from_what_he_does(monkeypatch):
     record = {"read": {}}
     asyncio.run(study._his_wish(record))
     assert [study._where(w) for w in record["wishes"]] == ["wikipedia:Dolphin (file manager)", "github:kwin scripts tiling"]
+
+
+@pytest.mark.parametrize(("said", "was"), [
+    ("Edith দিয়ে আজ কী কোড লিখিয়েছিলাম?", True), ("শুরুতে তুমি আমার টার্মিনালে কী চালিয়েছিলে, আর কেন?", True), ("what did you do in my terminal?", True), ("tumi amar terminal e ki chalaisile?", True), ("কিছুক্ষণ আগে কি ট্রাই করেছো তুমি", True),
+    ("কোন ফাইলটা কাল নামিয়েছিলাম সেটা খোলো", False), ("find the file I made yesterday", False), ("ডাউনলোডস খোলো", False), ("write a story about what you did", False),
+])  # fmt: skip
+def test_a_question_about_what_was_starts_nothing(said, was):
+    from jinn import brain
+
+    said = brain._nfc(said)
+    assert (bool(brain._WHAT_WAS.search(said)) and not brain._DO_NOW.search(said)) is was
+
+
+def test_the_log_answers_what_was_done(tmp_path):
+    from jinn.journal import Journal
+
+    log = Journal(tmp_path)
+    for n in range(8):
+        log.add("did", tool="run_command", what=f"$ arecord -d {n}")
+    for n in range(60):
+        log.add("did", tool="open_folder", what=f"Opened {n}")
+    log.add("did", tool="write_program", what="Written: greeting.py")
+    assert log.was("শুরুতে তুমি আমার টার্মিনালে কী চালিয়েছিলে?").count("arecord") == 8
+    assert "greeting.py" in log.was("Edith দিয়ে আজ কী কোড লিখিয়েছিলাম?") and len(log.was("what did you do?", 900)) <= 1000
+
+
+@pytest.mark.parametrize(("said", "asks"), [("জিন কি ব্যাকগ্রাউন্ডে অন্যান্য ব্রেইনদের সাথে কথা বলে শিখছে না?", True), ("Brain nije ki background learning korche na !!", True), ("are you learning in the background?", True), ("is machine learning hard?", False), ("I want to learn Python by myself", False)])
+def test_whether_it_learns_is_answered_with_numbers(said, asks):
+    from jinn import brain
+
+    assert bool(brain._STUDIES.search(brain._nfc(said))) is asks
+    assert "০" in study.told(True) and "checked notes" in study.told(False)
+
+
+def test_without_the_internet_the_log_speaks_for_itself(tmp_path):
+    from jinn.journal import Journal
+
+    log = Journal(tmp_path)
+    for _ in range(8):
+        log.add("did", tool="run_command", what="$ arecord -l: list")
+    log.add("did", tool="open_folder", what="Opened: Downloads")
+    said = log.told_was("আজ তুমি আমার টার্মিনালে কী চালিয়েছিলে?", True)
+    assert "arecord" in said and "8 বার" in said and "Downloads" not in said
+    assert "failed" not in log.told_was("what did you run in my terminal today?", False)

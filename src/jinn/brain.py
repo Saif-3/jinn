@@ -25,7 +25,7 @@ from typing import Any
 import aiohttp
 
 from .system import hardware, machine, place
-from . import gemini, guard, sight, words
+from . import gemini, guard, live, sight, words
 from .settings import SETTINGS
 from . import workbench
 from . import facts, skills
@@ -305,7 +305,7 @@ def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
 
 
 _SEVERAL = re.compile(_nfc(r"(?i)তারপর|এরপর|দুই(?:টা|টি|টো)|তিন(?:টা|টি)|চার(?:টা|টি)|\b(?:then|two|three|four|both|each)\b"))
-_LEAK = re.compile(r"^\s*(?:I am|I'm|আমি) (?:Nemotron|নেম[\w\u0980-\u09ff]*)[^.।\n]{0,30}[.।]\s*|^\s*বাংলা(?:য়| ভাষায়)? উত্তর[^।\n]{0,40}(?:অনুমোদিত|দেওয়া হলো|দিচ্ছি)।\s*|\s*\((?:Reply|Answer|Write) in (?:natural )?(?:Bengali|English)[^)]*\)")
+_LEAK = re.compile(r"^\s*\w+\{[^{}\n]{0,300}<\|[^{}\n]{0,300}\}\s*|^\s*(?:I am|I'm|আমি) (?:Nemotron|নেম[\w\u0980-\u09ff]*)[^.।\n]{0,30}[.।]\s*|^\s*বাংলা(?:য়| ভাষায়)? উত্তর[^।\n]{0,40}(?:অনুমোদিত|দেওয়া হলো|দিচ্ছি)।\s*|\s*\((?:Reply|Answer|Write) in (?:natural )?(?:Bengali|English)[^)]*\)")
 _BACK = re.compile(_nfc(r"(?i)^.{0,60}(?:ফিরিয়ে (?:আনো|দাও)|ফেরত (?:আনো|দাও)|আবার মনে (?:রাখো|করো)|(?:bring|get|take) (?:it|that|this|them)?.{0,30}back|remember (?:it|that|this) again)\W*$"))
 _KEEP_IT = re.compile(_nfc(r"(?i)^\W*(?:please |জিন,? |jinn,? )*(?:remember|note|keep in mind|do ?n['’]?t forget|মনে রেখো|মনে রাখো|মনে রাখুন)(?: that| this)?\s*[:：,]?\s+|[,।.!; ]+(?:please )?(?:(?:এটা|কথাটা|এইটা|eta) )?(?:(?:তুমি )?মনে (?:রাখো|রেখো|রাখবে|রাখবা|রাখুন|রেখে দাও|রাখিও)|mone rakh(?:o|ba|ben|io)|remember (?:that|this|it))\W*$"))
 
@@ -324,6 +324,17 @@ _STUDIES = re.compile(
         r"|(?:ব্যাকগ্রাউন্ডে|নিজে নিজে|অন্য(?:ান্য)? ব্রেইন\S*|একা একা).{0,40}(?:শিখ|লার্ন)|(?:শিখছ|শিখতেছ|লার্নিং কর)\S*(?: না| তো| কি| নাকি)*\s*[?।]?$|\b(?:background|nije ?ki|nije nije).{0,30}(?:learn|shikh|sikh)",
     )
 )
+# “Edith দিয়ে আজ কী কোড লিখিয়েছিলাম?” was taken for an order to Edith, and “what did you run in my terminal?” was denied, though the
+# log held eight commands (30 Dec 2026, asked with his own memory). A question about what was: nothing is done, and the log speaks.
+_WHAT_WAS = re.compile(
+    _nfc(
+        r"(?i)(?:^|\s)(?:কী|কি|কোন|কেন|কখন|কবে|কোথায়|কাকে|কয়টা|কতবার|কত|কোনটা|কীভাবে)\S*\s.{0,90}(?:ছিলাম|ছিলে|ছিলা|ছিলেন|ছিলো|ছিল|েছি|েছো|েছ|েছেন|লাম|য়েছে)(?:[,?।!\s]|$)"
+        r"|\b(?:what|which|when|why|where|how (?:many|often|long))\b.{0,50}\b(?:did|have|had|was|were)\b.{0,12}\b(?:i|you|we)\b|^\W*(?:did|have) (?:you|i|we)\b"
+        r"|\b(?:ki|keno|kano|kokhon|kobe|kothay|kon|koita|koybar)\b.{0,70}\b\w*(?:s?h?ilam|sile|chile|korso|korcho|korecho|korlam|korle|bolso|bolecho|bolechi|bolsi)\b"
+    )
+)
+_DO_NOW = re.compile(_nfc(r"(?i)(?:খোলো|খুলো|খুলে|দেখাও|দাও|চালাও|করো|আনো|বানাও|পাঠাও|লেখো|মুছো|kholo|khulo|dao|dekhao|koro|chalao|ano|banao|pathao)\W*$"))
+_ONLY_LOOKS = deeds._LOOKING | {"recall", "my_log", "made_files", "think_again", "where_is", "agenda", "look_in_book", "ask_book", "read_page", "web_search"}
 _MAKES = re.compile(_nfc(r"(?i)\b(?:write|make|build|code|website|page|video|song|report)\b|বানাও|লেখো|রিপোর্ট"))
 _HEARS = re.compile(_nfc(r"(?i)(?:(?:hello|hi+|hey|ok|jinn|check(?: if| whether)?|হ্যালো|জিন|এই|আচ্ছা)[, ]+)*(?:(?:can|do|are) you (?:hear(?:ing)?|listening(?: to)?)(?: me| to me| my voice)?(?: now| clearly)?|(?:the )?(?:mic(?:rophone)?|audio) (?:works?|is working)|(?:mic(?:rophone)?|voice) (?:test|check)(?:ing)?|(?:তুমি |আমার কথা |আমাকে |কি |কী |এখন )*শুনতে (?:পাচ্ছ|পাও|পাচ্ছেন|পারছ|পাইতেছ)\S*(?: কি| আমাকে| আমার কথা)*|(?:tumi |amar kotha |amake |ki )*shunte (?:paccho|pao|parcho|paitecho)(?: ki)?)[?.!।\s]*"))
 _NAMELESS = re.compile(_nfc(rf"(?i)^\W*(?:(?:please|jinn|ok|okay|now|জিন|এখন|আচ্ছা|তাহলে|তো)[, ]+)*(?:{_THAT}(?:কে|ke)? ?(?P<bn>মুছে|মুছ|ডিলিট|ডিলেট|পাঠিয়ে|পাঠাও|সেন্ড|delete|muche|send|pathao|pathiye)(?: ?(?:দাও|দেন|করো|ফেলো|কর|dao|koro|felo))*|(?P<en>delete|remove|trash|send|erase) {_THAT})\W*$"))
@@ -673,10 +684,16 @@ class Brain:
             offered, may_need_tools = narrowed(offered or [], picks), True
         only = demanded(text) & set(TOOLS) if online and not bench else set()
         of_days = daybook.asks_day(text) if not only else set()
-        if of_days or len(text) < 400 and _OF_HIS.search(text) and _ASKED.search(text) and not only:
+        was = not bench and len(text) < 300 and bool(_WHAT_WAS.search(_nfc(text))) and not _DO_NOW.search(_nfc(text)) and not page.wants_page(text)
+        if was:
+            only = set()
+        if of_days or was or len(text) < 400 and _OF_HIS.search(text) and _ASKED.search(text) and not only:
             await self.memory.think_of(text)
             known = (await asyncio.to_thread(self.memory.search, text))[1 if online else 0]
-            extra["known"] = known[: (8000 if online else 3600) if of_days else 2600] or "(nothing at all)"
+            if was and (log := await asyncio.to_thread(journal.JOURNAL.was, text, 3600 if online else 1500)):
+                extra["log"] = log
+                known = f"The program's own log of what YOU really did and what he said then. It is true, also where an earlier answer of yours says otherwise (you have denied things that stand here):\n{log}\n\nFrom the memory:\n{known[: 4000 if online else 1800]}\n(He asks about what WAS. Do nothing new and open nothing. Answer from this, short, with the hour; if something was wrong, say so plainly.)"
+            extra["known"] = known[: (8000 if online else 3600) if of_days or was else 2600] or "(nothing at all)"
             if of_days:
                 extra["known"] += "\n(He asks about whole days. Tell all of it, in order and grouped by what it was about, with the hours; the large pieces first in weight, but leave none out: name the small ones in one closing sentence. Say what was left open. Nothing that does not stand above.)"
         finished: dict[str, Result] = {}  # calls that worked, so a confused model cannot do them twice
@@ -723,8 +740,12 @@ class Brain:
         if quick is None and not bench and not demanded(text) and (known_way := REFLEX.match(text)) and known_way[0] in TOOLS:
             quick = commands.Quick(known_way[0], known_way[1], _READY.get(known_way[0], ("", "")))  # a brain has done exactly this before
             extra["reflex"] = True
+        if was and quick and quick.tool not in _ONLY_LOOKS | {"where_windows"}:
+            quick = None  # he asks what was, and wants nothing done
         if half:
             quick = None  # the end of his sentence is missing: nothing is started with the beginning
+        if was and quick is None and not online and not only and re.search(_nfc(r"(?i)তুমি|তোমার|\byou\b|\btumi\b"), text) and re.search(_nfc(r"(?i)চাল|করেছ|করছ|করলে|খুল|বানি|লিখে|\b(?:run|ran|do|done|did|open|make|made|write|written)\b|chal|kor"), text):
+            return await self._finish(session, text, await asyncio.to_thread(journal.JOURNAL.told_was, text, language == "bn"), "local", "instant", [], [], offline, emit, started, extra)  # the small brain got lost in the log; the log speaks for itself
         if quick is None and _HEARS.fullmatch(_nfc(text).strip()):
             return await self._finish(session, text, "হ্যাঁ, শুনতে পাচ্ছি। আপনার এই কথাটাই তো আমার কাছে পৌঁছেছে।" if language == "bn" else "Yes, I hear you: these words have just reached me.", "local", "instant", [], [], offline, emit, started, extra)
         if quick is None and len(text) < 160 and not _MAKES.search(text) and _STUDIES.search(_nfc(text)):
@@ -865,7 +886,7 @@ class Brain:
             troubled = bool(work) and bool(honest.open_failures(work))
             if extra.get("way") and troubled:  # a step failed, and it is known by now why, and what else there is
                 messages.append({"role": "user", "content": honest.nudge(extra["way"], language == "bn")})
-            careful = bool(work) and "scolded" not in extra and not went_private  # after a tool its words are compared with what the tool did, before he hears them
+            careful = (bool(work) or was) and "scolded" not in extra and not went_private  # after a tool its words are compared with what the tool did, before he hears them
             quiet = troubled and online and not went_private and "way" not in extra  # nothing is given up before another way was looked for
             if nudge:
                 messages.append({"role": "user", "content": nudge})
@@ -1011,6 +1032,10 @@ class Brain:
                 extra["way"] = await self._other_way(text, work, emit, language)
                 if extra["way"]:
                     continue
+            if careful and was and not calls and extra.get("log") and (live._DENIES.search(_nfc(said)) or honest.DENIES.search(_nfc(said))):
+                extra["scolded"] = True
+                nudge = f"What you just said is not true. The program's log of what YOU did, line by line:\n{extra['log']}\nAnswer his question once more from these lines: which of them he means, at what hour, what they did. If nothing in his words had asked for it, say that it was your own mistake. No excuse about other programs."
+                continue
             if careful and not calls and (lies := honest.unfounded(said, work)):
                 extra["scolded"], nudge = True, honest.scold(lies, work)
                 continue
@@ -1022,7 +1047,9 @@ class Brain:
             results = []
             for call in calls[:4]:
                 same = json.dumps([call.name, call.arguments], sort_keys=True, ensure_ascii=False)
-                if {"code_project": "write_program", "write_program": "code_project"}.get(call.name) in used:
+                if was and call.name not in _ONLY_LOOKS | {"where_windows", "read_code", "remember", "system_status", "computer_info"}:
+                    result = Result("He only asks about what was. Nothing is to be done. Answer from your memory and the log that stand above.")
+                elif {"code_project": "write_program", "write_program": "code_project"}.get(call.name) in used:
                     result = Result("The program is being written already by the other tool. Only one of them does it: say what came of that one.")
                 elif same in finished and call.name not in _MAY_REPEAT:
                     repeats += 1
