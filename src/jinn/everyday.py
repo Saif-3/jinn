@@ -88,11 +88,11 @@ def say(tool: str, result: Result, bengali: bool, values: dict[str, str], asked:
     if not result.ok:
         return ""
     if tool == "list_folder":
-        names, where = [i.strip() for i in result.items if i.strip()], values.get("folder", "")
-        if not names:
+        names, where = [re.sub(r"^\d+\. ", "", i.split(" · ")[0]).rstrip("/").rsplit("/", 1)[-1].strip() for i in result.items if i.strip()], values.get("folder", "")
+        if names in ([], ["Nothing found"]):
             return f"{where} খালি।" if bengali else f"{where} is empty."
-        some, more = ", ".join(names[:5]), len(names) - 5
-        return f"{where}-এ আছে: {some}{f', আর আরও {more}টা' if more > 0 else ''}।" if bengali else f"In {where}: {some}{f', and {more} more' if more > 0 else ''}."
+        some, more = ", ".join(names[:5]), f"{len(names) - 5}{'+' if 'There are more.' in result.text else ''}" if len(names) > 5 else ""
+        return f"{where}-এ আছে: {some}{f', আর আরও {more}টা' if more else ''}।" if bengali else f"In {where}: {some}{f', and {more} more' if more else ''}."
     if tool == "computer_info" and _KERNEL.fullmatch(" ".join(re.sub(r"[?!।.]+", " ", _nfc(asked)).split())):
         rows = dict(i.split(": ", 1) for i in result.items if ": " in i)
         return f"সিস্টেম {rows.get('System', '?')}, কার্নেল {rows.get('Kernel', '?')}।" if bengali else f"The system is {rows.get('System', '?')}, the kernel {rows.get('Kernel', '?')}."

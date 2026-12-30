@@ -16,6 +16,7 @@ pytest.importorskip("aiohttp")
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
+import jinn.server  # noqa: F401 - every module that brings tools
 from jinn import brain, desk, facts, reach, skills, study, tools
 from jinn.learning import Learning
 from jinn.knowledge import Net
@@ -295,7 +296,7 @@ def test_laptop_questions_cannot_be_answered_without_checking(monkeypatch, tmp_p
     models, events, _, _ = talk(
         monkeypatch, tmp_path, home,
         [("list_folder", {"folder": "Documents"}), "One file", ("no_tool_needed", {}), "A tree of folders", "Dhaka"], [],
-        "what is in my Documents folder?", "what is a file system?", "capital of Bangladesh?",
+        "how many files are in my Documents folder?", "what is a file system?", "capital of Bangladesh?",
     )
     sent = [json.loads(x) for x in models.sent_online]
     assert [x["tool_choice"] for x in sent] == ["required", "auto", "required", "auto", "auto"]
@@ -320,7 +321,7 @@ def test_plain_talk_is_not_forced_to_use_tools(text):
 def test_local_model_is_reminded_to_use_the_tool(monkeypatch, tmp_path, home):
     models, events, _, _ = talk(
         monkeypatch, tmp_path, home, [], ["I will use list_folder", ("list_folder", {"folder": "Documents"}), "One file", "hi"],
-        "what is in my Documents folder", "hello", offline=True,
+        "how many files are in my Documents folder", "hello", offline=True,
     )
     assert text_of(events) == "One filehi"  # the empty promise is never shown
     assert "Call the right tool now" in models.sent_local[1]
