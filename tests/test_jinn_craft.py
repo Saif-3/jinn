@@ -192,6 +192,13 @@ def test_what_he_named_goes_to_it_at_once(home, monkeypatch):
     assert craft.match("Use python to add up my sales") is None
 
 
+def test_the_same_mistake_twice_begins_anew(home, monkeypatch):
+    seen = brain(monkeypatch, *[said(GOOD)] * 3)
+    pretend(monkeypatch, *[(False, "KeyError: 'x'\n  line 3, in main")] * 2, (True, "ok"), (True, "3600"))
+    assert "right at try 3" in task(home).text
+    assert "Take quite another one" in seen[2][-1]["content"] and len(seen[2]) == 2
+
+
 def test_asks_when_something_is_missing(home, monkeypatch):
     brain(monkeypatch, "<need>কোন ফাইলটার সাথে মেলাব?</need>")
     with pytest.raises(ToolError, match="Something is missing") as said_no:

@@ -46,7 +46,7 @@ Answer in exactly this form and nothing else:
 <name>two_to_four_words</name>
 <about>one sentence: what it does, in general, not only for this one file</about>
 ```python
-OPTIONS = {"column": "sales"}  # what may be different the next time, each with a value that fits now; {} if nothing
+OPTIONS = {}  # what may be different the next time, each with the value of this wish, such as {"seconds": 4}; {} if nothing
 
 def main(inputs, out, options):
     # inputs: list of pathlib.Path, the files or folders that he gave (only to read). out: pathlib.Path of an empty folder; every file that you make goes there.
@@ -61,11 +61,12 @@ If the wish cannot be done with what is given (a second file is missing, or it n
 Rules:
 - Python {python}, its standard library, and: {libraries}. Nothing else can be installed.
 - Look at the data as it really is (you see its beginning). Read text as UTF-8 with errors="replace", and expect empty lines, missing values, Bangla letters and digits, and file names with spaces.
-- Traps that really happened: \\w and \\b in re break Bangla words, because vowel signs are not letters for them; take words with [\\w\\u0980-\\u09FF\\u200c\\u200d]+ and normalise with unicodedata.normalize("NFC", …). Bangla digits ০-৯ become numbers with int(). In his words দেড় is 1.5, আড়াই 2.5, সাড়ে তিন 3.5, পৌনে দুই 1.75. A file with an "ending" in the wish keeps its form: same encoding, same order.
+- Traps that really happened: \\w and \\b in re break Bangla words, because vowel signs are not letters for them; take the words of any text exactly so: words = re.findall(r"[\\w\\u0980-\\u09FF\\u200c\\u200d]+", unicodedata.normalize("NFC", text)). There is no \\p{…} in re. Bangla digits ০-৯ become numbers with int(). In his words দেড় is 1.5, আড়াই 2.5, সাড়ে তিন 3.5, পৌনে দুই 1.75. A file with an "ending" in the wish keeps its form: same encoding, same order.
 - The values that he named in the wish stand in OPTIONS exactly as he named them.
 - Never guess a value, never invent one. What cannot be read is counted and said in the answer.
 - Never change, move or delete anything in inputs. No input(), no windows, no plots on a screen; a picture is saved into out.
-- The answer is short, exact, in the language in which he asked, and names the files that you made.
+- The answer is what he hears: short, exact, in the language in which he asked. It holds what he asked for itself (the names, the numbers, up to 30 lines), never only how many there are, "done" or the name of a file.
+- pathlib, tempfile and what else you use is imported at the top, and used by its full name (pathlib.Path).
 - Do the calculation in functions of their own that give back plain values, and let check() compare these values and the figures in the answer of main, not the wording of a whole sentence.
 - Before an assert, write the calculation as a comment (# 2*10 + 1*5 = 25). Assert no wording, no order of words, no number of skipped lines that you have not counted line by line.
 - check() must be able to fail: it compares with results that you worked out yourself, never with what main has just given."""
@@ -492,6 +493,7 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
             return {"name": kept, "said": said, "made": made, "tries": tries, "again": False, "examined": fault == "", "fault": fault if fault not in ("", "?") else "", "code": code}
         if lesson and error:
             faults.append((lesson, error))
+        stuck = error.split("\n")[0][:80] == said.split("\n")[0][:80] and bool(error)
         error = said
         for p in made:
             p.unlink(missing_ok=True)
@@ -499,6 +501,9 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
         if with_his and (private or not guard.may_go(said)):  # his values do not go out: only the kind of mistake and the line
             said = "\n".join([said.split("\n")[0].split(":")[0], *re.findall(r"(?m)^  line \d+, in .*$", said)])
         said = guard.clean(said)
+        if stuck:  # the same mistake again: whoever sees his old program writes it a third time
+            talk = [talk[0], {"role": "user", "content": f"{talk[1]['content']}\n\nTwo programs ended with the same mistake:\n{said[:900]}\nThat way does not work. Take quite another one, as simple as possible, and with a smaller check()."}]
+            continue
         talk = [*talk[:2], {"role": "assistant", "content": answer[-9000:]}, {"role": "user", "content": f"{where}:\n{said[:2500]}\n\nFind the real cause{', which can lie in main or in what check() expects: work it out by hand again' if where == 'Its own check failed' else ''}, and write the whole program again in the same form. Before <name> put <lesson>one line, in general: what you will do from the start the next time, so that this does not happen</lesson>. Never make check() weaker only to get through it."}]
     raise ToolError(f"The program did not come right in {TRIES} tries. The last mistake: {error[:300]}")
 
