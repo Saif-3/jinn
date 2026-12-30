@@ -254,6 +254,14 @@ def test_what_he_named_goes_to_it_at_once(home, monkeypatch):
     assert craft.match("Use python to add up my sales") is None
 
 
+def test_its_older_tools_do_not_lead_a_new_program_astray(home, monkeypatch):
+    craft._keep("count_words", "Counts the words of the january sales", GOOD, "count the words of the january sales", {})
+    seen = brain(monkeypatch, *[said(GOOD, "other", "Adds up")] * 3)
+    pretend(monkeypatch, *[(False, "KeyError: 'x'\n  line 3, in main")] * 2, (True, "ok"), (True, "3600"))
+    task(home, "add up the words of the january sales table")
+    assert "count_words" in str(seen[0]) and "count_words" not in str(seen[1]) + str(seen[2])
+
+
 def test_the_same_mistake_twice_begins_anew(home, monkeypatch):
     seen = brain(monkeypatch, *[said(GOOD)] * 3)
     pretend(monkeypatch, *[(False, "KeyError: 'x'\n  line 3, in main")] * 2, (True, "ok"), (True, "3600"))

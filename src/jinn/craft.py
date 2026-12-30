@@ -556,6 +556,8 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
         held = None
         tries += 1
         n, a, code, lesson = parts(answer)
+        if old:  # it writes a new one: the list of its older tools would only lead it to do again what they do
+            old, talk = [], [talk[0], {"role": "user", "content": talk[1]["content"].split("\n\nYou have made these tools")[0]}, *talk[2:]]
         if not code and (need := re.search(r"(?s)<need>(.*?)</need>", answer)):
             raise ToolError(f"Something is missing: {' '.join(need[1].split())[:400]}")
         name, about = n or name, a or about
@@ -805,7 +807,7 @@ def told(result: Result, bengali: bool) -> str:
         lines.append(f"ফাইল: {made.strip()}" if bengali else f"Files: {made.strip()}")
     if doubt:
         fault = doubt.split("says: ", 1)[-1].removesuffix(" Tell him that.")
-        lines.append(f"তবে আরেকটা ব্রেইন ফলটা দেখে বলছে: {fault}" if bengali else f"But another brain that looked at the result says: {fault}")
+        lines.insert(0, f"এই ফলটা ভুল হতে পারে। আরেকটা ব্রেইন দেখে বলছে: {fault}" if bengali else f"This result may be wrong. Another brain that looked at it says: {fault}")
     elif alone:
         lines.append("ফলটা আর কেউ মিলিয়ে দেখেনি, নিজে একবার দেখে নিন।" if bengali else "Nobody else has checked the result, so please have a look yourself.")
     return "\n\n".join(x for x in lines if x)
