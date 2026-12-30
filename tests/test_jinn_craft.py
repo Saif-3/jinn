@@ -150,9 +150,11 @@ def test_his_values_do_not_go_out_with_a_mistake(home, monkeypatch):
 
 
 def test_two_programs_with_the_same_figures_outweigh_an_objection(home, monkeypatch):
+    objections = iter(['{"fits": false, "fault": "The sum should be 9999"}', '{"fits": false, "fault": "January has another column"}'])
+
     async def judge(one, prompt, length=0):
         assert "15." not in prompt  # the made-up data of the check are not shown as if they were his
-        return '{"fits": false, "fault": "The sum should be 9999"}', "x"
+        return next(objections), "x"
 
     monkeypatch.setattr(verify, "brains", lambda: [1])
     monkeypatch.setattr(verify, "_asked", judge)
@@ -189,6 +191,24 @@ def test_nothing_found_cannot_be_stood_by(home, monkeypatch):
     brain(monkeypatch, said(GOOD), "<stands>there are none</stands>", said(GOOD))
     pretend(monkeypatch, (True, "ok"), (True, "No CSV files found."), (True, "ok"), (True, "3600"))
     assert "3600" in task(home).text
+
+
+def test_the_same_objection_twice_is_told_to_him(home, monkeypatch):
+    async def judge(one, prompt, length=0):
+        return '{"fits": false, "fault": "Nothing was moved, the seconds are zero"}', "x"
+
+    monkeypatch.setattr(verify, "brains", lambda: [1])
+    monkeypatch.setattr(verify, "_asked", judge)
+    brain(monkeypatch, *[said(GOOD)] * 5)
+    pretend(monkeypatch, *[(True, "ok"), (True, "3600")] * 5)
+    assert "the seconds are zero" in task(home).text and craft.library() == []
+
+
+def test_a_number_of_the_wish_has_to_stand_in_the_program():
+    lazy = GOOD.replace('OPTIONS = {"column": "sales"}', "OPTIONS = {}")
+    assert "OPTIONS does not hold it" in craft.wrong_with(lazy)
+    assert "names 2.5" in craft.wrong_with(GOOD, "সব সাবটাইটেল আড়াই সেকেন্ড পিছিয়ে দাও") and "names 1000" in craft.wrong_with(GOOD, "make them 1,000 pixels wide")
+    assert craft.wrong_with(GOOD, "add up Documents/2026/january.csv and talk2.txt") == "" and craft.wrong_with(GOOD.replace("total = 0", "total = 0; ms = 2500"), "shift by 2.5 seconds") == ""
 
 
 def test_when_only_the_sum_in_its_check_is_wrong_somebody_else_decides(home, monkeypatch):

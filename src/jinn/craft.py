@@ -345,7 +345,7 @@ def parts(answer: str) -> tuple[str, str, str, str]:
     return tag("name"), tag("about"), code.strip() + "\n" if code.strip() else "", tag("lesson")
 
 
-def wrong_with(code: str) -> str:
+def wrong_with(code: str, task: str = "") -> str:
     """What can be seen without running it."""
     try:
         tree = ast.parse(code)
@@ -361,6 +361,19 @@ def wrong_with(code: str) -> str:
         return "check() proves nothing: it needs at least three real asserts with results worked out by hand"
     if not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in made for n in ast.walk(made["check"])):
         return "check() calls neither main nor any other function of the program"
+    # “2.5 seconds later” became options.get("seconds", 0) with empty OPTIONS, and two such programs agreed on nothing (30 Dec 2026).
+    given = next((x.value for x in tree.body if isinstance(x, (ast.Assign, ast.AnnAssign)) and getattr(x.targets[0] if isinstance(x, ast.Assign) else x.target, "id", "") == "OPTIONS"), None)
+    known = {k.value for k in given.keys if isinstance(k, ast.Constant)} if isinstance(given, ast.Dict) else set()
+    for n in ast.walk(made["main"]):
+        key = n.args[0] if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get" and n.args and getattr(n.func.value, "id", "") == "options" else n.slice if isinstance(n, ast.Subscript) and getattr(n.value, "id", "") == "options" else None
+        if isinstance(key, ast.Constant) and key.value not in known:
+            return f"main asks for options[{key.value!r}], but OPTIONS does not hold it. Write it into OPTIONS at the top with the value that he named"
+    own = ast.Module([n for n in tree.body if n is not made["check"]], [])  # the made-up data of the check are not his
+    figures = {float(n.value) for n in ast.walk(own) if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool)} | {float(x) for n in ast.walk(own) if isinstance(n, ast.Constant) and isinstance(n.value, str) for x in re.findall(r"\d+(?:\.\d+)?", n.value)}
+    wish = re.sub(r"\S*[/\\.]\w*[A-Za-z]\w*\S*", " ", plain(task).translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")))
+    for x in re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.]*[A-Za-z])", re.sub(r"(?<=\d),(?=\d{3})", "", wish)):
+        if float(x) not in (0, 1) and not {float(x), float(x) * 1000, float(x) * 60, *([float(x) / 100] if re.search(_nfc(r"%|percent|শতাংশ|পারসেন্ট"), wish) else [])} & figures:
+            return f"his wish names {x}, and this number stands nowhere in the program"
     return ""
 
 
@@ -469,7 +482,7 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
     asked = plain(task)
     talk = [{"role": "system", "content": system}, {"role": "user", "content": wish}]
     name = about = error = ""
-    tries, faults, before = 0, [], set()
+    tries, faults, before = 0, [], {}
     held: dict[str, Any] | None = None  # a program that ran well, with one objection against it
     spare: dict[str, Any] | None = None  # the last such one: better with the objection told to him than nothing
 
@@ -512,7 +525,7 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
         if not code and (need := re.search(r"(?s)<need>(.*?)</need>", answer)):
             raise ToolError(f"Something is missing: {' '.join(need[1].split())[:400]}")
         name, about = n or name, a or about
-        wrong = wrong_with(code) if code else "there is no program in your answer"
+        wrong = wrong_with(code, task) if code else "there is no program in your answer"
         good, said, where = False, wrong, "It was not run"
         if not wrong:
             await _say("Trying it with made-up data" if tries == 1 else f"Trying it again, {tries}")
@@ -533,9 +546,9 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
                 good, said, where = False, doubt + (f"\nSomebody who looked at both says: {fault}" if fault != "?" else ""), "Its own check failed"
             if good and not doubt and fault not in ("", "?") and not private:
                 figures = _figures(said, made)
-                if figures[0] and figures in before:  # another program, written knowing the objection, came to the same
+                if figures[0] and figures in before and _near(fault, before[figures]) < 0.5:  # another program, written knowing the objection, came to the same; but the same objection twice stays
                     fault = ""
-                before.add(figures)
+                before[figures] = fault
             if good and fault not in ("", "?") and tries < TRIES:
                 held = _held(name, about, code, said, made, tries, [*faults, *([(lesson, error)] if lesson else [])], "", True)
                 spare = held | {"fault": fault, "keep": False, "examined": False}
