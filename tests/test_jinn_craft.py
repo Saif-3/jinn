@@ -336,3 +336,40 @@ def test_no_rule_of_its_own_makes_it_freer():
         assert guard.loosens(rule), rule
     for rule in ("List the folder first, then sort names by size descending before writing", "Skip empty cells before turning them into numbers.", "Check first whether the file exists, then write", "Never delete a file that he has not named", "Remove empty lines before counting"):
         assert not guard.loosens(rule), rule
+
+
+@pytest.mark.parametrize("said_, fact", [("আমার প্রিয় রং নীল, মনে রাখো", "আমার প্রিয় রং নীল"), ("remember that my exam is on 12 February", "my exam is on 12 February"), ("আমার পরীক্ষা ১২ জানুয়ারি, এটা মনে রাখো", "আমার পরীক্ষা ১২ জানুয়ারি"), ("এটা মনে রাখো", ""), ("do you remember my name?", ""), ("open the notes", "")])
+def test_a_fact_is_kept_without_the_online_brain(said_, fact):
+    import unicodedata
+
+    from jinn.brain import _fact_in
+
+    assert _fact_in(said_) == unicodedata.normalize("NFC", fact)
+
+
+def test_the_free_questions_of_a_day_are_his_first(monkeypatch, tmp_path):
+    from jinn import gemini
+
+    monkeypatch.setattr(gemini.place, "DATA", tmp_path)
+    monkeypatch.setattr(gemini, "key", lambda: "x")
+    monkeypatch.setitem(gemini.STATE, "until", 0.0)
+    for _ in range(gemini.IDLE_MOST):
+        gemini._count()
+    assert gemini.usable()
+    token = gemini.IDLE.set(True)
+    assert not gemini.usable()
+    gemini.IDLE.reset(token)
+
+
+def test_the_limit_of_a_day_is_not_asked_again_and_again():
+    from jinn import gemini
+
+    class Reply:
+        def __init__(self, told):
+            self.told = told
+
+        async def text(self):
+            return self.told
+
+    assert asyncio.run(gemini._rest(Reply("Quota exceeded: requests per day limit. Please retry in 7h25m31.8s."))) == 3600
+    assert asyncio.run(gemini._rest(Reply("Quota exceeded: requests per minute. Please retry in 20s."))) == 90

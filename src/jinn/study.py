@@ -576,7 +576,10 @@ async def reading(record: dict) -> str:
     from . import judge
 
     steps = record["read_steps"] = record.get("read_steps", 0) + 1
+    from . import gemini
+
     token = _ONLINE.set(True)
+    idle = gemini.IDLE.set(True)
     try:
         if steps % 9 == 4:
             _busy[0] = "questions for you to judge"
@@ -633,6 +636,7 @@ async def reading(record: dict) -> str:
         return f"{field} · {title} {at + 1}/{len(parts)}: {said}"
     finally:
         _ONLINE.reset(token)
+        gemini.IDLE.reset(idle)
 
 
 def _hold(lock: Any) -> None:

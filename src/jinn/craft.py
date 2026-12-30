@@ -659,16 +659,21 @@ Answer only with JSON: {"task": "his wish in one or two sentences, in his words"
 KINDS = ("tables and money", "subtitles and scripts", "text in Bangla", "dates and schedules", "logs and errors", "names and contacts without numbers", "comparing two lists", "markdown and notes", "JSON", "study plans and marks", "file names")
 
 
+A_DAY = 4  # his free online brains have a daily limit, and they are there for him first
+
+
 async def practice(ask: Any = None) -> str:
     """In a quiet hour: a task that he could have, done with made-up data. What comes right is ready before he asks."""
     from . import verify
 
     ask, brains, rows = ask or _brain, verify.brains(), library()
-    if not brains or sum(bool(r["practised"] and not r["good"]) for r in rows) >= 40:
+    today = [r for r in _load("practice.json") if r["at"] > time.time() - 86400]
+    if len(today) >= A_DAY or not brains or sum(bool(r["practised"] and not r["good"]) for r in rows) >= 40:
         return "nothing to practise now"
+    _save("practice.json", [*today, {"at": time.time()}])
     have = "\n".join(f"- {r['about']}" for r in rows[-50:]) or "- none yet"
     rare = KINDS[int(time.time() // 600) % len(KINDS)]
-    idea = verify._json((await verify._asked(brains[int(time.time()) % len(brains)], _IDEA.replace("{have}", have).replace("{rare}", rare), 1500))[0])
+    idea = verify._json((await verify._asked(brains[0], _IDEA.replace("{have}", have).replace("{rare}", rare), 1500))[0])
     if not isinstance(idea, dict) or not all(isinstance(idea.get(k), str) and idea[k].strip() for k in ("task", "file", "content", "expected")):
         return "no exercise came"
     room = Path(tempfile.mkdtemp(prefix="jinn-practice-"))

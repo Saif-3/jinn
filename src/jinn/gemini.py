@@ -9,6 +9,9 @@ stands beside the field for the key, and nothing is sent before he has put one i
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
+import json
 import os
 import re
 import time
@@ -79,6 +82,29 @@ async def check(try_: str = "") -> str:
         return _note("offline")
 
 
+# Google gives 500 free questions a day. They are his: what Jinn learns by itself in quiet hours takes at most this many.
+IDLE: contextvars.ContextVar[bool] = contextvars.ContextVar("jinn_idle", default=False)
+IDLE_MOST = 150
+
+
+def _day() -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() - 8 * 3600))  # their day begins at midnight in California
+
+
+def used_today() -> int:
+    try:
+        told = json.loads((place.DATA / "gemini-used.json").read_text("utf-8"))
+        return int(told["n"]) if told["day"] == _day() else 0
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+
+def _count() -> None:
+    with contextlib.suppress(OSError):
+        place.DATA.mkdir(parents=True, exist_ok=True)
+        (place.DATA / "gemini-used.json").write_text(json.dumps({"day": _day(), "n": used_today() + 1}), "utf-8")
+
+
 _RESTS: dict[str, float] = {}  # a model whose limit is reached is left alone for a while
 
 
@@ -93,20 +119,32 @@ def order(eyes: bool = False) -> list[str]:
 def full(name: str, seconds: float = 90) -> None:
     _RESTS[name] = time.monotonic() + seconds
     if all(time.monotonic() < _RESTS.get(n, 0) for n in (model(), *_LITES)):
-        STATE["until"] = min(time.monotonic() + 60, min(_RESTS.values()))
+        STATE["until"] = min(_RESTS[n] for n in (model(), *_LITES))
+
+
+async def _rest(reply: aiohttp.ClientResponse) -> float:
+    """How long a model has no room. The limit of a day was asked again every ninety seconds, for hours (30 Dec 2026)."""
+    try:
+        told = await asyncio.wait_for(reply.text(), 3)
+    except (aiohttp.ClientError, asyncio.TimeoutError, UnicodeDecodeError):
+        return 90
+    wait = re.search(r"retry in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?", told)
+    seconds = sum(float(n or 0) * k for n, k in zip(wait.groups(), (3600, 60, 1))) if wait else 0
+    return min(3600.0, max(90.0, seconds)) if "per day" in told.lower() or "PerDay" in told else 90
 
 
 async def ask(http: aiohttp.ClientSession, payload: dict, eyes: bool = False) -> aiohttp.ClientResponse:
     """The first of his Gemini models that has room."""
     names = order(eyes)
     for name in names:
+        _count()
         reply = await http.post(f"{URL}/chat/completions", json=fitted(payload, name), headers={"Authorization": f"Bearer {key()}"})
         if reply.status not in (404, 429, 500, 503) or name == names[-1]:
             break
-        full(name, 90 if reply.status == 429 else 6)  # 503 is only a crowd that passes
+        full(name, await _rest(reply) if reply.status == 429 else 6)  # 503 is only a crowd that passes
         reply.release()
     if reply.status in (429, 503):
-        full(name, 90 if reply.status == 429 else 6)
+        full(name, await _rest(reply) if reply.status == 429 else 6)
     STATE["answered"] = name
     return reply
 
@@ -135,7 +173,7 @@ def forget() -> None:
 
 
 def usable() -> bool:
-    return bool(key()) and time.monotonic() > STATE["until"]
+    return bool(key()) and time.monotonic() > STATE["until"] and not (IDLE.get() and used_today() >= IDLE_MOST)
 
 
 def fitted(payload: dict, name: str = "") -> dict:

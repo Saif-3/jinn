@@ -283,6 +283,15 @@ def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
 
 _SEVERAL = re.compile(_nfc(r"(?i)তারপর|এরপর|দুই(?:টা|টি|টো)|তিন(?:টা|টি)|চার(?:টা|টি)|\b(?:then|two|three|four|both|each)\b"))
 _LEAK = re.compile(r"^\s*(?:I am|I'm|আমি) (?:Nemotron|নেম[\w\u0980-\u09ff]*)[^.।\n]{0,30}[.।]\s*|^\s*বাংলা(?:য়| ভাষায়)? উত্তর[^।\n]{0,40}(?:অনুমোদিত|দেওয়া হলো|দিচ্ছি)।\s*|\s*\((?:Reply|Answer|Write) in (?:natural )?(?:Bengali|English)[^)]*\)")
+_KEEP_IT = re.compile(_nfc(r"(?i)^\W*(?:please |জিন,? |jinn,? )*(?:remember|note|keep in mind|do ?n['’]?t forget|মনে রেখো|মনে রাখো|মনে রাখুন)(?: that| this)?\s*[:：,]?\s+|[,।.!; ]+(?:please )?(?:(?:এটা|কথাটা|এইটা|eta) )?(?:(?:তুমি )?মনে (?:রাখো|রেখো|রাখবে|রাখবা|রাখুন|রেখে দাও|রাখিও)|mone rakh(?:o|ba|ben|io)|remember (?:that|this|it))\W*$"))
+
+
+def _fact_in(text: str) -> str:
+    """What he wants kept, in his own words, or nothing when he only says “remember this”."""
+    fact = _KEEP_IT.sub("", _nfc(text)).strip(" ,।.!;:")
+    return fact if fact != _nfc(text).strip(" ,।.!;:") and 2 <= len(fact.split()) <= 40 and "?" not in fact and not re.match(_nfc(r"(?i)(?:এটা|this|that|it)\b"), fact) else ""
+
+
 _PAST = re.compile(_nfc(r"(?i)\b(did|done|have you|has|earlier|before|previous(?:ly)?|last|repeat|again|what (?:were|was)|you (?:still )?remember)\b|করেছ|করলা|করলে|কী কর|কি কর|আগে|আবার বল|বলছ|বলেছ"))
 # "I opened it" without having called anything: the most annoying mistake of all.
 _CLAIM = re.compile(
@@ -763,6 +772,16 @@ class Brain:
                     return await self._finish(session, text, reply.strip(), "local", local_model.split("/")[-1], [call.name], [("", [call], [(call, result)])], offline, emit, started, extra, private=True, said=True)
 
         for _ in range(MAX_STEPS):
+            if not online and not used and demanded(text) == {"remember"} and (fact := _fact_in(text)):
+                # Without the online brain the small one said “I will remember”, and kept nothing (30 Dec 2026). His own words are the fact.
+                call = Call("remember", {"fact": fact})
+                result = await self._use(call, session.files, emit, ask, language == "bn")
+                used.append(call.name)
+                work.append(("", [call], [(call, result)]))
+                if result.ok:
+                    reply = _said_ready(call, language == "bn", result) or ("ঠিক আছে, মনে রাখলাম।" if language == "bn" else "All right, I will remember that.")
+                    await emit({"type": "delta", "text": reply})
+                    break
             messages = self._messages(session, text, work, online, spoken, language, extra)
             if nudge:
                 messages.append({"role": "user", "content": nudge})
