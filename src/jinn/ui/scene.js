@@ -411,16 +411,15 @@ void main() {
   let gliding = 0, lastWide = 0;
   function look() {
     const talk = $("talk").getBoundingClientRect();
-    const term = $("terminal");
-    const dock = term && !term.hidden ? term.dataset.dock : "";
+    const dock = document.body.classList.contains("docked") ? 88 : 0; // the signs of the open windows (dock.js)
     const beside = document.body.classList.contains("talking") && innerWidth > 980;
     const bottom = $("command").getBoundingClientRect().top || innerHeight;
     const was = [goal.left, goal.right, goal.height];
-    goal.left = beside ? $("talk").offsetLeft + $("talk").offsetWidth : 0; // where it will stand, not where it is while it slides
+    goal.left = beside ? $("talk").offsetLeft + $("talk").offsetWidth : dock; // where it will stand, not where it is while it slides
     const wide_ = innerWidth;
-    goal.right = innerWidth - (dock === "right" ? term.offsetWidth + 20 : 0);
+    goal.right = innerWidth;
     goal.top = 0;
-    goal.height = Math.min(bottom, dock === "bottom" ? term.getBoundingClientRect().top : bottom);
+    goal.height = bottom;
     goal.x = (goal.left + goal.right) / 2;
     // The words under the Orb stand under it, wherever it is: one measure for both, so they can never lean to a side alone.
     const middle = `${Math.round(goal.x)}px`, room = `${Math.round(goal.right - goal.left)}px`, css = document.documentElement.style;

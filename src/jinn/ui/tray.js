@@ -8,7 +8,8 @@
   window.jinn.makeTray = ({ h, icon, still, small, changed }) => {
     const grid = h(".tiles", { role: "menu" }), panel = h("section", { id: "views", role: "group", "aria-label": "All views", "aria-hidden": "true" }, grid);
     const emblem = h("i.bowl", { "aria-hidden": "true" });
-    emblem.innerHTML = '<svg viewBox="0 0 32 32"><g class="lights"><circle cx="9.5" cy="11" r="2.1"/><circle cx="16" cy="8" r="2.5"/><circle cx="22.5" cy="11" r="2.1"/></g><path class="dish" d="M4 17.5h6.2l1.9 3.2h7.8l1.9-3.2H28v5.2a3.6 3.6 0 0 1-3.6 3.6H7.6A3.6 3.6 0 0 1 4 22.7z"/></svg>';
+    // Four panes, one of them the light of Jinn itself: what lies behind it are windows, and he is among them.
+    emblem.innerHTML = '<svg viewBox="0 0 32 32"><rect class="pane_" x="5" y="5" width="9.5" height="9.5" rx="2.8"/><circle class="orb_" cx="22.2" cy="9.8" r="4.8"/><rect class="pane_" x="5" y="17.5" width="9.5" height="9.500" rx="2.8"/><rect class="pane_" x="17.500" y="17.5" width="9.500" height="9.5" rx="2.8"/></svg>';
     const name = h("span", null, "Views"), key = h("button", { id: "tray", "aria-label": "Views", "aria-expanded": "false", "aria-controls": "views", "data-tip": "Views|Everything Jinn can open. Or say its name" , onclick: () => toggle() }, emblem, name);
     const tiles = {}, was = {};
     let open_ = false, calm = 0;
@@ -54,6 +55,8 @@
       key.style.setProperty("--hue", hue);
       key.classList.remove("gives"), void key.offsetWidth, key.classList.add("gives");
     }
+    let put_ = "";
+    const down = (target) => ((put_ = target), setTimeout(() => (put_ = ""), 900));
     /** now: {view: false, or true, or the element it stands in}. Whatever changed since the last look is shown to come or to go. */
     function see(now) {
       const settled = performance.now() > calm;
@@ -64,14 +67,10 @@
         if (on) last = target;
         if (was[target] === on) continue;
         one.node.setAttribute("aria-pressed", String(on));
-        if (settled && was[target] !== undefined) fly(target, on, there instanceof Element ? there : null);
+        if (settled && was[target] !== undefined && (on || target !== put_)) fly(target, on, there instanceof Element ? there : null); // what was put down runs into the dock instead
         was[target] = on;
       }
-      const word = last ? tiles[last].word : "Views";
-      if (name.textContent !== word) {
-        name.textContent = word, key.style.setProperty("--hue", HUES[last] || "#7cd8ff"), key.classList.toggle("holds", Boolean(last));
-        if (!still) name.animate([{ opacity: 0, transform: "translateY(9px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" });
-      }
+      key.classList.toggle("holds", Boolean(last)); // its name stays the same: a key that renames itself cannot be found again
     }
     /** At the start, and when the window changes its size, things appear without a show. */
     const quiet = (ms = 900) => (calm = performance.now() + ms);
@@ -83,6 +82,6 @@
       const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[event.key], all = [...grid.children], i = all.indexOf(document.activeElement);
       if (step && i >= 0) event.preventDefault(), event.stopPropagation(), all[(i + step + all.length) % all.length].focus();
     }, { capture: true });
-    return { key, panel, add, see, toggle, quiet, get open() { return open_; } };
+    return { key, panel, add, see, toggle, quiet, down, get open() { return open_; } };
   };
 })();

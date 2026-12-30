@@ -22,11 +22,12 @@ from .tools import TOOLS, Files, Result, Tool, ToolError, card
 from .windows import DESKTOP
 
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
-STATE: dict[str, Any] = {"at": 0.0, "open": [], "kept": [], "hidden": False, "buttons": [], "pressed": {}, "words": ""}
+STATE: dict[str, Any] = {"at": 0.0, "open": [], "kept": [], "docked": [], "windows": [], "over": False, "hidden": False, "buttons": [], "pressed": {}, "words": ""}
 # He means what lies outside Jinn's window: his own desktop and the programs on it.
 OUTSIDE = re.compile(_nfc(r"(?i)\b(?:desktop|task ?bar|touch ?bar|outside|behind (?:you|jinn)|other (?:windows?|programs?)|my (?:browser|brave|chrome|firefox|edge)|brave|chrome|firefox|whatsapp|gmail|whole (?:screen|display))\b|ডেস্কটপ|টাস্ক ?বার|বাইরে|পেছনে|পিছনে|পুরো স্ক্রি?ন"))
 _SAID = {"file": ("ফাইল", "the file"), "pictures": ("ছবিগুলো", "your pictures"), "web": ("ওয়েব পেজ", "the web page"), "folder": ("ফোল্ডার", "the folder"), "report": ("রিপোর্ট", "the report"), "terminal": ("টার্মিনাল", "the terminal"), "settings": ("সেটিংস", "the settings"),
-         "talk": ("কথাবার্তার প্যানেল", "the conversation"), "space": ("স্পেস", "the space"), "mind": ("মাইন্ড", "my mind"), "lesson": ("হাতের পাঠ", "the hand training with the camera"), "bench": ("ওয়ার্কবেঞ্চ", "the workbench")}  # fmt: skip
+         "talk": ("কথাবার্তার প্যানেল", "the conversation"), "space": ("স্পেস", "the space"), "mind": ("মাইন্ড", "my mind"), "lesson": ("হাতের পাঠ", "the hand training with the camera"), "bench": ("ওয়ার্কবেঞ্চ", "the workbench"),
+         "code": ("Edith-এর কাজের ঘর", "Edith, the coding agent"), "lu": ("LU", "LU"), "tree": ("ট্রি", "the tree")}  # fmt: skip
 
 
 def told(what: object) -> None:
@@ -34,7 +35,9 @@ def told(what: object) -> None:
     given = what if isinstance(what, dict) else {}
     text = lambda one, key, most=160: one[key][:most] if isinstance(one.get(key), str) else ""  # noqa: E731
     things = [{"kind": text(o, "kind", 20), "name": text(o, "name"), "place": text(o, "place", 400), "url": text(o, "url", 400)} for o in ({"kind": o} if isinstance(o, str) else o for o in given.get("open", [])[:12]) if isinstance(o, dict)] if isinstance(given.get("open"), list) else []
-    STATE.update(at=time.monotonic(), open=[t for t in things if t["kind"]], kept=[k[:80] for k in given.get("kept", []) if isinstance(k, str)][:6] if isinstance(given.get("kept"), list) else [], hidden=given.get("hidden") is True)
+    docked = [{"kind": text(k, "kind", 20), "name": text(k, "name", 80)} for k in ({"name": k} if isinstance(k, str) else k for k in given["kept"][:12]) if isinstance(k, dict)] if isinstance(given.get("kept"), list) else []
+    STATE.update(at=time.monotonic(), open=[t for t in things if t["kind"]], kept=[d["name"] for d in docked], docked=docked, hidden=given.get("hidden") is True, over=given.get("over") is True,
+                 windows=[{"kind": text(w, "kind", 20), **{k: float(w[k]) if isinstance(w.get(k), (int, float)) else 0.0 for k in "xywh"}} for w in (given["windows"] if isinstance(given.get("windows"), list) else [])[:12] if isinstance(w, dict)])  # fmt: skip
     if isinstance(given.get("buttons"), list):
         STATE["buttons"] = [b[:32] for b in given["buttons"] if isinstance(b, str)][:46]
     if isinstance(given.get("words"), str):
@@ -102,6 +105,15 @@ async def seen(show: dict, longest: float = 3.2) -> str:
                 return "" if STATE["pressed"].get("ok") else f"There is no button “{name}” in your window now that you may press. Those there: {', '.join(STATE['buttons'][:30])}"
             await asyncio.sleep(0.08)
         return f"The button “{name}” did not answer"
+    if acts := show.get("windows"):
+        from . import panes
+
+        began, first = time.monotonic(), STATE["at"]
+        while time.monotonic() - began < longest:
+            if (STATE["at"] > first or time.monotonic() - began > 1.2) and panes.stand(acts):
+                return "" if await _jinn_in_front() else "It is done inside your window, but another window of his desktop lies over yours"
+            await asyncio.sleep(0.08)
+        return "It was asked for, but the windows do not stand like that"
     if (want := _wanted(show)) is None:
         return ""
     kind, place, open_ = want

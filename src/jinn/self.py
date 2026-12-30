@@ -45,7 +45,7 @@ def about_jinn(online: bool) -> str:
     )
 
 
-_KINDS = {"file": "one of his files, large", "pictures": "his pictures, one by one", "web": "a web page", "folder": "a folder", "report": "your report or manual", "terminal": "your terminal", "settings": "your settings", "talk": "your conversation", "space": "the map of his folders", "mind": "your mind", "bench": "the workbench", "lesson": "the training of his hands, with the picture of the camera"}
+_KINDS = {"file": "one of his files, large", "pictures": "his pictures, one by one", "web": "a web page", "folder": "a folder", "report": "your report or manual", "terminal": "your terminal", "settings": "your settings", "talk": "your conversation", "space": "the map of his folders", "mind": "your mind", "bench": "the workbench", "lesson": "the training of his hands, with the picture of the camera", "code": "Edith, the coding agent, at work on a project", "lu": "LU, the local agent", "tree": "a tree of ideas"}
 INSIDE: dict = {"small": None, "open": []}
 
 

@@ -179,6 +179,8 @@ class Room:
 
     def _download(self, one: QWebEngineDownloadRequest) -> None:
         """Nothing comes onto his computer before he has said yes in the page."""
+        if one.page() is not None and one.page().property("unseen"):
+            return one.cancel()
         folder = Path.home() / "Downloads"
         one.setDownloadDirectory(str(folder))
         self.asked[one.id()] = one
@@ -262,8 +264,55 @@ class Room:
             return None
         return talks({"id": number, "error": {"message": f"{method} is not known here"}})
 
+    def aside(self) -> "Unseen":
+        return Unseen(self)
+
     def end(self) -> None:
         for view in list(self.tabs):
             page = view.page()
             view.setPage(None)
             page.deleteLater()
+
+
+class Unseen(Room):
+    """One page that nobody sees and nobody hears, for what Jinn looks up by itself.
+
+    Its questions used to open the web in front of Saif, each time with another one (he said so on 30 Dec 2026).
+    It has no way to come forward: it is in no window, and it tells his page nothing."""
+
+    def __init__(self, seen: Room) -> None:
+        self.window, self.profile = seen.window, seen.profile
+        self._tell: Callable[[dict], None] = lambda _: None
+        self.tabs, self.now, self.names, self.number = [], None, {}, 0
+        self.box, self.shown, self.whole, self.asked, self.talks = QRect(0, 0, 1280, 900), False, False, {}, None
+
+    def tab(self, address: str = "") -> QWebEngineView:
+        view = QWebEngineView()
+        view.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        view.resize(1280, 900)
+        page = WebPage(self.profile, self, view)
+        page.setProperty("unseen", True)
+        page.setAudioMuted(True)
+        page.settings().setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, True)
+        view.setPage(page)
+        self.number += 1
+        view.name = f"unseen{self.number}"
+        self.names[view.name] = view
+        self.tabs.append(view)
+        view.loadFinished.connect(lambda ok, view=view: self.event("Page.loadEventFired", view))
+        self.now = view
+        if address:
+            view.load(QUrl(address))
+        return view
+
+    def go(self, view: QWebEngineView) -> None:
+        self.now = view
+
+    def lay(self) -> None:
+        pass
+
+    def fill(self, on: bool) -> None:
+        pass
+
+    def report(self) -> None:
+        pass

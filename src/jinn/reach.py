@@ -143,6 +143,14 @@ async def web_search(files: Files, query: str) -> Result:
                     pages = (await reply.json()).get("query", {}).get("pages", {}).values()
                 found = [(p["title"], p["fullurl"], p.get("extract", "")) for p in sorted(pages, key=lambda p: p.get("index", 9))]
                 source = "Wikipedia"
+                from . import research  # the whole web beside it, on a page that nobody sees
+
+                try:
+                    rows = await asyncio.wait_for(research._in_browser(query), 22)
+                except (ToolError, asyncio.TimeoutError, ValueError, OSError):
+                    rows = []
+                if rows:
+                    found, source = [(r["title"], r["url"], r["text"]) for r in rows] + found[:2], "the web and Wikipedia"
     except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError):
         raise ToolError("The search did not work; is the internet on?") from None
     if not found:
@@ -163,7 +171,13 @@ async def read_page(files: Files, url: str) -> Result:
     """Read a public page in the background with Obscura."""
     url = _check_url(url)
     if not OBSCURA.is_file():
-        raise ToolError("The background browser is not installed")
+        from . import research
+
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25), headers=AGENT) as http:
+            text, _ = await research.read(http, url)
+        if len(text) < 40:
+            raise ToolError("The page could not be read in the background. Open it as a website instead")
+        return Result(f"{url}\n{DATA}\n{text[:7000]}", title=f"Read {urlsplit(url).hostname}", items=[f"{len(text):,} characters"])
     process = await asyncio.create_subprocess_exec(
         str(OBSCURA), "fetch", url, "--dump", "markdown", "--quiet", "--timeout", "20",
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
@@ -960,7 +974,7 @@ async def recall(files: Files, about: str) -> Result:
 
 
 for tool in (
-    Tool("web_search", "Look up facts, people, places and events in Wikipedia, projects on GitHub (say github in the query), or today's news at the BBC. For anything else use search_in_browser" if not _search_key() else "Search the internet", {"query": "what to look for"}, web_search, "Searching the web"),
+    Tool("web_search", "Search the internet in the background, for an answer that you need: the whole web, Wikipedia, projects on GitHub (say github in the query), or today's news. He sees no page" if not _search_key() else "Search the internet", {"query": "what to look for"}, web_search, "Searching the web"),
     Tool("read_page", "Read a public web page in the background, for its text and links, without showing it", {"url": "address"}, read_page, "Reading the page"),
     Tool("download_file", "Download a file from the internet to Downloads. Needs the direct address of the file; find it with read_page", {"url": "direct address of the file"}, download_file, "Downloading", _download_question),
     Tool("open_website", "Open a web address in Jinn's browser window, where Saif sees it, only to look at it. To do something there in his own account (write, compose, press, fill in) use work_on_screen or send_message at once instead. To search, use search_in_browser", {"url": "address", "where": "“his” for a new tab in his own browser, otherwise leave out (optional)"}, open_website, "Opening the website"),

@@ -8,6 +8,7 @@ programs. Pages are read from their structure, not from pictures.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import re
@@ -96,7 +97,8 @@ class _Line:
 
 
 class Browser:
-    def __init__(self) -> None:
+    def __init__(self, unseen: bool = False) -> None:
+        self.unseen = unseen  # for what Jinn looks up by itself: it never shows anything
         self.process: asyncio.subprocess.Process | None = None
         self.page = Page()
         self._waiting: dict[int, asyncio.Future] = {}
@@ -112,7 +114,7 @@ class Browser:
         """The web room in Jinn's own window, when it is open and he wants it there."""
         if not await self._leave():
             return False
-        found = await door.walk_in({"what": "web"}) if SETTINGS["browser"] == "inside" else None
+        found = await door.walk_in({"what": "web", "unseen": True} if self.unseen else {"what": "web"}) if self.unseen or SETTINGS["browser"] == "inside" else None
         if found is None:
             return False
         reader, self._out = found
@@ -131,23 +133,25 @@ class Browser:
 
     async def _start(self, outside: bool = False) -> None:
         """outside: a page that needs a real browser with his sign-in, such as WhatsApp or Gmail."""
-        if self._tab and (self.inside and not outside and SETTINGS["browser"] == "inside" or not self.inside and self.process and self.process.returncode is None):
+        if self._tab and (self.inside and not outside and (self.unseen or SETTINGS["browser"] == "inside") or not self.inside and self.process and self.process.returncode is None):
             return
         if not outside and await self._enter():
             return
         program = place.program("brave", "brave-browser", "chromium", "chrome", "google-chrome-stable", "msedge")
         if not program:
             raise ToolError("Jinn needs Brave, Chromium, Chrome or Edge for this, and found none")
-        PROFILE.mkdir(parents=True, exist_ok=True, mode=0o700)
+        room = PROFILE.with_name("browser-unseen") if self.unseen else PROFILE
+        hidden = ["--headless=new", "--mute-audio", "--window-size=1280,900"] if self.unseen else []
+        room.mkdir(parents=True, exist_ok=True, mode=0o700)
         if place.WINDOWS:
-            await self._start_on_windows(program)
+            await self._start_on_windows(program, room, hidden)
             return
         in_read, in_write = os.pipe()
         out_read, out_write = os.pipe()
         # Chromium reads commands from descriptor 3 and answers on 4.
         self.process = await asyncio.create_subprocess_exec(
             "bash", "-c", f'exec "$@" 3<&{in_read} 4>&{out_write} {in_read}<&- {out_write}>&-', "jinn", program,
-            "--remote-debugging-pipe", f"--user-data-dir={PROFILE}", "--no-first-run", "--no-default-browser-check",
+            "--remote-debugging-pipe", *hidden, f"--user-data-dir={room}", "--no-first-run", "--no-default-browser-check",
             "--hide-crash-restore-bubble", "--disable-background-mode", *os.environ.get("JINN_BROWSER_FLAGS", "").split(), "about:blank",
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
             pass_fds=(in_read, out_write), start_new_session=True,
@@ -162,13 +166,13 @@ class Browser:
         self._pumping = asyncio.create_task(self._pump(reader))
         await self._first_page()
 
-    async def _start_on_windows(self, program: str) -> None:
+    async def _start_on_windows(self, program: str, room: Path, hidden: list[str]) -> None:
         """There the browser cannot be spoken to over two pipes, so it opens a door on this computer only,
         with a number that is new each time and that it writes into its own folder."""
-        told = PROFILE / "DevToolsActivePort"
+        told = room / "DevToolsActivePort"
         told.unlink(missing_ok=True)
         self.process = await asyncio.create_subprocess_exec(
-            program, "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", f"--user-data-dir={PROFILE}", "--no-first-run", "--no-default-browser-check",
+            program, "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", *hidden, f"--user-data-dir={room}", "--no-first-run", "--no-default-browser-check",
             "--hide-crash-restore-bubble", "--disable-background-mode", *os.environ.get("JINN_BROWSER_FLAGS", "").split(), "about:blank",
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
         )  # fmt: skip
@@ -268,6 +272,17 @@ class Browser:
             self._pumping.cancel()
         self._tab = ""
 
+    async def rest(self) -> None:
+        """The unseen page is given back."""
+        if self.inside:
+            if self._pumping:
+                self._pumping.cancel()
+            with contextlib.suppress(OSError):
+                self._out.close()
+            self._tab, self.inside = "", False
+        else:
+            await self.close()
+
     # ── What Jinn does with it ────────────────────────────────────────────
 
     async def open(self, url: str, front: bool = True, outside: bool = False) -> Page:
@@ -282,7 +297,7 @@ class Browser:
         except asyncio.TimeoutError:
             pass  # slow pictures and advertisements; the words are there already
         await self._quiet()
-        if front:
+        if front and not self.unseen:
             await self._call("Page.bringToFront")
         return await self.look()
 
@@ -519,3 +534,4 @@ class Browser:
 
 
 BROWSER = Browser()
+UNSEEN = Browser(unseen=True)

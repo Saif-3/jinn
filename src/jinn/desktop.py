@@ -459,7 +459,7 @@ def main() -> int:
     door.listen(DOOR)
 
     def answer() -> None:
-        guest, gone = door.nextPendingConnection(), []
+        guest, gone, unseen = door.nextPendingConnection(), [], []
 
         def speak(told: dict) -> None:
             if not gone and guest.isOpen():
@@ -469,6 +469,8 @@ def main() -> int:
         def left() -> None:
             if view.web and view.web.talks is speak:
                 view.web.talks = None
+            if unseen:
+                unseen.pop().end()
             gone.append(True)
             guest.deleteLater()
 
@@ -481,7 +483,7 @@ def main() -> int:
                 guest.setProperty("rest", rest)
                 for one in whole:
                     try:
-                        view.room().command(json.loads(one))
+                        (unseen[0] if unseen else view.room()).command(json.loads(one))
                     except (ValueError, KeyError, TypeError) as exc:
                         print(f"web room: {exc}", file=sys.stderr, flush=True)
                 return
@@ -491,12 +493,16 @@ def main() -> int:
                 except ValueError:
                     continue
                 if wish.get("what") == "web":
-                    ready = view.shape == "full"
+                    ready = view.shape == "full" or bool(wish.get("unseen"))
                     guest.write(b"yes\n" if ready else b"no\n")
                     guest.flush()
                     if ready:
                         guest.setProperty("web", True)
-                        view.room().talks = speak
+                        if wish.get("unseen"):  # it looks something up by itself: never in front of him
+                            unseen.append(view.room().aside())
+                            unseen[0].talks = speak
+                        else:
+                            view.room().talks = speak
                         return
                 elif wish.get("what") == "come":
                     view.called()

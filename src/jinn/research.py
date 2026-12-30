@@ -107,14 +107,32 @@ _LINKS = """JSON.stringify([...document.querySelectorAll('a[href^="http"]')].map
 _looking = asyncio.Lock()
 
 
+_resting: list[asyncio.TimerHandle] = []
+
+
+def _rest_soon(after: float = 45) -> None:
+    """The unseen page is closed when nothing was looked up for a while: it takes memory."""
+    from .browser import UNSEEN
+
+    while _resting:
+        _resting.pop().cancel()
+    loop = asyncio.get_running_loop()
+    _resting.append(loop.call_later(after, lambda: _looking.locked() or loop.create_task(UNSEEN.rest())))
+
+
 async def _in_browser(query: str) -> list[dict]:
-    """The whole web, in Jinn's own browser window, where he can watch it. One question at a time."""
-    from .browser import BROWSER
+    """The whole web, on a page that nobody sees. One question at a time.
+
+    Until 30 Dec 2026 this was the web room in front of him: whatever Jinn checked in a quiet minute opened there."""
+    from .browser import UNSEEN
     from .desk import _SEARCH
 
     async with _looking:
-        await asyncio.wait_for(BROWSER.open(_SEARCH["web"].format(quote_plus(query)), front=False), 25)
-        rows = json.loads(await BROWSER.run(_LINKS) or "[]")
+        try:
+            await asyncio.wait_for(UNSEEN.open(_SEARCH["web"].format(quote_plus(query)), front=False), 25)
+            rows = json.loads(await UNSEEN.run(_LINKS) or "[]")
+        finally:
+            _rest_soon()
     out: dict[str, dict] = {}
     for url, text, title in rows:
         url = url.split("#")[0]

@@ -413,6 +413,14 @@
       else g.box(-w / 2, -h / 2, w, h, 7, { fill: SNOW, stroke: SNOW, inside: 0.6 });
       g.glow(0, 0, 40 + c * 50, ICE, 0.5);
     },
+    windows_inside(g, t, e, k) { // three panes change their places, and never lie over each other
+      const c = e ? 1 : smooth(span((t % 2) / 2, 0.15, 0.7)), how = String(k.do || "");
+      g.box(-92, -66, 184, 132, 9, { stroke: MIST, alpha: 0.35, wide: 1.4 });
+      const pane = (a, b, color, alpha = 1) => { const [x, y, w, h] = a.map((v, i) => mix(v, b[i], c)); w > 9 && h > 9 && windowed(g, x, y, w, h, color, alpha, 0.16); };
+      if (/down|close|only/.test(how)) return pane([-84, -58, 168, 116], [-90, 52, 8, 8], SNOW), void g.node(-92, 58, 3 + c * 3, ICE, c);
+      if (/large/.test(how)) return void pane([-30, -24, 62, 48], [-84, -58, 168, 116], SNOW);
+      pane([-84, -58, 100, 116], [18, -58, 66, 54], ICE, 0.75), pane([24, -58, 60, 54], [-84, -58, 94, 116], SNOW), pane([24, 4, 60, 54], [18, 4, 66, 54], MIST, 0.7);
+    },
     window_control(g, t, e, k) {
       const how = k.how || "front", c = e ? 1 : smooth(span((t % 1.8) / 1.8, 0.12, 0.66));
       g.line([[-84, 78], [84, 78]], MIST, 1.6, 0.4);

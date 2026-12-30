@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, atwork, brain_exam, branches, coder, commands, console, craft, deeds, desk, direct, follow, goal, hands, installer, journal, lu, n8n, notices, omni, onscreen, page, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, atwork, brain_exam, branches, coder, commands, console, craft, deeds, desk, direct, follow, goal, hands, installer, journal, lu, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -205,7 +205,7 @@ _TOOLS_FOR = [
     (r"\b(time|date|shomoy|somoy)\b|সময় কত|তারিখ|কয়টা বাজে|কটা বাজে", ["current_time"]),
     (r"\b(files?|folders?|director(?:y|ies)|documents?|desktop|pictures|videos|khuje|dekhao)\b|ফাইল|ফোল্ডার|ডকুমেন্ট|ডেস্কটপ|খুঁজে|(?:downloads?|ডাউনলোডস?) (?:folder|ফোল্ডার)", ["find_files", "list_folder", "read_file", "open_file", "open_folder"]),
     (r"\b(edit|change|add|append|replace|update|insert)\b.{0,60}\b(file|text|line|code)\b|ফাইল.{0,40}(?:লেখো|লিখ|যোগ|বদল|পরিবর্তন|এডিট)|এডিট|(?:in|inside|to) (?:this|that|the) (?:text )?file", ["edit_file", "read_file"]),
-    (r"\b(window|taskbar|touchbar|minimi[sz]e|maximi[sz]e|pop-?up|front)\b|উইন্ডো|জানালা|টাস্ক ?বার|সামনে (?:আন|নিয়ে)|মিনিমাইজ|ম্যাক্সিমাইজ", ["window_control"]),
+    (r"\b(window|taskbar|touchbar|minimi[sz]e|maximi[sz]e|pop-?up|front)\b|উইন্ডো|জানালা|টাস্ক ?বার|সামনে (?:আন|নিয়ে)|মিনিমাইজ|ম্যাক্সিমাইজ", ["window_control", "windows_inside"]),
     (r"\b(pause|resume|next song|skip|volume|mute|louder|quieter|sound)\b|ভলিউম|সাউন্ড|গান (?:থামাও|বন্ধ)|মিউট", ["media_control", "set_volume"]),
     (r"\b(songs?|music|play|video|youtube)\b|গান|ভিডিও|ইউটিউব|শোনাও|বাজাও", ["play_video", "media_control"]),
     (r"\b(refresh|reload|shorts?|reels?|full ?screen|tab|swipe|go back)\b|রিফ্রেশ|শর্টস?|রিল|ফুল ?স্ক্রি?ন|ট্যাব|সোয়াইপ", ["browser_go"]),
@@ -275,6 +275,10 @@ def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
         return f"ভুলে গেলাম: “{'; '.join(result.items)}”। ফেরত চাইলে বলবেন “ফিরিয়ে আনো”।" if bengali else f"I have forgotten it: “{'; '.join(result.items)}”. Say “bring it back” if you want it again."
     if call.name == "bring_back" and result and result.items:
         return f"আবার মনে রাখলাম: “{'; '.join(result.items)}”।" if bengali else f"I remember it again: “{'; '.join(result.items)}”."
+    if call.name == "windows_inside" and result and result.items:
+        return panes.say(result, bengali)
+    if call.name == "window_control" and result and result.title == "Open windows":
+        return ""  # it only looked which windows there are: nothing was done, so nothing is called done (30 Dec 2026)
     if call.name == "visit" and isinstance(call.arguments, dict):
         from .rooms import ROOMS
 
@@ -661,6 +665,8 @@ class Brain:
             return await self._pursue(session, text, meant, language, emit, ask, extra, work, used, started)
         elif asked := lu.match(text):
             quick = commands.Quick(*asked)
+        elif asked := panes.match(text) or (panes.match(in_bangla) if in_bangla else None):
+            quick = commands.Quick(*asked)
         elif asked := direct.match(text) or (direct.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
         else:
@@ -698,6 +704,8 @@ class Brain:
                     reply = told
                 elif call.name == "lu" and (told := lu.say(result, language == "bn")):
                     reply = told
+                elif call.name == "windows_inside":
+                    reply = panes.say(result, language == "bn")
                 elif call.name == "is_open" and len(result.items) == 3:
                     reply = onscreen.say_open(result, language == "bn")
                 elif result.ok and (told := direct.say(call.name, result, language == "bn", quick.values)):

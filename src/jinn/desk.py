@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unicodedata
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import quote_plus
 
@@ -117,6 +118,43 @@ _ACTIONS = {
 }  # fmt: skip
 
 
+_EVERY = re.compile(unicodedata.normalize("NFC", r"(?i)(?:all|every(?:thing)?|all (?:of )?(?:the |my |open )*windows|সব(?:গুলো)?(?: উইন্ডো)?|\*)"))
+_OWN = re.compile(unicodedata.normalize("NFC", r"(?i)(?:the )?(?:jinn|gene|জিন)(?:'?s?|ের)?(?: (?:own )?(?:window|windows|screen|উইন্ডো|স্ক্রিন))?|(?:windows? )?(?:inside|in) (?:jinn|you|your .*)"))
+
+
+def _inside(how: str, window: str) -> Callable[[Files], Result] | None:
+    """A window that lies open inside Jinn is no program of his desktop. Until 30 Dec 2026 it was looked for there, and not found."""
+    from . import onscreen, panes, rooms
+
+    said = window.strip()
+    if _OWN.fullmatch(said) and how in ("minimise", "maximise", "front") and not (how == "maximise" and INSIDE["small"] is False and onscreen.STATE["open"]):
+        return lambda files: rooms.visit(files, "away" if how == "minimise" else "home")
+    if INSIDE["small"] is not False or not (onscreen.STATE["open"] or onscreen.STATE["docked"]):
+        return None
+    do = {"minimise": "down", "maximise": "large"}.get(how, how)
+    if _EVERY.fullmatch(said) and do in ("down", "close", "front"):
+        return lambda files: panes.windows_inside(files, do, "all")
+    if _OWN.fullmatch(said):
+        return lambda files: panes.windows_inside(files, do, "")
+    kind = panes._named(unicodedata.normalize("NFC", said))[0]
+    if kind and any(w["kind"] == kind for w in panes._here()) and not re.search(r"(?i)brave|chrome|firefox|konsole|dolphin|edge", said):
+        return lambda files: panes.windows_inside(files, do, kind)
+    return None
+
+
+async def _every(how: str) -> Result:
+    if how != "minimise":
+        raise ToolError("All programs at once can only be hidden. Name the window that you mean")
+    mine = [w for w in await DESKTOP.windows() if w.app != "jinn" and not w.small]
+    for window in mine:
+        await DESKTOP.do("minimise", window)
+    await asyncio.sleep(0.4)
+    left = [w.program for w in await DESKTOP.windows() if w.app != "jinn" and not w.small]
+    if left:
+        raise ToolError(f"These did not go down: {', '.join(left)}")
+    return Result(f"{len(mine)} windows are hidden in the taskbar. I looked.", title="Window", items=[w.program for w in mine])
+
+
 async def window_control(files: Files, action: str, window: str = "") -> Result:
     wanted = action.strip().lower()
     if wanted == "list":
@@ -125,6 +163,10 @@ async def window_control(files: Files, action: str, window: str = "") -> Result:
         return Result("\n".join(lines) or "No window is open.", "\n".join(sorted({w.program for w in windows})), "Open windows", lines)
     if wanted not in _ACTIONS:
         raise ToolError("Say show, hide, maximise, close, left, right or list")
+    if inside := _inside(_ACTIONS[wanted], window):
+        return inside(files)
+    if _EVERY.fullmatch(window.strip()):
+        return await _every(_ACTIONS[wanted])
     found = await DESKTOP.find(window)
     if _ACTIONS[wanted] != "front" and await show_act("window_control", window=found, how=_ACTIONS[wanted], seconds=0.5):
         await asyncio.sleep(0.3)
@@ -310,7 +352,14 @@ async def show_browser() -> None:
         pass
 
 
+_TO_SEE = re.compile(unicodedata.normalize("NFC", r"(?i)\b(?:open|show|see|watch|browser|tabs?|brave|chrome|firefox|edge|search|google|youtube|maps?|images?|daraz|site|page|go to|kholo|dekhao|khojo)\b|খোলো|খুলে|খুলো|দেখাও|দেখা|সার্চ|খোঁজ|ব্রাউজার|ট্যাব|গুগল|ইউটিউব|ম্যাপ|পেজ"))
+
+
 async def search_in_browser(files: Files, query: str, site: str = "web") -> Result:
+    if files.asked and not _TO_SEE.search(unicodedata.normalize("NFC", files.asked)):
+        from .reach import web_search  # he only asked a question: no page comes in front of him for that
+
+        return await web_search(files, query)
     where = next((name for name in _SEARCH if name in site.lower()), "web")
     if INSIDE["small"] and "inside" not in site.lower():
         from .reach import in_his_browser
@@ -343,10 +392,10 @@ for tool in (
     Tool("open_file", "Open a file in front of him: inside Jinn, or in its own program", {"file": tools._FILE, "where": "“program” only if he wants it in its own program or wants to edit it himself (optional)"}, open_file, "Opening"),
     Tool("open_folder", "Show a folder and everything in it, inside Jinn, in front of him", {"folder": "folder under home, for example Downloads (optional)", "where": "“file manager” only if he says Dolphin or file manager (optional)"}, open_folder, "Opening the folder"),
     Tool("open_app", "Start an installed program, or bring it to the front if it is open", {"name": "program name; add “new” for another window"}, open_app, "Opening the app"),
-    Tool("window_control", "Bring a window to the front from the taskbar, hide, maximise, close it, put it on one half of the screen, or list all windows", {"action": "show, hide, maximise, close, left, right or list", "window": "words from its title or its program (optional: the one in front)"}, window_control, "Moving the window", _window_question),
+    Tool("window_control", "For the programs on his desktop (what is open inside Jinn: windows_inside). Bring a window to the front from the taskbar, hide, maximise, close it, put it on one half of the screen, or list all windows", {"action": "show, hide, maximise, close, left, right or list", "window": "words from its title or its program (optional: the one in front)"}, window_control, "Moving the window", _window_question),
     Tool("edit_file", "Add to a text file that exists, or change something in it. “Write this in the file” means add it. The old version is kept", {"file": tools._FILE, "text": "the new text", "instead_of": "the exact old text it replaces, or “everything” (optional: leave out to add at the end)"}, edit_file, "Changing the file", _edit_question),
     Tool("run_code", "Try a Python, JavaScript or shell file in a closed box without internet and see its output", {"file": tools._FILE, "given": "what to type into it (optional)"}, run_code, "Trying the code", _code_question if place.WINDOWS else None),
-    Tool("search_in_browser", "Search in Jinn's browser window, where he sees the results: the web, youtube, github, wikipedia, maps, images or daraz", {"query": "what to search for", "site": "web, youtube, github, wikipedia, maps, images or daraz (optional)"}, search_in_browser, "Searching"),
+    Tool("search_in_browser", "Only when he wants to see the results himself: search in Jinn's browser window, which comes in front of him. For an answer use web_search. The web, youtube, github, wikipedia, maps, images or daraz", {"query": "what to search for", "site": "web, youtube, github, wikipedia, maps, images or daraz (optional)"}, search_in_browser, "Searching"),
     Tool("media_control", "Pause, play or skip the music or video that is playing. “again” opens a song once more that stopped with an error", {"action": "pause, play, next, previous or again"}, media_control, "Music"),
     Tool("set_volume", "Set the laptop's volume", {"level": "0 to 100, up, down, mute or unmute"}, set_volume, "Volume"),
 ):  # fmt: skip

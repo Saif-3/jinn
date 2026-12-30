@@ -248,7 +248,7 @@
       else if (!home() && hole.querySelector(".doors")) hole.replaceChildren(), frame();
     }
     return {
-      open, close, told, go,
+      open, close, told, go, frame,
       get now() { return { title: state.title || state.tabs?.find((t) => t.on || t.now)?.title || "", url: state.url || "" }; },
       get on() { return Boolean(box && !box.hidden); },
       /** Something of Jinn's has to lie over the page. */

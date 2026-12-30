@@ -54,6 +54,9 @@
     close: "M7 7l10 10M17 7 7 17",
     picture: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01",
     minus: "M6 12h12",
+    whole: "M9.500 4.500h-5v5M14.500 4.500h5v5M9.500 19.500h-5v-5M14.500 19.500h5v-5",
+    folder: "M3.500 6.500h6l2 2.500h9v10.500h-17Z",
+    page: "M6 3.500h8l4 4v13H6ZM13.500 3.500v4.500H18M9 12.500h6M9 16h6",
     branch: "M12 20.500v-7M12 13.500c0-3.500-5.500-3-5.500-7M12 13.500c0-3.500 5.500-3 5.500-7M12 13.500V5.500M6.500 6.500a1.500 1.500 0 1 0 0-.1M17.500 6.500a1.500 1.500 0 1 0 0-.1M12 5a1.500 1.500 0 1 0 0-.1",
     back: "m14.5 5.5-6.5 6.5 6.5 6.5",
     next: "m9.5 6 6 6-6 6",
@@ -73,9 +76,6 @@
     home: "M4 11.5 12 5l8 6.500V19h-5.500v-5h-5v5H4Z",
     report: "M5 19.500V4.500h14v15ZM8.5 15.500v-3M12 15.500V8.500M15.5 15.500v-5",
     book: "M12 6.500C10 5 7 4.8 4.5 5.300v13c2.5-.5 5.5-.3 7.5 1.2 2-1.5 5-1.7 7.5-1.200v-13C17 4.8 14 5 12 6.500ZM12 6.500v13",
-    dockright: "M4 5.500h16v13H4ZM14.5 5.500v13",
-    dockbottom: "M4 5.500h16v13H4ZM4 13.500h16",
-    float: "M4 5.500h16v13H4ZM8 9h8v6H8Z",
     trash: "M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7",
     refresh: "M19 8.500A7.500 7.500 0 1 0 19.500 12M19.500 4.500v4.500H15",
     globe: "M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17ZM3.500 12h17M12 3.500c2.500 2.300 3.700 5.200 3.700 8.500s-1.200 6.200-3.700 8.500c-2.500-2.300-3.700-5.200-3.700-8.500s1.200-6.200 3.700-8.500Z",
@@ -117,7 +117,14 @@
   }
   // A tip says what a button does, and after a line what it is now or which key does the same.
   const round = (name, title, onclick, more = "bare") => h(`button.rnd.${more}`, { "data-tip": title, "aria-label": title.replace("|", ". "), onclick }, icon(name));
-  const minus = (kind, more) => round("minus", "Put it down|Its name stays at the bottom left. Or say “minimize”", () => inside.put(kind), more);
+  /** The keys beside every "Close": the whole room for it, and down into the dock. */
+  const TILES = ["web", "folder", "file", "pictures", "code", "lu", "tree", "report", "terminal"];
+  function minus(kind, more) {
+    const keys = document.createDocumentFragment();
+    if (TILES.includes(kind)) keys.append(round("whole", "Whole room|And back again. Two presses on its head do the same", () => panes.act(panes.whole === kind ? "small" : "large", kind), more));
+    keys.append(round("minus", "Put it down|It waits in the dock at the left edge. Or say “minimize”", () => inside.put(kind), more));
+    return keys;
+  }
   const swap = (node, name, title) => (node.replaceChildren(icon(name)), (node.dataset.tip = title), node.setAttribute("aria-label", title.replace("|", ". ")));
   const pill = (kind, text, onclick) => h(`button.btn.${kind}`, { onclick }, text);
   const words = (title, detail) => h(".", null, title, detail && h("small", null, detail));
@@ -560,6 +567,7 @@
         if (event.show?.copy) navigator.clipboard.writeText(event.show.copy).then(() => note("The path is copied.", true)).catch(() => {});
         if (event.show?.press) inside.push(event.show.press);
         if (event.show?.shut) inside.shut(event.show.shut);
+        if (event.show?.windows) event.show.windows.forEach(({ do: what, of }) => inside.arrange(what, of));
         if (event.show?.visit) visit(event.show.visit, event.show.close);
         if (event.show?.live !== undefined) (settings.live = event.show.live), talk && setTimeout(() => (stopTalk(), setTimeout(startTalk, 500)), 4200);
         if (event.show?.eyes !== undefined) showEyes(event.show.eyes);
@@ -1206,9 +1214,23 @@
     $("near-talk")?.setAttribute("aria-pressed", String(page.classList.contains("talking")));
     tray.see({ space: stage.now === "space", mind: stage.now === "mind", bench: stage.now === "bench", talk: page.classList.contains("talking") && $("talk"), report: paper_("report"), manual: paper_("manual"), terminal: !$("terminal").hidden && $("terminal"), web: rooms.web.on && document.getElementById("web") });
   }
-  setInterval(trayNow, 160);
+  setInterval(() => (trayNow(), document.body.contains(inside.bar) && inside.show()), 160);
+  let lifted = false; // a window moves
+  const panes = window.jinn.makePanes({
+    h, note: (text) => note(text), small, still: matchMedia("(prefers-reduced-motion: reduce)").matches,
+    area() { // the free room: beside the dock, the conversation and the plan of a task
+      const { left, right, bottom } = scene.home(), plan = $("goal"), more = plan?.classList.contains("on") && !plan.hidden ? plan.offsetWidth + 24 : 0, x = left + (left ? 10 : 18) + more;
+      return { x, y: 18, w: Math.max(320, right - x - 18), h: Math.max(240, bottom - 32) };
+    },
+    down: (kind) => inside.put(kind), up: (kind) => inside.arrange("front", kind), shut: (kind) => inside.arrange("close", kind),
+    moving: (on) => { if (lifted === on) return; (lifted = on), rooms.web.on && refresh(); if (!on) rooms.web.frame(); },
+    changed: () => inside.show?.(),
+  });
   const inside = (() => {
-    const bar = h("div", { id: "tucked", role: "toolbar", "aria-label": "Put down" }), kept = [];
+    const kept = [], ids = {};
+    let count = 0;
+    const HOLDS = { web: "web", folder: "shelf", file: "lens", pictures: "gallery", code: "coder", lu: "lu", tree: "tree", report: "paper", terminal: "terminal", lesson: "coach" }; // the element of each kind
+    const dock = window.jinn.makeDock({ h, icon, still: matchMedia("(prefers-reduced-motion: reduce)").matches, press: (one) => pressSign(one), close: (one) => closeSign(one) });
     const FOLDER = "folder|downloads?|documents?|pictures?|photos?|music|videos?|desktop|files?|ফোল্ডার|ডাউনলোড|ডকুমেন্ট|পিকচার|ছবি|মিউজিক|ভিডিও";
     /** Everything that is open here, the uppermost first: its name, the words for it, how it closes and how it comes back. */
     const open = () => {
@@ -1227,24 +1249,77 @@
         !$("terminal").hidden && { kind: "terminal", name: "Terminal", words: "terminal|টার্মিনাল", close: showTerminal, back: showTerminal },
         page.classList.contains("talking") && { kind: "talk", name: "Conversation", words: "conversation|chat|talk|messages?|কথাবার্তা|চ্যাট|আলাপ", close: () => converse(false), back: () => converse(true) },
         names[view] && { kind: view, name: names[view], words: `${view}|map|brain|model|view|${{ space: "স্পেস|ম্যাপ", mind: "মাইন্ড|ব্রেইন", bench: "বেঞ্চ|মডেল" }[view]}`, close: () => look(view), back: () => stage.now === view || look(view) },
-      ].filter(Boolean);
+      ].filter(Boolean).map((one, i) => [one, panes.list.findIndex((p) => p.kind === one.kind), i]).sort((a, b) => (a[1] < 0 ? 99 : a[1]) - (b[1] < 0 ? 99 : b[1]) || a[2] - b[2]).map(([one]) => one); // the one that he touched last comes first
     };
+    /** The dock shows what is open and what was put down, each in the place where it first stood. */
+    let order = [];
     function show() {
-      bar.replaceChildren(...kept.map((one) => h(".chip", null, h("button", { "data-tip": `${one.name}|Press to open it again, or say “bring it back”`, onclick: () => up(one) }, h("span", { dir: "auto" }, one.name)), h("button.x", { "aria-label": `Close ${one.name}`, "data-tip": "Close it", onclick: () => (drop(one), show()) }, icon("close")))));
-      bar.hidden = !kept.length;
+      const list = small() ? [] : open().filter((one) => one.kind !== "talk" && one.kind !== "settings" && !$(HOLDS[one.kind])?.classList.contains("tucking")), front = panes.front;
+      for (const kind of Object.keys(ids)) if (!list.some((one) => one.kind === kind)) delete ids[kind];
+      for (const one of list) ids[one.kind] ||= `${one.kind}${++count}`;
+      const all = [...list.map((one) => ({ id: ids[one.kind], kind: one.kind, name: one.name, state: one.kind === front || (!panes.list.length && one.kind === stage.now) ? "front" : "open" })), ...(small() ? [] : kept.map((k) => ({ id: k.id, kind: k.kind, name: k.name, state: "down" })))];
+      order = [...order.filter((id) => all.some((one) => one.id === id)), ...all.map((one) => one.id).filter((id) => !order.includes(id))];
+      dock.see(order.map((id) => all.find((one) => one.id === id)));
     }
-    const drop = (one) => { const i = kept.findIndex((k) => k.name === one.name); if (i >= 0) kept.splice(i, 1); };
+    function pressSign(one) {
+      if (one.state === "down") return void up(kept.find((k) => k.id === one.id));
+      const now = open().find((o) => o.kind === one.kind);
+      if (!now) return;
+      if (one.state === "front") return down(now);
+      if (TILES.includes(one.kind)) panes.act("front", one.kind);
+      show();
+    }
+    function closeSign(one) {
+      if (one.state === "down") return void (kept.splice(kept.findIndex((k) => k.id === one.id), 1), show());
+      const now = open().find((o) => o.kind === one.kind);
+      (now?.gone || now?.close)?.(), setTimeout(show, 30);
+    }
+    const drop = (one) => { const i = kept.findIndex((k) => k === one || (k.kind === one.kind && k.name === one.name)); if (i >= 0) kept.splice(i, 1); };
     const CORNER = /(?:from|at|on|in)(?: the| my)? (?:(?:bottom|left|lower|down|corner|side|screen)[ -]?)+$|^নিচ(?:ের|ে)? ?(?:বাম|বাঁ)?(?: পাশের| দিকের)? /;
-    function down(one) { const { name, back, words } = one; drop(one), one.close(), kept.push({ name, back, words }), kept.length > 4 && kept.shift(), show(); }
-    function up(one) { drop(one), show(), one.back(); }
+    function down(one) {
+      const { kind, name, back, words } = one, node = $(HOLDS[kind]), box = node?.getBoundingClientRect(), id = ids[kind] || `${kind}${++count}`;
+      drop(one), delete ids[kind], tray.down(kind);
+      if (node) node.classList.add("tucking"), setTimeout(() => node.classList.remove("tucking"), 420); // it is gone at once: its sign takes over
+      one.close(), kept.push({ id, kind, name, back, words }), kept.length > 12 && kept.shift(), show(), panes.look(), dock.run(id, box);
+    }
+    function up(one) {
+      if (!one) return;
+      const same = open().find((o) => o.kind === one.kind);
+      if (same) down(same); // two of one kind share one window: the one goes down, the other comes
+      drop(one), $(HOLDS[one.kind])?.classList.remove("tucking"), one.back(), (ids[one.kind] = one.id);
+      setTimeout(() => { const node = $(HOLDS[one.kind]); show(), node && !node.hidden && dock.run(one.id, node.getBoundingClientRect(), true); }, 40);
+    }
+    /** Everything that is open goes down, or is closed. Nothing that was put down is lost. */
+    const allDown = (but = []) => { const list = open().filter((o) => o.kind !== "talk" && !but.includes(o.kind)); list.reverse().forEach((o) => (o.kind === "settings" ? o.close() : down(o))); return list.length; };
+    const allShut = () => { const list = open().filter((o) => o.kind !== "talk"); kept.splice(0); list.forEach((o) => (o.gone || o.close)()); setTimeout(show, 60); return list.length; };
+    /** What the server asks for (windows_inside): a side, the front, the whole room, down, closed, everything tidy. */
+    function arrange(what, kind = "") {
+      if (what === "all down") return allDown();
+      if (what === "all closed") return allShut();
+      if (what.startsWith("only")) { // “everything but the web”
+        if (!open().some((o) => o.kind === kind)) up(kept.findLast((k) => k.kind === kind));
+        const others = open().filter((o) => o.kind !== kind && o.kind !== "talk");
+        return others.forEach((o) => (what === "only closed" || o.kind === "settings" ? (o.gone || o.close)() : down(o)));
+      }
+      if (what === "all up") return [...kept].slice(-6).forEach((k) => up(k));
+      kind ||= panes.front || open()[0]?.kind || "";
+      const waits = kept.findLast((k) => k.kind === kind || k.name === kind), now = open().find((o) => o.kind === kind);
+      if (waits && !now && what !== "close") up(waits);
+      const one = now || waits;
+      if (what === "down") return now && down(now);
+      if (what === "close") return now ? (now.gone || now.close)() : waits && closeSign({ id: waits.id, state: "down" });
+      setTimeout(() => panes.act(what, one?.kind || kind), waits && !now ? 420 : 0);
+    }
     const POLITE = /^(?:(?:ok(?:ay)?|jinn|jin|hey|please|now|just|stop|can you|could you|i said|i(?:'| a)?m asking you(?: to)?|i want you to|ওকে|আচ্ছা|জিন|এখন|প্লিজ)[, ]+)+/;
-    const DOWN = /^(?:minimi[sz]e|minimum|minimis|minim|mini my[sz]e|many my[sz]e|hide|put (?:away|down)|tuck away)(?: down)?\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:মিনিমাইজ|minimi[sz]e|নামিয়ে|লুকিয়ে|লুকাও|হাইড|namiye|lukao)(?: ?(?:করো|কর|করে|দাও|রাখো|দেন|করেন|koro|kore|dao|rakho))*$/;
-    const SHUT = /^(?:close|shut|exit|quit|remove|clear|dismiss|get rid of)\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:বন্ধ|ক্লোজ|সরাও|সরিয়ে|bondho|close)(?: ?(?:করো|কর|করে|দাও|koro|kore|dao))*$/;
+    const DOWN = /^(?:minimi[sz]e|minimum|minimis|minim|mini my[sz]e|many my[sz]e|hide|put (?:away|down)|tuck away|move away)(?: down)?\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:মিনিমাইজ|minimi[sz]e|নামিয়ে|লুকিয়ে|লুকাও|হাইড|সরাও|সরিয়ে|namiye|lukao|sorao|shorao|soriye)(?: ?(?:করো|কর|করে|দাও|রাখো|দেন|করেন|koro|kore|dao|rakho))*$/;
+    const SHUT = /^(?:close|shut|exit|quit|remove|clear|dismiss|get rid of)\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:বন্ধ|ক্লোজ|কেটে|bondho|close|kete)(?: ?(?:করো|কর|করে|দাও|koro|kore|dao))*$/;
     const UP = /^(?:bring|get|take|put|open|show)(?: me)? (?:it|that|this|them|the (\w+)(?: folder)?) (?:back|up|again)$|^(?:restore|maximi[sz]e|un ?minimi[sz]e)\b ?(.*)$|^(.*?)(?:টা|টাকে)? ?(?:আবার আনো|ফিরিয়ে আনো|আবার দেখাও|আবার খোলো|abar ano|abar kholo)$/;
     const PLAIN = /^(?:it|this|that|the|a|an|my|your|currently|current|opened|top|front|from|off|window|windows|one|thing|on|in|inside|screen|which|is|are|open|here|of|jinn'?s?|folder|to|for me|please|now|এটা|ওটা|এইটা|উইন্ডো|জানালা|স্ক্রিনের|জিনের|ভেতরের|eta|ota|window|\s)*$/;
+    const ELSEWHERE = /\b(?:left|right|top|bottom|front|sides?|all|every\w*|except|but|only|both|bame|baye|dane|samne|shamne|upore|niche|sob\w*|shob\w*|chara|bade|sajao|shajao|sajiye|shajiye)\b|বাম|বাঁ|ডান|সামনে|উপরে|নিচে|সব|ছাড়া|বাদে|শুধু|সাজা|সাজি|গুছি|পাশাপাশি/;
     /** Gives what to say, or nothing when it was meant for somebody else. */
     function hear(text) {
       const said = text.normalize("NFC").toLowerCase().replace(/[.!?।,]+/g, " ").replace(/\s+/g, " ").trim().replace(POLITE, "");
+      if (ELSEWHERE.test(said)) return ""; // a side, the front, all of them, all but one: the server knows these words (panes.py)
       if (said.length > 60 || /\b(?:lock|shut ?down|delete|restart|and|then)\b|আর |তারপর/.test(said)) return "";
       const bn = /[\u0980-\u09ff]/.test(said), back = UP.exec(said);
       if (back && kept.length) {
@@ -1266,7 +1341,7 @@
       if (put && !list.length && PLAIN.test(what)) return setTimeout(goAway, 400), bn ? "টাস্কবারে নেমে গেলাম। ডাকলেই আসব।" : "I am down in the taskbar. Call me and I come."; // nothing lies open: he means Jinn
       const one = list.find((o) => new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা|\\s|$)`.normalize("NFC")).test(what) || what && o.name.toLowerCase() === what) || (PLAIN.test(what) && list[0]);
       if (!one) return "";
-      if (put) return down(one), bn ? `${one.name} নামিয়ে রেখেছি। নিচে বাঁয়ে নাম চাপলে আবার আসবে।` : `${one.name} is put down. Its name is at the bottom left.`;
+      if (put) return down(one), bn ? `${one.name} সরিয়ে রেখেছি। বাঁ পাশের ডকে আছে, চাপলে আবার আসবে।` : `${one.name} is put down. It waits in the dock at the left.`;
       return (one.gone || one.close)(), bn ? "বন্ধ করেছি।" : "Closed.";
     }
     /** Any button of Jinn's own window by the words on it. What removes something, and a yes to a question, needs his hand or its own words. */
@@ -1321,8 +1396,13 @@
       if (up_ > 0 && kept.length) up(kept.at(-1));
     }
     const kinds = () => open().map((o) => o.kind).filter(Boolean);
+    /** Where each window lies, in hundredths of the free room, the one in front first, and whether two lie over each other. */
+    function placed() {
+      const all = panes.list, { x, y, w, h: high } = panes.room;
+      return { windows: all.map(({ kind, box }) => ({ kind, x: Math.round(((box.x - x) / w) * 100), y: Math.round(((box.y - y) / high) * 100), w: Math.round((box.w / w) * 100), h: Math.round((box.h / high) * 100) })), over: panes.over };
+    }
     /** What really stands here now, for the server: it says "open" and "closed" only from this. */
-    const report = () => ({ small: small(), hidden: document.hidden, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind, name, place, url })), kept: kept.map((k) => k.name), tray: tray.open, pressed: pressing || undefined });
+    const report = () => ({ small: small(), hidden: document.hidden, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind, name, place, url })), kept: kept.map(({ kind, name }) => ({ kind, name })), ...placed(), tray: tray.open, pressed: pressing || undefined });
     /** For the brain: also the names of the buttons that he sees now. Names of his files are not buttons. */
     const all = () => ({ ...report(), buttons: small() ? [] : [...new Set(buttons().filter((b) => !b.closest(".tile, .card, .win, #chat, #found, #tucked, .places, .way, #output") && !HEAVY.test(b.textContent)).map((b) => (b.getAttribute("aria-label") || b.textContent || "").split(/[.|]/)[0].trim()).filter((t) => t.length > 1 && t.length < 32))].slice(0, 46), words: words() });
     /** Everything that can be read on this window, as it stands there: no guess from a picture. */
@@ -1338,8 +1418,10 @@
     const shut = (kind) => { const one = open().find((o) => o.kind === kind); (one?.gone || one?.close)?.(), setTimeout(tell, 60); };
     /** The key beside every "Close": puts it down to the bottom left, as it is. */
     const put = (kind) => { const one = open().find((o) => o.kind === kind); if (one) down(one); };
-    const keys = h("div", { id: "viewkeys" }, round("minus", "Put it down|Its name stays at the bottom left. Or say “minimize”", () => put(stage.now), "large"), round("close", "Close", () => stage.now && look(stage.now), "large"));
-    return { bar, hear: obey, open, kinds, put, keys, flick, report: all, shut, push };
+    const keys = h("div", { id: "viewkeys" }, round("minus", "Put it down|It waits in the dock at the left edge. Or say “minimize”", () => put(stage.now), "large"), round("close", "Close", () => stage.now && look(stage.now), "large"));
+    /** Whether a sentence speaks of a window and not of the files in the folder: “make the terminal large” opened the first file (30 Dec 2026). */
+    const means = (said) => /window|উইন্ডো|জানালা/.test(said) || (/^(?:সব|sob|shob|all|every)/.test(said) && ELSEWHERE.test(said) && /সরাও|সরি|বন্ধ|সাজা|sor|shor|bond|close|hide|saj|shaj/.test(said)) || [...open(), ...kept].some((o) => !["file", "folder", "pictures"].includes(o.kind) && new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা| ta|\\s|$)`.normalize("NFC")).test(said));
+    return { bar: dock.bar, means, show, arrange, allDown, hear: obey, open, kinds, put, keys, flick, report: all, shut, push };
   })();
   function ownWords(text, reply, current) {
     const said = text.normalize("NFC");
@@ -2232,7 +2314,7 @@
     return { box, choose, pick: () => choose.click(), get has() { return Boolean(picture); }, use() { const told = picture ? { picture, picture_online: online } : {}; if (picture) (picture = ""), show(); return told; } };
   })();
   async function submit() {
-    if (writing) await endWriting();
+    if (dictation.on) await dictation.end();
     if (!field.value.trim() && shown.has && !talk && !run) field.value = lastLanguage === "-bn" ? "এটা দেখো, কী আছে এখানে?" : "Look at this. What is it?";
     const text = field.value.trim();
     if (text && openCard?.card.isConnected) {
@@ -2316,73 +2398,41 @@
     return text;
   }
 
-  // ── Writing with the voice: he speaks, the words stand in the field, he changes them, and he sends ──
-  // Nothing is sent and nothing is done by it. The words of the last seconds are read again while he goes on speaking.
-  let writing = null;
-  async function dictate() {
-    if (writing) return endWriting();
-    if (talk || run) return;
-    const mine = (writing = { chunks: [], before: [], quiet: 0, loud: 0, floor: 0.004, base: field.value.trim(), busy: false, fresh: 0, words: "" });
-    refresh(), field.focus();
-    const lay = (text) => { if (writing !== mine && !mine.last) return; field.value = [mine.base, text].filter(Boolean).join(" "), fit(), refresh(), field.setSelectionRange(field.value.length, field.value.length); };
-    const read = async (chunks, whole) => {
-      mine.busy = true;
-      const text = await recognise(chunks).catch(() => "");
-      mine.busy = false;
-      if (field.value.trim() !== [mine.base, mine.words].filter(Boolean).join(" ")) mine.base = field.value.trim(), mine.words = "", mine.edited = true; // he has changed something: his words stay
-      if (mine.edited) return whole && ((mine.edited = false), lay((mine.words = "")));
-      lay((mine.words = text));
-      if (whole) (mine.base = field.value.trim()), (mine.words = "");
-    };
-    mine.read = read;
+  // ── Writing with the voice (dictate.js): nothing is sent and nothing is done by it ──
+  const askEar = async (chunks, language) => {
+    const response = await fetch(`/api/listen?language=${language}`, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(chunks) });
+    if (!response.ok) throw await failure(response);
+    const found = await response.json();
+    return found.text ?? found.heard ?? "";
+  };
+  /** A microphone, opened as the ears like it. each: called with every piece of sound. */
+  async function openEar(each) {
+    const plain = { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, chosen = recall("jinn.mic", "");
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...plain, ...(chosen ? { deviceId: { ideal: chosen } } : {}) } }).catch((error) => { if (error.name === "NotAllowedError") throw error; return navigator.mediaDevices.getUserMedia({ audio: true }); });
+    const audio = new AudioContext({ sampleRate: RATE, latencyHint: "playback" }), shut = () => (stream.getTracks().forEach((track) => track.stop()), audio.close().catch(() => {}));
     try {
-      mine.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...(recall("jinn.mic", "") ? { deviceId: { ideal: recall("jinn.mic", "") } } : {}) } }).catch((error) => { if (error.name === "NotAllowedError") throw error; return navigator.mediaDevices.getUserMedia({ audio: true }); });
-      mine.audio = new AudioContext({ sampleRate: RATE, latencyHint: "playback" });
       const code = URL.createObjectURL(new Blob([TAP], { type: "text/javascript" }));
-      await mine.audio.audioWorklet.addModule(code), URL.revokeObjectURL(code);
-      if (writing !== mine) return shut(mine);
-      const tap = new AudioWorkletNode(mine.audio, "jinn-tap", { numberOfOutputs: 0 });
-      tap.port.onmessage = ({ data }) => {
-        if (writing !== mine) return;
-        let sum = 0;
-        for (const x of data) sum += x * x;
-        const loudness = Math.sqrt(sum / data.length), limit = Math.max(0.0045, Math.min(0.045, mine.floor * 1.9 + 0.0015));
-        $("write").style.setProperty("--loud", Math.min(1, loudness * 14).toFixed(2));
-        if (loudness < mine.floor * 1.6 || loudness < 0.003) mine.floor += (loudness - mine.floor) * 0.03;
-        if (!mine.chunks.length) { // nobody speaks yet
-          mine.before.push(data), mine.before.length > frames(0.5) && mine.before.shift();
-          mine.loud = loudness > limit ? mine.loud + 1 : Math.max(0, mine.loud - 1);
-          if (mine.loud >= 3) (mine.chunks = mine.before.splice(0)), (mine.quiet = mine.fresh = 0);
-          return;
-        }
-        mine.chunks.push(data), mine.fresh++;
-        mine.quiet = loudness > limit * 0.75 ? 0 : mine.quiet + 1;
-        if (mine.busy) return;
-        if (mine.quiet > frames(0.9) || mine.chunks.length > frames(24)) read(mine.chunks.splice(0), true), (mine.loud = 0);
-        else if (mine.fresh > frames(1.5) && mine.quiet < frames(0.5)) (mine.fresh = 0), read(mine.chunks.slice(), false);
-      };
-      mine.audio.createMediaStreamSource(mine.stream).connect(tap);
-      note("Speak. Your words appear here. Change what you like, then press Enter to send.");
-    } catch (error) {
-      writing = null, shut(mine), refresh();
-      if (!(await explain("microphone"))) note(micProblem(error), true);
-    }
+      await audio.audioWorklet.addModule(code), URL.revokeObjectURL(code);
+      const tap = new AudioWorkletNode(audio, "jinn-tap", { numberOfOutputs: 0 });
+      tap.port.onmessage = ({ data }) => each(data);
+      audio.createMediaStreamSource(stream).connect(tap);
+      if (audio.state === "suspended") await audio.resume();
+      stream.getAudioTracks()[0].onended = () => (dictation.end(), note("The microphone was disconnected.", true));
+      return { shut, name: stream.getAudioTracks()[0]?.label || "" };
+    } catch (error) { shut(); throw error; }
   }
-  const shut = (mine) => (mine.stream?.getTracks().forEach((track) => track.stop()), mine.audio?.close().catch(() => {}));
-  /** Over. What he said last is still read, except when he sends at once: then it is waited for. */
-  async function endWriting() {
-    const mine = writing;
-    if (!mine) return;
-    writing = null, shut(mine), refresh();
-    mine.last = true;
-    for (let i = 0; i < 60 && mine.busy; i++) await new Promise((go) => setTimeout(go, 100));
-    if (mine.chunks.length > frames(0.6)) await mine.read(mine.chunks.splice(0), true);
-    mine.last = false;
-    refresh(), field.focus();
-  }
+  const dictation = window.jinn.makeDictation({
+    field, rate: RATE / FRAME, open: openEar, fit: () => fit(),
+    listen: (chunks, tongue) => askEar(chunks, `auto${tongue && `-${tongue}`}`),
+    glimpse: (chunks, tongue) => askEar(chunks.slice(-frames(12)), `quick-${tongue || (lastLanguage === "-en" ? "en" : "bn")}`),
+    level: (loud) => $("write").style.setProperty("--loud", loud.toFixed(2)),
+    changed: () => refresh(), note: (text) => note(text),
+    problem: async (error) => { if (!(await explain("microphone"))) note(micProblem(error), true); },
+  });
+  const dictate = () => (dictation.on ? dictation.end() : talk || run ? note("Jinn is listening or working now. When that is over, press it again.") : dictation.start(lastLanguage.slice(1)));
 
   async function startTalk() {
-    if (writing) await endWriting();
+    if (dictation.on) await dictation.end();
     if (talk) return stopTalk();
     const mine = { stream: null, audio: null, level: 0, recent: [], echo: 0.01, echoes: Number(recall("jinn.echoes", "0.03")) || 0.03, learned: recall("jinn.echoes", "") ? 130 : 0, before: [], loud: 0, peak: 0.01, bands: null, turn: null };
     talk = mine;
@@ -3287,7 +3337,8 @@
 
   // ── Every place of Jinn by its name ───────────────────────────────────
   const PAPERS = ["report", "manual"], SHEETS = { settings: "main", models: "models", voice: "voice", words: "words" };
-  function goHome() {
+  function goHome(all = false) {
+    if (!all) inside.allDown(); // nothing of his is lost on the way home: it waits in the dock
     rooms.gallery.close(), rooms.tree.close(), rooms.coder.close(), rooms.lu.close(), rooms.web.close(), rooms.sculpt.close(), coach.close();
     if (stage.now) look(stage.now);
     board.clear(), (paper.hidden = true);
@@ -3308,7 +3359,7 @@
     comeBack();
     if (name === "home") return goHome();
     if (name === "tray") return tray.toggle(!close);
-    if (["space", "mind", "bench"].includes(name)) return close ? stage.now === name && look(name) : (rooms.gallery.close(), rooms.tree.close(), rooms.coder.close(), rooms.lu.close(), rooms.web.close(), stage.now !== name && look(name));
+    if (["space", "mind", "bench"].includes(name)) return close ? stage.now === name && look(name) : stage.now !== name ? look(name) : void inside.allDown([name]);
     if (name === "talk") return converse(!close);
     if (name === "terminal") return $("terminal").hidden === close ? undefined : showTerminal();
     if (PAPERS.includes(name)) return close ? void (paper.hidden = true) : ((paper.hidden = true), name === "manual" ? showManual() : showReport(-0.5));
@@ -3324,7 +3375,7 @@
   async function look(name, what) {
     if (small()) setShape("full");
     const next = stage.now === name && !what ? "" : name;
-    if (next) board.clear();
+    if (next) inside.allDown([name]), board.clear(); // the windows wait in the dock: a view needs the whole room
     if (next === "mind") stage.mind(grown = await (await fetch("/api/growth")).json());
     if (stage.now === "bench" && next !== "bench") window.jinn.bench?.close();
     stage.view(next);
@@ -3929,7 +3980,7 @@
     function hear(text) {
       const said = text.normalize("NFC").toLowerCase().replace(/[.,!?।]/g, "").trim();
       const lie = shelf.on ? shelf.items : cards.filter((c) => !c.gone);
-      if (said.split(/\s+/).length > 8 || !lie.length && !shelf.on) return false;
+      if (said.split(/\s+/).length > 8 || !lie.length && !shelf.on || inside.means(said)) return false;
       if (shelf.on && !lens.card) {
         if (/^(?:go )?back$|^go up$|আগেরটায়|পেছনে যাও|পিছনে যাও|ফিরে যাও/.test(said)) return shelf.back(), true;
         if (/^close(?: (?:it|this|the folder|folder))?$|বন্ধ কর/.test(said)) return shelf.close(), true;
@@ -4025,7 +4076,7 @@
     field.style.height = `${Math.min(field.scrollHeight, 132)}px`;
   }
   function refresh() {
-    rooms.web.cover(Boolean(sheetKind) || tray.open); // a question or a page of the settings lies over the web for a moment
+    rooms.web.cover(Boolean(sheetKind) || tray.open || lifted); // a question or a page of the settings lies over the web for a moment
     const typed = Boolean(field.value.trim());
     const ready = Boolean(talk?.ready);
     const open = Boolean(sheetKind) || shown.has || (small() && showing);
@@ -4046,8 +4097,8 @@
     $("gear").hidden = Boolean(talk) || Boolean(run) || typed;
     $("fold").hidden = !small() || !showing || Boolean(sheetKind) || Boolean(run) || Boolean(talk);
     $("mic").hidden = Boolean(talk || run) || typed;
-    $("write").hidden = Boolean(talk || run) || small() && typed && !writing;
-    $("write").classList.toggle("on", Boolean(writing));
+    $("write").hidden = Boolean(talk || run) || small() && typed && !dictation.on;
+    $("write").classList.toggle("on", dictation.on), $("write").classList.toggle("hears", dictation.hearing), $("write").classList.toggle("reads", dictation.reading), $("write").setAttribute("aria-pressed", String(dictation.on));
     $("send").hidden = Boolean(talk || (run && !typed)) || !typed;
     $("stop").hidden = !run;
     $("end").hidden = !talk;
@@ -4084,7 +4135,7 @@
     };
     /** A command that Jinn ran, where he can see it. */
     terminal.show = (command, text) => {
-      if (!small() && $("terminal").hidden) ($("terminal").hidden = false), dockTerminal(recall("jinn.dock", "right"));
+      if (!small() && $("terminal").hidden) ($("terminal").hidden = false);
       const block = paper_.block("jinn", command, prompt.textContent.replace(/ ?[$❯]$/, "") || "~");
       block.write(`${text}\n`), block.end(0, "done");
       refresh();
@@ -4108,56 +4159,10 @@
   }
   const showTerminal = () => {
     $("terminal").hidden = !$("terminal").hidden;
-    if (!$("terminal").hidden) dockTerminal(recall("jinn.dock", "right")), $("command-line").focus();
+    if (!$("terminal").hidden) $("command-line").focus();
     refresh();
     scene.size(stage.now ? 0.5 : 1); // the Orb makes room for it
   };
-  // The terminal has a side of the room, like the conversation has the other one. It can also lie
-  // loose: then it goes where he pulls it, and stays there the next time.
-  function dockTerminal(where) {
-    const box = $("terminal");
-    if (innerWidth < 1200 && where === "right") where = "bottom";
-    box.dataset.dock = where;
-    page.dataset.dock = box.hidden ? "" : where;
-    remember("jinn.dock", where);
-    const kept = JSON.parse(recall("jinn.dock.place", "null"));
-    Object.assign(box.style, where === "float" && kept ? { left: `${Math.max(8, Math.min(innerWidth - 200, kept[0]))}px`, top: `${Math.max(8, Math.min(innerHeight - 120, kept[1]))}px`, width: `${kept[2]}px`, height: `${kept[3]}px` } : { left: "", top: "", width: "", height: "" });
-    box.querySelectorAll("header [data-dock]").forEach((node) => node.setAttribute("aria-pressed", String(node.dataset.dock === where)));
-    scene.size(stage.now ? 0.5 : 1);
-  }
-  function movable(box) {
-    let from = null;
-    box.addEventListener("pointerdown", (event) => {
-      const size = event.target.classList.contains("size");
-      if (!size && (!event.target.closest("header") || event.target.closest("button"))) return;
-      const at = box.getBoundingClientRect();
-      if (box.dataset.dock !== "float") {
-        if (size) return;
-        remember("jinn.dock.place", JSON.stringify([at.left, at.top, Math.min(at.width, 640), Math.min(at.height, 420)]));
-        dockTerminal("float"); // pulled out of its side
-      }
-      const now = box.getBoundingClientRect();
-      from = { x: event.clientX, y: event.clientY, left: now.left, top: now.top, w: now.width, h: now.height, size };
-      if (event.clientX > now.right - 40) from.left = event.clientX - 120;
-      box.setPointerCapture(event.pointerId);
-    });
-    box.addEventListener("pointermove", (event) => {
-      if (!from) return;
-      const dx = event.clientX - from.x, dy = event.clientY - from.y;
-      if (from.size) Object.assign(box.style, { width: `${Math.max(320, from.w + dx)}px`, height: `${Math.max(180, from.h + dy)}px` });
-      else Object.assign(box.style, { left: `${Math.max(8, Math.min(innerWidth - 120, from.left + dx))}px`, top: `${Math.max(8, Math.min(innerHeight - 60, from.top + dy))}px` });
-    });
-    const drop = () => {
-      if (!from) return;
-      from = null;
-      const at = box.getBoundingClientRect();
-      if (at.right > innerWidth - 6 && at.width > 200) return dockTerminal("right"); // pushed against the side: it stays there
-      remember("jinn.dock.place", JSON.stringify([at.left, at.top, at.width, at.height]));
-    };
-    box.addEventListener("pointerup", drop);
-    box.addEventListener("pointercancel", drop);
-  }
-
   // ── Putting it together ───────────────────────────────────────────────
   function build() {
     const put = (id, name, title, onclick, kind) => {
@@ -4211,12 +4216,7 @@
     corner("lamp", "LU", "LU|The agent that works alone in the background, also at a set hour. Say “LU, …”", () => (rooms.lu.on ? rooms.lu.close() : rooms.lu.open()), "lu");
     corner("pulse", "Log", "Log|What was done, learned and went wrong. It writes itself", () => send("Open your log"), "log");
     corner("terminal", "Terminal", "Terminal|Type commands yourself", showTerminal, "terminal");
-    const dock = (where, name, title) => {
-      const node = round(name, title, () => dockTerminal(where));
-      node.dataset.dock = where;
-      return node;
-    };
-    $("terminal").querySelector("header").append(dock("right", "dockright", "On the right side"), dock("bottom", "dockbottom", "At the bottom"), dock("float", "float", "Loose|Drag it by its title"), minus("terminal"), round("close", "Close", showTerminal));
+    $("terminal").querySelector("header").append(minus("terminal"), round("close", "Close", showTerminal));
     const search = h("input.find", { placeholder: "Search everything that was said", "aria-label": "Search the conversation", hidden: "" });
     search.oninput = () => find(search.value).catch(() => {});
     $("talk").querySelector("header").after(search);
@@ -4316,7 +4316,6 @@
     });
     addEventListener("blur", () => small() && sheetKind === "settings" && closeSheet());
     buildTerminal();
-    movable($("terminal"));
     tips();
     board.build();
   }
