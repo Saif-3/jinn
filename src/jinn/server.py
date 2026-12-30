@@ -32,7 +32,7 @@ import aiohttp
 import numpy as np
 from aiohttp import web
 
-from jinn.system import hardware, machine, place, senses, speed
+from jinn.system import door, hardware, machine, place, senses, speed
 from jinn.speech import ears, english_voice, piper_bn
 from jinn import brain, commands, facts, heard, media, notices, onscreen, play, redesign, repair, review, rooms, say, school, sculpt, shown, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
 from jinn.knowledge import NOTES
@@ -251,6 +251,7 @@ async def _chat(request: web.Request) -> web.StreamResponse:
         answer = state.questions[question] = asyncio.get_running_loop().create_future()
         try:
             kind = tools.KIND.get()
+            await asyncio.to_thread(door.knock, {"what": "asks"})  # in front of everything, also when Jinn is down in the taskbar or behind his browser
             await emit({"type": "confirm", "id": question, "title": title, "detail": detail, "say": say, "always": kind in tools.ALWAYS_OK})
             said = await asyncio.wait_for(answer, CONFIRM_SECONDS)
             if said == "always":
@@ -260,6 +261,8 @@ async def _chat(request: web.Request) -> web.StreamResponse:
             return False
         finally:
             del state.questions[question]
+            if not state.questions:
+                await asyncio.to_thread(door.knock, {"what": "asked"})
 
     try:
         spoken = body.get("spoken") is True
@@ -273,7 +276,7 @@ async def _chat(request: web.Request) -> web.StreamResponse:
             return out
         other = await _second_opinion(state, text) if spoken else ""
         async with state.brain_lock:
-            work = asyncio.create_task(shown.answer(state.brain, session, text, body["picture"], emit, body.get("picture_online") is True)) if body.get("picture") else asyncio.create_task(state.brain.answer(session, text, emit, ask, spoken=spoken, other=other, bench=workbench.checked(body.get("bench")), **brain.choose(str(body.get("model", "auto")), text)))
+            work = asyncio.create_task(shown.answer(state.brain, session, text, body["picture"], emit, body.get("picture_online") is True)) if body.get("picture") else asyncio.create_task(state.brain.answer(session, text, emit, ask, spoken=spoken, other=other, half=spoken and body.get("half") is True, bench=workbench.checked(body.get("bench")), **brain.choose(str(body.get("model", "auto")), text)))
             try:
                 # "Stop" closes the line. A long task would only notice when it has something to say, so it is watched.
                 while not (await asyncio.wait({work}, timeout=0.3))[0]:

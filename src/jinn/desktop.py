@@ -28,7 +28,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 HOME = QUrl(sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8786/")
 ICON = Path(__file__).with_name("jinn.svg")
-TITLE = "Jinn · Beta 16"
+TITLE = "Jinn · Beta 17"
 WINDOWS = sys.platform == "win32"
 BAR = (420, 640)  # the small window; only the bar in it can be seen and touched
 DOOR = f"jinn-window-{HOME.port()}"  # where a second start, or Jinn's server, finds this window
@@ -68,6 +68,10 @@ _AS_BAR = _OURS + """for (const w of mine) if (w.caption.startsWith('Jinn bar'))
 _VEIL = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn bar')) { if ('excludeFromCapture' in w) w.excludeFromCapture = ON; else w.opacity = ON ? 0 : 1; }"
 _BAR_STAYS = _AS_BAR.replace("PLACE", "false").replace("SPOT", '["middle", "top"]').replace("ACTIVE", "true")
 _IN_FRONT = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn') && !w.caption.startsWith('Jinn mark')) { w.minimized = false; workspace.activeWindow = w; }"
+# A question for his permission lies over everything, wherever he is; afterwards the window goes back to where it was.
+_ASKS = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn') && !w.caption.startsWith('Jinn mark')) { w.minimized = false; w.keepAbove = true; if (w.desktops.length && !w.desktops.includes(workspace.currentDesktop)) w.desktops = [workspace.currentDesktop]; workspace.activeWindow = w; }"
+_ASKED = _OURS + """for (const w of mine) if (w.caption.startsWith('Jinn') && !w.caption.startsWith('Jinn mark')) { if (!w.caption.startsWith('Jinn bar')) w.keepAbove = false; if (DOWN) w.minimized = true; }
+if (BEHIND) { const other = workspace.stackingOrder.filter(w => w.normalWindow && !w.minimized && !w.skipTaskbar && !mine.includes(w)).pop(); if (other) workspace.activeWindow = other; }"""
 _AS_MARK = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn mark')) { w.keepAbove = true; w.skipTaskbar = true; w.skipSwitcher = true; w.frameGeometry = workspace.clientArea(KWin.ScreenArea, w); }"
 
 
@@ -136,6 +140,7 @@ class Page(QWebEnginePage):
 class Window(QWebEngineView):
     def __init__(self) -> None:
         super().__init__()
+        self.was: str | None = None  # where it lay before it had to ask him something
         self.settings_ = QSettings("Jinn", "Jinn")
         self.shape = ""
         self.web = None
@@ -272,6 +277,10 @@ class Window(QWebEngineView):
         elif what == "front":  # an alarm rings: in front of whatever he does, and never hidden by it
             if self.isMinimized() or not self.isVisible() or not self.isActiveWindow():
                 self.called()
+        elif what == "asks":
+            self.asks()
+        elif what == "asked":
+            self.asked()
         elif what == "paste":
             self.paste()
         elif what == "again":  # another way of drawing: start.py opens the window once more
@@ -360,6 +369,36 @@ class Window(QWebEngineView):
             self.show()
             QTimer.singleShot(150, lambda: kwin(_IN_FRONT))
         self.setFocus()
+
+    def asks(self) -> None:
+        """It needs his yes. On 30 Dec 2026 such a question lay hidden behind his browser, and he could not know of it."""
+        if self.was is None:
+            self.was = "down" if self.isMinimized() or not self.isVisible() else "" if self.isActiveWindow() else "behind"
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        kwin(_ASKS)
+        if WINDOWS:  # Windows lets no program take the keyboard by itself, but it lets it lie on top
+            import ctypes
+
+            ctypes.windll.user32.SetWindowPos(int(self.winId()), -1, 0, 0, 0, 0, 0x43)
+
+    def asked(self) -> None:
+        """He has answered: back to where it was, and what he had in front is in front again."""
+        was, self.was = self.was, None
+        if was is None:
+            return
+        if WINDOWS and self.shape == "full":
+            import ctypes
+
+            ctypes.windll.user32.SetWindowPos(int(self.winId()), -2, 0, 0, 0, 0, 0x13)
+            if was == "behind":
+                self.lower()
+        kwin(_ASKED.replace("DOWN", "true" if was == "down" else "false").replace("BEHIND", "true" if was else "false"))
+        if was == "down" and (WINDOWS or not self.isMinimized()):
+            self.showMinimized()
 
     def called(self) -> None:
         """Started again, or his key was pressed: come forward; and go away when it was there already."""
@@ -590,7 +629,7 @@ def main() -> int:
                         return
                 elif wish.get("what") == "come":
                     view.called()
-                elif wish.get("what") in ("front", "park", "clear", "veil"):
+                elif wish.get("what") in ("front", "park", "clear", "veil", "asks", "asked"):
                     view.obey(wish)
                 elif wish.get("what") == "act":
                     acts.show(wish)

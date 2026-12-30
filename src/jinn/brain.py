@@ -167,6 +167,10 @@ He spoke this message and a machine wrote it down
 - Words can be wrong but sound alike, in either language and also in the wrong alphabet: "treat a text file" is "create a text file", "trab" is "tab", "break" is "Brave", "touchbar" is "taskbar", "Deybops" is "DevOps", "দেন" is "then", "ফাইল ট্রেড করো" is "ফাইল ক্রিয়েট করো". "What's" at the start of a question is not WhatsApp. Say each odd word to yourself, think which word that sounds the same fits a laptop, his apps or the subject, and use that one silently.
 - Letters he spells out ("H R I D A") are the right spelling of a name.
 - Your answer is read aloud: two or three natural sentences with the most important thing first, no lists, addresses or signs."""
+_FIRST_UNDERSTAND = """
+- Understand first, then act. Before any tool: is it a whole wish, and what does it mean in this talk? “That”, “it”, “the other one”, “again” and “like before” mean what you two just spoke of; look there before you choose. If the sentence breaks off, if it could mean two things that would do something different on his computer, or if he seems to talk to somebody else or only thinks aloud, then call no tool at all: ask one short question, or answer in a few words. A question about something is no order to do it. Looking something up to understand him better is always fine."""
+_HALF = "\n- This sentence probably broke off in the middle: he paused and said no more. Do nothing on his computer with it unless it is clear all the same. Otherwise say in one short sentence what you understood, and ask how it goes on."
+_BOTH_EARS = {"power", "window_control", "close_front", "close_view", "browser_go", "browser_tab", "trash_file", "forget", "install_repair", "undo_repair", "own_setting", "use_keyboard", "use_mouse", "windows_inside"}
 _HERE = {
     "type": "function",
     "function": {
@@ -608,7 +612,7 @@ class Brain:
             print(f"Jinn: a line of Live was not kept: {exc}", flush=True)
 
     async def answer(
-        self, name: str, text: str, emit: Emit, ask: Ask, offline: bool = False, deep: bool = False, spoken: bool = False, local_model: str = "", other: str = "", bench: dict | None = None, prefer: str = ""
+        self, name: str, text: str, emit: Emit, ask: Ask, offline: bool = False, deep: bool = False, spoken: bool = False, local_model: str = "", other: str = "", bench: dict | None = None, prefer: str = "", half: bool = False
     ) -> None:
         """Answer one message, using tools as needed. Raises BrainError if no model can.
 
@@ -636,6 +640,8 @@ class Brain:
         offered = ["find_files", "read_file"] if in_a_file else tools_for(text) if may_need_tools else []
         foreign = bool(_FOREIGN.search(text))
         extra = await self._extra(text, session, spoken, other, online)
+        if half:
+            extra["half"] = True
         if bench:
             extra["bench"] = workbench.told(bench, for_online=online)
         if online and _PRIVATE & set(offered) and not SETTINGS["share"]:
@@ -696,7 +702,9 @@ class Brain:
         if quick is None and not bench and not demanded(text) and (known_way := REFLEX.match(text)) and known_way[0] in TOOLS:
             quick = commands.Quick(known_way[0], known_way[1], _READY.get(known_way[0], ("", "")))  # a brain has done exactly this before
             extra["reflex"] = True
-        if quick := quick or (commands.match(other, BROWSER.on_shorts) if spoken and other else None):  # one good ear is enough
+        if quick is None and spoken and other and (heard := commands.match(other, BROWSER.on_shorts)) and heard.tool not in _BOTH_EARS:
+            quick = heard  # one good ear is enough, but not for what ends or removes something
+        if quick:
             call = Call(quick.tool, quick.values)
             result = await self._use(call, session.files, emit, ask, language == "bn")
             used.append(call.name)
@@ -1301,7 +1309,7 @@ class Brain:
         if online:
             prompt = SYSTEM_PROMPT.format(
                 today=date.today().strftime("%A, %d %B %Y"), about=about_jinn(online=True), now=right_now(), memory=memory,
-                spoken=_SPOKEN if spoken else "", extra=more, language="natural spoken Bengali, in Bengali script, calling him আপনি" if language == "bn" else "English",
+                spoken=_SPOKEN + _FIRST_UNDERSTAND + (_HALF if extra.get("half") else "") if spoken else "", extra=more, language="natural spoken Bengali, in Bengali script, calling him আপনি" if language == "bn" else "English",
             )  # fmt: skip
         else:
             prompt = f"{LOCAL_PROMPT}\n{about_jinn(online=False)}{memory}{more}"

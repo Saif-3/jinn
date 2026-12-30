@@ -14,7 +14,7 @@
   const sheet = $("sheet");
   const session = crypto.randomUUID();
   const inWindow = new URLSearchParams(location.search).has("window"); // Jinn's own window, not a browser tab
-  const VERSION = "Beta 16";
+  const VERSION = "Beta 17";
 
   let run = null; // the reply in progress
   let talk = null; // hands-free voice mode
@@ -643,7 +643,7 @@
           setState("tool", allow ? "Working" : "Leaving it");
           if (!response?.ok) note("That question is no longer open.", true);
         };
-        const no = pill("sec", "Don’t", () => answer(false));
+        const no = pill("sec", "Don’t", () => performance.now() - opened > 400 && answer(false)); // it came up by itself: the Enter that he was just typing elsewhere is no answer
         const yes = pill("pri", "Allow", () => performance.now() - opened > 400 && answer(true)); // a stray double click is no yes
         const every = event.always && pill("ghost", "Always allow this", () => performance.now() - opened > 400 && answer(true, true));
         const card = h(".ask", { role: "alertdialog", "aria-label": event.title }, h("h3", null, event.title), event.detail && h("pre", { dir: "auto" }, event.detail), h(".two", null, no, yes), every && h(".every", null, every), talk && tip(event.always ? "Say “yes”, “no” or “always”." : "Say “yes” or “no”."));
@@ -2028,7 +2028,7 @@
     soon: [["Let me think.", "One moment.", "Let me see."], ["একটু ভাবছি।", "এক মুহূর্ত।", "দেখছি।"]],
     long: [["I am still working on it.", "Still on it, this takes a little."], ["এখনো কাজ করছি।", "একটু সময় লাগছে, থামিনি।"]],
   };
-  async function send(text, spoken = false, live = false) {
+  async function send(text, spoken = false, live = false, half = false) {
     const mine_ = spoken && !live ? pace : null;
     pace = null;
     // It must never look as if it had stopped: a word when the answer takes longer than a breath, one more when it takes long.
@@ -2078,7 +2078,7 @@
     const goes = chosen().online ? setTimeout(() => run === current && window.jinn.city?.online("out"), 350) : 0;
     const home = () => (clearTimeout(goes), window.jinn.city?.online(""));
     try {
-      const response = await post("/api/chat", { ...picture, text, session, model: chosen().id, spoken, here: inside.report(), bench: stage.now === "bench" && !small() ? window.jinn.bench?.about(text.length < 260 && ABOUT_IT.test(text)) : undefined }, current.abort.signal);
+      const response = await post("/api/chat", { ...picture, text, session, model: chosen().id, spoken, half, here: inside.report(), bench: stage.now === "bench" && !small() ? window.jinn.bench?.about(text.length < 260 && ABOUT_IT.test(text)) : undefined }, current.abort.signal);
       if (!response.ok) throw await failure(response);
       for await (const event of events(response)) {
         if (event.type === "delta" && !answer && goes) window.jinn.city?.online("in");
@@ -2760,7 +2760,7 @@
     const { said, melody } = turn;
     if (said && !turn.parts.length && orders.has(said)) return (turn.wait = frames(0.6));
     let seconds = melody === null ? 1.5 : melody > 0.8 ? 0.9 : melody > 0.45 ? 1.35 : 2.1; // shorter since 28 Dec 2026: "our conversation is slow"
-    if (said && DANGLING.test(said)) seconds = 3;
+    if (said && (DANGLING.test(said) || window.jinn.unfinished(said, awaiting))) seconds = 3;
     else if (said && (COMPLETE.test(said) || /[?？]$/.test(said))) {
       // In a long request a finished clause is often followed by another one.
       seconds = turn.parts.length ? 1.2 : (melody ?? 0) > 0.4 ? 0.65 : 1.1;
@@ -2910,11 +2910,26 @@
       return;
     } else learnPatience(false);
     if (!run && stops(heard) && (heard.length < 4 || heard[0] === "stop")) return rest(); // he only made sure that it is quiet
+    // Half a sentence is no order. It is kept, and what he says next is put behind it; only when nothing more comes does
+    // Jinn hear it as it is, and is told that it may be only half.
+    if (rest_ && performance.now() - rest_.at < 15000) text = `${rest_.text} ${text}`.trim();
+    clearTimeout(rest_?.timer), (rest_ = null);
     caption.hear(text);
     lastEnd = ended;
+    if (window.jinn.unfinished(text, awaiting)) {
+      const half = (rest_ = { text, at: performance.now() });
+      setState("listen", "Go on, I am listening");
+      half.timer = setTimeout(() => {
+        if (rest_ !== half || talk !== mine || run) return;
+        if (mine.turn) return void (half.timer = setTimeout(() => rest_ === half && !run && !mine.turn && talk === mine && ((rest_ = null), send(text, true, false, true)), 4000)); // he speaks again already
+        (rest_ = null), send(text, true, false, true);
+      }, 2200);
+      return;
+    }
     pace = { ended, heard: performance.now() };
     send(text, true);
   }
+  let rest_ = null; // what he has begun to say
 
   // ── Settings, one page at a time. Changes count at once. ──────────────
   const setting = async (name, value) => {
