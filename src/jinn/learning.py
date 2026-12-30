@@ -30,7 +30,9 @@ _PROTEST = re.compile(
     unicodedata.normalize(
         "NFC",
         r"(?i)\b(?:did ?n ?.?t|does ?n ?.?t|do ?n ?.?t|not|never|nothing(?:.?s)?) (?:work|refresh|play|open|happen\w*|change|do (?:it|that|anything)|see it|want to see|right|correct|what i)\b|\bi can ?.?t (?:see|hear|find)\b|\b(?:still|same) (?:the )?(?:same|playing|not|short|shot|video|thing)\b|\bwhy (?:same|is it still|did ?n.?t|not|the \w+ (?:just )?stops?)\b"
-        r"|\bi (?:already )?told you\b|\bi.?m not asking\b|\bwrong\b|\bsomething went wrong\b|\bno,? (?:it|that|this|you|the)\b|\bi don.?t want\b|হয়নি|হয় নাই|হয়নাই|হচ্ছে না|কাজ করে(?:নি|\s?না)|ভুল|দেখতে পাচ্ছি না|শুনতে পাচ্ছি না|বলছি না|বলিনি|এটা না|এইটা না|আগেই (?:তো )?বল",
+        r"|\bi (?:already )?told you\b|\bi.?m not asking\b|\bwrong\b|\bsomething went wrong\b|\bno,? (?:it|that|this|you|the)\b|\bi don.?t want\b|হয়নি|হয় নাই|হয়নাই|হচ্ছে না|কাজ করে(?:নি|\s?না)|ভুল|দেখতে পাচ্ছি না|শুনতে পাচ্ছি না|বলছি না|বলিনি|এটা না|এইটা না|আগেই (?:তো )?বল"
+        r"|(?:শুধু|খালি) .{2,70}(?:ফেলেছ|ফেলছ|ফেলস|করেছ|করছ|রেখেছ)|কেন (?:\S+ ){0,3}(?:কর(?:েছ|ছ|ল|স)|চাল|সরা|বন্ধ)|\S+তে (?:বলছি|বলেছি|বলসি)(?: কি| নাকি)?\s*\?|(?:তোমাকে|তোমায়|আমি) (?:তোমাকে )?কি (?!কর).{0,24}তে (?:বলছি|বলেছি|বলসি)\s*\??$|বলি ?(?:নি|নাই)|বার ?বার (?:বল|একই)|(?:এভাবে|এইভাবে|ওভাবে|এমন|ওরকম|এরকম) না(?![\u0980-\u09ff])|ঠিক (?:হয়নি|হয় নাই|নাই|নেই)|(?:পাশাপাশি|সামনে|ঠিকমতো) (?:নাই|নেই|আসেনি|আসে নাই)"
+        r"|\b(?:hoy ?ni|hoy ?nai|hoi ?nai|hocche na|hoitese na|hosse na|kaj (?:kore|korche|kortese|kortase) na|vul|bhul|bolsi na|bolchi na|boli ?(?:ni|nai)|eivabe na|evabe na|emon na|thik (?:hoyni|hoy nai|nai)|bar bar (?:bol\w*|eki))\b|\bwhy did you\b|\bi did ?n.?t (?:ask|tell|say)\b|\bnot what i\b|\byou only (?:moved|did|opened|put)\b",
     )
 )
 _PRAISE = re.compile(unicodedata.normalize("NFC", r"(?i)\byou did (?:it )?(?:right|well|good|great)\b|\b(?:good|great|nice|perfect|excellent|well done|awesome|love it|i like it)\b(?! idea to)|ভালো হয়েছে|দারুণ|সুন্দর হয়েছে|ঠিক (?:হয়েছে|করেছ)|সাবাস|শাবাশ"))

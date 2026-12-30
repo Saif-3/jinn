@@ -144,6 +144,7 @@ async def think(deeds: Deeds = DEEDS) -> str:
     row, brains = open_[0], verify.brains()
     if not brains:
         return "no brain online"
+    brains = (brains * 2)[:2]  # one alone is asked twice, each time without knowing what it said before
     tools = "\n".join(f"- {t.name}({', '.join(t.params)}): {t.description[:150]}" for t in TOOLS.values())
     ask = (
         "Jinn is an assistant on a man's own computer. It works only through these tools:\n" + tools

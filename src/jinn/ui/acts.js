@@ -498,6 +498,26 @@
       const x = /left/.test(to) ? -62 : /right/.test(to) ? 62 : 0, y = /top|bar/.test(to) ? -50 : /^(left|right)$/.test(to) ? -8 : 44, w = /dot/.test(to) ? mix(54, 13, c) : 54;
       g.box(mix(0, x, c) - w / 2, mix(-50, y, c) - 6.5, w, 13, 6.5, { fill: SNOW, stroke: SNOW, inside: 0.75, wide: 2 }), g.glow(mix(0, x, c), mix(-50, y, c), 34, ICE, 0.6);
     },
+    arrange_windows(g, t, e, k) { // windows that lie about fly each into its own part of the screen, and a rule measures them
+      const names = String(k.windows || "").split(";").filter((n) => n.trim()).length, n = clamp((names || +k.how_many || 3) / 6) * 6 | 0 || 3, some = max(2, min(6, n)), rows = /rows/.test(k.layout || ""), grid = some > 3 || /grid/.test(k.layout || "");
+      const c = e ? 1 : span((t % 2.4) / 2.4, 0.08, 0.78), across = rows ? 1 : grid ? Math.ceil(Math.sqrt(some)) : some, down = Math.ceil(some / across);
+      g.box(-94, -66, 188, 132, 9, { stroke: MIST, alpha: 0.4, wide: 1.4 });
+      for (let i = 0; i < some; i++) {
+        const own = back(span(c, i * 0.09, 0.5 + i * 0.09)), row = floor(i / across), here = min(across, some - row * across), w = 176 / here - 6, h = 122 / down - 6;
+        const x = mix(-46 + rnd(i) * 40, -88 + (i % across) * (176 / here) + 3, own), y = mix(-40 + rnd(i + 9) * 34, -61 + row * (122 / down) + 3, own);
+        windowed(g, x, y, mix(64, w, own), mix(48, h, own), [ICE, SNOW, LILAC, MINT, SUN, SKY][i], 0.55 + 0.45 * own, 0.16);
+      }
+      const s = span(c, 0.72, 1), mark = 1 - span(c, 0.94, 1) * (e ? 0 : 1);
+      for (let i = 1; i < across; i++) g.line([[-88 + (i * 176) / across, 74], [-88 + (i * 176) / across, 74 + 8 * s]], SUN, 2, s * mark);
+      g.line([[-88, 78], [mix(-88, 88, s), 78]], SUN, 2.2, s * mark);
+    },
+    where_windows(g, t, e) { // a rule runs over the screen and finds where each window begins and ends
+      const c = e ? 1 : 0.5 - 0.5 * cos(t * 1.9), x = mix(-88, 88, c);
+      g.box(-94, -62, 188, 124, 9, { stroke: MIST, alpha: 0.4, wide: 1.4 });
+      windowed(g, -86, -54, 80, 108, ICE, 0.45 + 0.55 * clamp(1 - abs(x + 46) / 60), 0.16), windowed(g, 2, -54, 84, 64, SNOW, 0.45 + 0.55 * clamp(1 - abs(x - 44) / 60), 0.16);
+      g.line([[x, -62], [x, 62]], SUN, 2.4, 0.9), g.glow(x, 0, 30, SUN, 0.35);
+      for (const at of [-86, -6, 2, 86]) g.line([[at, 68], [at, abs(at - x) < 14 ? 82 : 75]], SUN, 2, 0.85);
+    },
     windows_inside(g, t, e, k) { // three panes change their places, and never lie over each other
       const c = e ? 1 : smooth(span((t % 2) / 2, 0.15, 0.7)), how = String(k.do || "");
       g.box(-92, -66, 184, 132, 9, { stroke: MIST, alpha: 0.35, wide: 1.4 });

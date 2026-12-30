@@ -33,7 +33,7 @@ DAYS = 45
 # Tools that reach the same end: when one of them worked after another had failed, the thing is done.
 _SAME_END = [
     {"click_on_screen", "use_mouse", "use_shortcut", "use_keyboard", "work_on_screen", "click_on_page", "type_on_page", "search_here", "browser_tab", "browser_go", "send_message"},
-    {"open_app", "open_file", "open_folder", "open_website", "window_control", "search_in_browser", "visit", "run_command", "run_in_terminal", "windows_inside"},
+    {"open_app", "open_file", "open_folder", "open_website", "window_control", "search_in_browser", "visit", "run_command", "run_in_terminal", "windows_inside", "arrange_windows"},
     {"write_file", "edit_file", "make_page", "change_page", "write_program", "change_program", "python_task", "run_code", "run_command", "run_in_terminal", "code_project", "create_folder"},
     {"web_search", "read_page", "research", "search_in_browser", "open_website", "weather", "download_file"},
     {"find_files", "list_folder", "where_is", "read_file", "recall", "search_memory"},

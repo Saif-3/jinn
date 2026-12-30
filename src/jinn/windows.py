@@ -40,6 +40,28 @@ _DO = {
 }
 
 
+# Several at once, each exactly where it is to stand. A quick tile or a maximised state would hold on to the old place, so
+# both are taken off first; the first of the list lies on top and has the keyboard afterwards.
+_LAY = """
+const all = workspace.windowList();
+const some = WANT.map(p => [all.find(w => String(w.internalId) === p[0]), p]).filter(p => p[0]).reverse();
+for (const [w, p] of some) {
+  w.minimized = false;
+  if (w.fullScreen) w.fullScreen = false;
+  if (w.desktops.length && !w.desktops.includes(workspace.currentDesktop)) w.desktops = [workspace.currentDesktop];
+  if (w.tile) w.tile = null;
+  w.setMaximize(false, false);
+  w.frameGeometry = { x: Math.round(p[1]), y: Math.round(p[2]), width: Math.round(p[1] + p[3]) - Math.round(p[1]), height: Math.round(p[2] + p[4]) - Math.round(p[2]) };
+  if (workspace.raiseWindow) workspace.raiseWindow(w);
+  workspace.activeWindow = w;
+}
+"""
+_AREA = """
+const front = workspace.activeWindow, at = front && front.normalWindow ? front.output : workspace.activeScreen;
+const room = workspace.clientArea(KWin.MaximizeArea, at, workspace.currentDesktop), list = [room.x, room.y, room.width, room.height];
+"""
+
+
 @dataclass
 class Window:
     id: str
@@ -136,6 +158,15 @@ class Desktop:
         found = json.loads(await self._run("const list = workspace.stackingOrder.filter(w => w.caption.startsWith('Jinn bar')).map(w => [w.frameGeometry.x, w.frameGeometry.y]);"))
         return tuple(found[-1]) if found else None
 
+    async def area(self) -> tuple[float, float, float, float]:
+        """The free part of the screen he works on: without the taskbar and other panels."""
+        x, y, w, h = json.loads(await self._run(_AREA))
+        return x, y, max(1.0, w), max(1.0, h)
+
+    async def lay(self, places: list[tuple[str, float, float, float, float]]) -> None:
+        """Each window to its own place, all in one step. Where they really stand must be read afterwards."""
+        await self._run(f"const WANT = {json.dumps([list(p) for p in places])};\n{_LAY}")
+
     async def pointer(self) -> tuple[float, float]:
         x, y = json.loads(await self._run("const list = [workspace.cursorPos.x, workspace.cursorPos.y];"))
         return x, y
@@ -229,6 +260,16 @@ class WindowsDesktop(Desktop):
         from .system import win_desk
 
         return await asyncio.to_thread(win_desk.place_of, "Jinn bar")
+
+    async def area(self) -> tuple[float, float, float, float]:
+        from .system import win_desk
+
+        return await asyncio.to_thread(win_desk.area)
+
+    async def lay(self, places: list[tuple[str, float, float, float, float]]) -> None:
+        from .system import win_desk
+
+        await asyncio.to_thread(win_desk.lay, places)
 
     async def pointer(self) -> tuple[float, float]:
         from .system import win_desk

@@ -77,7 +77,11 @@ def where_he_is() -> str:
         )
     from . import onscreen
 
+    from . import arrange
+
     lies = lying() or "nothing special, only you"
+    if inside := arrange.inside_now():
+        lies += f". Where they stand, measured: {arrange.tell(inside, False).rstrip('.')}"
     names = onscreen.STATE["buttons"]
     return (
         f"\n\nYou are INSIDE now: your own window fills his screen, and he works in it. Open in it: {lies}. What he says about a window, folder, page or button means those, not other programs. "
@@ -90,6 +94,8 @@ def right_now() -> str:
     parts = [time.strftime("it is %I:%M %p")]
     if _now["programs"]:
         parts.append("open programs: " + ", ".join(_now["programs"]) + (f" ({_now['front']} is in front)" if _now["front"] else ""))
+    if _now.get("places"):
+        parts.append(f"where the windows of his desktop stand, measured: {_now['places'].rstrip('.')}")
     if BROWSER._tab and BROWSER.page.url:
         parts.append(f"your browser window shows “{BROWSER.page.title[:90]}” ({BROWSER.page.site})")
     if _now["playing"]:
@@ -107,6 +113,9 @@ async def look_around(oldest: float = 4) -> None:
         windows = await DESKTOP.windows()
         _now["programs"] = sorted({w.program for w in windows})
         _now["front"] = next((w.program for w in windows if w.front), "")
+        from . import arrange
+
+        _now["places"] = arrange.tell(await arrange.stands(), False) if windows else ""
 
     async def sounds() -> None:
         _now["devices"] = await media.devices()

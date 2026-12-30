@@ -157,6 +157,20 @@ def install() -> int:
     return 0
 
 
+def _learn_on() -> None:
+    """After the window is shut: a small process of its own reads and practises on, until Jinn is opened again or the computer goes off."""
+    from .settings import SETTINGS
+
+    if not SETTINGS["learn_closed"] or os.environ.get("JINN_STUDY", "on") == "off" or os.environ.get("JINN_NO_BROWSER"):
+        return
+    try:
+        log = open(place.DATA / "learning.log", "w", encoding="utf-8", errors="replace")  # noqa: SIM115
+        more = machine.NO_WINDOW if place.WINDOWS else {"start_new_session": True}
+        subprocess.Popen([sys.executable, "-m", "jinn.study", "--closed"], env=_environment(), stdin=subprocess.DEVNULL, stdout=log, stderr=log, **more)
+    except OSError:
+        pass
+
+
 def main() -> int:
     if "--install" in sys.argv:
         return install()
@@ -207,6 +221,7 @@ def main() -> int:
         server.end()
         if ollama:
             ollama.terminate()
+        _learn_on()
     return 0
 
 

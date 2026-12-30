@@ -150,7 +150,7 @@ def _save(record: dict) -> None:
 def growth() -> dict[str, Any]:
     """What it has really learned. The glass around the Orb fills with this number."""
     NOTES.load()
-    from . import school
+    from . import rehearse, school
 
     record, fields = _record(), {}
     for note in NOTES.notes:
@@ -161,7 +161,7 @@ def growth() -> dict[str, Any]:
     return {
         "notes": len(NOTES.notes), "links": sum(len(note.get("links", [])) for note in NOTES.notes), "nodes": [n.get("field", "other") for n in newest], "pairs": pairs, "times": [n.get("time", 0) // 60 for n in newest], "goal": GOAL, "level": min(1.0, len(NOTES.notes) / GOAL), "fields": fields, "answers": record["answers"], "dropped": record["dropped"],
         "exams": record["exams"][-12:], "studying": _busy[0], "waits": waits(), "latest": [n["text"][:110] for n in NOTES.notes[-3:]][::-1],
-        "today": today(), "school": school.shown(set()), "voices": sum(1 for _ in VOICES.glob("*.wav")) if VOICES.is_dir() else 0,
+        "today": today(), "his": rehearse.shown(), "school": school.shown(set()), "voices": sum(1 for _ in VOICES.glob("*.wav")) if VOICES.is_dir() else 0,
     }  # fmt: skip
 
 
@@ -205,6 +205,11 @@ def report(days: int = 14) -> dict[str, Any]:
     for kind, what in (("exams", "Choosing the right tool"), ("agents", "Building a small agent")):
         for exam in told.get(kind, []):
             day(exam["time"])["exams"].append({"who": school.NAMES.get(exam["who"], exam["who"]), "what": what, "right": exam["right"], "of": exam["of"], "time": exam["time"]})
+    from . import rehearse
+
+    his = rehearse.shown()
+    for exam in his["exams"]:
+        day(exam["time"])["exams"].append({"who": "Jinn", "what": "Your own wishes, without a large brain", "right": exam["right"], "of": exam["of"], "time": exam["time"]})
     kept = sorted(book.items(), reverse=True)[:days]
     for _, one in kept:
         one["lessons"] = one["lessons"][-60:][::-1]
@@ -510,9 +515,13 @@ def _next_source(record: dict) -> tuple[str, str, int] | None:
     return None
 
 
+def _where(wish: dict) -> str:
+    return f"{'wikipedia' if wish.get('where') == 'wikipedia' else 'github'}:{wish['query']}"
+
+
 def _on_github(record: dict) -> tuple[str, str, int] | None:
     """The next thing to look for by itself: first the list, then what it once wished to know."""
-    wishes = [(f, f"github:{q}") for f, queries in FIND.items() for q in queries] + [(w["field"], f"github:{w['query']}") for w in record.get("wishes", [])]
+    wishes = [(f, f"github:{q}") for f, queries in FIND.items() for q in queries] + [(w["field"], _where(w)) for w in record.get("wishes", [])]
     return next(((f, s, record["read"].get(s, 0)) for f, s in wishes if record["read"].get(s, 0) >= 0), None)
 
 
@@ -524,6 +533,47 @@ async def _wish(record: dict) -> None:
     query = re.sub(r"[^A-Za-z0-9 +#.-]", "", said.splitlines()[0] if said else "").strip().lower()[:60]
     if query and query not in seen:
         record.setdefault("wishes", []).append({"field": field, "query": query})
+
+
+async def _his_wish(record: dict) -> None:
+    """What to read next comes from what he did and asked in the last days, not from a list of school subjects."""
+    from . import rehearse
+
+    lately = rehearse.interests()
+    if not SETTINGS["share"] or len(lately) < 5:
+        return await _wish(record)
+    seen = [w["query"] for w in record.get("wishes", [])][-30:]
+    said = await think(
+        "An assistant on a man's own computer wants to become better at what HE does. In the last days he asked:\n" + "\n".join(f"- {x}" for x in lately)
+        + f"\n\nName three subjects whose study would help with exactly this: a program he uses, its shortcuts and settings, a technique, his field. Not one of these: {', '.join(seen) or 'none'}. "
+        'Answer only with JSON: [{"where": "wikipedia" or "github", "query": "the title of the article, or a GitHub search of 2 to 4 words"}]', 200, as_json=True)  # fmt: skip
+    try:
+        made = json.loads(said[said.index("[") : said.rindex("]") + 1])
+    except ValueError:
+        return
+    for one in made[:3] if isinstance(made, list) else []:
+        query = re.sub(r"[^A-Za-z0-9 ()+#.'-]", "", str(one.get("query", "")) if isinstance(one, dict) else "").strip()[:60]
+        if len(query) > 2 and query.lower() not in (s.lower() for s in seen):
+            record.setdefault("wishes", []).append({"field": "his", "query": query, "where": "wikipedia" if one.get("where") == "wikipedia" else "github"})
+
+
+async def _for_him(record: dict) -> str:
+    """The steps that make his next day better. Three of four belong to them as long as there is something to do."""
+    from . import insight, rehearse
+
+    if rehearse.due():
+        _busy[0] = "an exam with your own wishes"
+        if told := await rehearse.exam():
+            return f"exam with his wishes: {told['right']} of {told['of']} understood without a large brain"
+    if await asyncio.to_thread(insight.waiting):
+        _busy[0] = "what went wrong for you"
+        return f"thought over a mistake: {await insight.think()}"
+    if SETTINGS["share"]:
+        _busy[0] = "your own wishes, said in other ways"
+        said = await rehearse.step()
+        if said not in ("nothing to rehearse", "no brain online"):
+            return f"his wishes: {said}"
+    return ""
 
 
 async def lesson(record: dict) -> str:
@@ -581,6 +631,8 @@ async def reading(record: dict) -> str:
     token = _ONLINE.set(True)
     idle = gemini.IDLE.set(True)
     try:
+        if steps % 4 and (said := await _for_him(record)):
+            return said
         if steps % 9 == 4:
             _busy[0] = "questions for you to judge"
             return f"judge: {await judge.step(Learning(), light=True)}"
@@ -618,11 +670,16 @@ async def reading(record: dict) -> str:
 
             _busy[0] = "its own tasks of the last days"
             return f"examples out of its own work: {await asyncio.to_thread(DEEDS.write_examples)}"
-        found = _on_github(record) if steps % 3 == 0 else _next_source(record)
+        mine = [w for w in record.get("wishes", []) if w["field"] == "his" and record["read"].get(_where(w), 0) >= 0]
+        if not mine and steps % 2 == 0:
+            _busy[0] = "what to read next"
+            await _his_wish(record)
+            mine = [w for w in record.get("wishes", []) if w["field"] == "his" and record["read"].get(_where(w), 0) >= 0]
+        found = ("his", _where(mine[0]), record["read"].get(_where(mine[0]), 0)) if mine else _on_github(record) if steps % 3 == 0 else _next_source(record)
         if found is None and (found := _on_github(record)) is None:
             _busy[0] = "what to read next"
-            await _wish(record)
-            return "chose a new subject"
+            await _his_wish(record)
+            return "chose a new subject out of what you do"
         field, source, at = found
         _busy[0] = "a new page"
         try:
@@ -683,9 +740,9 @@ async def _unless_he_comes(step: Any, quiet: bool) -> str:
             raise _HeIsHere
 
 
-async def run(minutes: float = 1e9, quiet: bool = True, tell: Any = None) -> None:
+async def run(minutes: float = 1e9, quiet: bool = True, tell: Any = None, light: bool = False) -> None:
     """Study until the time is over. The laptop's own model works only when Saif is away, on mains and when
-    it is cool. Reading with the online brain goes on beside his work."""
+    it is cool. Reading with the online brain goes on beside his work. light: only that, for the time when Jinn is closed."""
     from . import brain
 
     FOLDER.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -704,7 +761,10 @@ async def run(minutes: float = 1e9, quiet: bool = True, tell: Any = None) -> Non
             if not quiet and _jinn_runs():
                 break  # Saif has opened Jinn: it goes on by itself there, and steps aside when he talks
             away = time.monotonic() - LAST_USED[0]
-            here = on_mains() and heat() <= HOTTEST and not (quiet and away < QUIET) and await _room()
+            if light and not (on_mains() and SETTINGS["learn_closed"] and heat() < 84):
+                await asyncio.sleep(60)
+                continue
+            here = not light and on_mains() and heat() <= HOTTEST and not (quiet and away < QUIET) and await _room()
             if not here and not (brain.nvidia_key() and (away > QUIET_ONLINE or not quiet) and brain.free_memory() > 1.3):
                 _busy[0] = ""
                 await asyncio.sleep(12 if quiet else 8)
@@ -720,7 +780,10 @@ async def run(minutes: float = 1e9, quiet: bool = True, tell: Any = None) -> Non
                 else:
                     turn += 1
                     # When both ways are open they take turns: reading online costs the laptop nothing.
-                    said = await _unless_he_comes(lesson(record) if here and (turn % 3 == 0 or not brain.nvidia_key()) else reading(record), quiet)
+                    local = here and (turn % 3 == 0 or not brain.nvidia_key())
+                    # A step with an online brain costs this computer nothing, so it is finished also when he comes back: until
+                    # 30 Dec 2026 every word of his threw away two minutes of work, and on a busy evening nothing was learned at all.
+                    said = await _unless_he_comes(lesson(record), quiet) if local else await reading(record)
             except _HeIsHere:
                 _busy[0] = ""
                 continue
@@ -732,7 +795,7 @@ async def run(minutes: float = 1e9, quiet: bool = True, tell: Any = None) -> Non
             if tell:
                 tell(said)
             _busy[0] = ""
-            await asyncio.sleep(max(4, (heat() - 62) * 3))  # a pause to cool down
+            await asyncio.sleep(max(4, (heat() - 62) * 3) if here else 8 if light else 4)  # a pause to cool down, after work of this computer's own
         _busy[0] = ""
 
 
@@ -751,10 +814,30 @@ async def _safely() -> None:
         print(f"Jinn study: {type(exc).__name__}: {exc}", flush=True)
 
 
+def _closed() -> None:
+    """Jinn's window is shut, and it learns on: small, slow, only on mains, only with the brains on the internet."""
+    from . import start as starter
+
+    if hasattr(os, "nice"):
+        os.nice(15)
+    time.sleep(6)
+    if _jinn_runs():  # it was only opened anew
+        return
+    ollama = starter._ollama()  # for the small model that finds the meaning of a sentence
+    try:
+        asyncio.run(run(quiet=False, light=True, tell=lambda said: print(time.strftime("%d %H:%M:%S"), said, flush=True)))
+    finally:
+        if ollama and not _jinn_runs():  # Jinn, just opened again, uses it now
+            ollama.terminate()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Let Jinn study now")
     parser.add_argument("--minutes", type=float, default=60)
+    parser.add_argument("--closed", action="store_true", help="only with the online brains, until Jinn is opened again")
     given = parser.parse_args()
+    if given.closed:
+        return _closed()
     asyncio.run(run(given.minutes, quiet=False, tell=lambda said: print(time.strftime("%H:%M:%S"), said, flush=True)))
     print(json.dumps(growth(), ensure_ascii=False, indent=1))
 

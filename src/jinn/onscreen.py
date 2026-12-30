@@ -34,10 +34,10 @@ def told(what: object) -> None:
     """What the page of Jinn's window reports whenever something in it opens or closes."""
     given = what if isinstance(what, dict) else {}
     text = lambda one, key, most=160: one[key][:most] if isinstance(one.get(key), str) else ""  # noqa: E731
-    things = [{"kind": text(o, "kind", 20), "name": text(o, "name"), "place": text(o, "place", 400), "url": text(o, "url", 400)} for o in ({"kind": o} if isinstance(o, str) else o for o in given.get("open", [])[:12]) if isinstance(o, dict)] if isinstance(given.get("open"), list) else []
-    docked = [{"kind": text(k, "kind", 20), "name": text(k, "name", 80)} for k in ({"name": k} if isinstance(k, str) else k for k in given["kept"][:12]) if isinstance(k, dict)] if isinstance(given.get("kept"), list) else []
+    things = [{"kind": text(o, "kind", 20), "key": text(o, "key", 20) or text(o, "kind", 20), "name": text(o, "name"), "place": text(o, "place", 400), "url": text(o, "url", 400)} for o in ({"kind": o} if isinstance(o, str) else o for o in given.get("open", [])[:12]) if isinstance(o, dict)] if isinstance(given.get("open"), list) else []
+    docked = [{"kind": text(k, "kind", 20), "key": text(k, "key", 20) or text(k, "kind", 20), "id": text(k, "id", 24), "place": text(k, "place", 400), "name": text(k, "name", 80)} for k in ({"name": k} if isinstance(k, str) else k for k in given["kept"][:12]) if isinstance(k, dict)] if isinstance(given.get("kept"), list) else []
     STATE.update(at=time.monotonic(), open=[t for t in things if t["kind"]], kept=[d["name"] for d in docked], docked=docked, hidden=given.get("hidden") is True, over=given.get("over") is True,
-                 windows=[{"kind": text(w, "kind", 20), **{k: float(w[k]) if isinstance(w.get(k), (int, float)) else 0.0 for k in "xywh"}} for w in (given["windows"] if isinstance(given.get("windows"), list) else [])[:12] if isinstance(w, dict)])  # fmt: skip
+                 windows=[{"kind": text(w, "kind", 20), "key": text(w, "key", 20) or text(w, "kind", 20), **{k: float(w[k]) if isinstance(w.get(k), (int, float)) else 0.0 for k in "xywh"}} for w in (given["windows"] if isinstance(given.get("windows"), list) else [])[:12] if isinstance(w, dict)])  # fmt: skip
     if isinstance(given.get("buttons"), list):
         STATE["buttons"] = [b[:32] for b in given["buttons"] if isinstance(b, str)][:46]
     if isinstance(given.get("words"), str):
@@ -60,7 +60,7 @@ def _wanted(show: dict) -> tuple[str, str, bool] | None:
     if isinstance(look := show.get("look"), dict):
         return "file", "/".join(x for x in (look.get("folder", ""), look.get("name", "")) if x), True
     if "folder" in show and isinstance(show["folder"], str):
-        return "folder", "", True
+        return "folder", show["folder"], True
     if show.get("gallery"):
         return "pictures", "", True
     if show.get("shut"):
@@ -73,7 +73,7 @@ def _wanted(show: dict) -> tuple[str, str, bool] | None:
 
 
 def lies_open(kind: str, place: str = "") -> bool:
-    return any(o["kind"] == kind and (not place or o["place"] == place) for o in STATE["open"]) if kind else bool([o for o in STATE["open"] if o["kind"] != "talk"])
+    return any(kind in (o["kind"], o.get("key")) and (not place or o["place"] == place) for o in STATE["open"]) if kind else bool([o for o in STATE["open"] if o["kind"] != "talk"])
 
 
 async def _jinn_in_front() -> bool:
@@ -114,6 +114,15 @@ async def seen(show: dict, longest: float = 3.2) -> str:
                 return "" if await _jinn_in_front() else "It is done inside your window, but another window of his desktop lies over yours"
             await asyncio.sleep(0.08)
         return "It was asked for, but the windows do not stand like that"
+    if layout := show.get("layout"):
+        from . import arrange
+
+        began, first = time.monotonic(), STATE["at"]
+        while time.monotonic() - began < 6.5:  # some of them are only being opened
+            if STATE["at"] > first and arrange.stand(layout):
+                return "" if await _jinn_in_front() else "They stand like that inside your window, but another window of his desktop lies over yours"
+            await asyncio.sleep(0.08)
+        return "It was asked for, but measured inside your window they do not stand like that. They stand now: " + arrange.tell(arrange.inside_now(), False)
     if (want := _wanted(show)) is None:
         return ""
     kind, place, open_ = want
@@ -164,7 +173,7 @@ async def _desktop() -> tuple[str, str, list[str], bool]:
     except (ToolError, asyncio.TimeoutError):
         return "", "", [], True
     front = next((w for w in windows if w.front and not (w.app == "jinn" and w.small)), None)
-    others = [f"{w.program}: {w.title[:70]} ({w.w:.0f} × {w.h:.0f})" for w in reversed(windows) if w.app != "jinn" and w is not front and not w.small]
+    others = [f"{w.program}: {w.title[:70]}" for w in reversed(windows) if w.app != "jinn" and w is not front and not w.small]
     if front is None or front.app == "jinn":
         return "", "", others, front is not None or INSIDE["small"] is False
     return front.program, front.title[:90], others, False
@@ -210,14 +219,29 @@ async def what_is_on_screen(files: Files) -> Result:
         lines.append(f"Put down at the bottom left: {', '.join(what['kept'])}.")
     if what["others"]:
         lines.append("Other windows that are open, not in front: " + "; ".join(what["others"]) + ".")
+    if places := await _places():
+        lines.append(places)
     text = "Checked this moment. " + "\n".join(lines) + "\nIf what he looks for is not among these, it is NOT open: say so, open it once more, and claim it only when the answer of that tool says that it was checked on the screen."
     return Result(text, None, "Looked at what is open", [say(what, False)], show={})
 
 
+async def _places() -> str:
+    """Where each window stands, measured."""
+    from . import arrange
+
+    if os.environ.get("JINN_BLIND"):
+        return ""
+    try:
+        inside = arrange.inside_now() if INSIDE["small"] is False else []
+        return "Where they stand, measured: " + (arrange.tell(inside, False) if inside else arrange.tell(await asyncio.wait_for(arrange.stands(), 2.5), False))
+    except (ToolError, asyncio.TimeoutError):
+        return ""
+
+
 async def truth() -> str:
-    """The same in one line, for whoever looks at the picture: the names of programs are known and need not be guessed."""
+    """The same in one line, for whoever looks at the picture: names and places are known and need not be guessed."""
     what = await now()
-    return " ".join([say(what, False), *(["Other open windows: " + "; ".join(what["others"]) + "."] if what["others"] else [])])
+    return " ".join([say(what, False), *(["Other open windows: " + "; ".join(what["others"]) + "."] if what["others"] else []), *([places] if (places := await _places()) else [])])
 
 
 # What stands on Jinn's own window, so that it never again takes its own numbers for a program of his (29 Dec 2026:
@@ -318,7 +342,7 @@ async def close_view(files: Files, what: str = "") -> Result:
     one = next((t for t in things if said and (said in f"{t['name']} {_title(t)}".casefold() or t["kind"] in said)), None) or (next((t for t in things if _made(t) or t["kind"] == "web"), None) if page else None if said and not re.fullmatch(_nfc(r"(?:the |this |that |it|current(?:ly)?|open|window|thing|one|top|front|\s|এটা|ওটা)*"), said) else things[0])
     if one is None:
         raise ToolError(f"“{what}” is not open inside your window. Open now: {', '.join(_name(t) for t in things)}")
-    return Result(f"Closed {_name(one)}.", title="Closed", items=[_title(one) or one["name"]], show={"shut": one["kind"]})
+    return Result(f"Closed {_name(one)}.", title="Closed", items=[_title(one) or one["name"]], show={"shut": one.get("key") or one["kind"]})
 
 
 def press_button(files: Files, name: str) -> Result:

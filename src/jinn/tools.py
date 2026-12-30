@@ -937,7 +937,17 @@ async def _powershell(command: str, folder: Path, seconds: float):
     yield "end", process.returncode, after if after.is_dir() else folder
 
 
+_EAR = re.compile(r"(?i)\b(?:arecord|parecord|parec|pw-record|pw-cat\s+(?:-r|--record)|rec|sox\s+(?:-t\s+\w+\s+)?-d|ffmpeg\b.*-f\s+(?:alsa|pulse|dshow|avfoundation))\b")
+
+
+def no_ear(files: Files, command: str) -> None:
+    """At “can you hear me?” a brain ran arecord eight times in his terminal (30 Dec 2026). Jinn's ear is the page, not a command."""
+    if _EAR.search(command) and not re.search(unicodedata.normalize("NFC", r"(?i)record|রেকর্ড|rekord"), files.asked):
+        raise ToolError("That would record with his microphone, and he did not ask for a recording. Nothing has to be tried: his words have just reached you, so you hear him. Say that")
+
+
 async def run_command(files: Files, command: str) -> Result:
+    no_ear(files, command)
     output, code = "", 0
     async for event in shell(command, files.home):
         if event[0] == "out":

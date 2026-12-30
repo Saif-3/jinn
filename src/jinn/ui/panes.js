@@ -23,8 +23,9 @@
     scribe: ["scribe", 0.72, (a) => { const w = Math.min(a.w, Math.max(400, Math.min(580, a.w * 0.32))), high = Math.min(a.h, Math.max(320, Math.min(520, a.h * 0.62))); return { x: a.x + a.w - w, y: a.y + a.h - high, w, h: high }; }], // small, and out of the middle
     terminal: ["terminal", 0.85, (a) => { const w = Math.min(a.w, Math.max(420, Math.min(760, a.w * 0.42))); return { x: a.x + a.w - w, y: a.y, w, h: a.h }; }],
   };
+  for (let n = 2; n <= 4; n++) (KINDS[`folder${n}`] = [`shelf${n}`, ...KINDS.folder.slice(1)]), (KINDS[`file${n}`] = [`lens${n}`, ...KINDS.file.slice(1)]); // several folders and files can stand side by side
   const mid = (a, most, tall = 1) => { const w = Math.min(a.w, most), high = a.h * tall; return { x: a.x + (a.w - w) / 2, y: a.y + (a.h - high) / 2, w, h: high }; };
-  const file = () => (document.querySelector("#lens iframe") ? 1420 : 980);
+  const file = () => (document.querySelector(".lens iframe") ? 1420 : 980);
   const over = (a, b, slack = 2) => a.x + a.w > b.x + slack && b.x + b.w > a.x + slack && a.y + a.h > b.y + slack && b.y + b.h > a.y + slack;
   const clamp = (v, low, high) => Math.max(low, Math.min(Math.max(low, high), v));
 
@@ -40,8 +41,9 @@
       groups.forEach((g, c) => cut(room.y, room.h, g.map(() => 1)).forEach(([y, h], k) => (out[g[k].i] = { x: wide[c][0], y, w: wide[c][1], h })));
       return out;
     };
-    const ways = { 1: [[1]], 2: [[1, 1], [2]], 3: [[1, 2], [1, 1, 1], [3]], 4: [[2, 2], [1, 1, 2]], 5: [[1, 2, 2], [2, 3]], 6: [[2, 2, 2], [3, 3]] }[n] || [];
+    const ways = { 1: [[1]], 2: [[1, 1], [2]], 3: [[1, 2], [1, 1, 1], [3]], 4: [[2, 2], [1, 1, 2]], 5: [[1, 2, 2], [2, 3]], 6: [[2, 2, 2], [3, 3]], 7: [[3, 2, 2]], 8: [[3, 3, 2]], 9: [[3, 3, 3]] }[n] || [];
     for (const way of ways) { const boxes = columns(way); if (boxes.every((b) => b.w >= LEAST.w - 1 && b.h >= LEAST.h - 1)) return boxes; }
+    if (weights.some((w) => w !== weights[0])) return grid(room, weights.map(() => 1)); // the same for all of them, before one has to go
     return null;
   }
 
@@ -99,7 +101,9 @@
       changed?.();
     }
     const alone = (one) => KINDS[one.kind][2](room);
-    function tile(order = list()) {
+    /** Laid out by his word, the windows keep their order from left to right when one goes or comes. */
+    const byPlace = () => (list().some((o) => o.laid) ? list().sort((a, b) => (b.laid ? 1 : 0) - (a.laid ? 1 : 0) || a.box.x - b.box.x || a.box.y - b.box.y) : list());
+    function tile(order = byPlace()) {
       let some = order;
       while (some.length) {
         if (some.length === 1) { some[0].box = alone(some[0]); break; }
@@ -109,7 +113,7 @@
         some = some.filter((o) => o !== last), open.delete(last.kind), last.node.classList.remove("pane"), down(last.kind);
         note?.("There is no room for one more window beside the others, so the oldest one went down into the dock.");
       }
-      some.forEach((o) => (o.free = false));
+      some.forEach((o) => (o.free = o.laid = false));
       settle();
     }
     const inRoom = (b) => { const w = Math.min(b.w, room.w), high = Math.min(b.h, room.h); return { x: clamp(b.x, room.x, room.x + room.w - w), y: clamp(b.y, room.y, room.y + room.h - high), w, h: high }; };
@@ -167,7 +171,7 @@
       if (!one) return;
       open.delete(kind), one.node.classList.remove("pane", "front", "glides", "lifted");
       if (wholeOne) return wholeOne === kind ? back_() : undefined;
-      if (!list().some((o) => o.free)) tile(); else settle();
+      if (!list().some((o) => o.free && !o.laid)) tile(); else settle(); // what he laid by hand stays; the rest shares the room that is free now
       front(recent()[0]);
     }
     /** Looks what stands there now. It is asked after every change, before anything is painted. */
@@ -309,7 +313,7 @@
       document.body.classList.remove("lifting"), one.node.classList.remove("lifted");
       if (!moved) return;
       if (event.type === "pointercancel") { for (const o of list()) if (was.has(o.kind)) o.box = was.get(o.kind); return settle(); }
-      one.free = true;
+      (one.free = true), (one.laid = false);
       if (edge) return makeRoom(one);
       if (to === "whole") return (one.box = was.get(one.kind)), large(one.kind);
       if (to === "left" || to === "right") return half(one, to);
@@ -345,6 +349,25 @@
       if (!side || !one || small()) return;
       event.preventDefault(), act(side === "whole" ? "large" : side, one.kind);
     });
+    /** Several of them exactly so: a box for each, in parts of the room (0 to 1). When one would become too small to be used,
+        they share the room evenly instead. Nothing that he did not name may stand here any more: the page has put it down. */
+    function lay(kinds, parts, swap = false) {
+      look();
+      const some = kinds.map((k) => open.get(k)).filter(Boolean);
+      if (!some.length) return false;
+      if (wholeOne) open.get(wholeOne)?.node.classList.remove("whole"), (wholeOne = ""), (aside = []);
+      if (swap && some.length === 2) { const [a, b] = some, box = a.box; return (a.box = b.box), (b.box = box), (a.free = b.free = true), front(a), settle(), true; }
+      if (some.length === kinds.length && list().length === some.length && parts?.length === some.length) {
+        const wide = room.w + GAP, high = room.h + GAP, boxes = parts.map(([x, y, w, k]) => ({ x: room.x + x * wide, y: room.y + y * high, w: w * wide - GAP, h: k * high - GAP }));
+        const fits = boxes.every((b) => b.w >= LEAST.w - 1 && b.h >= LEAST.h - 1), even = fits ? boxes : grid(room, some.map(() => 1));
+        if (even) {
+          some.forEach((o, i) => ((o.box = even[i]), (o.free = o.laid = true)));
+          [...some].reverse().forEach((o) => (o.at = ++turn));
+          return front(some[0]), settle(), true;
+        }
+      }
+      return tile(), true;
+    }
     /** do: front, left, right, top, bottom, large, small, tidy. True when it was done. */
     function act(what, kind = "") {
       const one = open.get(kind) || recent()[0];
@@ -397,6 +420,6 @@
     }
     document.body.append(ghost);
     watch();
-    return { look, act, large, key, get menu() { return Boolean(menu); }, closeMenu, get list() { return recent().map(({ kind, box, free }) => ({ kind, box: { ...box }, free })); }, get room() { return room; }, get over() { return clash(); }, get front() { return recent()[0]?.kind || ""; }, get whole() { return wholeOne; }, get moving() { return Boolean(held?.moved); } };
+    return { look, act, lay, large, key, get menu() { return Boolean(menu); }, closeMenu, get list() { return recent().map(({ kind, box, free }) => ({ kind, box: { ...box }, free })); }, get room() { return room; }, get over() { return clash(); }, get front() { return recent()[0]?.kind || ""; }, get whole() { return wholeOne; }, get moving() { return Boolean(held?.moved); } };
   };
 })();

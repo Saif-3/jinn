@@ -190,6 +190,10 @@ async def _shortcut_question(files: Files, what: str, do: str = "press", keys: s
     return ("Press these keys?", f"{found[1]}: {found[0].split('|')[0]}") if found and shortcuts.RISKY.search(found[0]) and not shortcuts.find([found], files.asked or "") else None
 
 
+_TILES = re.compile(r"(?i)(?:super|meta|win)\+(?:shift\+)?(?:left|right|up|down|pageup|pagedown)")
+_KEYS_SAID = re.compile(_nfc(r"(?i)\b(?:super|meta|win(?:dows)? key|shortcut|keys?|press)\b|শর্টকাট|চাপ"))
+
+
 async def use_shortcut(files: Files, what: str, do: str = "press", keys: str = "", program: str = "") -> Result:
     """A shortcut by what it does. It is pressed, told, or learned."""
     from .atwork import outside
@@ -226,6 +230,9 @@ async def use_shortcut(files: Files, what: str, do: str = "press", keys: str = "
         found = (what, await shortcuts.look_up(name, what), f"{name}, found on the internet just now")
     if do.startswith("tell"):
         return Result(f"In {found[2]}, “{found[0].split('|')[0]}” is {found[1]}.", title="Shortcut", items=[f"{found[0].split('|')[0]}: {found[1]}", found[2]])
+    if _TILES.fullmatch(found[1].replace(" ", "")) and not _KEYS_SAID.search(files.asked):
+        # Super+Left and Super+Right went to the same window twice, and it was called “side by side” (30 Dec 2026, his own trial).
+        raise ToolError("No keys for the place of a window: they only move the one in front. Call arrange_windows with the names of the windows and the place of each; it moves every one of them and measures the result")
     await outside()
     window = await reach.work_window()
     single = not re.search(r"(?i)ctrl|alt|super|shift\+f?\d|^f\d|escape", found[1])

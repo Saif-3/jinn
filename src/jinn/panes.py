@@ -36,6 +36,7 @@ KINDS: dict[str, tuple[str, str, str]] = {
     "talk": (r"conversation|chat|talk|কথাবার্তা|চ্যাট|আলাপ|কথোপকথন", "কথাবার্তা", "the conversation"),
 }  # fmt: skip
 SIDES = ("left", "right", "top", "bottom")
+root = lambda kind: re.sub(r"\d$", "", kind)  # noqa: E731  (“folder2” is the second folder that stands there)
 DOES = ("front", *SIDES, "large", "small", "tidy", "down", "close")
 _GO = r"(?:সরাও|সরিয়ে|রাখো|রাখ|রেখে|নাও|নিয়ে|আনো|আন|এনে|বসাও|পাঠাও|করো|কর|দাও|যাও|দেন|দিন|দিয়ে|sorao|shorao|soraw|soriye|rakho|rakh|rekhe|nao|niye|niya|ano|an|ane|ene|boshao|bosao|koro|kor|kore|dao|daw|jao|den|din)"
 _DO: list[tuple[str, str]] = [  # the first that is found counts
@@ -63,6 +64,7 @@ _FILL = _nfc(
 _TA = r"(?:টা|টাকে|টি|গুলো|গুলোকে|কে|ের|র|য়|ে)?"
 _ENDS = r"(?: ?(?:ta|take|ke|er|gulo|gula))?"
 _WORD = lambda names: re.compile(_nfc(rf"(?i)(?<![\w\u0980-\u09ff])(?:{names})(?:{_TA}|{_ENDS})(?![\w\u0980-\u09ff])"))  # noqa: E731
+_PLACE = re.compile(_nfc(r"(?i)(?:downloads?|documents?|music|ডাউনলোডস?|ডকুমেন্টস?|মিউজিক)(?:টা|টাকে)?"))
 _KIND = {kind: _WORD(names) for kind, (names, *_) in KINDS.items()}
 _DOES = [(do, _WORD(words)) for do, words in _DO]
 _EVERY, _EXCEPT, _AGAIN = _WORD(_ALL), _WORD(_BUT), _WORD(_UP)
@@ -76,20 +78,26 @@ _TWO = re.compile(_nfc(r"(?i)\s+(?:and|আর|এবং|ar|r|ebong)\s+|\s*[,;]\s
 
 def _here() -> list[dict]:
     """Everything that is open in Jinn or waits in its dock."""
-    return [{**w, "down": False} for w in onscreen.STATE["open"]] + [{**k, "place": "", "down": True} for k in onscreen.STATE["docked"]]
+    return [{**w, "down": False} for w in onscreen.STATE["open"]] + [{"place": "", **k, "down": True} for k in onscreen.STATE["docked"]]
 
 
 def _named(said: str) -> tuple[str, str]:
     """The window that he names, as (its kind, the words for it). What is really there comes before what only could be."""
     there, plain = _here(), said.casefold()
+    from .arrange import _FOLDERS
+
     for one in there:  # by the name that stands on it
         name = _nfc(one["name"]).casefold().strip()
+        if one["kind"] == "folder" and (rule := _FOLDERS.get(one["name"])) and (m := re.search(_nfc(rf"(?i)(?<![\w\u0980-\u09ff])(?:{rule})"), said)):
+            return one.get("key") or one["kind"], said[m.start() : m.end()]
         if len(name) > 2 and name not in ("home", "web") and (m := re.search(rf"(?<![\w\u0980-\u09ff]){re.escape(name)}(?![\w\u0980-\u09ff])", plain)):
-            return one["kind"], said[m.start() : m.end()]
+            return one.get("key") or one["kind"], said[m.start() : m.end()]
     fits = [(kind, m) for kind, rule in _KIND.items() if (m := rule.search(said))]
     kinds = [o["kind"] for o in there]
     for kind, m in sorted(fits, key=lambda f: (f[0] not in kinds, f[1].start())):
-        return kind, m[0]
+        if kind == "folder" and "folder" in kinds and _PLACE.fullmatch(m[0].strip()):
+            continue  # “close the Downloads” while only Pictures is open: that is not the folder he means
+        return next((o.get("key") or o["kind"] for o in there if o["kind"] == kind and not o["down"]), kind), m[0]  # of several, the one he touched last
     return "", ""
 
 
@@ -128,7 +136,7 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     if but or _EXCEPT.search(said):
         kept = _named(next((g for g in but.groups() if g), "") if but else said[: _EXCEPT.search(said).start()])[0]
         gone = next((d for d in ("close", "down") if dict(_DOES)[d].search(said)), "down")
-        if kept and any(w["kind"] == kept for w in _here()) and (but and re.search(_nfc(r"(?i)only|just|শুধু|খালি|shudhu|sudhu|khali"), said) or _EVERY.search(said) or re.search(_nfc(r"(?i)বাকি|baki|others?|rest"), said)):
+        if kept and any(kept in (w["kind"], w.get("key")) for w in _here()) and (but and re.search(_nfc(r"(?i)only|just|শুধু|খালি|shudhu|sudhu|khali"), said) or _EVERY.search(said) or re.search(_nfc(r"(?i)বাকি|baki|others?|rest"), said)):
             return "windows_inside", {"do": "only closed" if gone == "close" else "only", "window": kept}, ("", "")
         return None
     parts = [p for p in _TWO.split(said) if p.strip()]
@@ -136,7 +144,7 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
         found = [_one(p) for p in parts]
         if found[-1] and found[0] is None and len(parts) == 2 and _named(parts[0])[0]:  # “the web and the folder side by side”
             kinds, last = [_named(p)[0] for p in parts], found[-1]
-            left = _KIND[kinds[0]].sub(" ", parts[0], count=1)
+            left = parts[0].replace(_named(parts[0])[1], " ", 1)
             if all(kinds) and not re.sub(rf"(?i)(?<![\w\u0980-\u09ff]){_FILL}(?![\w\u0980-\u09ff])", " ", left).strip():
                 do = ["left", "right"] if last[0] == "tidy" else [last[0]] * 2
                 return "windows_inside", {"do": "; ".join(do), "window": "; ".join(kinds)}, ("", "")
@@ -147,7 +155,7 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     if not one or not one[0]:
         return None
     do, kind = one
-    if kind and all(w["kind"] != kind for w in _here()):
+    if kind and all(kind not in (w["kind"], w.get("key")) for w in _here()):
         return None  # that window is not here: it may be opened, or stand on his desktop
     if not kind and not do.startswith("all") and do != "tidy" and not re.search(_nfc(r"(?i)\b(?:this|it|that|window|windows|windo|tab|eta|ota|eita|oita|etake|windowta|front|current)\b|এটা|ওটা|এইটা|ওইটা|উইন্ডো|জানালা|সামনের"), said):
         return None  # “বড় করো” alone may mean many things
@@ -171,21 +179,23 @@ def windows_inside(files: Files, do: str, window: str = "") -> Result:
             wish = {"down": "all down", "close": "all closed", "front": "all up"}[wish]
         if wish not in (*DOES, "all down", "all closed", "all up", "only", "only closed"):
             raise ToolError(f"“{wish}” is not one of: {', '.join(DOES)}, all down, all closed, all up, only")
-        kind = "" if every or not said else said if said in KINDS else _named(said)[0]
+        kind = "" if every or not said else said if root(said) in KINDS else _named(said)[0]
         names = ", ".join(dict.fromkeys(KINDS.get(w["kind"], ("", "", w["name"]))[2] + (" (in the dock)" if w["down"] else "") for w in there))
-        if said and not every and not kind or kind and all(w["kind"] != kind for w in there):
+        if said and not every and not kind or kind and all(kind not in (w["kind"], w.get("key")) for w in there):
             raise ToolError(f"“{said}” is not open inside Jinn. There are: {names}")
         acts.append({"do": wish, "of": kind})
-        items.append(f"{wish}|{kind}")
-    done = "; ".join(f"{a['do']} {KINDS[a['of']][2] if a['of'] else ''}".strip() for a in acts)
+        name = next((w["name"] for w in there if kind and kind == (w.get("key") or w["kind"]) and root(kind) in ("folder", "file")), "")
+        items.append(f"{wish}|{kind}|{name}" if name else f"{wish}|{kind}")
+    done = "; ".join(f"{a['do']} {KINDS[root(a['of'])][2] if a['of'] else ''}".strip() for a in acts)
     return Result(f"Inside Jinn's window: {done}. The windows there never lie over each other.", title="Windows", items=items, show={"windows": acts})
 
 
 def say(result: Result, bengali: bool) -> str:
     """What was done, in his language, one short sentence for each window."""
     told = []
-    for do, _, kind in (i.partition("|") for i in result.items):
-        bn, en = (KINDS[kind][1] + ("টা" if kind not in ("code", "lu", "pictures", "settings", "talk") else ""), KINDS[kind][2]) if kind else ("এটা", "it")
+    for do, kind, name in ((*i.split("|"), "", "")[:3] for i in result.items):
+        kind = root(kind)
+        bn, en = (f"{name} ", name) if name else (KINDS[kind][1] + ("টা" if kind not in ("code", "lu", "pictures", "settings", "talk") else ""), KINDS[kind][2]) if kind else ("এটা", "it")
         told.append({
             "front": (f"{bn} সামনে এনেছি", f"{en} is in front"), "left": (f"{bn} বাঁয়ে রেখেছি", f"{en} is on the left"), "right": (f"{bn} ডানে রেখেছি", f"{en} is on the right"), "top": (f"{bn} উপরে রেখেছি", f"{en} is at the top"),
             "bottom": (f"{bn} নিচে রেখেছি", f"{en} is at the bottom"), "large": (f"{bn} পুরো জায়গা জুড়ে", f"{en} has the whole room"), "small": (f"{bn} ছোট করেছি", f"{en} is smaller"), "tidy": ("সব পাশাপাশি সাজিয়ে দিয়েছি", "all of them stand side by side"),
@@ -198,8 +208,9 @@ def say(result: Result, bengali: bool) -> str:
 
 def stand(acts: list[dict]) -> bool:
     """Whether the page tells that it is so: which windows are open, and where on the free room each of them lies."""
-    at = {w["kind"]: w for w in onscreen.STATE["windows"]}
-    opened, kept = {w["kind"] for w in onscreen.STATE["open"]} - {"talk"}, {k["kind"] for k in onscreen.STATE["docked"]}
+    key = lambda w: w.get("key") or w["kind"]  # noqa: E731
+    at = {key(w): w for w in onscreen.STATE["windows"]}
+    opened, kept = {key(w) for w in onscreen.STATE["open"]} - {"talk"}, {key(k) for k in onscreen.STATE["docked"]}
     for act in acts:
         do, kind = act["do"], act["of"]
         if do in ("all down", "all closed"):

@@ -36,6 +36,10 @@ if os.name == "nt":
     _user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     _user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     _user.MoveWindow.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.BOOL]
+    _user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    _user.MonitorFromWindow.restype = wintypes.HANDLE
+    _user.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+    _user.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
     _user.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
     _user.SystemParametersInfoW.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.UINT]
     _dwm.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
@@ -142,11 +146,36 @@ def do(action: str, number: str) -> None:
     elif action == "close":
         _user.PostMessageW(window, 0x0010, 0, 0)
     elif action in ("left", "right"):
-        area = wintypes.RECT()
-        _user.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0)
-        half = (area.right - area.left) // 2
-        _user.ShowWindow(window, 9)
-        _user.MoveWindow(window, area.left + (half if action == "right" else 0), area.top, half, area.bottom - area.top, True)
+        x, y, w, h = area()
+        lay([(number, x + (w / 2 if action == "right" else 0), y, w / 2, h)])
+
+
+def area() -> tuple[float, float, float, float]:
+    """The free part of the screen that holds the window in front: without the taskbar."""
+    ensure_dpi_aware()
+
+    class Info(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("whole", wintypes.RECT), ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
+
+    info = Info(size=ctypes.sizeof(Info))
+    if not _user.GetMonitorInfoW(_user.MonitorFromWindow(_user.GetForegroundWindow(), 2), ctypes.byref(info)):  # 2: the nearest one
+        _user.SystemParametersInfoW(0x0030, 0, ctypes.byref(info.work), 0)
+    r = info.work
+    return float(r.left), float(r.top), float(max(1, r.right - r.left)), float(max(1, r.bottom - r.top))
+
+
+def lay(places: list[tuple[str, float, float, float, float]]) -> None:
+    """Each window to its place, so that what is SEEN of it fills the place: Windows gives every window an unseen border."""
+    ensure_dpi_aware()
+    for number, x, y, w, h in reversed(places):
+        window = wintypes.HWND(int(number))
+        _user.ShowWindow(window, 9)  # neither maximised nor minimised
+        outer = wintypes.RECT()
+        _user.GetWindowRect(window, ctypes.byref(outer))
+        sx, sy, sw, sh = _place(window)
+        left, top, right, bottom = sx - outer.left, sy - outer.top, outer.right - sx - sw, outer.bottom - sy - sh
+        x0, y0, x1, y1 = round(x), round(y), round(x + w), round(y + h)
+        _user.SetWindowPos(window, None, x0 - left, y0 - top, x1 - x0 + left + right, y1 - y0 + top + bottom, 0x0040)
         _to_front(window)
 
 

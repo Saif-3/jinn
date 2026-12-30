@@ -167,17 +167,36 @@ async def window_control(files: Files, action: str, window: str = "") -> Result:
         return inside(files)
     if _EVERY.fullmatch(window.strip()):
         return await _every(_ACTIONS[wanted])
-    found = await DESKTOP.find(window)
+    from . import arrange
+
+    windows = await DESKTOP.windows()
+    found = arrange.choose(window, windows) if window.strip() else None
+    if found is None and (folder := arrange.folder_of(window)):
+        raise ToolError(f"No window shows the folder {folder}. Open: {', '.join(arrange.named([w for w in windows if w.app != 'jinn'])) or 'none'}. Open it with open_folder, or lay out several with arrange_windows")
+    found = found or await DESKTOP.find(window)
+    if _ACTIONS[wanted] in ("left", "right"):
+        await show_act("window_control", window=found, how=_ACTIONS[wanted], seconds=0.4)
+        return await arrange.one_side(files, found, _ACTIONS[wanted])
     if _ACTIONS[wanted] != "front" and await show_act("window_control", window=found, how=_ACTIONS[wanted], seconds=0.5):
         await asyncio.sleep(0.3)
     await DESKTOP.do(_ACTIONS[wanted], found)
     if _ACTIONS[wanted] == "front":
         await show_act("window_control", window=found, how="front", seconds=0.5)
-    await asyncio.sleep(0.25)
-    now = next((w for w in await DESKTOP.windows() if w.id == found.id), None)
-    if _ACTIONS[wanted] in ("front", "maximise") and not (now and now.front):
-        raise ToolError("The window did not come to the front")
-    said = {"front": "is in front of him now", "minimise": "is hidden", "maximise": "fills the screen", "close": "was closed" if not now else "asks something before it closes", "left": "is on the left half", "right": "is on the right half"}
+    now, first = None, _ACTIONS[wanted] in ("front", "maximise")
+    for turn in range(9):  # a program needs its moment; until 30 Dec 2026 one look after a quarter of a second said “it did not come”
+        await asyncio.sleep(0.2)
+        windows = await DESKTOP.windows()
+        now = next((w for w in windows if w.id == found.id), None)
+        if not first and (turn or _ACTIONS[wanted] != "close" or now is None) or now and now.front and not now.small:
+            break
+        if first and now and turn in (2, 5):
+            await DESKTOP.do("front", now)
+    if first and not (now and now.front):
+        over = next((w for w in windows if w.front), None)
+        raise ToolError(f"“{arrange.label(found)}” did not come to the front{f', {arrange.label(over)} is still there' if over else ''}")
+    if _ACTIONS[wanted] == "minimise" and now and not now.small:
+        raise ToolError(f"“{arrange.label(found)}” did not go down into the taskbar")
+    said = {"front": "is in front of him now", "minimise": "is hidden", "maximise": "fills the screen", "close": "was closed" if not now else "asks something before it closes", }
     return Result(f"The window “{found.title}” {said[_ACTIONS[wanted]]}.", f"The {found.program} window {said[_ACTIONS[wanted]]}.", "Window", [f"{found.program}: {found.title[:80]}"])
 
 
@@ -405,7 +424,7 @@ for tool in (
     Tool("open_folder", "Show a folder and everything in it, inside Jinn, in front of him", {"folder": "folder under home, for example Downloads (optional)", "where": "“file manager” only if he says Dolphin or file manager (optional)"}, open_folder, "Opening the folder"),
     Tool("open_app", "Start an installed program, or bring it to the front if it is open", {"name": "program name; add “new” for another window"}, open_app, "Opening the app"),
     Tool("old_version", "The earlier versions of a file that you have changed: list them, or bring one back (undo a change of a file)", {"file": "its name or path", "do": "list, or back, or back 2 for the one before (optional)"}, old_version, "Looking for the earlier version"),
-    Tool("window_control", "For the programs on his desktop (what is open inside Jinn: windows_inside). Bring a window to the front from the taskbar, hide, maximise, close it, put it on one half of the screen, or list all windows", {"action": "show, hide, maximise, close, left, right or list", "window": "words from its title or its program (optional: the one in front)"}, window_control, "Moving the window", _window_question),
+    Tool("window_control", "For the programs on his desktop (what is open inside Jinn: windows_inside). Bring a window to the front from the taskbar, hide, maximise, close it, put it on one half of the screen, or list all windows. For two or more windows at once: arrange_windows", {"action": "show, hide, maximise, close, left, right or list", "window": "words from its title or its program (optional: the one in front)"}, window_control, "Moving the window", _window_question),
     Tool("edit_file", "Add to a text file that exists, or change something in it. “Write this in the file” means add it. The old version is kept", {"file": tools._FILE, "text": "the new text", "instead_of": "the exact old text it replaces, or “everything” (optional: leave out to add at the end)"}, edit_file, "Changing the file", _edit_question),
     Tool("run_code", "Try a Python, JavaScript or shell file in a closed box without internet and see its output", {"file": tools._FILE, "given": "what to type into it (optional)"}, run_code, "Trying the code", _code_question if place.WINDOWS else None),
     Tool("search_in_browser", "Only when he wants to see the results himself: search in Jinn's browser window, which comes in front of him. For an answer use web_search. The web, youtube, github, wikipedia, maps, images or daraz", {"query": "what to search for", "site": "web, youtube, github, wikipedia, maps, images or daraz (optional)"}, search_in_browser, "Searching"),

@@ -18,7 +18,7 @@ from pathlib import Path
 from . import guard
 from .settings import SETTINGS
 from .system import machine, place
-from .tools import TOOLS, Files, Result, Tool, ToolError, only_looks
+from .tools import TOOLS, Files, Result, Tool, ToolError, no_ear, only_looks
 from .windows import DESKTOP
 
 ROOM = Path(os.environ.get("XDG_RUNTIME_DIR") or place.DATA) / "jinn-terminal" if not place.WINDOWS else place.DATA / "terminal"
@@ -155,6 +155,7 @@ async def run_in_terminal(files: Files, command: str = "") -> Result:
     from .atwork import outside
 
     command = command.strip()
+    no_ear(files, command)
     if len(command) > 4000 or "\n" in command.strip():
         raise ToolError("One command in one line. For a program use write_program")
     await outside()

@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -53,7 +53,7 @@ LAST_TURNS = 16  # after a restart, or on a new page, the conversation goes on w
 LOCAL_TURNS = 5  # the laptop reads about 150 words a second, so it gets fewer
 MAX_SESSIONS = 20
 MAX_STEPS = 14
-_MAY_REPEAT = {"take_apart", "browser_go", "run_code", "window_control", "search_in_browser", "look_at_page", "look_at_screen", "scroll_page", "click_on_page", "click_on_screen", "use_keyboard", "point_at", "system_status", "current_time", "set_volume", "media_control", "edit_file"}
+_MAY_REPEAT = {"where_windows", "arrange_windows", "take_apart", "browser_go", "run_code", "window_control", "search_in_browser", "look_at_page", "look_at_screen", "scroll_page", "click_on_page", "click_on_screen", "use_keyboard", "point_at", "system_status", "current_time", "set_volume", "media_control", "edit_file"}
 # Measured on this laptop: the two fast processor cores write 13-16 tokens a second, the
 # built-in graphics 3-6, and more threads only add the slow cores and make it worse.
 LOCAL_MODELS = {  # best first; what is installed is offered
@@ -138,6 +138,7 @@ Act
 - To sort, tidy up or organise a folder: sort_folder, once. It does everything and asks him by itself.
 - “Go”, “start”, “do it” after you proposed something means: call the tool for it now, in this answer.
 - If his words make no sense as they stand, never invent a result for them. Say in one short sentence what you heard and ask what he meant.
+- Two or more windows side by side, left and right, in a grid, or “arrange them”: arrange_windows once, with the names. It opens them, measures the room and measures the result, on the desktop and inside your own window; both can be done, never say that they cannot. Where a window stands you know only from where_windows.
 - When he wants to choose or see files, open the folder with open_folder instead of asking him for names.
 - A new tab, Brave, or a search that he wants to see: search_in_browser or open_website, in your own Brave window. If he wants it in his own browser or profile, use open_website with where = "his"; what is there you see with look_at_screen and work in with work_on_screen. A command you run shows its output in the terminal of your own window, where he sees it.
 - To search where he can see it: search_in_browser. For an answer you need yourself: web_search and read_page. On a website use the numbered elements with click_on_page and type_on_page. If a page asks to prove that a human is there, never try it: tell him to do it in Jinn's browser window, then go on.
@@ -170,7 +171,7 @@ He spoke this message and a machine wrote it down
 _FIRST_UNDERSTAND = """
 - Understand first, then act. Before any tool: is it a whole wish, and what does it mean in this talk? “That”, “it”, “the other one”, “again” and “like before” mean what you two just spoke of; look there before you choose. If the sentence breaks off, if it could mean two things that would do something different on his computer, or if he seems to talk to somebody else or only thinks aloud, then call no tool at all: ask one short question, or answer in a few words. A question about something is no order to do it. Looking something up to understand him better is always fine."""
 _HALF = "\n- This sentence probably broke off in the middle: he paused and said no more. Do nothing on his computer with it unless it is clear all the same. Otherwise say in one short sentence what you understood, and ask how it goes on."
-_BOTH_EARS = {"power", "window_control", "close_front", "close_view", "browser_go", "browser_tab", "trash_file", "forget", "install_repair", "undo_repair", "own_setting", "use_keyboard", "use_mouse", "windows_inside"}
+_BOTH_EARS = {"power", "window_control", "close_front", "close_view", "browser_go", "browser_tab", "trash_file", "forget", "install_repair", "undo_repair", "own_setting", "use_keyboard", "use_mouse", "windows_inside", "arrange_windows"}
 _HERE = {
     "type": "function",
     "function": {
@@ -210,7 +211,8 @@ _TOOLS_FOR = [
     (r"\b(time|date|shomoy|somoy)\b|সময় কত|তারিখ|কয়টা বাজে|কটা বাজে", ["current_time"]),
     (r"\b(files?|folders?|director(?:y|ies)|documents?|desktop|pictures|videos|khuje|dekhao)\b|ফাইল|ফোল্ডার|ডকুমেন্ট|ডেস্কটপ|খুঁজে|(?:downloads?|ডাউনলোডস?) (?:folder|ফোল্ডার)", ["find_files", "list_folder", "read_file", "open_file", "open_folder"]),
     (r"\b(edit|change|add|append|replace|update|insert)\b.{0,60}\b(file|text|line|code)\b|ফাইল.{0,40}(?:লেখো|লিখ|যোগ|বদল|পরিবর্তন|এডিট)|এডিট|(?:in|inside|to) (?:this|that|the) (?:text )?file", ["edit_file", "read_file"]),
-    (r"\b(window|taskbar|touchbar|minimi[sz]e|maximi[sz]e|pop-?up|front)\b|উইন্ডো|জানালা|টাস্ক ?বার|সামনে (?:আন|নিয়ে)|মিনিমাইজ|ম্যাক্সিমাইজ", ["window_control", "windows_inside", "small_window"]),
+    (r"\b(window|taskbar|touchbar|minimi[sz]e|maximi[sz]e|pop-?up|front)\b|উইন্ডো|জানালা|টাস্ক ?বার|সামনে (?:আন|নিয়ে)|মিনিমাইজ|ম্যাক্সিমাইজ", ["window_control", "arrange_windows", "where_windows", "windows_inside", "small_window"]),
+    (r"side[ -]by[ -]side|\b(?:left|right|pasha ?pashi|bame|dane|tile|positions?)\b|পাশাপাশি|বামে|ডানে|বাঁয়ে|বাম পাশে|ডান পাশে", ["arrange_windows", "where_windows", "window_control"]),
     (r"\b(pause|resume|next song|skip|volume|mute|louder|quieter|sound)\b|ভলিউম|সাউন্ড|গান (?:থামাও|বন্ধ)|মিউট", ["media_control", "set_volume"]),
     (r"\b(songs?|music|play|video|youtube)\b|গান|ভিডিও|ইউটিউব|শোনাও|বাজাও", ["play_video", "media_control"]),
     (r"\b(refresh|reload|shorts?|reels?|full ?screen|tab|swipe|go back)\b|রিফ্রেশ|শর্টস?|রিল|ফুল ?স্ক্রি?ন|ট্যাব|সোয়াইপ", ["browser_go"]),
@@ -282,6 +284,12 @@ def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
         return f"ভুলে গেলাম: “{'; '.join(result.items)}”। ফেরত চাইলে বলবেন “ফিরিয়ে আনো”।" if bengali else f"I have forgotten it: “{'; '.join(result.items)}”. Say “bring it back” if you want it again."
     if call.name == "bring_back" and result and result.items:
         return f"আবার মনে রাখলাম: “{'; '.join(result.items)}”।" if bengali else f"I remember it again: “{'; '.join(result.items)}”."
+    if call.name == "arrange_windows" and result and result.items:
+        return arrange.say(result, bengali)
+    if call.name == "where_windows" and result and len(result.items) == 3:
+        return arrange.say_where(result, bengali)
+    if call.name == "window_control" and result and result.title == "Arranged":
+        return arrange.say(result, bengali)
     if call.name == "windows_inside" and result and result.items:
         return panes.say(result, bengali)
     if call.name == "window_control" and result and result.title == "Open windows":
@@ -310,6 +318,7 @@ def _fact_in(text: str) -> str:
 
 # “ওটা মুছে দাও”, and nothing is there that “ওটা” could mean: the brain once pressed the delete key for it (30 Dec 2026).
 _THAT = r"(?:ওটা|এটা|সেটা|ওইটা|এইটা|ঐটা|ota|eta|oita|eita|it|that|this|that one|this one|them|these|those|ওগুলো|এগুলো|সেগুলো)"
+_HEARS = re.compile(_nfc(r"(?i)(?:(?:hello|hi+|hey|ok|jinn|check(?: if| whether)?|হ্যালো|জিন|এই|আচ্ছা)[, ]+)*(?:(?:can|do|are) you (?:hear(?:ing)?|listening(?: to)?)(?: me| to me| my voice)?(?: now| clearly)?|(?:the )?(?:mic(?:rophone)?|audio) (?:works?|is working)|(?:mic(?:rophone)?|voice) (?:test|check)(?:ing)?|(?:তুমি |আমার কথা |আমাকে |কি |কী |এখন )*শুনতে (?:পাচ্ছ|পাও|পাচ্ছেন|পারছ|পাইতেছ)\S*(?: কি| আমাকে| আমার কথা)*|(?:tumi |amar kotha |amake |ki )*shunte (?:paccho|pao|parcho|paitecho)(?: ki)?)[?.!।\s]*"))
 _NAMELESS = re.compile(_nfc(rf"(?i)^\W*(?:(?:please|jinn|ok|okay|now|জিন|এখন|আচ্ছা|তাহলে|তো)[, ]+)*(?:{_THAT}(?:কে|ke)? ?(?P<bn>মুছে|মুছ|ডিলিট|ডিলেট|পাঠিয়ে|পাঠাও|সেন্ড|delete|muche|send|pathao|pathiye)(?: ?(?:দাও|দেন|করো|ফেলো|কর|dao|koro|felo))*|(?P<en>delete|remove|trash|send|erase) {_THAT})\W*$"))
 _PAST = re.compile(_nfc(r"(?i)\b(did|done|have you|has|earlier|before|previous(?:ly)?|last|repeat|again|what (?:were|was)|you (?:still )?remember)\b|করেছ|করলা|করলে|কী কর|কি কর|আগে|আবার বল|বলছ|বলেছ"))
 # "I opened it" without having called anything: the most annoying mistake of all.
@@ -686,6 +695,8 @@ class Brain:
             quick = commands.Quick(*asked)
         elif asked := bar.match(text) or (bar.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
+        elif asked := arrange.match(text) or (arrange.match(in_bangla) if in_bangla else None):
+            quick = commands.Quick(*asked)
         elif asked := panes.match(text) or (panes.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
         elif asked := direct.match(text) or (direct.match(in_bangla) if in_bangla else None):
@@ -707,6 +718,8 @@ class Brain:
             extra["reflex"] = True
         if half:
             quick = None  # the end of his sentence is missing: nothing is started with the beginning
+        if quick is None and _HEARS.fullmatch(_nfc(text).strip()):
+            return await self._finish(session, text, "হ্যাঁ, শুনতে পাচ্ছি। আপনার এই কথাটাই তো আমার কাছে পৌঁছেছে।" if language == "bn" else "Yes, I hear you: these words have just reached me.", "local", "instant", [], [], offline, emit, started, extra)
         if quick is None and (nameless := _NAMELESS.match(_nfc(text))) and not self._something_meant(session):
             sends = bool(re.search(_nfc(r"(?i)send|পাঠ|সেন্ড|path"), nameless["bn"] or nameless["en"]))
             reply = (("কী পাঠাব, আর কাকে?" if sends else "কোনটা মুছব? নামটা বলুন।") if language == "bn" else "What shall I send, and to whom?" if sends else "Which one shall I delete? Tell me its name.")
@@ -739,6 +752,8 @@ class Brain:
                     reply = bar.say(result, language == "bn")
                 elif call.name == "windows_inside":
                     reply = panes.say(result, language == "bn")
+                elif call.name in ("arrange_windows", "where_windows") or call.name == "window_control" and result.title == "Arranged":
+                    reply = _said_ready(call, language == "bn", result)
                 elif call.name == "is_open" and len(result.items) == 3:
                     reply = onscreen.say_open(result, language == "bn")
                 elif result.ok and (told := direct.say(call.name, result, language == "bn", quick.values)):
@@ -996,12 +1011,14 @@ class Brain:
             results = []
             for call in calls[:4]:
                 same = json.dumps([call.name, call.arguments], sort_keys=True, ensure_ascii=False)
-                if same in finished and call.name not in _MAY_REPEAT:
+                if {"code_project": "write_program", "write_program": "code_project"}.get(call.name) in used:
+                    result = Result("The program is being written already by the other tool. Only one of them does it: say what came of that one.")
+                elif same in finished and call.name not in _MAY_REPEAT:
                     repeats += 1
                     result = Result("This was already done, with the result above. Do not call it again; do the next part or answer.")
                 else:
                     ONLY_HERE.set(not online)
-                    if same not in stopped and (stop := honest.WAYS.caught(call.name, call.arguments)):
+                    if same not in stopped and (stop := honest.WAYS.caught(call.name, call.arguments) or deeds.DEEDS.spoiled(text, call.name)):
                         stopped.add(same)  # the same mistake a third time: not before it was thought over
                         results.append((call, Result(stop, stop, ok=False, title="Caught")))
                         continue

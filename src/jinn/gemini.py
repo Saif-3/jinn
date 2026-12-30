@@ -84,7 +84,7 @@ async def check(try_: str = "") -> str:
 
 # Google gives 500 free questions a day. They are his: what Jinn learns by itself in quiet hours takes at most this many.
 IDLE: contextvars.ContextVar[bool] = contextvars.ContextVar("jinn_idle", default=False)
-IDLE_MOST = 150
+IDLE_MOST = 280  # raised on 30 Dec 2026: he wants it to learn more, and has never needed more than 200 himself
 
 
 def _day() -> str:

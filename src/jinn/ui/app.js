@@ -120,9 +120,11 @@
   const round = (name, title, onclick, more = "bare") => h(`button.rnd.${more}`, { "data-tip": title, "aria-label": title.replace("|", ". "), onclick }, icon(name));
   /** The keys beside every "Close": the whole room for it, and down into the dock. */
   const TILES = ["web", "folder", "file", "pictures", "code", "scribe", "lu", "tree", "report", "terminal"];
+  /** Up to four folders and four files can stand side by side: “folder”, “folder2” … The first word is what it is. */
+  const MANY = 4, root = (kind) => kind.replace(/\d$/, ""), nth = (kind) => (+(/\d$/.exec(kind)?.[0] || 1)) - 1;
   function minus(kind, more) {
     const keys = document.createDocumentFragment();
-    if (TILES.includes(kind)) keys.append(panes.key(round("whole", "Whole room|And back again. Rest on it to choose another place", () => panes.act(panes.whole === kind ? "small" : "large", kind), more), kind));
+    if (TILES.includes(root(kind))) keys.append(panes.key(round("whole", "Whole room|And back again. Rest on it to choose another place", () => panes.act(panes.whole === kind ? "small" : "large", kind), more), kind));
     keys.append(round("minus", "Put it down|It waits in the dock at the left edge. Or say “minimize”", () => inside.put(kind), more));
     return keys;
   }
@@ -575,7 +577,7 @@
         stage.step.end(event);
         if (event.ok) been(event.thing);
         if (event.cards?.length) board.deal(event.cards, stage.searching());
-        if (event.show?.folder) setTimeout(() => board.shelf.open(event.show.folder), 500);
+        if (event.show?.folder) setTimeout(() => board.openFolder(event.show.folder), 500);
         if (event.show?.reload) setTimeout(() => (sessionStorage.setItem("jinn.changed", "1"), location.reload()), event.show.reload === true ? 6000 : event.show.reload * 1000); // its own design is new: time to say so first
         const lie = event.show?.thing;
         if (lie?.file) lie.model = `/api/file?session=${session}&n=${lie.file}&large=1`;
@@ -585,6 +587,7 @@
         if (event.show?.press) inside.push(event.show.press);
         if (event.show?.shut) inside.shut(event.show.shut);
         if (event.show?.windows) event.show.windows.forEach(({ do: what, of }) => inside.arrange(what, of));
+        if (event.show?.layout) inside.layout(event.show.layout);
         if (event.show?.visit) visit(event.show.visit, event.show.close);
         if (event.show?.live !== undefined) (settings.live = event.show.live), talk && setTimeout(() => (stopTalk(), setTimeout(startTalk, 500)), 4200);
         if (event.show?.eyes !== undefined) showEyes(event.show.eyes);
@@ -1249,20 +1252,21 @@
     const kept = [], ids = {};
     let count = 0;
     const HOLDS = { web: "web", folder: "shelf", file: "lens", pictures: "gallery", code: "coder", scribe: "scribe", lu: "lu", tree: "tree", report: "paper", terminal: "terminal", lesson: "coach" }; // the element of each kind
+    for (let n = 2; n <= MANY; n++) (HOLDS[`folder${n}`] = `shelf${n}`), (HOLDS[`file${n}`] = `lens${n}`);
     const dock = window.jinn.makeDock({ h, icon, still: matchMedia("(prefers-reduced-motion: reduce)").matches, press: (one) => pressSign(one), close: (one) => closeSign(one) });
     const FOLDER = "folder|downloads?|documents?|pictures?|photos?|music|videos?|desktop|files?|ফোল্ডার|ডাউনলোড|ডকুমেন্ট|পিকচার|ছবি|মিউজিক|ভিডিও";
     /** Everything that is open here, the uppermost first: its name, the words for it, how it closes and how it comes back. */
     const open = () => {
-      const { lens, shelf } = board, card = lens.card, place = shelf.path, view = stage.now, names = { space: "Space", mind: "Mind", bench: "Bench" };
+      const view = stage.now, names = { space: "Space", mind: "Mind", bench: "Bench" };
       return [
-        card && { kind: "file", name: card.title || card.name, place: card.folder ? `${card.folder}/${card.name}` : card.name, words: `file|picture|photo|image|document|card|page|video|ফাইল|ছবি|কার্ড${/^html?$/.test(card.kind) ? "|web ?(?:page|site)|site|blog|portfolio|ওয়েব ?(?:সাইট|পেজ)|পেজ" : ""}`, close: () => lens.close(), gone: () => (lens.close(), !shelf.on && board.alone && setTimeout(() => lens.card || board.clear(), 260)), back: () => lens.open(card, shelf.on ? shelf.files() : null) }, // closed by a word: the card that it lay on goes too
+        ...board.lenses.filter((lens) => lens.card).map((lens) => { const { card } = lens; return { kind: lens.kind, name: card.title || card.name, place: card.folder ? `${card.folder}/${card.name}` : card.name, words: `file|picture|photo|image|document|card|page|video|ফাইল|ছবি|কার্ড${/^html?$/.test(card.kind) ? "|web ?(?:page|site)|site|blog|portfolio|ওয়েব ?(?:সাইট|পেজ)|পেজ" : ""}`, close: () => lens.close(), gone: () => (lens.close(), !board.shelf.on && board.alone && setTimeout(() => board.lens.card || board.clear(), 260)), back: (kind) => board.lenses[nth(kind || lens.kind)].open(card, null) }; }), // closed by a word: the card that it lay on goes too
         rooms.gallery.on && { kind: "pictures", name: "Pictures", words: "pictures?|photos?|images?|screen ?shots?|gallery|folder|ছবি|স্ক্রিনশট|গ্যালারি", back: rooms.gallery.keep(), close: () => rooms.gallery.close() },
         rooms.coder.on && { kind: "code", name: "Edith", words: "code|edith|এডিথ|ইডিথ|coding(?: agent)?|agent|কোড(?:িং)?|এজেন্ট", back: rooms.coder.keep(), close: () => rooms.coder.close() },
         rooms.scribe.on && { kind: "scribe", name: rooms.scribe.name, words: "code (?:writing |window)|live code|কোডের জানালা|কোড লেখা", back: rooms.scribe.keep(), close: () => rooms.scribe.close() },
         rooms.lu.on && { kind: "lu", name: "LU", words: "lu|el ?you|এলইউ|এল ইউ|লু|local agent", back: rooms.lu.keep(), close: () => rooms.lu.close() },
         rooms.tree.on && { kind: "tree", name: rooms.tree.name, words: "tree|branches|mind ?map|ট্রি|গাছ|ডালপালা", back: rooms.tree.keep(), close: () => rooms.tree.close() },
         rooms.web.on && { kind: "web", name: rooms.web.now.title || "Web", url: rooms.web.now.url, words: "web(?: ?(?:page|site))?|browser|internet|page|site|youtube|ওয়েব|ব্রাউজার|ইন্টারনেট|পেজ", close: () => rooms.web.close(), back: () => rooms.web.open() },
-        shelf.on && { kind: "folder", name: place.split("/").at(-1) || "Home", place, words: FOLDER, close: () => shelf.close(), back: () => shelf.open(place || "home") },
+        ...board.shelves.filter((shelf) => shelf.on).map((shelf) => { const place = shelf.path; return { kind: shelf.kind, name: place.split("/").at(-1) || "Home", place: place || "home", words: FOLDER, close: () => shelf.close(), back: (kind) => board.shelves[nth(kind || shelf.kind)].open(place || "home") }; }),
         coach.on && { kind: "lesson", name: "Hand training", words: "camera|instructions?|instruction (?:and camera )?section|lesson|training|hand training|gestures?|signs|ক্যামেরা|ট্রেনিং|পাঠ|নির্দেশনা", close: () => coach.close(), back: () => coach.open() },
         ["settings", "key"].includes(sheetKind) && { kind: "settings", name: "Settings", words: "settings?|sheet|সেটিংস|সেটিং", close: closeSheet, back: () => go("main") },
         !paper.hidden && { kind: "report", name: paper.getAttribute("aria-label") || "Report", words: "report|manual|paper|রিপোর্ট|ম্যানুয়াল", close: () => (paper.hidden = true), back: () => (paper.hidden = false) },
@@ -1277,21 +1281,21 @@
       const list = small() ? [] : open().filter((one) => one.kind !== "talk" && one.kind !== "settings" && !$(HOLDS[one.kind])?.classList.contains("tucking")), front = panes.front;
       for (const kind of Object.keys(ids)) if (!list.some((one) => one.kind === kind)) delete ids[kind];
       for (const one of list) ids[one.kind] ||= `${one.kind}${++count}`;
-      const all = [...list.map((one) => ({ id: ids[one.kind], kind: one.kind, name: one.name, state: one.kind === front || (!panes.list.length && one.kind === stage.now) ? "front" : "open" })), ...(small() ? [] : kept.map((k) => ({ id: k.id, kind: k.kind, name: k.kind === "scribe" ? rooms.scribe.name : k.name, state: "down" })))].map((one) => (one.kind === "scribe" ? { ...one, work: rooms.scribe.state } : one));
+      const all = [...list.map((one) => ({ id: ids[one.kind], kind: root(one.kind), key: one.kind, name: one.name, state: one.kind === front || (!panes.list.length && one.kind === stage.now) ? "front" : "open" })), ...(small() ? [] : kept.map((k) => ({ id: k.id, kind: root(k.kind), key: k.kind, name: k.kind === "scribe" ? rooms.scribe.name : k.name, state: "down" })))].map((one) => (one.kind === "scribe" ? { ...one, work: rooms.scribe.state } : one));
       order = [...order.filter((id) => all.some((one) => one.id === id)), ...all.map((one) => one.id).filter((id) => !order.includes(id))];
       dock.see(order.map((id) => all.find((one) => one.id === id)));
     }
     function pressSign(one) {
       if (one.state === "down") return void up(kept.find((k) => k.id === one.id));
-      const now = open().find((o) => o.kind === one.kind);
+      const now = open().find((o) => o.kind === one.key);
       if (!now) return;
       if (one.state === "front") return down(now);
-      if (TILES.includes(one.kind)) panes.act("front", one.kind);
+      if (TILES.includes(one.kind)) panes.act("front", one.key);
       show();
     }
     function closeSign(one) {
       if (one.state === "down") return void (kept.splice(kept.findIndex((k) => k.id === one.id), 1), show());
-      const now = open().find((o) => o.kind === one.kind);
+      const now = open().find((o) => o.kind === one.key);
       gone_(now), (now?.gone || now?.close)?.(), setTimeout(show, 30);
     }
     /** A window that he closed by mistake comes back: Ctrl+Shift+T, or “bring it back”. */
@@ -1300,19 +1304,31 @@
     addEventListener("keydown", (event) => { if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "t" && !small()) { event.preventDefault(); if (!reopen()) note("Nothing was closed that could come back."); } });
     /** Something new of this kind begins: the old one that waits in the dock is not kept beside it. */
     const fresh = (kind) => { for (let i = kept.length - 1; i >= 0; i--) if (kept[i].kind === kind) kept.splice(i, 1); };
-    const drop = (one) => { const i = kept.findIndex((k) => k === one || (k.kind === one.kind && k.name === one.name)); if (i >= 0) kept.splice(i, 1); };
+    const drop = (one) => { const i = kept.findIndex((k) => k === one || (root(k.kind) === root(one.kind) && k.name === one.name && (k.place || "") === (one.place || ""))); if (i >= 0) kept.splice(i, 1); };
+    /** A free place for one more folder or file. When four of them stand here, the one he left longest ago goes down. */
+    function room_(kind) {
+      const all = kind === "folder" ? board.shelves : board.lenses, on = (one) => (kind === "folder" ? one.on : one.card);
+      const free = all.find((one) => !on(one));
+      if (free) return free.kind;
+      const last = panes.list.filter((p) => root(p.kind) === kind).at(-1)?.kind || all[0].kind;
+      return put(last), last;
+    }
     const CORNER = /(?:from|at|on|in)(?: the| my)? (?:(?:bottom|left|lower|down|corner|side|screen)[ -]?)+$|^নিচ(?:ের|ে)? ?(?:বাম|বাঁ)?(?: পাশের| দিকের)? /;
+    /** A room that closes slowly is still there for a moment: until it is hidden nobody may take it for a new window. */
+    const untuck = (node, n = 0) => setTimeout(() => (node.hidden || !node.isConnected || n > 3 ? node.classList.remove("tucking") : untuck(node, n + 1)), n ? 160 : 420);
     function down(one) {
-      const { kind, name, back, words } = one, node = $(HOLDS[kind]), box = node?.getBoundingClientRect(), id = ids[kind] || `${kind}${++count}`;
+      const { kind, name, back, words, place } = one, node = $(HOLDS[kind]), box = node?.getBoundingClientRect(), id = ids[kind] || `${kind}${++count}`;
       drop(one), delete ids[kind], tray.down(kind);
-      if (node) node.classList.add("tucking"), setTimeout(() => node.classList.remove("tucking"), 420); // it is gone at once: its sign takes over
-      one.close(), kept.push({ id, kind, name, back, words }), kept.length > 12 && kept.shift(), show(), panes.look(), dock.run(id, box);
+      if (node) node.classList.add("tucking"), untuck(node); // it is gone at once: its sign takes over
+      one.close(), kept.push({ id, kind, name, back, words, place }), kept.length > 12 && kept.shift(), show(), panes.look(), dock.run(id, box);
     }
     function up(one) {
       if (!one) return;
+      drop(one);
       const same = open().find((o) => o.kind === one.kind);
-      if (same) down(same); // two of one kind share one window: the one goes down, the other comes
-      drop(one), $(HOLDS[one.kind])?.classList.remove("tucking"), one.back(), (ids[one.kind] = one.id);
+      if (same && ["folder", "file"].includes(root(one.kind))) one.kind = room_(root(one.kind)); // its place was taken meanwhile: it gets another
+      else if (same) down(same); // two of one kind share one window: the one goes down, the other comes
+      $(HOLDS[one.kind])?.classList.remove("tucking"), one.back(one.kind), (ids[one.kind] = one.id);
       setTimeout(() => { const node = $(HOLDS[one.kind]); show(), node && !node.hidden && dock.run(one.id, node.getBoundingClientRect(), true); }, 40);
     }
     /** Everything that is open goes down, or is closed. Nothing that was put down is lost. */
@@ -1335,6 +1351,35 @@
       if (what === "down") return now && down(now);
       if (what === "close") return now ? (gone_(now), (now.gone || now.close)()) : waits && closeSign({ id: waits.id, state: "down" });
       setTimeout(() => panes.act(what, one?.kind || kind), waits && !now ? 420 : 0);
+    }
+    /** Several windows at once, each where he wants it: {items: [{key} | {folder} | {file: card}], boxes: [[x, y, w, h] in parts of the room], rest}.
+        What is not open yet is opened, what waits in the dock comes up, and what he did not name goes down into the dock. */
+    let laying = 0;
+    async function layout({ items, boxes, rest = "down", side = "" }) {
+      const mine = ++laying, keys = [];
+      if (small()) setShape("full"), await new Promise((go) => setTimeout(go, 700));
+      if (panes.whole) panes.act("small");
+      const has = (key) => open().some((o) => o.kind === key);
+      for (const one of items) {
+        let key = one.key || "";
+        if (!key || !has(key)) {
+          const waits = kept.findLast((k) => (one.id ? k.id === one.id : key ? k.kind === key && (!one.name || k.name === one.name) : k.place === (one.folder ?? (one.file ? [one.file.folder, one.file.name].filter(Boolean).join("/") : null))));
+          if (waits) up(waits), (key = waits.kind);
+          else if (one.folder) key = await board.openFolder(one.folder, keys);
+          else if (one.file) key = await board.openFile(one.file);
+          else if (key === "terminal") showTerminal();
+          else if (key && (key === "web" || rooms[key === "code" ? "coder" : key]?.open)) await (key === "web" ? rooms.web : rooms[key === "code" ? "coder" : key]).open();
+        }
+        keys.push(key);
+      }
+      for (let i = 0; i < 40 && mine === laying && !keys.every(has); i++) await new Promise((go) => setTimeout(go, 80));
+      if (mine !== laying) return;
+      panes.look();
+      if (rest === "down") for (const o of open()) if (!keys.includes(o.kind) && TILES.includes(root(o.kind))) down(o);
+      panes.look();
+      if (keys.length === 1 && rest === "stay") panes.act({ whole: "large", middle: "front", "": "front" }[side] || side.split(" ").at(-1), keys[0]);
+      else panes.lay(keys, boxes, rest === "swap");
+      show(), setTimeout(tell, 60);
     }
     const POLITE = /^(?:(?:ok(?:ay)?|jinn|jin|hey|please|now|just|stop|can you|could you|i said|i(?:'| a)?m asking you(?: to)?|i want you to|ওকে|আচ্ছা|জিন|এখন|প্লিজ)[, ]+)+/;
     const DOWN = /^(?:minimi[sz]e|minimum|minimis|minim|mini my[sz]e|many my[sz]e|hide|put (?:away|down)|tuck away|move away)(?: down)?\b(.*)$|^(.*?)(?:টা|টাকে|কে| ta| ke)? ?(?:মিনিমাইজ|minimi[sz]e|নামিয়ে|লুকিয়ে|লুকাও|হাইড|সরাও|সরিয়ে|namiye|lukao|sorao|shorao|soriye)(?: ?(?:করো|কর|করে|দাও|রাখো|দেন|করেন|koro|kore|dao|rakho))*$/;
@@ -1399,7 +1444,7 @@
     function move(said) {
       const down = /^(?:scroll|go|move)(?: a (?:bit|little))? down\b|নিচে (?:যাও|নামাও|স্ক্রল|নামো)|স্ক্রল (?:করো|ডাউন)/.test(said), up_ = /^(?:scroll|go|move)(?: a (?:bit|little))? up\b|উপরে (?:যাও|ওঠাও|স্ক্রল|ওঠো)/.test(said), top = /\b(?:to the top|very top)\b|একদম উপরে/.test(said), end = /\b(?:to the (?:bottom|end))\b|একদম নিচে/.test(said);
       if (!(down || up_ || top || end) || rooms.web.on) return "";
-      const from = [board.lens.card && board.lens.glass, sheetKind && sheet, !paper.hidden && paper, board.shelf.on && board.shelf.glass, !$("terminal").hidden && $("terminal"), stage.now === "mind" && $("yours"), page.classList.contains("talking") && $("talk")].filter(Boolean);
+      const from = [panes.front && $(HOLDS[panes.front]), board.lens.card && board.lens.glass, sheetKind && sheet, !paper.hidden && paper, board.shelf.on && board.shelf.glass, !$("terminal").hidden && $("terminal"), stage.now === "mind" && $("yours"), page.classList.contains("talking") && $("talk")].filter(Boolean);
       const box = from.flatMap((n) => [n, ...n.querySelectorAll("*")]).find((n) => n.scrollHeight > n.clientHeight + 30 && /auto|scroll/.test(getComputedStyle(n).overflowY));
       if (!box) return from.length ? "✓" : ""; // all of it can be seen already
       box.scrollTo({ top: top ? 0 : end ? box.scrollHeight : box.scrollTop + (down ? 0.75 : -0.75) * box.clientHeight, behavior: "smooth" });
@@ -1418,7 +1463,7 @@
     /** A throw up or down: a picture or file goes down to its name and comes back up, a list moves by a page. */
     let thrownDown = 0;
     function flick(up_) {
-      const top_ = open()[0], file = top_ && ["file", "pictures"].includes(top_.kind);
+      const top_ = open()[0], file = top_ && ["file", "pictures"].includes(root(top_.kind));
       if (file) return up_ < 0 && ((thrownDown = performance.now()), down(top_));
       if (up_ > 0 && kept.length && performance.now() - thrownDown < 60000) return (thrownDown = 0), up(kept.at(-1)); // what he has just thrown down, also over a folder
       if (top_) return move(up_ > 0 ? "scroll down" : "scroll up");
@@ -1429,16 +1474,16 @@
     function placed() {
       if (small() || !panes.room) return { windows: [], over: false }; // as the small bar there are none
       const all = panes.list, { x, y, w, h: high } = panes.room;
-      return { windows: all.map(({ kind, box }) => ({ kind, x: Math.round(((box.x - x) / w) * 100), y: Math.round(((box.y - y) / high) * 100), w: Math.round((box.w / w) * 100), h: Math.round((box.h / high) * 100) })), over: panes.over };
+      return { windows: all.map(({ kind, box }) => ({ kind: root(kind), key: kind, x: Math.round(((box.x - x) / w) * 100), y: Math.round(((box.y - y) / high) * 100), w: Math.round((box.w / w) * 100), h: Math.round((box.h / high) * 100) })), over: panes.over };
     }
     /** What really stands here now, for the server: it says "open" and "closed" only from this. */
-    const report = () => ({ small: small(), hidden: document.hidden, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind, name, place, url })), kept: kept.map(({ kind, name }) => ({ kind, name })), ...placed(), tray: tray.open, pressed: pressing || undefined });
+    const report = () => ({ small: small(), hidden: document.hidden, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind: root(kind), key: kind, name, place, url })), kept: kept.map(({ id, kind, name, place = "" }) => ({ kind: root(kind), key: kind, id, name, place })), ...placed(), tray: tray.open, pressed: pressing || undefined });
     /** For the brain: also the names of the buttons that he sees now. Names of his files are not buttons. */
     const all = () => ({ ...report(), buttons: small() ? [] : [...new Set(buttons().filter((b) => !b.closest(".tile, .card, .win, #chat, #found, #tucked, .places, .way, #output") && !HEAVY.test(b.textContent)).map((b) => (b.getAttribute("aria-label") || b.textContent || "").split(/[.|]/)[0].trim()).filter((t) => t.length > 1 && t.length < 32))].slice(0, 46), words: words() });
     /** Everything that can be read on this window, as it stands there: no guess from a picture. */
     function words() {
       if (small()) return "";
-      const lies = [board.lens.card && board.lens.glass, coach.on && $("coach"), sheetKind && sheet, !paper.hidden && paper, rooms.web.on && $("web"), board.shelf.on && board.shelf.glass, stage.now === "bench" && $("bench"), !$("terminal").hidden && $("terminal"), stage.now === "mind" && $("yours"), $("hearth"), $("side"), $("corner")];
+      const lies = [...board.lenses.map((l) => l.card && l.glass), coach.on && $("coach"), sheetKind && sheet, !paper.hidden && paper, rooms.web.on && $("web"), ...board.shelves.map((s) => s.on && s.glass), stage.now === "bench" && $("bench"), !$("terminal").hidden && $("terminal"), stage.now === "mind" && $("yours"), $("hearth"), $("side"), $("corner")];
       return lies.filter((n) => n && !n.hidden && n.getClientRects?.().length).map((n) => n.innerText.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim().slice(0, 2600)).filter(Boolean).join("\n──\n").slice(0, 6000);
     }
     let told = "";
@@ -1451,8 +1496,8 @@
     const keys = h("div", { id: "viewkeys" }, round("minus", "Put it down|It waits in the dock at the left edge. Or say “minimize”", () => put(stage.now), "large"), round("close", "Close", () => stage.now && look(stage.now), "large"));
     const PLACES_ = /\b(?:terminal|console|web|browser|manual|report|space|mind|bench|settings?|tray|calendar|conversation|edith|lu|trees?|desktop|taskbar)\b|টার্মিনাল|ব্রাউজার|ওয়েব|ম্যানুয়াল|রিপোর্ট|স্পেস|মাইন্ড|বেঞ্চ|সেটিংস|ট্রে|ক্যালেন্ডার|এডিথ|ইডিথ/;
     /** Whether a sentence speaks of a window and not of the files in the folder: “make the terminal large” opened the first file (30 Dec 2026). */
-    const means = (said) => /window|উইন্ডো|জানালা/.test(said) || (/^(?:সব|sob|shob|all|every)/.test(said) && ELSEWHERE.test(said) && /সরাও|সরি|বন্ধ|সাজা|sor|shor|bond|close|hide|saj|shaj/.test(said)) || PLACES_.test(said) || [...open(), ...kept].some((o) => !["file", "folder", "pictures"].includes(o.kind) && new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা| ta|\\s|$)`.normalize("NFC")).test(said));
-    return { bar: dock.bar, means, show, fresh, aside, arrange, allDown, hear: obey, open, kinds, put, keys, flick, report: all, shut, push };
+    const means = (said) => /window|উইন্ডো|জানালা/.test(said) || (/^(?:সব|sob|shob|all|every)/.test(said) && ELSEWHERE.test(said) && /সরাও|সরি|বন্ধ|সাজা|sor|shor|bond|close|hide|saj|shaj/.test(said)) || PLACES_.test(said) || [...open(), ...kept].some((o) => !["file", "folder", "pictures"].includes(root(o.kind)) && new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা| ta|\\s|$)`.normalize("NFC")).test(said));
+    return { bar: dock.bar, means, show, fresh, aside, arrange, layout, room: room_, kept, up, drop, allDown, hear: obey, open, kinds, put, keys, flick, report: all, shut, push };
   })();
   function ownWords(text, reply, current) {
     const said = text.normalize("NFC");
@@ -3069,6 +3114,7 @@
       toggle("See my screen", "So you can ask “what is this?” and say “click Save”. Never kept", settings.eyes, async (on) => (await setting("eyes", on)) && showEyes(on)),
       toggle("Good eyes and quick brains online", "Your screen, files and pictures may be seen by Google Gemini or NVIDIA when you ask about them. Banks, passwords, codes, cards, identity papers, chats and mail always stay on this computer", settings.share, async (on) => (settings.share = (await setting("share", on)) ? on : !on)),
       toggle("Learn from what I do", "Follows which program, page and button you use, to know what you are trying to do and to help when you are stuck. Never what you type, never passwords or banks. Only on this computer, for 30 days", settings.follow, async (on) => (settings.follow = (await setting("follow", on)) ? on : !on)),
+      toggle("Go on learning when Jinn is closed", "Practises your own wishes with the other brains, thinks over what went wrong and reads about what you do. Only on the charger, quietly, until you open Jinn again", settings.learn_closed, async (on) => (settings.learn_closed = (await setting("learn_closed", on)) ? on : !on)),
       toggle("Look along", "Also warns you of mistakes while you work", along, async (on) => {
         await post("/api/watch", { on, language: lastLanguage === "-bn" ? "bn" : "en" });
         along = on;
@@ -3743,7 +3789,7 @@
         card.node.style.zIndex = "";
         page.classList.remove("onorb");
         if (event.type === "pointercancel") return lay();
-        if (far < 7) return lens.open(card);
+        if (far < 7) return void openCard_(card);
         if (Math.hypot(vx, vy) > 950) return throwAway(card, vx, vy);
         if (onOrb) return keep(card);
         if (card.kept) card.kept = false, card.node.classList.remove("kept"), act(card, "drop");
@@ -3753,13 +3799,16 @@
       card.node.addEventListener("pointercancel", drop);
       card.node.addEventListener("keydown", (event) => {
         if (event.target !== card.node) return;
-        if (event.key === "Enter") lens.open(card);
+        if (event.key === "Enter") openCard_(card);
         else if (event.key === "Delete") throwAway(card);
         else if (event.key === " ") event.preventDefault(), keep(card);
       });
     }
+    /** One of the cards that lie here: it takes the place of the one before it. */
+    const openCard_ = (card) => (card.kind !== "folder" && lenses.find((l) => l.card && !l.list && l.card.node.isConnected) || { open: (one) => openFile(one) }).open(card);
     function deal(list, wait = 0, title = "") {
       if (small()) return;
+      for (const kind of panes.list.map((p) => p.kind)) if (["folder", "file"].includes(root(kind))) inside.put(kind); // they wait in the dock: the cards need the room
       clear(true);
       clearTimeout(timer);
       more = Math.max(0, list.length - 10);
@@ -3790,8 +3839,8 @@
       const says = h("em", null, "Copy path"), box_path = h("button.path", { title: where, "aria-label": `Copy the path ${where}`, onclick: copy }, h("bdi", { dir: "ltr" }, where), says);
       return box_path;
     }
-    const lens = (() => {
-      const glass = h("section.glass", { id: "lens", role: "dialog", hidden: "" });
+    const makeLens = (n) => {
+      const kind_ = n ? `file${n + 1}` : "file", glass = h("section.glass.lens", { id: n ? `lens${n + 1}` : "lens", role: "dialog", hidden: "" });
       let card = null, from_ = null, zoom = 1, at = [0, 0], page_ = 1, held = null, view = null;
       const place = () => view && (view.style.transform = `translate3d(${at[0]}px, ${at[1]}px, 0) scale(${zoom})`);
       const larger = (by) => {
@@ -3815,7 +3864,7 @@
           if (kind === "audio") window_.append(player);
           else window_.replaceChildren(player);
         } else if (kind === "model3d") { // a thing in three dimensions goes to the workbench
-          close(), shelf.close();
+          close(), shelves.forEach((s) => s.close());
           return void look("bench", { model: from, kind: one.kind, name: one.name.replace(/\.[^.]+$/, ""), credit: "Your own file" });
         } else if (kind === "html") (glass.dataset.page = one.made ? "own" : "his"), window_.replaceChildren(h("iframe", { src: from, sandbox: one.made ? "allow-scripts" : "", title: one.title || one.name })); // a page that Jinn made moves; a strange one is only looked at
         else if (one.face === "picture") {
@@ -3832,21 +3881,21 @@
       }
       function open(one, list = null) {
         from_ = list;
-        if (one.kind === "folder") return void shelf.open(one.folder ? `${one.folder}/${one.name}` : one.name);
+        if (one.kind === "folder") return void openFolder(one.folder ? `${one.folder}/${one.name}` : one.name);
         scene.half = performance.now() + 600;
         if (card) card.seen = false;
         card = one, card.seen = true, page_ = 1;
         const turn = (by) => ((page_ = Math.max(1, Math.min(card.pages || 1, page_ + by))), fill());
-        const { left, right, bottom } = scene.home(), box = one.node.getBoundingClientRect();
+        const { left, right, bottom } = scene.home(), box = spot(one);
         glass.setAttribute("aria-label", one.title || one.name);
         const site = /^html?$/.test(one.kind);
         glass.replaceChildren(
-          h("header", null, h("b", { dir: "auto" }, one.title || one.name), h("small", null, `${one.folder || "Home"}, ${one.size || ""} ${one.when || ""}`), minus("file"), round("close", "Smaller again|It goes back to the others", () => close())),
+          h("header", null, h("b", { dir: "auto" }, one.title || one.name), h("small", null, `${one.folder || "Home"}, ${one.size || ""} ${one.when || ""}`), minus(kind_), round("close", "Smaller again|It goes back to the others", () => close())),
           wholePath(one.path),
           h(".window"),
           h("footer", null, h(".pages", { hidden: "" }, round("back", "Page before", () => turn(-1)), h("span"), round("next", "Next page", () => turn(1))),
-            from_ ? pill("sec", "Back to the folder", () => close()) : pill("sec", "Not this one", () => { const c = card; close(); throwAway(c); }), pill("sec", "Open", () => act(card, "open")), pill("pri", "This one", () => mine())),
-          ...(from_ || cards.length > 1 ? [round("back", "The one before", () => next(-1), "glass.side.before"), round("next", "The next one", () => next(1), "glass.side.after")] : []));
+            from_ ? pill("sec", "Back to the folder", () => close()) : one.node.isConnected && pill("sec", "Not this one", () => { const c = card; close(); throwAway(c); }), pill("sec", "Open", () => act(card, "open")), pill("pri", "This one", () => mine())),
+          ...(from_ || one.node.isConnected && cards.length > 1 ? [round("back", "The one before", () => next(-1), "glass.side.before"), round("next", "The next one", () => next(1), "glass.side.after")] : []));
         glass.hidden = false;
         Object.assign(glass.style, { left: `${(left + right) / 2}px`, top: `${bottom * 0.47}px`, width: `${Math.min(right - left - 60, site ? 1420 : 980)}px`, height: `${Math.min(bottom * (site ? 0.9 : 0.86), site ? 1100 : 760)}px` });
         const to = glass.getBoundingClientRect();
@@ -3857,10 +3906,10 @@
       }
       function close() {
         if (!card) return;
-        const box = card.node.getBoundingClientRect(), to = glass.getBoundingClientRect(), leaving = glass.cloneNode(true);
+        const box = spot(card), to = glass.getBoundingClientRect(), leaving = glass.cloneNode(true);
         glass.querySelector("video, audio")?.pause();
         card.seen = false, card = null, view = null, glass.hidden = true;
-        box_.classList.remove("behind");
+        if (!lenses.some((l) => l.card)) box_.classList.remove("behind");
         leaving.removeAttribute("id"), leaving.className = "glass leaving", leaving.querySelector(".window")?.replaceChildren(), page.append(leaving);
         leaving.animate([{ transform: "translate(-50%, -50%)", opacity: 1 }, { transform: `translate(-50%, -50%) translate(${box.x + box.width / 2 - to.x - to.width / 2}px, ${box.y + box.height / 2 - to.y - to.height / 2}px) scale(${box.width / to.width}, ${box.height / to.height})`, opacity: 0 }], { duration: 260, easing: "ease-in" }).onfinish = () => leaving.remove();
       }
@@ -3869,7 +3918,7 @@
       function mine() {
         const c = card, whole = from_;
         close();
-        if (!whole) return keep(c);
+        if (!whole && c.node.isConnected) return keep(c);
         act(c, "keep").then((ok) => ok && note(`Jinn has ${c.name}. Say what to do with it.`));
         been({ kind: c.kind, file: c.name, at: (c.folder || "").split("/").slice(0, 2).join("/") });
       }
@@ -3883,18 +3932,24 @@
         if (one && one !== card) open(one, from_);
       }
       addEventListener("keydown", (event) => {
-        if (!card || /INPUT|TEXTAREA/.test(event.target.tagName)) return;
+        if (!card || /INPUT|TEXTAREA/.test(event.target.tagName) || lens.glass !== glass) return; // the keys are for the file in front
         const does = { Escape: close, ArrowRight: () => next(1), ArrowLeft: () => next(-1), Delete: () => { const c = card; if (from_) return next(1); next(1); if (card === c) close(); throwAway(c); }, "+": () => larger(1.25), "-": () => larger(0.8) }[event.key];
         if (does) event.preventDefault(), event.stopPropagation(), does();
       }, { capture: true });
       /** Both hands: larger, smaller, and along with them. */
       const two = (d) => { if (d.grow) larger(Math.exp(d.grow * 1.35)); if (view && zoom > 1) (at = [at[0] + d.x * innerWidth * 1.1, at[1] + d.y * innerHeight * 1.1]), place(); };
-      return { glass, open, close, next, two, larger, get card() { return card; }, act, keep: mine, get list() { return from_; }, not() { const c = card; next(1); if (from_) return; if (card === c) close(); throwAway(c); } };
-    })();
+      return { kind: kind_, glass, open, close, next, two, larger, get card() { return card; }, act, keep: mine, get list() { return from_; }, not() { const c = card; next(1); if (from_) return; if (card === c) close(); throwAway(c); } };
+    };
+    /** Where a file lies on the screen: its card or its tile. One that was asked for by name comes out of the middle. */
+    const spot = (one) => { const r = one.node?.isConnected && one.node.getBoundingClientRect(); return r && r.width ? r : { x: innerWidth / 2 - 40, y: innerHeight / 2 - 30, width: 80, height: 60 }; };
+    const lenses = Array.from({ length: MANY }, (_, n) => makeLens(n));
+    /** Of several, the one that he touched last. Whatever speaks of “the file” or “the folder” means that one. */
+    const front = (all, on) => new Proxy({}, { get: (_, what) => { const open_ = all.filter(on), first = open_.length > 1 && panes.list.find((p) => open_.some((o) => o.kind === p.kind)); return ((first && open_.find((o) => o.kind === first.kind)) || open_[0] || all[0])[what]; } });
+    const lens = front(lenses, (one) => one.card);
     // A folder of his, in Jinn's own way: the places at the side, the way at the top, and everything
     // in it with its real face. All of it large enough and far enough apart for a hand in the air.
-    const shelf = (() => {
-      const glass = h("section.glass", { id: "shelf", "aria-label": "Folder", hidden: "" });
+    const makeShelf = (n) => {
+      const kind_ = n ? `folder${n + 1}` : "folder", glass = h("section.glass.shelf", { id: n ? `shelf${n + 1}` : "shelf", "aria-label": "Folder", hidden: "" });
       const EMBLEM = [[/^download/i, "packed"], [/^document/i, "text"], [/^picture|^photo/i, "picture"], [/^music/i, "audio"], [/^video/i, "video"], [/^desktop/i, "app"], [/develop|project|code/i, "code"], [/book/i, "book"]];
       const sign = (kind, size) => { const c = h("canvas", { width: size * 1.5, height: size * 1.5, style: `width:${size}px;height:${size}px` }); forms.draw(kind, c.getContext("2d"), size * 0.75, size * 0.75, size * 1.4, 1.3); return c; };
       let path = "", told_full = "", items = [], past = [], how = recall("jinn.sort", "new"), looks = null, asked = 0;
@@ -3902,11 +3957,10 @@
       const whole = (one) => (one.folder ? `${one.folder}/${one.name}` : one.name);
       async function open(to, { back = false } = {}) {
         const mine = ++asked;
-        lens.close();
         if (small()) setShape("full");
         if (!box.hidden) clearCards();
         // To another folder he sees the way: the glass opens, the light runs over the water from the one to the other.
-        const top = to === "home" ? "" : to.split("/")[0], was = path.split("/")[0], began = performance.now(), trip = !STILL && Boolean(top) && top !== was && !small();
+        const top = to === "home" ? "" : to.split("/")[0], was = path.split("/")[0], began = performance.now(), trip = !STILL && Boolean(top) && top !== was && !small() && !panes.list.some((p) => p.kind !== kind_); // beside other windows it opens at once
         if (trip) {
           fold(was), stage.trip(was, top);
         } else stage.enter(top), stage.cards(true);
@@ -3966,7 +4020,7 @@
             wholePath(told_full),
             h("header", null, round("back", "Back", goBack, "large"), h(".way", null, h("button", { onclick: () => open("home") }, "Home"), ...steps.map((step_, i) => h("button", { dir: "auto", "aria-current": i === steps.length - 1 ? "page" : undefined, onclick: () => i < steps.length - 1 && open(steps.slice(0, i + 1).join("/")) }, step_))),
               h(".sort", { role: "group", "aria-label": "Order" }, ...[["new", "Newest"], ["name", "Name"], ["kind", "Kind"]].map(([id, label]) => h("button", { "aria-pressed": String(how === id), onclick: () => (remember("jinn.sort", (how = id)), id === "new" ? open(path || "home", { back: true }) : draw(places)) }, label))), find,
-              minus("folder", "large"), round("close", "Close the folder", () => close(), "large")),
+              minus(kind_, "large"), round("close", "Close the folder", () => close(), "large")),
             items.length ? grid : h("p.empty", null, "Nothing lies in this folder yet."),
             h("footer", null, h("span", null, count_ ? `${count_}. Press one to open it.` : ""), pill("sec", "Open in the file manager", () => post("/api/file", { session, do: "outside", path: path || "home" }).catch(() => {})))));
         const deep = steps.length - (draw.deep ?? 0);
@@ -4001,7 +4055,7 @@
       function tile(one, i) {
         const kind = forms.of(one.kind), look = h(".look", null, sign(one.kind, one.kind === "folder" ? 46 : 84));
         if (one.kind !== "folder") look.append(h("em", null, one.kind.slice(0, 5)));
-        const node = h(`button.tile${one.kind === "folder" ? ".fold" : ""}`, { "data-kind": kind, "aria-label": one.name, style: `--i:${Math.min(i, 26)}`, onclick: () => (one.kind === "folder" ? open(whole(one)) : lens.open(one, files())) }, look, h("b", { dir: "auto" }, one.name), h("small", null, one.kind === "folder" ? "Folder" : `${one.size}, ${one.when}`));
+        const node = h(`button.tile${one.kind === "folder" ? ".fold" : ""}`, { "data-kind": kind, "aria-label": one.name, style: `--i:${Math.min(i, 26)}`, onclick: () => (one.kind === "folder" ? open(whole(one)) : openFile(one, files())) }, look, h("b", { dir: "auto" }, one.name), h("small", null, one.kind === "folder" ? "Folder" : `${one.size}, ${one.when}`));
         if (one.face === "picture") (node.see = () => { const img = h("img", { alt: "", draggable: "false", decoding: "async" }); img.onload = () => (look.append(img), look.classList.add("real")); img.src = `/api/file?session=${session}&n=${one.n}`; }), looks.observe(node);
         return node;
       }
@@ -4015,15 +4069,37 @@
         if (glass.hidden) return;
         looks?.disconnect();
         glass.hidden = true, glass.replaceChildren(), items = [], past = [], path = "";
-        stage.cards(false);
+        if (!shelves.some((s) => s.on)) stage.cards(false);
       }
       addEventListener("resize", () => {
         glass.hidden || box_place();
-        if (!lens.glass.hidden) { const { left, right, bottom } = scene.home(), site = lens.glass.wide; Object.assign(lens.glass.style, { left: `${(left + right) / 2}px`, top: `${bottom * 0.47}px`, width: `${Math.min(right - left - 60, site ? 1420 : 980)}px`, height: `${Math.min(bottom * (site ? 0.9 : 0.86), site ? 1100 : 760)}px` }); }
+        if (!n) for (const lens of lenses) if (!lens.glass.hidden) { const { left, right, bottom } = scene.home(), site = lens.glass.wide; Object.assign(lens.glass.style, { left: `${(left + right) / 2}px`, top: `${bottom * 0.47}px`, width: `${Math.min(right - left - 60, site ? 1420 : 980)}px`, height: `${Math.min(bottom * (site ? 0.9 : 0.86), site ? 1100 : 760)}px` }); }
       });
-      addEventListener("keydown", (event) => { if (!glass.hidden && !lens.card && event.key === "Escape") event.stopPropagation(), goBack(); }, { capture: true });
-      return { glass, open, close, back: goBack, files, get path() { return path; }, get on() { return !glass.hidden; }, get items() { return items; } };
-    })();
+      addEventListener("keydown", (event) => { if (!glass.hidden && !lens.card && shelf.glass === glass && event.key === "Escape") event.stopPropagation(), goBack(); }, { capture: true });
+      return { kind: kind_, glass, open, close, back: goBack, files, get path() { return path; }, get on() { return !glass.hidden; }, get items() { return items; } };
+    };
+    const shelves = Array.from({ length: MANY }, (_, n) => makeShelf(n)), shelf = front(shelves, (one) => one.on);
+    /** A folder that he asks for stands beside the others. One that is open already comes forward, one inside the folder in front opens there. */
+    async function openFolder(to, but = []) {
+      const want = to === "home" ? "" : to.replace(/^\/+|\/+$/g, ""), there = shelves.find((s) => s.on && s.path === want);
+      if (there) return await there.open(to, { back: true }), panes.act("front", there.kind), there.kind;
+      const waits = inside.kept.findLast((k) => root(k.kind) === "folder" && k.place === (want || "home"));
+      if (waits) return inside.up(waits), waits.kind;
+      const now = !but.length && shelves.find((s) => s.on && s.path && want.startsWith(`${s.path}/`) && s.kind === panes.front);
+      const one = now || shelves[nth(inside.room("folder"))];
+      return await one.open(to), one.kind;
+    }
+    /** A file out of a folder takes the place of the last one from there; one asked for by name stands beside the others. */
+    async function openFile(one, list = null, beside = !list) {
+      if (one.kind === "folder") return openFolder(one.folder ? `${one.folder}/${one.name}` : one.name);
+      const same = lenses.find((l) => l.card && l.card.name === one.name && (l.card.folder || "") === (one.folder || ""));
+      if (same) return panes.act("front", same.kind), same.kind;
+      const waits = inside.kept.findLast((k) => root(k.kind) === "file" && k.place === [one.folder, one.name].filter(Boolean).join("/"));
+      if (waits && beside) return inside.up(waits), waits.kind;
+      if (waits) inside.drop(waits);
+      const to = (!beside && lenses.find((l) => l.card && l.list)) || lenses[nth(inside.room("file"))];
+      return to.open(one.node ? one : { ...one, node: document.createElement("i") }, list), to.kind;
+    }
     const clearCards = () => { cards.forEach((c) => c.node.remove()), (cards = []), (box.hidden = true); };
     /** What he says about the cards that lie before him, answered at once, without a model. */
     const COUNT = [["first", "one", "প্রথম", "১ম"], ["second", "two", "দ্বিতীয়", "দুই নম্বর", "২য়"], ["third", "three", "তৃতীয়", "তিন নম্বর"], ["fourth", "four", "চতুর্থ", "চার নম্বর"], ["fifth", "five", "পঞ্চম", "পাঁচ নম্বর"], ["sixth", "six", "ষষ্ঠ"], ["seventh", "সপ্তম"], ["eighth", "অষ্টম"], ["ninth", "নবম"], ["tenth", "দশম"]].map((words) => words.map((w) => w.normalize("NFC")));
@@ -4041,19 +4117,19 @@
       const does = [
         [/not (?:this|that|it)|wrong (?:one|file)|এটা না|এইটা না|ওটা না|লাগবে না|বাদ দাও|সরাও|সরিয়ে দাও/, () => (one && one !== lens.card && !shelf.on ? throwAway(one) : lens.card ? lens.not() : lie.length === 1 && throwAway(lie[0]), Boolean(on || lie.length === 1))],
         [/^(?:make (?:it|this) )?small(?:er)?(?: again)?$|zoom out|ছোট কর/, () => lens.card && (lens.close(), true)],
-        [/zoom in|^(?:even )?(?:bigger|larger)$|আরও? বড়|আরো বড়/, () => (lens.card ? lens.larger(1.5) : on ? lens.open(on) : lie.length === 1 && lens.open(lie[0]), Boolean(on || lie.length === 1))],
+        [/zoom in|^(?:even )?(?:bigger|larger)$|আরও? বড়|আরো বড়/, () => (lens.card ? lens.larger(1.5) : on ? openFile(on) : lie.length === 1 && openFile(lie[0]), Boolean(on || lie.length === 1))],
         [/this (?:is it|one)$|that(?:'s| is) (?:it|the one)|^(?:yes )?this one|এটাই|এইটাই|এটা লাগবে|এইটা লাগবে/, () => on && (on === lens.card ? lens.keep() : shelf.on ? act(on, "keep") : keep(on), true)],
-        [/(?:show|make|see|look at).*(?:big|large)|enlarge|বড় কর|বড় করে/, () => (one ? lens.open(one, shelf.on ? shelf.files() : null) : lens.card ? lens.larger(1.5) : lie[0] && lens.open(lie[0], shelf.on ? shelf.files() : null), true)],
+        [/(?:show|make|see|look at).*(?:big|large)|enlarge|বড় কর|বড় করে/, () => (one ? openFile(one, shelf.on ? shelf.files() : null) : lens.card ? lens.larger(1.5) : lie[0] && openFile(lie[0], shelf.on ? shelf.files() : null), true)],
         [/^(?:show (?:me )?)?(?:the )?next(?: one| file)?$|^পরেরটা/, () => lens.card && (lens.next(1), true)],
         [/^(?:show (?:me )?)?(?:the )?(?:previous|last)(?: one| file)?$|^আগেরটা/, () => lens.card && (lens.next(-1), true)],
-        [/^show (?:me )?(?:the )?\w+(?: one| file)?$|দেখাও$/, () => one && (lens.open(one, shelf.on ? shelf.files() : null), true)],
+        [/^show (?:me )?(?:the )?\w+(?: one| file)?$|দেখাও$/, () => one && (openFile(one, shelf.on ? shelf.files() : null), true)],
         [/^open (?:it|this|that|the \w+(?: one| file)?)$|খোলো$|খুলে দাও$/, () => on && (act(on, "open"), true)],
       ].find(([rule]) => rule.test(said));
       return does ? Boolean(does[1]()) : false;
     }
     function clear(more_ = false) {
-      lens.close();
-      shelf.close();
+      lenses.forEach((l) => l.close());
+      shelves.forEach((s) => s.close());
       clearTimeout(timer);
       cards.forEach((c) => c.node.remove());
       cards = [];
@@ -4069,12 +4145,13 @@
       fetch("/api/space").then((r) => r.json()).then(({ windows }) => row.replaceChildren(...windows.map((w) => h("button.win", { "data-tip": `${w.title}|${w.small ? "Hidden. Press to bring it here" : "Press to bring it to the front"}`, onclick: () => post("/api/space", { window: w.id }) }, h("i", null, w.program.slice(0, 1)), h("span", null, w.program), h("small", null, w.title))))).catch(() => {});
     }
     return {
-      deal, clear, space, hear, shelf, lens,
+      deal, clear, space, hear, shelf, lens, shelves, lenses, openFolder, openFile,
       get alone() { return cards.length === 1; },
       /** One file, opened large in front of him inside Jinn: a report, a picture, a page. */
       show(card) {
         if (small()) setShape("full");
-        deal([card]), setTimeout(() => cards[0] && lens.open(cards[0]), 420);
+        if (cards.length) clearCards();
+        stage.cards(true), openFile(card);
       },
       /** An open hand thrown to one side: every card that was not kept flies that way. */
       sweep(by) {
@@ -4083,7 +4160,7 @@
       },
       get any() { return cards.length > 0 || shelf.on; },
       build() {
-        page.insertBefore(box, $("corner")), page.insertBefore(shelf.glass, $("corner")), page.insertBefore(lens.glass, $("corner"));
+        page.insertBefore(box, $("corner")), [...shelves, ...lenses].forEach((one) => page.insertBefore(one.glass, $("corner")));
         scene.layers.push(() => { // a thread of light from every card to the house it comes from
           if (box.hidden || !city) return;
           for (const c of cards) {
@@ -4106,7 +4183,7 @@
           if (event.target !== page || small()) return;
           const name = stage.now === "space" && !page.dataset.dragged && stage.folderAt(event.clientX, event.clientY);
           if (name) {
-            shelf.open(name);
+            openFolder(name);
           } else if (cards.length && !page.dataset.dragged) clear();
           const model = !page.dataset.dragged && stage.modelAt(event.clientX, event.clientY);
           if (model) showModel(model);
@@ -4497,7 +4574,7 @@
     if (!document.execCommand("insertText", false, text)) at.setRangeText(text, at.selectionStart, at.selectionEnd, "end"), at.dispatchEvent(new Event("input", { bubbles: true }));
   };
   // Copying: with Ctrl+C on any keyboard, with the right mouse button, and Ctrl+A takes only the part he is in.
-  const READ = "#talk, #yours, #talks, #sheet, #paper, #alert, #lens, #shelf, #coach, #day, #facing, #sculpt, #signs, #guest, #output, #bench, #caption, .glass";
+  const READ = "#talk, #yours, #talks, #sheet, #paper, #alert, .lens, .shelf, #coach, #day, #facing, #sculpt, #signs, #guest, #output, #bench, #caption, .glass";
   let lastDown = null;
   addEventListener("pointerdown", (event) => (lastDown = event.target), { passive: true, capture: true });
   const take = (node) => { const all = document.createRange(); all.selectNodeContents(node); const now = getSelection(); now.removeAllRanges(), now.addRange(all); };

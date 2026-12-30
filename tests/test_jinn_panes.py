@@ -125,4 +125,4 @@ def test_no_two_windows_ever_share_a_place():
       console.log(JSON.stringify(bad)), console.log(Math.min(...none, 99));
     """
     done = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30)
-    assert done.stdout.split() == ["[]", "5"], done.stdout[:400] + done.stderr[:600]
+    assert done.stdout.split() == ["[]", "7"], done.stdout[:400] + done.stderr[:600]

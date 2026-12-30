@@ -26,7 +26,7 @@ from .system import place
 
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
 
-_VERB = r"(?:open|re-?open|close|shut|switch|go(?: back)? to|click|press|type|minimi[sz]e|maximi[sz]e|move|resize|send|play|pause|resume|start|stop|run|execute|install|uninstall|delete|remove|rename|copy|create|make|take|turn|set|scroll|refresh|reload|download|upload|save|show|bring|put|hide|mute|unmute|lock|check|list|find|get|see|look at|read|verify)"
+_VERB = r"(?:open|re-?open|arrange|tile|swap|restore|place|bring|close|shut|switch|go(?: back)? to|click|press|type|minimi[sz]e|maximi[sz]e|move|resize|send|play|pause|resume|start|stop|run|execute|install|uninstall|delete|remove|rename|copy|create|make|take|turn|set|scroll|refresh|reload|download|upload|save|show|bring|put|hide|mute|unmute|lock|check|list|find|get|see|look at|read|verify)"
 _THING = r"(?:tabs?|windows?|browser|brave|firefox|chrome|edge|terminal|konsole|console|screen ?shots?|screen|desktop|taskbar|folders?|files?|downloads|documents|pictures|programs?|apps?|commands?|volume|audio|sound|wi-?fi|bluetooth|network|n8n|docker|whatsapp|gmail|e?-?mails?|youtube|song|video|music|jinn|interface|settings?|mode|trash|laptop|computer|pc|system|mouse|cursor|conversation|mind(?: room)?|bench|space|reminders?|alarms?|timers?|tasks?|to-?do)"
 _DEED = re.compile(rf"(?i)^\W*(?:(?:please|now|just|ok(?:ay)?|jinn|hey|and|then|also|again|can you|could you|will you|i want you to|you have to)[, ]+)*{_VERB}\b.{{0,140}}?\b{_THING}\b")
 _DEED_BN = re.compile(_nfc(r"(?:ট্যাব|উইন্ডো|জানালা|ব্রাউজার|ব্র্যাভ|ফায়ারফক্স|টার্মিনাল|কনসোল|স্ক্রিনশট|স্ক্রিন|ফোল্ডার|ফাইল|ডাউনলোডস?|প্রোগ্রাম|অ্যাপ|কমান্ড|ভলিউম|সাউন্ড|গান|ভিডিও|সেটিংস?|ট্র্যাশ|মেসেজ|হোয়াটসঅ্যাপ|ইউটিউব|জিমেইল|n8n)\S*.{0,60}?(?:খোলো|খুলো|খুলে|বন্ধ কর|যাও|ক্লিক কর|লেখো|লিখো|লিখে|টাইপ কর|চালাও|চালু কর|পাঠাও|পাঠিয়ে|মুছে|মুছো|সরাও|নাও|দেখাও|আনো|নিয়ে আসো|বের কর|রান কর|সেট কর|চেক কর|থামাও)"))
@@ -47,13 +47,15 @@ CLASSES = {  # name: (what it means, what is to be done about it)
     "not seen": ("It was done, but the screen did not show it.", "Look at the result; say that it is not there."),
     "in circles": ("The same step again and again.", "After the second time another way, or the honest word that it does not go."),
     "he objected": ("He said that it was wrong.", "Do not defend it. Look anew, and do what he said."),
+    "he asked again": ("It was called done, and he had to ask for the same again and again: so it was not what he wanted.", "Another way than the last times, and measure or look before saying done."),
     "said it cannot": ("It said that it cannot, though a tool can.", "Look at the list of tools before saying no."),
     "too slow": ("It took more than half a minute.", "Take the shorter way next time: the one that worked."),
     "refused by him": ("He said no when he was asked.", "That is no fault. Do not do it."),
 }
 _CANNOT = re.compile(_nfc(r"(?i)\bI (?:can ?not|can['’]?t|am (?:not able|unable) to|do(?:n['’]?t| not) have (?:access|the ability|a way))\b|পারছি না|পারি না|পারব না|সম্ভব না|সম্ভব নয়|দেখতে (?:পাই|পাচ্ছি) না"))
+_NATURAL = {"media_control", "set_volume", "browser_go", "browser_tab", "scroll_page", "use_keyboard", "run_code", "run_in_terminal", "run_command", "made_files", "my_log", "agenda", "play_video", "web_search", "where_windows", "weather"}  # asked for again without anything being wrong
 _ALWAYS_FINE = re.compile(r"(?i)nude|naked|porn|copyright|password")
-_LOOKING = {"what_is_on_screen", "is_open", "look_at_screen", "find_files", "list_folder", "recall", "current_time", "system_status", "take_screenshot", "read_file", "computer_info", "calculate"}
+_LOOKING = {"where_windows", "what_is_on_screen", "is_open", "look_at_screen", "find_files", "list_folder", "recall", "current_time", "system_status", "take_screenshot", "read_file", "computer_info", "calculate"}
 
 
 class Deeds:
@@ -126,9 +128,38 @@ class Deeds:
         if row.get("solves"):
             self._write({"id": before["id"], "solved": {"by": id_, "steps": steps, "time": int(time.time())}})
         self._write(row)
-        self.last = [*self.last[-2:], row]
+        self._again(row)
+        self.last = [*self.last[-11:], row]
         JOURNAL.dirty = JOURNAL.dirty or time.monotonic()
         return row
+
+    def _again(self, row: dict[str, Any]) -> None:
+        """He says the same a third time within ten minutes, though it was “done” twice: then it was not done. Nobody has to say “wrong” for that.
+        30 Dec 2026: twelve times “side by side”, each time “Done”, and every one of them stood in the log as a success."""
+        want = _core(row["asked"])
+        if len(want) < 2 or not wants_deed(row["asked"]) or all(s["tool"] in _LOOKING | _NATURAL for s in row["steps"]):
+            return
+        near = [r for r in self.last if 6 < row["time"] - r["time"] < 600 and (have := _core(r["asked"])) and len(want & have) >= 0.7 * max(len(want), len(have))]
+        if len(near) < 2:
+            return
+        for r in near:
+            if r["good"] is True:
+                r |= {"good": False, "class": "he asked again"}
+                self._write({k: r[k] for k in ("id", "good", "class")})
+
+    def spoiled(self, asked: str, tool: str) -> str:
+        """The way that he has refused for this very wish before, by words or by asking again: it is not gone a third time."""
+        want = _core(asked)
+        if len(want) < 2 or tool in _LOOKING:
+            return ""
+        like = [r for r in self.rows(21) if (have := _core(r.get("asked", ""))) and len(want & have) >= 0.7 * max(len(want), len(have))]
+        mine = [r for r in like if any(s["tool"] == tool for s in r.get("steps", []))]
+        bad = [r for r in mine if r.get("good") is False and r.get("class") in ("he objected", "he asked again")]
+        if len(bad) < 2 or any(r.get("good") for r in mine if r["time"] >= bad[-1]["time"]):
+            return ""
+        other = next((r for r in reversed(like) if r.get("good") and all(s["tool"] != tool for s in r["steps"])), None)
+        his = next((r["his"] for r in reversed(bad) if r.get("his")), "")
+        return f"Stopped: for this wish {tool} was called done {len(bad)} times, and he was not content{f' (he said: “{his[:140]}”)' if his else ''}. " + (f"What was right: {_way(other['steps'])}. Take that way." if other else "Take another tool that can do it, and look at the result before you say that it is done.")
 
     def objected(self, words: str) -> None:
         """He says that the last one was wrong: that weighs more than what the program thought."""
