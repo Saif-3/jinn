@@ -321,3 +321,10 @@ def test_a_key_is_told_without_a_program_in_front(monkeypatch):
     monkeypatch.setattr(mousekeys, "_here", nothing)
     told_ = asyncio.run(mousekeys.use_shortcut(Files(), "নতুন ট্যাব", "tell"))
     assert "ctrl+t" in told_.text and "browser" in told_.text
+
+
+def test_a_word_inside_a_longer_name_is_no_menu(program):
+    program.rows = [row("page", "page", 0, 80, 1280, 700, url="https://x.example/"), row("Translate options", "button", 300, 200), row("Scroll down to learn more", "button", 300, 300), row("Close cookie banner", "button", 300, 400)]
+    assert controls.pick(told(program), "menu") is None and controls.pick(told(program), "থ্রি ডট") is None
+    program.rows.append(row("Open menu", "button", 20, 100))
+    assert controls.pick(asyncio.run(controls.read(program.window, True)), "menu").name == "Open menu"

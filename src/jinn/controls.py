@@ -227,6 +227,8 @@ async def act(told: Told, control: Control, do: str = "press", text: str = "") -
 
 # ── Finding what he means ─────────────────────────────────────────────────
 
+# Words that stand in the names of many things: “Translate options” is no menu, “Scroll down to learn more” neither (30 Dec 2026).
+_VAGUE = {_nfc(w) for w in "more options option preferences new add plus create close dismiss back forward next previous you your account post message join accept answer save copy edit home share restore browse remove skip play pause আরও আগের".split()}
 _NOUNS = {_nfc(w) for w in "the a an my this that button btn icon tab link field box option key on of in at to for it please click press বাটন বাটনে বাটনটা আইকন আইকনে ট্যাব লিংক ঘর ঘরে অপশন এ তে টা টি এর র".split()}
 _ROLE = {"button": {"button", "switch"}, "icon": {"button", "switch", "link", "item"}, "tab": {"tab"}, "link": {"link"}, "field": {"field"}, "box": {"field"}, "bar": {"field"}, "menu": {"menu", "button"}, "বাটন": {"button"}, "ঘর": {"field"}, "ট্যাব": {"tab"}, "লিংক": {"link"}}
 
@@ -283,7 +285,7 @@ def rank(controls: list[Control], what: str) -> list[tuple[float, Control]]:
                 have = plain(called)
                 if name == have:
                     score = max(score, 0.97 - 0.004 * m - 0.02 * n)
-                elif len(have) > 3 and (name.startswith(f"{have} ") or re.search(rf"(?:^| ){re.escape(have)}(?: |$)", name)) and len(name) < len(have) + 40:
+                elif len(have) > 3 and have not in _VAGUE and (name.startswith(f"{have} ") or re.search(rf"(?:^| ){re.escape(have)}(?: |$)", name)) and len(name) < len(have) + 40:
                     score = max(score, 0.84 - 0.006 * m - 0.02 * n)
         if not score:
             continue
