@@ -8,7 +8,7 @@
   window.jinn.makeTray = ({ h, icon, still, small, changed }) => {
     // Six rooms, large. What belongs to the work lies behind Work, and what is needed now and then stands small below: every one of
     // them is still opened by its own name, with a word or a press.
-    const ROOMS = ["space", "plans", "mind", "code", "web", "report", "bench"], WORK = ["code", "lu", "research"];
+    const ROOMS = ["space", "plans", "mind", "code", "web", "bench"], WORK = ["code", "lu", "research"];
     const grid = h(".tiles", { role: "menu" }), work = h(".tiles.work", { role: "menu", hidden: "" }), rest = h(".rest", null), back = h("button.back_", { onclick: () => inside(false) }, icon("back"), h("span", null, "Work"));
     const panel = h("section", { id: "views", role: "region", "aria-label": "All views", "aria-hidden": "true" }, grid, work, rest);
     work.append(back);

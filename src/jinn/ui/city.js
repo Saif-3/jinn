@@ -216,12 +216,13 @@
   function swim(dt) {
     let x = 0, z = 0;
     if (J.to && where.has(J.to)) { const p = where.get(J.to), long = hypot(p.x, p.z), k = max(0.3, (long - 0.3 * p.s - 0.16) / long), t = clock * 1.1; (x = p.x * k + cos(t) * 0.05), (z = p.z * k + sin(t) * 0.05); }
+    else if (view === "plans" && ray) { const p = water(innerWidth * 0.5, innerHeight * 0.33); if (p) (x = p[0]), (z = p[1]); } // his rafts have the middle
     else if (live > 0.5) (x = cos(clock * 0.35) * 0.07), (z = sin(clock * 0.53) * 0.07);
     const pull = 3.4;
     J.vx += ((x - J.x) * pull * pull - 2 * pull * J.vx) * dt, J.vz += ((z - J.z) * pull * pull - 2 * pull * J.vz) * dt;
     J.x += J.vx * dt, J.z += J.vz * dt;
     // It floats over the water in the middle. To work in a folder it dives, runs there as a light under the surface, and comes up beside the raft.
-    const dives = hypot(x - J.x, z - J.z) > 0.22 && J.to || hypot(J.vx, J.vz) > 0.55, up = dives ? -0.24 : 0.27 + 0.012 * sin(clock * 1.1);
+    const dives = hypot(x - J.x, z - J.z) > 0.22 && J.to || hypot(J.vx, J.vz) > 0.55, up = dives && view !== "plans" ? -0.24 : 0.27 + 0.012 * sin(clock * 1.1);
     if ((J.y > 0) !== (J.y + (up - J.y) * (1 - Math.exp(-dt * (dives ? 5.5 : 3.2))) > 0)) rips.push({ x: J.x, z: J.z, t: 0, k: 1.5 }), rips.length > 8 && rips.shift(); // it goes through the surface
     J.y += (up - J.y) * (1 - Math.exp(-dt * (dives ? 5.5 : 3.2)));
   }

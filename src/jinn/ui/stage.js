@@ -50,8 +50,10 @@
     one.canvas.hidden = false;
     Object.assign(one.canvas.style, { width: `${shown}px`, height: `${shown}px`, opacity: about.alpha, transform: `translate3d(${x - shown / 2}px, ${y - shown / 2}px, 0)` });
   }
+  const SHOWS_ITSELF = new Set(["visit", "agenda", "set_reminder", "help_setup", "windows_inside"]);
   const step = {
     start({ id, name, label: text, how = "", count = 0, words = "", at = "", to = "", kind = "", file = "" }) {
+      if (SHOWS_ITSELF.has(name)) return; // what opens or floats up at once is its own picture
       if (folding >= 0) (steps = []), (done = 0), (folding = -1);
       const goes = Boolean(flow?.has(name, { kind })) || Boolean(at && (name === "open_folder" || name === "list_folder")); // the thing itself moves over the map: that is the picture
       if (!view && name !== "find_files") pose(goes ? "table" : "work");

@@ -15,7 +15,7 @@
     "#bar": [0.35, 0.34], "#tray": [0.15, 0.2], ".pair": [0.15, 0.2], "#views": [0.55, 0.42], "#dock": [0.4, 0.3], "#talk": [0.8, 0.6], "#terminal": [0.94, 0.7], "#yours": [0.45, 0.4], "#talks": [0.45, 0.4], "#paper": [0.94, 0.66],
     "#day": [0.55, 0.46], "#alert": [0.4, 0.4], "#when .due": [0.4, 0.4], "#goal": [0.45, 0.4], "#signs": [0.5, 0.5], "#facing": [0.6, 0.5], "#sculpt": [0.92, 0.66], ".glass.room": [0.94, 0.68], ":is(#shelf, .shelf)": [0.94, 0.66],
     ":is(#lens, .lens)": [0.92, 0.66], "#web": [0.94, 0.7], "#gallery": [0.92, 0.66], "#coach": [0.92, 0.66], "#tree": [0.6, 0.5], "#lu": [0.94, 0.68], "#coder": [0.94, 0.68], "#bench > header": [0.35, 0.3], "#bench .parts": [0.4, 0.36], "#bench aside.surface": [0.5, 0.42],
-    "#bench .tray": [0.4, 0.36], "#places_": [0.6, 0.5], "#compass": [0.2, 0.24], "#harbour": [0.85, 0.62], "#agenda": [0.8, 0.6], "#plan": [0.85, 0.6], "#ready": [0.85, 0.62], "#planbar": [0.5, 0.42], "#lampcard": [0.6, 0.46], "#ringing .call": [0.75, 0.55], "[data-pane]": [0.45, 0.4],
+    "#bench .tray": [0.4, 0.36], "#places_": [0.6, 0.5], "#compass": [0.2, 0.24], "#harbour": [0.85, 0.62], "#agenda": [0.8, 0.6], "#plan": [0.85, 0.6], "#ready": [0.85, 0.62], "#planbar": [0.5, 0.42], "#lampcard": [0.6, 0.46], "#ringing .call": [0.75, 0.55], "body.roomy > #sheet": [0.95, 0.7], "#palette .slab": [0.9, 0.62], "[data-pane]": [0.45, 0.4],
   };
   const MOST = 18, names = Object.keys(PANES), all = names.join(","), K = { clear: 1, on: true, sky: [1, 0, 0] };
   let shown = [], due = 0, made = null, S = null, B = [], size = [0, 0], clock = 0;
@@ -28,9 +28,8 @@
       lower one would be seen through it: there the upper one is not clear any more. */
   function gather(now) {
     due = now + 260;
-    const bench = document.body.dataset.view === "bench"; // its table is drawn over the room, so there the panes are those of the page
-    root.classList.toggle("clear", !bench);
-    if (bench) return void (shown = []);
+    const bench = document.body.dataset.view === "bench"; // its table lies over the water, and what is drawn below it cannot be seen: there the page itself frosts the panes
+    root.classList.add("clear"), root.classList.toggle("frost", bench);
     const old = new Map(shown.map((s) => [s.node, s])), next = [];
     for (const node of document.querySelectorAll(all)) {
       if (!visible(node) || node.closest("#words3d")) { old.has(node) && node.removeAttribute("data-over"); continue; }

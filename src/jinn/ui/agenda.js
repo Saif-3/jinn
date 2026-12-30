@@ -136,6 +136,12 @@
   }
   /** It has just been set: it comes up out of the water in front of him, full, and then floats to its place. */
   const rise = (r) => front(rows.find((x) => x.id === r.id) || r, 5);
+  /** The small tags give way to every window that needs their place. */
+  function give() {
+    if (!tags || tags.hidden || panel) return;
+    const r = tags.getBoundingClientRect(), covered = [...document.querySelectorAll(".pane, #lens, .lens, #shelf, .shelf, .glass.room, #talks, #harbour, #terminal")].some((n) => { if (n.hidden || !n.offsetWidth || getComputedStyle(n).visibility === "hidden") return false; const o = n.getBoundingClientRect(); return o.right > r.left && o.left < r.right && o.bottom > r.top && o.top < r.bottom; });
+    tags.classList.toggle("away", covered);
+  }
   function fresh() { // the numbers and the jars, twice a second
     const r = card && rows.find((x) => x.id === card.dataset.id);
     if (card && !r) return back();
@@ -223,7 +229,7 @@
   const load = () => fetch("/api/agenda").then((r) => r.json()).then(take).catch(() => {});
   function second() {
     const now = Date.now() / 1000;
-    fresh();
+    fresh(), give();
     for (const r of rows) if ((r.kind === "timer" || r.run) && r.state !== "rings") { const at = tags?.querySelector(`[data-id="${r.id}"] small`); if (at) at.textContent = left(r); }
     if (rows.some((r) => r.state !== "rings" && r.at && r.at <= now) && now - beat > 1.5) (beat = now), post("rang", rows.find((r) => r.at && r.at <= now)); // due: the program marks it, and take() lets it ring
   }

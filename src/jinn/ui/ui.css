@@ -263,7 +263,7 @@ body[data-shape="full"]:is([data-view="mind"], [data-view="bench"]) #caption { b
 :is(#lens, .lens) header b { overflow: hidden; font-size: 21px; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
 :is(#lens, .lens) header small { flex: none; color: #a9c8ea; font-size: 15px; }
 :is(#lens, .lens) header .rnd { margin-left: auto; }
-:is(#lens, .lens) .window { position: relative; display: grid; place-items: center; flex: 1; min-height: 0; overflow: hidden; border-radius: 7px; background: #01060fb8; }
+:is(#lens, .lens) .window { position: relative; display: grid; place-items: center; flex: 1; min-height: 0; overflow: hidden; border-radius: var(--inner); background: #01060f80; }
 :is(#lens, .lens) .window > canvas { max-width: 56%; max-height: 78%; }
 :is(#lens, .lens) .window img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; cursor: grab; will-change: transform; }
 :is(#lens, .lens) .window video { width: 100%; height: 100%; }
@@ -615,8 +615,8 @@ body.gliding :is(:is(#lens, .lens), #paper, #tree, #coder, #gallery, #sculpt, #c
 #lampcard b { font-size: 18px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 #lampcard small { color: color-mix(in srgb, var(--hue) 65%, #fff); font-size: 14.5px; }
 #lampcard .ways { display: flex; gap: 9px; } #lampcard > .round, #lampcard > button { position: absolute; right: 8px; top: 8px; }
-body[data-rings] :is(#hearth, .hello) { visibility: hidden; }
-html.clear :is(#lampcard, #agenda, #ringing .call) { background: none; box-shadow: none; } html.clear #agenda li { background: #ffffff0d; } html.clear #agenda li:hover { background: #ffffff1a; } #agenda li { cursor: pointer; }
+body[data-rings] :is(#hearth, .hello, #raftnames) { visibility: hidden; }
+html.clear #agenda li { background: #ffffff0d; } html.clear #agenda li:hover { background: #ffffff1a; } #agenda li { cursor: pointer; }
 .dial { flex: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .dial .mark { stroke: #6f8fb8; stroke-width: 1.6; }
 .dial .way { stroke: #ffffff14; stroke-width: 6; }
@@ -637,11 +637,11 @@ html.clear :is(#lampcard, #agenda, #ringing .call) { background: none; box-shado
 .dust { position: fixed; z-index: 61; pointer-events: none; }
 .dust i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0; }
 #ringing { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: #01040b99; }
-#ringing[data-water="true"] { place-items: end center; padding-bottom: calc(var(--y) * 1vh); background: none; pointer-events: none; } #ringing[data-water="true"] .call { pointer-events: auto; padding: 26px 34px 24px; gap: 8px; } #ringing[data-water="true"] time { color: #fff; font-size: 46px; font-weight: 300; line-height: 1.1; } #ringing[data-water="true"] b { font-size: 20px; }
-#ringing .call { display: grid; justify-items: center; gap: 13px; width: min(560px, 92vw); padding: 40px 38px 32px; border-radius: 26px; background: #0b1f40; color: #fff; text-align: center; box-shadow: 0 50px 140px #000308, inset 0 0 0 1.5px color-mix(in srgb, var(--hue) 55%, transparent); }
+#ringing[data-water="true"] { place-items: end center; padding-bottom: calc(var(--y) * 1vh); background: none; pointer-events: none; } #ringing .call { pointer-events: auto; }
+#ringing .call { display: grid; justify-items: center; gap: 8px; width: min(560px, 92vw); padding: 26px 34px 24px; border-radius: 26px; background: #0b1f40; color: #fff; text-align: center; box-shadow: 0 50px 140px #000308, inset 0 0 0 1.5px color-mix(in srgb, var(--hue) 55%, transparent); }
 #ringing .call:focus { outline: none; }
-#ringing time { color: var(--hue); font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
-#ringing b { font-size: 31px; font-weight: 660; line-height: 1.28; overflow-wrap: anywhere; }
+#ringing time { color: #fff; font-size: 46px; font-weight: 300; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#ringing b { color: color-mix(in srgb, var(--hue) 40%, #fff); font-size: 21px; font-weight: 640; line-height: 1.3; overflow-wrap: anywhere; }
 #ringing p { max-width: 46ch; margin: 0; color: #b9d0ec; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 #ringing .late { color: #ffd9a0; }
 #ringing .ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
@@ -772,7 +772,7 @@ html.clear :is(#lampcard, #agenda, #ringing .call) { background: none; box-shado
 #web .tab:hover { background: var(--fill); } #web .tab[aria-selected="true"] { background: #7cd8ff26; color: var(--text); }
 #web .tab button:first-child { flex: 1; min-width: 0; height: 100%; padding: 0 4px 0 12px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 #web .x, #web .plus { flex: none; width: 32px; height: 34px; font-size: 18px; color: var(--text-2); border-radius: 8px; } #web .x:hover, #web .plus:hover { background: var(--fill-2); color: #fff; }
-#web .hole { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 8px; background: #01060fb8; }
+#web .hole { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: var(--inner); background: #01060f80; }
 #web .still { width: 100%; height: 100%; object-fit: fill; }
 #web .doors { display: grid; align-content: center; justify-items: center; gap: 22px; height: 100%; padding: 20px; text-align: center; }
 #web .doors h3 { font-size: 30px; font-weight: 600; }
@@ -1173,7 +1173,7 @@ body[data-shape="full"][data-shape] #caption { left: var(--middle, 50%); max-wid
 #lu .tasks { display: grid; align-content: start; gap: 5px; }
 #lu .tasks button { display: grid; gap: 3px; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: #dbe9fb; font: inherit; font-size: 15px; line-height: 1.35; text-align: start; cursor: pointer; } #lu .tasks button:hover { background: #ffffff0d; } #lu .tasks button.on { background: #0f2a52; color: #fff; } #lu .tasks button:focus-visible { outline: 2px solid #7cd8ff; outline-offset: -2px; }
 #lu .tasks span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } #lu .tasks small { color: #9db6d4; font-size: 13px; } #lu .tasks [data-state="done"] small { color: #8fe6b4; } #lu .tasks [data-state="failed"] small { color: #ff9fae; } #lu .tasks [data-state="working"] small { color: #ffd9a0; }
-#lu .one { padding: 16px 18px; border-radius: 12px; background: #061228; font-size: 15.5px; line-height: 1.5; } #lu .one p { margin: 0 0 12px; overflow-wrap: anywhere; } #lu .one .task { font-size: 17px; font-weight: 600; color: #fff; } #lu .one .said { white-space: pre-wrap; color: #e6f0ff; } #lu .one .ask { padding: 10px 13px; border-radius: 9px; background: #ffd9a0; color: #2b1c04; } #lu .one .new { margin-top: 14px; padding-top: 12px; border-top: 1px solid #ffffff17; color: #c3d5ec; }
+#lu .one { padding: 16px 18px; border-radius: var(--inner); background: #01060f80; font-size: 15.5px; line-height: 1.5; } #lu .one p { margin: 0 0 12px; overflow-wrap: anywhere; } #lu .one .task { font-size: 17px; font-weight: 600; color: #fff; } #lu .one .said { white-space: pre-wrap; color: #e6f0ff; } #lu .one .ask { padding: 10px 13px; border-radius: 9px; background: #ffd9a0; color: #2b1c04; } #lu .one .new { margin-top: 14px; padding-top: 12px; border-top: 1px solid #ffffff17; color: #c3d5ec; }
 #lu .plan { margin: 0 0 14px; padding: 0; list-style: none; } #lu .plan li { position: relative; padding: 3px 4px 3px 25px; color: #c3d5ec; } #lu .plan li::before { content: ""; position: absolute; left: 4px; top: 10px; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px #7f9dc4; } #lu .plan li.done::before { background: #8fe6b4; box-shadow: none; } #lu .plan li.now { color: #fff; } #lu .plan li.now::before { background: #ffd9a0; box-shadow: none; }
 #lu .steps p { margin: 0 0 5px; padding-left: 10px; font-size: 14px; } #lu .steps .good { box-shadow: inset 2px 0 0 #58d6a3; } #lu .steps .bad { box-shadow: inset 2px 0 0 #ff8f9f; } #lu .steps code { font-family: var(--mono, ui-monospace, monospace); font-size: 13px; color: #a9c7e8; }
 #lu .rules { display: grid; align-content: start; gap: 12px; } #lu .rules > b { font-size: 15px; } #lu .rule { display: grid; gap: 4px; font-size: 14.5px; line-height: 1.45; color: #dbe9fb; } #lu .rule small { color: #9db6d4; font-size: 13px; } #lu .rule button { padding: 0; border: 0; background: none; color: #7cd8ff; font: inherit; cursor: pointer; } #lu .rule button:hover { text-decoration: underline; }
@@ -1271,7 +1271,6 @@ body.docked { --dock: 88px; }
 /* ── Clear glass (glass.js) ─────────────────────────────────────────────────
    The card draws the panes, so the page itself keeps its panels empty. When the card cannot do it, everything above holds. */
 html.clear :is(#bar, #tray, .pair, #views, #dock, #talk, #terminal, #yours, #talks, #paper, #day, #alert, #when .due, #goal, #signs, #facing, #sculpt, .glass.room, #shelf, .shelf, #lens, .lens, #web, #gallery, #coach, #tree, #lu, #coder, #bench > header, #bench .parts, #bench aside.surface, #bench .tray, #places_, #compass, #harbour, [data-pane]) { background: none; box-shadow: none; }
-html.clear [data-over]:not(#a) { background: linear-gradient(170deg, #12264af7, #081428fa); box-shadow: inset 0 0 0 1px #a9d2ff40, inset 0 1px 0 #d9ecff4d, 0 20px 50px #00030aa6; }
 /* ── The Harbour: everything that is open or was put down, as a tree that grows out of the dock (dock.js) ── */
 #harbour { position: fixed; z-index: 26; left: 98px; bottom: calc(var(--base) + 10px); width: min(620px, calc(100vw - 116px)); max-height: calc(100vh - var(--base) - 40px); overflow: auto; padding: 16px 18px 18px; border-radius: 22px; background: linear-gradient(160deg, #15305af2, #081528fa); box-shadow: inset 0 0 0 1px #a9d2ff33, 0 26px 60px #00030ab3; }
 #harbour > header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } #harbour > header b { flex: 1; font-size: 18px; font-weight: 640; } #harbour > header small { color: var(--text-2); font-size: 14px; font-weight: 480; }
@@ -1298,7 +1297,7 @@ html.clear [data-over]:not(#a) { background: linear-gradient(170deg, #12264af7, 
 #palette .top_ { display: flex; align-items: center; gap: 12px; padding: 6px 18px; border-bottom: 1px solid #a9d2ff24; } #palette .top_ svg { width: 20px; height: 20px; color: #7cd8ff; } #palette input { flex: 1; height: 50px; border: 0; background: none; color: #fff; font: 520 18px var(--ui); outline: 0; } #palette kbd { color: #8fabcd; font: 500 13px var(--ui); }
 #palette-list { max-height: 52vh; overflow: auto; padding: 8px; } .go_ { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; text-align: left; font-size: 16px; } .go_ i { display: grid; place-items: center; color: #7cd8ff; } .go_ svg { width: 19px; height: 19px; } .go_ span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .go_ small { color: #9fbbdf; font-size: 13px; } .go_[aria-selected="true"] { background: #7cd8ff24; }
 /* What rings: glass before the water, the light of its kind */
-html.clear #ringing[data-water="false"] .call { background: linear-gradient(170deg, color-mix(in srgb, var(--hue) 14%, #14305af2), #081528f8 60%); }
+html.clear #ringing { background: none; }
 html.clear #talk .day { width: max-content; margin: 18px auto 6px; padding: 4px 15px; border-radius: 14px; background: #0c2142e8; } html.clear #talk .day::before, html.clear #talk .day::after { content: none; }
 /* The dock and what stands at the left edge never lie over each other. */
 body.docked #bench > header { left: 106px; } body.docked #bench .parts { left: 106px; } body.docked[data-view="mind"] #yours { margin-left: 88px; }
@@ -1318,16 +1317,14 @@ body.docked #bench > header { left: 106px; } body.docked #bench .parts { left: 1
 #plan .tick { width: 24px; height: 24px; margin-left: 13px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1.8px var(--hue); cursor: pointer; } #plan .tick:hover, #plan li.done .tick { background: var(--hue); }
 #plan .what_ { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 9px 14px 9px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } #plan .words { display: grid; min-width: 0; } #plan .words b { font-size: 16.5px; font-weight: 580; overflow-wrap: anywhere; } #plan .words small { color: #b4cbe8; font-size: 14px; }
 #plan .edit { grid-column: 1 / -1; display: grid; gap: 11px; padding: 4px 16px 16px; } #plan label { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 10px; color: #b4cbe8; font-size: 14.5px; }
-#plan .edit input:not([type="range"]) { min-width: 0; height: 38px; padding: 0 12px; border: 0; border-radius: 11px; background: #04102699; color: #fff; font: 500 15.5px var(--ui); } #plan .far { display: flex; align-items: center; gap: 12px; } #plan .far input { flex: 1; accent-color: var(--hue); } #plan output { min-width: 46px; color: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+#plan .edit input:not([type="range"]) { min-width: 0; height: 38px; padding: 0 12px; border: 0; border-radius: 11px; background: #04102699; color: #fff; font: 500 15.5px var(--ui); } #plan .far .link_ { white-space: nowrap; } #plan .far { display: flex; align-items: center; gap: 12px; } #plan .far input { flex: 1; accent-color: var(--hue); } #plan output { min-width: 46px; color: #fff; text-align: right; font-variant-numeric: tabular-nums; }
 #plan .kinds { display: flex; flex-wrap: wrap; gap: 6px; } #plan .kinds button { padding: 6px 12px; border: 0; border-radius: 16px; background: #ffffff12; color: #dcebff; font: 500 14px var(--ui); cursor: pointer; } #plan .kinds button:hover { background: #ffffff24; } #plan .kinds button[aria-pressed="true"] { background: color-mix(in srgb, var(--hue) 78%, #fff); color: #06142b; } #plan .kinds input { width: 108px; height: 32px !important; border-radius: 16px !important; }
 #plan .ways { display: flex; gap: 9px; } .link_ { border: 0; background: none; color: #a9d8ff; font: 500 14px var(--ui); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } #plan :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-html.clear :is(#plan, #planbar) { background: none; box-shadow: none; }
 body[data-view="plans"] :is(#tags, #hearth) { display: none; } body:not([data-shape="full"]) :is(#raftnames, #plan, #planbar) { display: none; }
 body[data-view="plans"]:has(#plan) #viewkeys { right: calc(min(440px, 44vw) + 40px); }
 
 /* The first start: one card, one step, and a light round what he has to press. */
 #ready { position: fixed; z-index: 62; left: 50%; bottom: calc(var(--base) + 26px); transform: translate(-50%, 0); display: grid; gap: 15px; width: min(640px, 92vw); padding: 20px 26px 24px; border-radius: 28px; background: #0b1f40; color: #fff; }
-html.clear #ready { background: none; box-shadow: none; }
 #ready header { display: flex; align-items: center; gap: 16px; color: #b9cfea; font-size: 15px; } #ready header > button { margin-left: auto; }
 #ready .dots { display: flex; gap: 7px; } #ready .dots i { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px #8fb0d6; transition: width 0.3s; } #ready .dots i[data-how="ok"] { background: #58d6a3; box-shadow: none; } #ready .dots i[data-how="busy"] { background: #7cd8ff; box-shadow: none; } #ready .dots i[data-how="skipped"] { opacity: 0.4; } #ready .dots i[data-now="true"] { width: 24px; border-radius: 5px; background: #ffe2a8; box-shadow: none; }
 #ready .step_ { display: flex; align-items: flex-start; gap: 16px; } #ready .sign { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 50%; background: #7cd8ff24; } #ready h3 { margin: 0 0 4px; font-size: 22px; font-weight: 640; } #ready .step_ p { margin: 0; color: #dbe9fb; font-size: 16.5px; line-height: 1.55; }
@@ -1338,3 +1335,18 @@ html.clear #ready { background: none; box-shadow: none; }
 @keyframes waits { to { opacity: 0.3; } }
 #here { position: fixed; z-index: 63; border-radius: 26px; box-shadow: 0 0 0 2px #ffe2a8, 0 0 22px 2px #ffd27a80; pointer-events: none; animation: herebeat 1.5s ease-in-out infinite alternate; } @keyframes herebeat { to { box-shadow: 0 0 0 3.5px #ffe2a8, 0 0 34px 8px #ffd27a55; } }
 body:has(#ready) :is(#hearth, #tags) { visibility: hidden; } body:not([data-shape="full"]) :is(#ready, #here) { display: none; }
+
+/* ── One system ────────────────────────────────────────────────────────────
+   Every pane is the same glass with the same corners. Where one lies over another, what is under it is only a blur. Keys are pills or
+   have the inner corner. A new pane goes into this list and into PANES (glass.js), and nowhere else gets a ground of its own. */
+:root { --pane: 24px; --inner: 14px; }
+:is(#talk, #terminal, #yours.surface, #talks.surface, #signs.surface, #paper, #day, #alert, #goal, #facing, #sculpt, .glass.room, #shelf, .shelf, #lens, .lens, #web.room, #gallery, #coach, #tree, #lu, #coder, #harbour, #agenda, #plan, #ready, #lampcard, #ringing .call, #palette .slab, body.roomy > #sheet, #bench > header, #bench .parts, #bench aside.surface, #bench .tray, #views) { border-radius: var(--pane); }
+#talk { border-radius: 0 var(--pane) var(--pane) 0; }
+html.clear :is(#agenda, #plan, #planbar, #ready, #lampcard, #ringing .call, #palette .slab, body.roomy > #sheet) { background: none; box-shadow: none; }
+html.clear body.roomy > #sheet .rail { background: #ffffff0a; border-radius: var(--pane) 0 0 var(--pane); } html.clear body.roomy > #sheet::after { box-shadow: none; }
+html.clear [data-over]:not(#a), html.frost :is(#bar, #tray, .pair, #views, #dock, #talk, #terminal, #yours, #talks, #paper, #day, #alert, #goal, #signs, #facing, #sculpt, .glass.room, #shelf, .shelf, #lens, .lens, #web, #gallery, #coach, #tree, #lu, #coder, #bench > header, #bench .parts, #bench aside.surface, #bench .tray, #places_, #compass, #harbour, #agenda, #plan, #planbar, #ready, #lampcard, #ringing .call, #palette .slab, body.roomy > #sheet, [data-pane]):not(#a) { background: linear-gradient(165deg, #10244699, #050f22cc 60%); backdrop-filter: blur(26px) brightness(0.62); box-shadow: inset 0 0 0 1px #a9d2ff3d, inset 0 1px 0 #d9ecff4d, 0 20px 50px #00030a8c; }
+body[data-rings] .actor, body:is(.roomy, :has(#day:not([hidden]))) #tags { visibility: hidden; }
+body[data-view="space"] #tags { bottom: calc(var(--base) + 66px); }
+#tags.away { visibility: hidden; }
+#dock .slot span { font-size: 12.5px; } #plan .tick, #agenda .tick { width: 28px; height: 28px; } #tree .node { min-height: 28px; } #sheet em { font-size: 13px; }
+.talking #bench > header { max-width: calc(100% - 48px); overflow-x: auto; }

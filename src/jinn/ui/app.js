@@ -301,6 +301,7 @@
     sheetKind = kind;
     // The settings have a room of their own in the middle. Everything else grows out of the bar.
     const roomy = kind === "settings" && !small();
+    if (roomy) almanac.close(), inside.arrange("harbour closed");
     if (roomy && sheet.parentNode !== page) page.insertBefore(sheet, $("corner"));
     if (!roomy && sheet.parentNode === page) bar.prepend(sheet);
     page.classList.toggle("roomy", roomy);
@@ -1666,7 +1667,7 @@
     }
     document.addEventListener("pointerdown", (event) => !box.hidden && !box.contains(event.target) && !$("clock").contains(event.target) && close(), { capture: true });
     addEventListener("keydown", (event) => event.key === "Escape" && !box.hidden && (event.stopPropagation(), close()), { capture: true });
-    return { toggle: () => (box.hidden ? open() : close()) };
+    return { toggle: () => (box.hidden ? open() : close()), close: () => box.hidden || close() };
   })();
   /** Three ways to look at his space. */
   /** The computer itself: its system, and every disk and stick that is in it now. Pressing one opens it. */
@@ -3462,6 +3463,7 @@
   // ── Every place of Jinn by its name ───────────────────────────────────
   const PAPERS = ["report", "manual"], SHEETS = { settings: "main", models: "models", voice: "voice", words: "words" };
   function goHome(all = false) {
+    almanac.close(), inside.arrange("harbour closed"), window.jinn.agenda?.close();
     if (!all) inside.allDown(); // nothing of his is lost on the way home: it waits in the dock
     rooms.gallery.close(), rooms.tree.close(), rooms.coder.close(), rooms.lu.close(), rooms.scribe.close(), rooms.web.close(), rooms.sculpt.close(), coach.close();
     if (stage.now) look(stage.now);

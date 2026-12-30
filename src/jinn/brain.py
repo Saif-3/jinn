@@ -1675,7 +1675,7 @@ async def _ollama(messages: list[dict[str, Any]], offered: list[str], model: str
     except asyncio.TimeoutError:
         raise BrainError("The local model took too long to answer") from None
     except aiohttp.ClientError as exc:
-        raise BrainError(f"Cannot reach Ollama: {exc}") from exc
+        raise BrainError("The brain on this computer does not answer: Ollama is not running") from exc
     except (ValueError, KeyError) as exc:
         raise BrainError(f"Unreadable reply from Ollama: {exc}") from exc
 

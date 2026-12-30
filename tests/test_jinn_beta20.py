@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import unicodedata
 
 import pytest
@@ -467,3 +468,14 @@ def test_the_deep_wish_is_understood_and_others_are_not_taken_for_it():
     wish = "Based on everything you know about me, create an abstract colour pattern that represents my personality. No characters, no text, just colours and patterns."
     assert portrait.match(wish)[0] == "paint_me" and portrait.match("আমার ব্যক্তিত্ব নিয়ে একটা ছবি আঁকো")[0] == "paint_me"
     assert portrait.match("draw a cat") is None and portrait.match("make a colour pattern for my website") is None
+
+
+def test_every_pane_is_the_same_glass():
+    """A pane that is in the list of the glass, but not in the rules of the page, keeps its old solid ground: that is how one card differs from all others."""
+    ui = book.HERE / "ui"
+    glass, css = (ui / "glass.js").read_text("utf-8"), (ui / "ui.css").read_text("utf-8")
+    listed = re.search(r"const PANES = \{(.*?)\n  \};", glass, re.S)[1]
+    clear = " ".join(m[1] for m in re.finditer(r"html\.clear :is\(([^{]*)\) \{ background: none; box-shadow: none; \}", css))
+    for selector in re.findall(r'"([^"]+)": \[', listed):
+        for one in re.sub(r"^:is\((.*)\)$", r"\1", selector).split(","):
+            assert one.strip() in clear, f"{one} is glass in glass.js, and has a ground of its own in ui.css"
