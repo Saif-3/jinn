@@ -162,6 +162,35 @@ def test_two_programs_with_the_same_figures_outweigh_an_objection(home, monkeypa
     assert "right at try 2" in result.text and "9999" not in result.text and craft.library()
 
 
+def test_whoever_wrote_it_may_stand_by_it(home, monkeypatch):
+    async def judge(one, prompt, length=0):
+        return '{"fits": false, "fault": "It should be 9999"}', "x"
+
+    monkeypatch.setattr(verify, "brains", lambda: [1])
+    monkeypatch.setattr(verify, "_asked", judge)
+    seen = brain(monkeypatch, said(GOOD), "<stands>1200+900+1500 is 3600</stands>")
+    pretend(monkeypatch, (True, "ok"), (True, "3600"))
+    result = task(home)
+    assert "9999" in seen[1][-1]["content"] and "right at try 1" in result.text and "3600" in result.text
+    assert (home.home / "Documents/Jinn/Made/total.txt").read_text() == "3600" and len(craft.library()) == 1
+
+
+def test_halves_are_written_as_numbers():
+    assert "(= 2.5)" in craft.plain("সব সাবটাইটেল আড়াই সেকেন্ড পিছিয়ে দাও") and "(= 3.5)" in craft.plain("সাড়ে তিন মিনিট") and "(= 1.75)" in craft.plain("পৌনে দুই ঘণ্টা")
+    assert craft.plain("make it 3 seconds") == "make it 3 seconds"
+
+
+def test_nothing_found_cannot_be_stood_by(home, monkeypatch):
+    async def judge(one, prompt, length=0):
+        return '{"fits": false, "fault": "There are two CSV files"}' if "No CSV" in prompt else '{"fits": true, "fault": ""}', "x"
+
+    monkeypatch.setattr(verify, "brains", lambda: [1])
+    monkeypatch.setattr(verify, "_asked", judge)
+    brain(monkeypatch, said(GOOD), "<stands>there are none</stands>", said(GOOD))
+    pretend(monkeypatch, (True, "ok"), (True, "No CSV files found."), (True, "ok"), (True, "3600"))
+    assert "3600" in task(home).text
+
+
 def test_when_only_the_sum_in_its_check_is_wrong_somebody_else_decides(home, monkeypatch):
     async def judge(one, prompt, length=0):
         heard.append(prompt)
@@ -218,7 +247,7 @@ def test_gives_up_honestly(home, monkeypatch):
     "code, why",
     [
         ("def main(inputs, out, options):\n    return 1\n", "check"), (GOOD.replace("    return f", "    return ("), "cannot be read"), (GOOD.split("def check")[0] + "def check():\n    assert True\n    assert 1\n", "proves nothing"),
-        (GOOD.split("def check")[0] + "def check():\n    a = 1\n    assert a == 1\n    assert a > 0\n", "does not call main"), (GOOD.replace("main(inputs, out, options)", "main(inputs)"), "exactly three"),
+        (GOOD.split("def check")[0] + "def check():\n    a = 1\n    assert a == 1\n    assert a > 0\n", "neither main"), (GOOD.replace("main(inputs, out, options)", "main(inputs)"), "exactly three"),
     ],
 )  # fmt: skip
 def test_what_can_be_seen_without_running(code, why):
