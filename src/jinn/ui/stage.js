@@ -121,6 +121,10 @@
     if (fold > 0.3) city?.go();
     if (fold > 0.3 && !onCards && !view && !search) pose("");
     if (fold > 0.95) return void ((steps = []), (done = 0), (folding = -1));
+    // The little drawing belongs on the free water. Over a window it would be a stray sign that nobody can read (31 Dec 2026: a small
+    // tree stood on the edge of his window, and he asked what it was): then only the line in the bar says what is being done.
+    const r_ = place.size * 0.5, covered = [[0, 0], [-r_, -r_], [r_, -r_], [-r_, r_], [r_, r_]].some(([dx, dy]) => window.jinn.glass?.covers?.(place.x + dx, place.y + dy));
+    if (covered) return;
     if (place.tucked) {
       const now = on || steps.at(-1), a = clamp((clock - now.born) / 0.3) * (fold > 0.3 ? 1 - clamp((fold - 0.3) / 0.5) : 1), end = now.over >= 0 ? clamp((clock - now.over) / END) : 0, color = asking ? SUN : end && !now.ok ? RED : "#eaf3ff";
       act(0, asking ? "permission" : now.name, place.x, place.y, place.size, { t: calm ? 0.7 : clock - now.born, end: asking ? 0 : end, ok: now.ok, how: now.how, count: now.count, words: now.words, level: now.level, alpha: a });

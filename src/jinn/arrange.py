@@ -204,7 +204,7 @@ def _covered(box: Box, above: list[tuple[str, Box]]) -> tuple[float, str]:
 
 async def stands() -> list[Seen]:
     """Every window of his desktop with its real place, the one in front first."""
-    windows = [w for w in await DESKTOP.windows() if not (w.app == "jinn" and w.title.startswith(("Jinn bar", "Jinn mark")))]
+    windows = [w for w in await DESKTOP.windows() if not (w.app == "jinn" and w.title.startswith(("Jinn bar", "Jinn mark", "Card of Jinn")))]
     ax, ay, aw, ah = await DESKTOP.area()
     names, out, above = named(windows), [], []
     for w, name in sorted(zip(windows, names), key=lambda p: (p[0].small, -windows.index(p[0]))):

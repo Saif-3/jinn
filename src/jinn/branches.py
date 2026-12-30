@@ -557,12 +557,17 @@ _TREES = re.compile(_nfc(r"(?i)\W*(?:show|open|list)(?: me)? (?:my|all|the) tree
 _ME = re.compile(_nfc(r"(?i)\W*(?:show|open|draw|make)(?: me)? (?:my|your) memory (?:as|like|in) a tree\W*|\W*মেমোরি(?:টা)?(?:কে)? (?:গাছ|ট্রি)(?:ের মতো| আকারে|টা)? ?(?:দেখাও|করে দেখাও|বানাও)\W*"))
 
 
+_GROW = re.compile(_nfc(r"(?i)(?:please )?(?:make|draw|grow|build|create|give me)(?: me)? (?:a |the )?(?:knowledge |mind ?|subject )?(?:tree|mind ?map|map)(?: of| about| for| on) (?P<a>[\w\u0980-\u09ff ,&-]{2,60})\W*|(?P<b>[\w\u0980-\u09ff ,&-]{2,50}?)(?:ের|এর|র|-?er) (?:একটা )?(?:ট্রি|গাছ|মাইন্ড ?ম্যাপ|tree) (?:বানাও|আঁকো|তৈরি করো|দেখাও|banao)\W*|(?P<c>[\w ]{2,40}?) (?:নিয়ে|niye) (?:একটা |ekta )?(?:ট্রি|গাছ|মাইন্ড ?ম্যাপ|tree) (?:বানাও|আঁকো|তৈরি করো|banao)\W*"))
+
+
 def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """Trees that are there already open at once, without a model."""
     if _TREES.fullmatch(_nfc(said)):
         return "make_tree", {"subject": "my trees"}, ("আপনার ট্রিগুলো সামনে।", "Your trees are in front of you.")
     if _ME.fullmatch(_nfc(said)):
         return "make_tree", {"subject": "about me"}, ("আপনার সম্পর্কে যা মনে রেখেছি, গাছের মতো সাজানো।", "What I keep about you, as a tree.")
+    if (m := _GROW.fullmatch(" ".join(_nfc(said).split()))) and not re.search(_nfc(r"(?i)\b(?:it|this|that|christmas|family|file|folder|binary|3d)\b|^(?:এটা|ওটা)"), subject := (m["a"] or m["b"] or m["c"]).strip()):
+        return "make_tree", {"subject": subject}, ("", "")
     return None
 
 

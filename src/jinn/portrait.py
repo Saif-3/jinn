@@ -212,7 +212,7 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
         return "paint_me", {"do": "paint", "words": line}, ("", "")
     if _PAST.search(line):
         return "paint_me", {"do": "past"}, ("", "")
-    if _fresh() and len(line) < 90:
+    if _fresh() and len(line) < 90 and not re.search(_nfc(r"(?i)\b(?:your|own|floor|orb|page|window|bar|button|settings?|website|site|file|folder|volume|timer)\b|তোমার|জিনের|ফ্লোর|অরব|উইন্ডো|বাটন|ফাইল|ফোল্ডার|টাইমার"), line):  # that is another wish
         if _WHY.match(line):
             return "paint_me", {"do": "why"}, ("", "")
         if _NOT_ME.search(line) or any(re.search(rf"(?i)(?:{_nfc(a)})|(?:{_nfc(b)})", line) for a, b in _BEND.values()) and re.search(_nfc(r"(?i)\b(?:make|it|picture|more|less|a bit|please)\b|er$|করো|ছবি|এটা|আরও|একটু"), line):

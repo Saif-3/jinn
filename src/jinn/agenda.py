@@ -676,6 +676,9 @@ def _of_one(low: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     return None
 
 
+_ONLY_ASKS = re.compile(_nfc(r"^(?:jinn,? )?(?:did|have|has|had|were|was|why did|when did|how did) (?:you|he|she|they|it|we|i)\b|^(?:please )?(?:tell me (?:more )?about|explain|describe|teach me|write (?:a |an |some )?(?:code|program|function|script)|what (?:is|are) (?:an? )?\w+ in) (?!my|the (?:next|last|first))|(?:পাঠিয়েছ|করেছ|দিয়েছ|লিখেছ|বলেছ|রেখেছ)(?:ো|িলে|েন)? ?(?:কি|নাকি)? ?\?|(?:সম্পর্কে|নিয়ে|ব্যাপারে) (?:আমাকে )?(?:বলো|বোঝাও|বুঝাও|জানাও)"))
+
+
 def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """Whatever is about alarms, reminders and tasks needs no model."""
     said = " ".join(_nfc(text).split())
@@ -684,6 +687,8 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
         return None
     rings = [r for r in AGENDA.open() if r["state"] == "rings"]
     nothing = ("", "")
+    if _ONLY_ASKS.search(low):  # “did you send the message to Rahim?” ticked off “send the file” (31 Dec 2026)
+        return None
     bare = re.sub(r"[.!?।,]+", " ", low).strip()
     if one := _of_one(bare if "%" not in low else re.sub(r"[.!?।,]+", " ", low).strip()):
         return one

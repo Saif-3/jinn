@@ -394,10 +394,10 @@ html:has(body[data-shape="small"]), body[data-shape="small"] { background: trans
 [data-shape="small"] #hand canvas { width: 34px; height: 34px; margin-top: -2px; }
 [data-shape="small"] #hand-says { display: none; }
 [data-shape="small"]:has(#hand:not([hidden])) #bar { width: 348px; }
-[data-shape="small"] #bar { left: 50%; top: 0; bottom: auto; width: 280px; max-width: 100vw; border-radius: 24px; box-shadow: inset 0 0 0 1px var(--line); }
+[data-shape="small"] #bar { left: 50%; top: 0; bottom: auto; width: 316px; max-width: 100vw; border-radius: 24px; box-shadow: inset 0 0 0 1px var(--line); }
 [data-shape="small"][data-edge="bottom"] #bar { top: auto; bottom: 0; flex-direction: column-reverse; }
 [data-shape="small"][data-across="left"] #bar { left: 0; transform: none; } [data-shape="small"][data-across="right"] #bar { left: auto; right: 0; transform: none; }
-[data-shape="small"] #bar { opacity: 1; transition: opacity 0.35s, width var(--move) var(--ease); } [data-shape="small"].faint #bar { opacity: 0.42; }
+[data-shape="small"] #bar { opacity: 1; transition: opacity 0.35s, width var(--move) var(--ease); } [data-shape="small"].faint #bar { opacity: 0.8; }
 [data-shape="small"].wide #bar { width: 348px; }
 [data-shape="small"].open #bar { width: 400px; }
 [data-shape="small"].dot #bar { width: 44px !important; min-height: 44px; border-radius: 50%; } [data-shape="small"].dot #command > :not(#mini) { display: none; } [data-shape="small"].dot #command { justify-content: center; }
@@ -657,7 +657,7 @@ html.clear #agenda li { background: #ffffff0d; } html.clear #agenda li:hover { b
 #agenda .tick { flex: none; width: 23px; height: 23px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1.8px var(--hue); cursor: pointer; }
 #agenda .tick:hover { background: color-mix(in srgb, var(--hue) 40%, transparent); }
 #agenda li.done { opacity: 0.4; } #agenda li.done .tick { background: var(--hue); } #agenda li.done b { text-decoration: line-through; }
-[data-shape="small"] :is(#tags, #agenda, #lampcard) { display: none; }
+[data-shape="small"] :is(#tags, #agenda) { display: none; }
 @media (prefers-reduced-motion: reduce) { .jar .wave { animation: none !important; } }
 /* The coding agent: at the left what it does, at the right what it wants to change, piece by piece. */
 #coder header .who { flex: 1; display: grid; min-width: 0; }
@@ -1351,7 +1351,32 @@ body[data-view="space"] #tags { bottom: calc(var(--base) + 66px); }
 #dock .slot span { font-size: 12.5px; } #plan .tick, #agenda .tick { width: 28px; height: 28px; } #tree .node { min-height: 28px; } #sheet em { font-size: 13px; }
 .talking #bench > header { max-width: calc(100% - 48px); overflow-x: auto; }
 /* Small, over his other programs: there is no water behind it, so it is the same night, a little solid. */
-[data-shape="small"] #bar { background: linear-gradient(170deg, #10264af7, #061226fa 70%); box-shadow: inset 0 0 0 1px #a9d2ff38, inset 0 1px 0 #d9ecff40; }
+[data-shape="small"] #bar { background: linear-gradient(170deg, #10264af7, #061226fa 70%); box-shadow: inset 0 0 0 1px #a9d2ff24, inset 0 1px 0 #d9ecff30; }
 #minilamp { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; margin-right: 4px; padding: 0 10px 0 6px; border: 0; border-radius: 15px; background: color-mix(in srgb, var(--hue) 16%, transparent); color: #eaf3ff; font: 600 13.5px var(--ui); font-variant-numeric: tabular-nums; cursor: pointer; } #minilamp:focus-visible { outline: 2px solid #fff; }
 body:not([data-shape="small"]) #minilamp { display: none; }
-[data-shape="small"] #bar:has(#minilamp) { min-width: min(372px, 100vw); }
+/* Its edge is alive: the aura of the sky in small (small.js). Two rings of the same turning light, one thin and clear, one soft and inside. */
+@property --c1 { syntax: "<color>"; inherits: true; initial-value: #2fa7a0; } @property --c2 { syntax: "<color>"; inherits: true; initial-value: #3f7fd6; } @property --c3 { syntax: "<color>"; inherits: true; initial-value: #7cd8ff; } @property --strong { syntax: "<number>"; inherits: true; initial-value: 0.5; }
+#rim, #bloom { display: none; }
+[data-shape="small"] #bar { isolation: isolate; transition: opacity 0.35s, width 0.42s cubic-bezier(0.22, 1.12, 0.32, 1), min-width 0.42s cubic-bezier(0.22, 1.12, 0.32, 1), --c1 0.6s, --c2 0.6s, --c3 0.6s, --strong 0.6s; }
+[data-shape="small"] :is(#rim, #bloom) { position: absolute; inset: 0; z-index: 3; display: block; overflow: hidden; border-radius: inherit; pointer-events: none; }
+[data-shape="small"] :is(#rim, #bloom > div > div) { padding: 1.8px; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+[data-shape="small"] #rim { opacity: calc(var(--strong) * (0.72 + 0.28 * var(--loud, 0))); }
+[data-shape="small"] #bloom { z-index: -1; opacity: calc(var(--strong) * (0.34 + 0.66 * var(--loud, 0))); }
+#bloom > div { position: absolute; inset: 0; border-radius: inherit; filter: blur(8px); transform: scale(calc(1 - 0.03 * var(--loud, 0)), calc(1 - 0.16 * var(--loud, 0))); } #bloom > div > div { position: absolute; inset: 0; padding: 7px !important; border-radius: inherit; overflow: hidden; }
+:is(#rim, #bloom) i { position: absolute; left: 50%; top: 50%; width: 900px; height: 900px; margin: -450px; background: conic-gradient(var(--c1), var(--c2) 12%, #fff3 17%, transparent 29%, var(--c3) 45%, var(--c1) 60%, transparent 77%, var(--c1)); }
+/* At rest only the ball, its word and the microphone; the rest unfolds when he comes near. */
+[data-shape="small"] #command > :is(.rnd, #eye) { transition: width 0.32s ease, opacity 0.22s, margin 0.32s ease; }
+[data-shape="small"].faint:not(.dot) #bar { width: 158px; } [data-shape="small"].faint:not(.dot):has(#minilamp) #bar { width: 172px; } [data-shape="small"].faint:has(#minilamp) #prompt { display: none; }
+[data-shape="small"].faint #command > :is(.rnd:not(#mic), #eye) { width: 0; min-width: 0; margin: 0; padding: 0; opacity: 0; overflow: hidden; }
+[data-shape="small"]:has(#minilamp):not(.faint, .dot, .outer) #bar { min-width: min(372px, 100vw); }
+[data-shape="small"] #bar > :is(#sheet, #chat, .here) { animation: comes 0.36s 0.06s ease-out backwards; } @keyframes comes { from { opacity: 0; transform: translateY(-7px); filter: blur(3px); } }
+#rest { position: fixed; z-index: 21; border-radius: 24px; background: linear-gradient(170deg, #10264af7, #061226fa 70%); box-shadow: inset 0 0 0 1px #a9d2ff24; pointer-events: none; }
+/* A lantern in the bar, or in the card that floats over other programs: the card itself is the glass, so nothing in it has a second ground. */
+#bar > .here { position: relative; inset: auto; z-index: 1; display: grid; justify-items: center; width: 100%; min-width: 0; max-width: none; padding: 12px 22px 20px; background: none !important; box-shadow: none; transform: none; }
+#bar > #ringing.here .call { width: 100%; padding: 0; background: none; box-shadow: none; } #bar > .here time { font-size: 38px; } #bar > .here b { font-size: 19px; } #bar > .here p { font-size: 15px; }
+#bar > .here .jar { height: 84px; width: auto; } #bar:has(> .here) > #chat { display: none; }
+[data-shape="small"]:not(.outer):has(#bar > .here) #bar { width: 372px; }
+.outer { overflow: hidden; } .outer #bar { width: max-content; } .outer #command { justify-content: flex-end; padding: 5px 6px; } .outer #bar:has(> .here) { width: 356px; } .outer #bar:has(> .here) #command { display: none; } .outer #bar > .here { padding-top: 22px; }
+.outer #minilamp { height: 36px; gap: 9px; margin: 0; padding: 0 4px 0 8px; background: none; cursor: pointer; } .outer #minilamp b { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; } .outer #minilamp .rnd { opacity: 0.6; } .outer #minilamp .rnd:hover { opacity: 1; }
+.outer:not(:has(#minilamp, .here)) #bar { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { [data-shape="small"] #bar > * { animation: none; } }

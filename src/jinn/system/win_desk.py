@@ -48,7 +48,7 @@ if os.name == "nt":
     _kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     _kernel.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
 
-_OURS = ("Jinn", "Jinn bar", "Jinn mark")
+_OURS = ("Jinn", "Jinn bar", "Jinn mark", "Card of Jinn")
 _TOOL_WINDOW, _NO_ACTIVATE = 0x80, 0x08000000
 
 

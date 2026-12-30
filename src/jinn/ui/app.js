@@ -261,11 +261,13 @@
   // It fades while nobody needs it, so that what lies under it can be seen through. The pointer or a word brings it back.
   let near_ = 0, lately_ = 0, faint = false;
   const fades = () => {
-    const now = small() && !run && !talk && !showing && !sheetKind && !openCard && !field.value && performance.now() - near_ > 4500 && recall("jinn.fades", "on") !== "off";
+    const now = small() && !run && !talk && !showing && !sheetKind && !openCard && !window.jinn.agenda?.on && !field.value && performance.now() - near_ > 4500 && recall("jinn.fades", "on") !== "off";
     if (run || talk || page.dataset.orb === "speak") lately_ = performance.now(); // as a dot it opens for an answer, and goes back into the dot when he has had time to read it
-    if (dot && small() && showing && !openCard && !sheetKind && !field.value && performance.now() - Math.max(near_, lately_) > 8000 + Math.min(16000, ($("chat").lastElementChild?.textContent.length || 0) * 45)) unfold(false);
-    if (now !== faint) (faint = now), page.classList.toggle("faint", now), tellWindow("fade", { to: now ? 0.42 : 1 });
+    // the card draws back into the pill by itself when he has had time to read it, and is not at it with the mouse
+    if (small() && showing && !run && !openCard && !sheetKind && !field.value && !bar.matches(":hover") && performance.now() - Math.max(near_, lately_) > 9000 + Math.min(dot ? 16000 : 80000, ($("chat").lastElementChild?.textContent.length || 0) * (dot ? 45 : 65))) unfold(false);
+    if (now !== faint) (faint = now), page.classList.toggle("faint", now), tellWindow("fade", { to: now ? 0.8 : 1 });
   };
+  window.jinn.behind = (yes) => ((window.jinn.active = !yes), window.jinn.agenda?.lit()); // desktop.py: does he work in another program now?
   setInterval(fades, 400);
   for (const kind of ["pointerenter", "pointermove", "pointerdown", "keydown"]) addEventListener(kind, () => ((near_ = performance.now()), faint && fades()), { capture: true, passive: true });
   let shrink = 0;
@@ -283,6 +285,7 @@
     shrink = setTimeout(() => String(now) !== String(region) && tellWindow("region", { region: (region = now) }), 450);
   }
   new ResizeObserver(tellRegion).observe(bar);
+  $("prompt").addEventListener("pointerdown", () => small() && !showing && !run && $("chat").children.length && unfold(true)); // the last answer again
   function unfold(on) {
     showing = on;
     refresh();

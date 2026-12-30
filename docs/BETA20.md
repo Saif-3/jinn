@@ -16,6 +16,8 @@ Marks: [x] built and looked at or tested, [~] partly, [ ] not begun. “Proven�
 - [~] Plans: every kind of task on its own raft, sorted by Jinn, corrected by him and learned; name, time, kind, share done, add and delete there; at home all of them together on one raft
 - [ ] Permission card and the pictures of work in the new look
 - [ ] Small checked state by state; no key of the bar lost
+- [x] Small in the look of the rest: a pill of night glass with a living edge; timers and reminders over his other programs as the same card
+- [x] No little drawing over a window
 - [ ] Logo in the final look
 - [x] English mode all English, Bangla mode Bangla with English where it is natural
 - [ ] Words of the new things in the dictionary
@@ -25,8 +27,8 @@ Marks: [x] built and looked at or tested, [~] partly, [ ] not begun. “Proven�
 - [~] “Watch me”: he shows it with the mouse, Jinn does it later, step by step, and counts how often it went right
 - [ ] Every window anywhere, any size, by hand and by voice, and arrangements that it remembers
 - [ ] It works the computer itself: a list of what it really can, tested, growing day by day
-- [ ] First start: Jinn looks at the machine, says what fits, sets it up step by step with voice, shows the place with a box, and tests it at the end; “help me set up” at any time; the manual in Settings. With a Gemini key the rest goes on in Live, after a yes
-- [ ] Jinn knows the new things itself (prompt, manual, chooser)
+- [x] First start: Jinn looks at the machine, says what fits, sets it up step by step with voice, shows the place with a box, and tests it at the end; “help me set up” at any time; the manual in Settings. With a Gemini key the rest goes on in Live, after a yes
+- [x] Jinn knows the new things itself (prompt, manual, chooser)
 
 ## Learning
 - [ ] What Live learns is known offline, proven

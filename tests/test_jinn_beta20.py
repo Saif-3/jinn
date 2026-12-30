@@ -512,3 +512,45 @@ def test_small_is_never_clear():
     """In Small there is no water behind the bar, only his own programs: clear glass there would be no ground at all (seen on 31 December)."""
     glass = (book.HERE / "ui/glass.js").read_text("utf-8")
     assert 'classList.toggle("clear", !small)' in glass and 'attributeFilter: ["data-shape", "data-view"]' in glass
+
+
+@pytest.mark.parametrize("said", ["did you send the message to Rahim?", "tell me about timers in JavaScript", "রহিমকে মেসেজটা পাঠিয়েছ?", "have you done the report?", "explain alarm clocks"])
+def test_a_question_ticks_nothing_off(said, tmp_path, monkeypatch):
+    from jinn import agenda
+
+    monkeypatch.setattr(agenda, "AGENDA", agenda.Agenda(tmp_path / "a.json"))
+    agenda.AGENDA.add("task", "send the file", None)
+    assert agenda.match(said) is None
+
+
+@pytest.mark.parametrize("said, tool, value", [
+    ("make a tree of physics", "make_tree", "physics"), ("make me a map of chemistry", "make_tree", "chemistry"), ("আজকে কী কী করেছ?", "my_log", "today"), ("what did you do yesterday", "my_log", "yesterday"),
+])
+def test_quick_ways_found_by_the_wish_test(said, tool, value):
+    from jinn import branches, journal
+
+    name, given, _ = branches.match(said) or journal.match(said)
+    assert name == tool and value in given.values()
+
+
+def test_one_wish_does_not_eat_another():
+    from jinn import brain, portrait
+
+    portrait._fresh, was = (lambda: True), portrait._fresh
+    assert portrait.match("change your own design: make the floor calmer") is None
+    portrait._fresh = was
+    assert brain.demanded("change your own design: make the floor calmer") == {"change_own_design"}
+    assert brain.demanded("what does chapter 1 of my physics book say") == {"ask_book"}
+
+
+def test_the_lantern_outside_is_the_same_card():
+    """What is due stands over his other programs in the look it has inside: one code, one glass, no second design."""
+    ui = book.HERE / "ui"
+    card, desk = (ui / "card.html").read_text("utf-8"), (book.HERE / "desktop.py").read_text("utf-8")
+    assert "/ui/agenda.js" in card and "/ui/ui.css" in card and "/ui/small.js" in card
+    assert "class Card(" in desk and "WindowDoesNotAcceptFocus" in desk and "WA_ShowWithoutActivating" in desk
+    assert 'kit.setShape("full")' not in (ui / "agenda.js").read_text("utf-8")  # Jinn as a whole does not come over his work for it
+
+
+def test_a_drawing_never_lies_over_a_window():
+    assert "if (covered) return;" in (book.HERE / "ui/stage.js").read_text("utf-8")

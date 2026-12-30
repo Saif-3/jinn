@@ -19,7 +19,7 @@ import time
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QBuffer, QRect, QRectF, QSettings, QSize, QTimer, QUrl, Qt
+from PySide6.QtCore import QBuffer, QEvent, QRect, QRectF, QSettings, QSize, QTimer, QUrl, Qt
 from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QKeySequence, QPainter, QPainterPath, QPen, QRegion, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineSettings
@@ -75,6 +75,7 @@ if (BEHIND) { const other = workspace.stackingOrder.filter(w => w.normalWindow &
 _AS_MARK = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn mark')) { w.keepAbove = true; w.skipTaskbar = true; w.skipSwitcher = true; w.frameGeometry = workspace.clientArea(KWin.ScreenArea, w); }"
 
 
+_AS_CARD = _OURS + "for (const w of mine) if (w.caption.startsWith('Card of Jinn')) { const area = workspace.clientArea(KWin.PlacementArea, w); w.keepAbove = true; w.onAllDesktops = true; w.skipTaskbar = true; w.skipSwitcher = true; w.frameGeometry = { x: area.x + area.width - w.width - 16, y: area.y + area.height - w.height - 16, width: w.width, height: w.height }; }"
 _MENU = "QMenu{background:#0a1c38;color:#f4f7ff;border:1px solid #2a4a72;padding:5px} QMenu::item{padding:7px 26px} QMenu::item:selected{background:#17396a}"
 
 
@@ -151,6 +152,7 @@ class Window(QWebEngineView):
         self.back.timeout.connect(lambda: self.park(self.spot))
         self.veiled = QTimer(self, singleShot=True, interval=2500)  # whatever happens, it is seen again
         self.veiled.timeout.connect(lambda: self.veil(False))
+        self.card: Card | None = None  # the lantern over his other programs
         self.region: tuple[int, ...] = ()
         self.shrink = QTimer(self, singleShot=True, interval=350)
         self.shrink.timeout.connect(lambda: self.shape == "small" and self._cut(self.region))
@@ -277,6 +279,12 @@ class Window(QWebEngineView):
         elif what == "front":  # an alarm rings: in front of whatever he does, and never hidden by it
             if self.isMinimized() or not self.isVisible() or not self.isActiveWindow():
                 self.called()
+        elif what == "there":  # small, and something is due: the bar is seen, and his keyboard stays where it is
+            if self.isMinimized() or not self.isVisible():
+                self.showNormal()
+                self._place(self.away or self.spot)
+        elif what == "card":  # a lantern over his other programs, while Jinn itself is behind them
+            self.lantern(bool(wish.get("on")))
         elif what == "asks":
             self.asks()
         elif what == "asked":
@@ -317,6 +325,19 @@ class Window(QWebEngineView):
             self.veil(bool(wish.get("on")))
         elif what == "fade" and self.shape == "small" and WINDOWS:  # on Linux the page itself becomes clear
             self.setWindowOpacity(max(0.25, min(1.0, float(wish.get("to", 1)))))
+
+    def lantern(self, on: bool) -> None:
+        if on:
+            self.card = self.card or Card(self)
+            self.card.come()
+        elif self.card is not None:
+            self.card.go()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.ActivationChange, QEvent.Type.WindowStateChange) and self.page():
+            behind = self.isMinimized() or not (self.isActiveWindow() or (self.web and self.web.isActiveWindow()))
+            self.page().runJavaScript(f"window.jinn?.behind?.({'true' if behind else 'false'})")
 
     def room(self):
         """The web inside this window. Made when it is needed the first time."""
@@ -412,6 +433,68 @@ class Window(QWebEngineView):
         self.activateWindow()
         kwin(_BAR_STAYS if self.shape == "small" else _IN_FRONT)
         self.page().runJavaScript("window.jinn.focus?.()")
+
+
+class Card(QWebEngineView):
+    """The lantern over his other programs, while Jinn itself is behind them or put away: a timer that runs, or what is due now. Until
+    31 Dec 2026 the whole of Jinn came in front of his work for it. It lies at the lower right, takes no keyboard, and lets every click
+    beside it through. Made when it is needed; its memory is given back a minute after it was needed last."""
+
+    SIZE = (400, 460)
+
+    def __init__(self, main: Window) -> None:
+        super().__init__()
+        self.main = main
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus | Qt.WindowType.Tool)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        if not WINDOWS:
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+            self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setStyleSheet(f"background: {'#070d1c' if WINDOWS else 'transparent'}; border: none;")
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self.setWindowTitle("Card of Jinn")
+        self.setFixedSize(*self.SIZE)
+        page = Page(main.page().profile(), self)
+        page.setBackgroundColor(QColor("#070d1c") if WINDOWS else Qt.GlobalColor.transparent)
+        self.setPage(page)
+        self.setMask(QRegion(0, 0, 1, 1))  # nothing of it is seen before the page says how large it is
+        self.load(HOME.resolved(QUrl("/ui/card.html")))
+        self.leaving = QTimer(self, singleShot=True, interval=60_000)
+        self.leaving.timeout.connect(self.end)
+
+    def come(self) -> None:
+        self.leaving.stop()
+        area = self.screen().availableGeometry()
+        self.move(area.right() - self.SIZE[0] - 15, area.bottom() - self.SIZE[1] - 15)
+        self.show()
+        self.page().runJavaScript("window.jinn?.agenda?.again()")
+        for wait in (80, 400):
+            QTimer.singleShot(wait, lambda: self.isVisible() and kwin(_AS_CARD))
+
+    def go(self) -> None:
+        self.hide()
+        self.leaving.start()
+
+    def end(self) -> None:
+        self.main.card = None
+        page = self.page()
+        self.setPage(None)
+        page.deleteLater()
+        self.deleteLater()
+
+    def obey(self, wish: dict) -> None:
+        what = wish.get("what")
+        if what == "region":
+            x, y, w, h = (int(v) for v in wish["region"])
+            if not WINDOWS:
+                return self.setMask(QRegion(x, y, w, h))
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(x, y, w, h), 22, 22)
+            self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+        elif what == "told":  # he pressed something here: the large page hears of it at once, so the bell stops
+            self.main.page().runJavaScript("window.jinn?.agenda?.again()")
+        elif what == "come":
+            self.main.called()
 
 
 class Over(QWebEngineView):
@@ -726,6 +809,8 @@ def main() -> int:
     code = app.exec()
     door.close()
     acts.end()
+    if view.card:
+        view.card.end()
     if view.web:
         view.web.end()
     view.setPage(None)

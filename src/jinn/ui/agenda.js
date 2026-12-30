@@ -7,7 +7,7 @@
   "use strict";
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, OUT = "cubic-bezier(0.2, 0.9, 0.25, 1)", NS = "http://www.w3.org/2000/svg";
   const HUE = { alarm: "#ffcf7a", reminder: "#7cd8ff", timer: "#8fe6b4", task: "#c6a8ff" };
-  let kit = null, rows = [], rev = -1, tags = null, big = null, panel = null, small_ = false, chime = 0, beat = 0, ear = null;
+  let kit = null, rows = [], rev = -1, tags = null, big = null, panel = null, chime = 0, beat = 0, ear = null;
 
   let tongue = null, coming = null; // in the language in which he asked for it
   const bengali = () => window.jinn.tongue?.now === "bn", say = (bn, en) => (bengali() ? bn : en), aloud = (bn, en) => (tongue ?? kit.bn() ? bn : en), // what is shown follows the display, what is said follows him
@@ -118,21 +118,22 @@
   function front(r, seconds = 0) {
     if (!r || big) return;
     if (window.jinn.plans?.on) return (coming = null), drawTags(), seconds || window.jinn.plans.open(r.group, r.id); // there it has its own place
-    if (kit.small()) return (coming = null), drawTags();
+    const inside = kit.small();
+    if (inside && card?.dataset.id === r.id && !seconds) return back();
     const { h, pill, round } = kit, [X, Y] = spot, H = 0.2;
     back(false), speaks(r);
-    const water = open_(X, Y) && window.jinn.city?.lampFront(r.id, X, Y, H), act = (what, more) => () => (post(what, r, more), back());
+    const water = !inside && open_(X, Y) && window.jinn.city?.lampFront(r.id, X, Y, H), act = (what, more) => () => (post(what, r, more), back());
     const ways = r.run ? [pill("pri", say("হয়ে গেছে", "Done"), act("done")), pill("sec", say("+১৫ মিনিট", "+15 min"), () => post("more", r, { minutes: 15 }))] : r.kind === "task" ? [r.span ? pill("pri", say("শুরু করো", "Start"), () => post("begin", r)) : "", pill(r.span ? "sec" : "pri", say("হয়ে গেছে", "Done"), act("done")), ...(r.part >= 100 || r.span ? [] : [pill("sec", say("+২৫%", "+25%"), () => post("part", r, { part: Math.min(100, (r.part || 0) + 25) }))])] : r.kind === "timer" ? [pill("pri", say("থামাও", "Stop"), act("removed")), pill("sec", say("+৫ মিনিট", "+5 min"), () => post("more", r, { minutes: 5 }))] : [pill("pri", say("হয়ে গেছে", "Done"), act("done")), pill("sec", say("১০ মিনিট পরে", "10 min later"), () => post("more", r, { minutes: 10 }))];
     card = h("aside", { id: "lampcard", role: "status", "data-id": r.id, "data-water": String(Boolean(water)) }, water ? "" : jar(r, 96), h(".words", null, h("strong", null, main(r)), h("b", { dir: "auto" }, name(r)), h("small", { dir: "auto" }, under(r))), h(".ways", null, ...ways), round("close", say("পেছনে নাও", "Send it back"), () => back()));
-    card.style.setProperty("--hue", HUE[r.kind]), place(), document.body.append(card), (tongue = null), held(card);
-    calm || card.animate([{ opacity: 0, transform: "translate(-50%, 18px) scale(0.96)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 420, delay: water ? 260 : 0, easing: OUT, fill: "backwards" });
+    card.style.setProperty("--hue", HUE[r.kind]), place(), inside ? into(card) : document.body.append(card), (tongue = null), held(card);
+    calm || inside || card.animate([{ opacity: 0, transform: "translate(-50%, 18px) scale(0.96)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 420, delay: water ? 260 : 0, easing: OUT, fill: "backwards" });
     clearTimeout(going), seconds && (going = setTimeout(() => card && !card.matches(":hover") && back(), seconds * 1000));
   }
   function back(float = true) {
     clearTimeout(going), (coming = null), float && window.jinn.city?.lampFront("");
     if (!card) return;
     const was = card;
-    (card = null), drawTags(), calm ? was.remove() : (was.style.pointerEvents = "none", was.animate([{ opacity: 1 }, { opacity: 0, transform: "translate(-50%, 10px)" }], { duration: 220, fill: "forwards" }).onfinish = () => was.remove());
+    (card = null), drawTags(), calm || was.classList.contains("here") ? was.remove() : (was.style.pointerEvents = "none", was.animate([{ opacity: 1 }, { opacity: 0, transform: "translate(-50%, 10px)" }], { duration: 220, fill: "forwards" }).onfinish = () => was.remove());
   }
   /** It has just been set: it comes up out of the water in front of him, full, and then floats to its place. */
   const rise = (r) => front(rows.find((x) => x.id === r.id) || r, 5);
@@ -144,14 +145,26 @@
   }
   /** Small, Jinn is only a bar: then the one that comes next stands in it as a tiny lantern with its numbers. */
   let mini = null;
+  /** The card stands in the bar, which grows with it. */
+  function into(node) { node.classList.add("here"), document.getElementById("command").after(node); }
+  /** Does one of them have to be seen while he works in other programs? The one that rings, and what runs, unless he put it away. */
+  const OFF = "jinn.lantern.off", off = () => { try { return localStorage.getItem(OFF) || ""; } catch { return ""; } };
+  const runs = (x) => x.at && x.state !== "rings" && (x.kind === "timer" || x.run) && x.id !== off();
+  let shown_ = false;
+  function lit() {
+    const want = Boolean(kit.inWindow && !kit.small() && window.jinn.active === false && (big || rows.some(runs)));
+    if (want !== shown_) (shown_ = want), kit.tellWindow("card", { on: want });
+  }
   function small() {
-    const now = Date.now() / 1000, r = kit.small() && rows.filter((x) => x.at && x.state !== "rings" && (x.kind === "timer" || x.run || x.at - now < 3600)).sort((a, b) => a.at - b.at)[0];
+    if (!kit.outer) lit();
+    const now = Date.now() / 1000, r = kit.outer ? !big && rows.filter(runs).sort((a, b) => a.at - b.at)[0] : kit.small() && rows.filter((x) => x.at && x.state !== "rings" && (x.kind === "timer" || x.run || x.at - now < 3600)).sort((a, b) => a.at - b.at)[0];
     if (!r) return mini?.remove(), void (mini = null);
     if (!mini || mini.dataset.id !== r.id) {
-      mini?.remove(), (mini = kit.h("button", { id: "minilamp", type: "button", "data-id": r.id, onclick: () => (kit.setShape("full"), setTimeout(() => front(rows.find((x) => x.id === mini?.dataset.id) || r), 700)) }, jar(r, 26), kit.h("span", null, "")));
+      mini?.remove(), (mini = kit.h("button", { id: "minilamp", type: "button", "data-id": r.id, onclick: () => front(rows.find((x) => x.id === mini?.dataset.id)) }, jar(r, 26), kit.outer ? kit.h("b", { dir: "auto" }, name(r)) : "", kit.h("span", null, "")));
+      if (kit.outer) mini.append(kit.round("close", say("সরিয়ে রাখো", "Put it away"), (event) => { event.stopPropagation(); try { localStorage.setItem(OFF, r.id); } catch { /* then until it is over */ } small(); }));
       mini.style.setProperty("--hue", HUE[r.kind]), document.getElementById("mark")?.after(mini);
     }
-    mini.setAttribute("aria-label", `${name(r)}, ${left(r)}`), (mini.lastChild.textContent = left(r));
+    mini.setAttribute("aria-label", `${name(r)}, ${left(r)}`), (mini.querySelector("span").textContent = left(r));
   }
   function fresh() { // the numbers and the jars, twice a second
     const r = card && rows.find((x) => x.id === card.dataset.id);
@@ -180,22 +193,23 @@
     speaks(r);
     const { h, pill } = kit, from = tags?.querySelector(`[data-id="${r.id}"]`)?.getBoundingClientRect() || document.getElementById("clock")?.getBoundingClientRect();
     big?.node.remove(), panel && toggle(false), back(false);
-    if (kit.small()) (small_ = true), kit.setShape("full"); // it comes in front of whatever he does
-    kit.tellWindow?.("front");
-    const X = 0.5, Y = 0.83, H = 0.2, water = !small_ && innerHeight > 620 && open_(X, 0.72) && window.jinn.city?.lampFront(r.id, X, Y, H); // the lantern itself shines and rocks under the card
+    const inside = kit.small(); // small, the bar itself grows into the card; behind other programs a card of its own stands over them (lit)
+    kit.outer || (inside ? kit.tellWindow?.("there") : lit());
+    const X = 0.5, Y = 0.83, H = 0.2, water = !inside && innerHeight > 620 && open_(X, 0.72) && window.jinn.city?.lampFront(r.id, X, Y, H); // the lantern itself shines and rocks under the card
     const starts = r.span && !r.run, over = r.span && r.run; // it is time to begin; or the time for it is over
     const later = (n, words) => pill("sec", words, () => shut(() => post("later", r, { minutes: n })));
     const node = h("div", { id: "ringing", role: "alertdialog", "aria-label": name(r) }, h(".call", null, water ? "" : jar({ ...r, id: r.id }, 104), h("time", null, r.kind === "timer" || over ? say("সময় শেষ", "Time is up") : starts ? say("শুরু করার সময়", "Time to begin") : clockOf(new Date())), h("b", { dir: "auto" }, name(r)),
       r.late ? h("p.late", null, say(`এটা ছিল ${hour(r)}-এ। তখন জিন চালু ছিল না।`, `This was for ${hour(r)}. Jinn was not running then.`)) : "",
       r.said && r.said !== r.text ? h("p", { dir: "auto" }, say("আপনি বলেছিলেন: ", "You said: "), h("q", null, r.said)) : "", r.context ? h("p", { dir: "auto" }, r.context.replace("you spoke of: ", say("তখন কথা হচ্ছিল: ", "You spoke of: ")).replace("open then: ", say("সামনে খোলা ছিল: ", "Open then: "))) : "",
       h(".ways", null, starts ? pill("pri", say(`শুরু করো, ${long(r.span)}`, `Start, ${long(r.span)}`), () => shut(() => post("begin", r))) : pill("pri", r.kind === "alarm" ? say("উঠেছি", "I am up") : r.kind === "timer" ? say("থামাও", "Stop") : say("হয়ে গেছে", "Done"), () => shut(() => post("done", r))), over ? pill("sec", say("আরও ১৫ মিনিট", "15 more minutes"), () => shut(() => post("more", r, { minutes: 15 }))) : later(5, say("৫ মিনিট পরে", "In 5 minutes")), later(60, say("১ ঘণ্টা পরে", "In an hour")))));
-    node.dataset.water = String(Boolean(water)), node.style.setProperty("--y", (1 - Y + H + 0.035) * 100), node.style.setProperty("--hue", HUE[r.kind]), document.body.append(node), document.body.toggleAttribute("data-rings", true), (big = { id: r.id, node, row: r });
+    node.dataset.water = String(Boolean(water)), node.style.setProperty("--y", (1 - Y + H + 0.035) * 100), node.style.setProperty("--hue", HUE[r.kind]), inside ? into(node) : document.body.append(node), document.body.toggleAttribute("data-rings", true), (big = { id: r.id, node, row: r });
     const card = node.firstElementChild, to = card.getBoundingClientRect();
-    if (!calm && from) {
+    if (!calm && from && !inside) {
       const dx = from.x + from.width / 2 - (to.x + to.width / 2), dy = from.y + from.height / 2 - (to.y + to.height / 2);
             card.animate([{ opacity: 0.3, transform: `translate(${dx}px, ${dy}px) scale(0.12)` }, { opacity: 1, transform: `translate(${dx * 0.3}px, ${dy * 0.18 - 40}px) scale(0.75)`, offset: 0.55 }, { transform: "translate(0, 0) scale(1.05)", offset: 0.82 }, { transform: "none" }], { duration: 980, easing: OUT });
     }
-    (card.tabIndex = -1), card.focus({ preventScroll: true }); // not on “Done”: he may be typing in the moment in which it comes
+    if (kit.outer) return void (tongue = null); // the large page rings, speaks and listens; this one only shows
+    inside || ((card.tabIndex = -1), card.focus({ preventScroll: true })); // not on “Done”: he may be typing in the moment in which it comes
     bell(true), post("rang", r);
     setTimeout(() => big?.id === r.id && kit.say?.(starts ? aloud(`সাইফ, এখন ${r.text}, ${long(r.span, true)}। শুরু করব?`, `Saif, it is time for ${r.text}, ${long(r.span, false)}. Shall we begin?`) : over ? aloud(`${r.text}, সময় শেষ। হয়েছে, নাকি আরও সময় লাগবে?`, `${r.text}: the time is over. Is it done, or do you need more?`) : r.kind === "timer" && !r.text ? aloud("সময় শেষ।", "The time is up.") : r.kind === "alarm" && !r.text ? aloud("সাইফ, সময় হয়ে গেছে।", "Saif, it is time.") : aloud(`সাইফ, মনে করিয়ে দিচ্ছি: ${r.text}।`, `Saif, a reminder: ${r.text}.`)), 1500);
   }
@@ -204,8 +218,8 @@
     bell(false), (big = null), document.body.removeAttribute("data-rings"), then?.();
     if (!was) return;
     window.jinn.city?.lampFront("");
-    const end = () => { was.node.remove(); if (small_ && !rows.some((r) => r.state === "rings")) (small_ = false), kit.setShape("small"); };
-    calm ? end() : (was.node.firstElementChild.animate([{ transform: "none", opacity: 1 }, { transform: "scale(0.86) translateY(24px)", opacity: 0 }], { duration: 260, easing: "ease-in", fill: "forwards" }), (was.node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" }).onfinish = end));
+    const end = () => was.node.remove();
+    calm || was.node.classList.contains("here") ? end() : (was.node.firstElementChild.animate([{ transform: "none", opacity: 1 }, { transform: "scale(0.86) translateY(24px)", opacity: 0 }], { duration: 260, easing: "ease-in", fill: "forwards" }), (was.node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" }).onfinish = end));
   }
 
   // ── The whole list ──────────────────────────────────────────────────────
@@ -233,11 +247,12 @@
     if (!told?.rows) return;
     (rows = told.rows), (rev = told.rev), drawTags(), panel && toggle(true);
     window.jinn.plans?.fresh(rows, told.groups);
+    shown_ && kit.tellWindow("card", { on: true }); // the card over his other programs hears of it too
     window.jinn.city?.lamps(rows.map((r) => (speaks(r), { id: r.id, group: r.group, short: name(r).length > 20 ? `${name(r).slice(0, 19)}…` : name(r), kind: r.kind, from: r.from || r.made || 0, part: r.run ? 0 : r.part || 0, run: r.run || false, span: r.span || 0, due: r.state === "rings", name: `${name(r)}${r.at ? `, ${r.kind === "timer" ? left(r) : hour(r)}` : ""}`, at: r.at || 0, color: HUE[r.kind] }))), (tongue = null);
     const now = rows.find((r) => r.state === "rings");
     (big_ = now || null), now ? ring(now) : big && shut();
   }
-  const load = () => fetch("/api/agenda").then((r) => r.json()).then(take).catch(() => {});
+  const load = () => fetch("/api/agenda").then((r) => r.json()).then(take).catch((error) => console.warn("Agenda:", error.message || error));
   function second() {
     const now = Date.now() / 1000;
     fresh(), give(), small();
@@ -251,10 +266,10 @@
     take, jar: (r, size) => jar(r, size), name: (r) => (speaks(r), name(r)), under: (r) => (speaks(r), under(r)), hour: (r) => (speaks(r), hour(r)), short: (r) => (speaks(r), [name(r), r.at && (r.kind === "timer" || r.run ? left(r) : hour(r))].filter(Boolean).join(", ")),
     /** It was put somewhere by itself: where, in one line. */
     note: (r, where) => kit.note?.(bengali() ? `“${name(r)}” রাখলাম “${where}”-এ${r.at ? `, ${hour(r)}` : ""}।` : `“${name(r)}” is under “${where}”${r.at ? `, ${hour(r)}` : ""}.`),
-    changed(now) { if (now !== undefined && now !== rev) load(); },
+    lit, again: load, changed(now) { if (now !== undefined && now !== rev) load(); },
     timer: (minutes) => kit.post("/api/agenda", { do: "timer", minutes }).then((x) => x.json()).then((told) => { const mine = told.rows.find((r) => r.id === told.id); (coming = told.id), take(told), mine && rise(mine); }).catch(() => {}),
     /** What is set for one day, for the calendar. */
     on_day: (day) => rows.filter((r) => r.at && new Date(r.at * 1000).toDateString() === day.toDateString()).map((r) => (speaks(r), kit.h("p", { dir: "auto" }, `${new Date(r.at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}  ${name(r)}`))),
-    get on() { return Boolean(big || panel || card); }, front: (id) => front(rows.find((r) => r.id === id)), back, close() { toggle(false), back(); },
+    get on() { return Boolean(big || panel || card); }, get rings() { return Boolean(big); }, front: (id) => front(rows.find((r) => r.id === id)), back, close() { toggle(false), back(); },
   };
 })();

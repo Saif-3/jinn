@@ -470,6 +470,7 @@ def hint(picks: list[tuple[str, float]]) -> str:
 _DEMANDS = [
     (re.compile(_nfc(pattern), re.I), names)
     for pattern, names in (
+        (r"\b(?:change|make|redesign|rework|improve)\b.{0,40}\byour (?:own )?(?:design|look|colou?rs?|floor|orb|background|face|page|animation)|(?:তোমার|জিনের) (?:নিজের )?(?:ডিজাইন|চেহারা|রং|ফ্লোর|অরব|ব্যাকগ্রাউন্ড)(?:টা|টাকে|কে)? .{0,60}(?:কর|বানা|বদলা|পাল্টা|দাও)", {"change_own_design"}),
         (r"^\W*(?:please |জিন,? )?(?:remember|note|মনে রেখো|মনে রাখো|মনে রাখুন) ?[:：]", {"remember"}),  # so Live hands it on
         (r"^(?!.*(?:do|did|can|will) you remember)(?:.{0,60}\b)?(?:remember|keep in mind|do ?n['’]?o?t forget|note down)[, ]+(?:that|this|it|my|i)\b|, ?remember\b|\bremember (?:that|this|it)[.! ]*$|মনে রাখ(?:ো|বা|বে|বেন|ুন|িও|িয়ো)|মনে রেখ(?:ো|েন)(?![\u0980-\u09ff])|\bmone rakh(?:o|ba|ben|io)\b", {"remember"}),
         # He tells something new about what is known, without the word “remember”: it was only answered with “Got it” and lost.
@@ -495,7 +496,7 @@ _DEMANDS = [
         # “I see nothing”: then the screen is looked at, and nothing is said from memory.
         (r"\bi (?:can['’]?t|can ?not|don['’]?t|do not) see (?:it|that|this|anything|any|the)\b|\b(?:it|that|this)(?:['’]?s| is|) not (?:open|there|on (?:my|the) screen)\b|\bnothing (?:opened|is open|came)\b|\b(?:it )?did ?n['’]?o?t open\b|\b(?:is|did) (?:it|that) (?:really |actually )?open(?:ed)?\b|\bcheck (?:whether|if) (?:it|that) (?:is|has)\b.{0,12}\bopen"
          r"|(?:দেখছি না|দেখতে (?:পাচ্ছি|পারছি|পাই) না|দেখা যাচ্ছে না|দেখা যায় না)|(?:খোলে|খুলে|খুলল|আসে) ?(?:নাই|নি)|খু(?:লেছে|লছে|লল) (?:কি|কিনা)|(?:খুলেছে|খুলছে) ?(?:কিনা|কি না) দেখ", {"what_is_on_screen"}),
-        (r"\bin (?:the|my|this) (?:book|textbook)\b|\b(?:chapters?|contents) of (?:the|my|this)\b.{0,40}\b(?:book|pdf)\b|বই(?:য়ে|য়ের|টার|টাতে|টায়) .{0,40}(?:কী|কি|কোন|বোঝাও|ব্যাখ্যা|অধ্যায়|সূচি|লেখা)", {"ask_book"}),
+        (r"\bin (?:the|my|this) (?:book|textbook)\b|\b(?:chapters?(?: \d+| one| two| three)?|contents|page \d+) of (?:the|my|this)\b.{0,40}\b(?:book|pdf)\b|বই(?:য়ে|য়ের|টার|টাতে|টায়) .{0,40}(?:কী|কি|কোন|বোঝাও|ব্যাখ্যা|অধ্যায়|সূচি|লেখা)", {"ask_book"}),
         # Counting and chances: alone the online model was right in 4 of 8 such questions on 29 Dec 2026, in branches in 8 of 8.
         (r"^(?!.*\b(?:rain|snow|weather|storm|my|you)\b)(?:.*(?:\bin how many (?:different )?ways\b|\bhow many (?:\d+-(?:digit|letter) |positive |whole |different |prime )?(?:integers|numbers|permutations|combinations|strings|primes|arrangements)\b|\bprobability (?:of|that)\b|\bsum of (?:the|all) (?:digits|primes)\b|\b(?:solve|here is) (?:this|a) (?:riddle|puzzle)\b|ধাঁধা|সম্ভাবনা কত|কত (?:ভাবে|উপায়ে)|কতভাবে))", {"think_in_branches"}),
         (r"\bthink (?:in|with) (?:branches|a tree)\b|\btree of thoughts?\b|\b(?:think|look at it) from (?:all|every|different) (?:sides?|angles?|ways?)\b|ডালপালা.{0,20}ভাব|(?:সব|নানা|বিভিন্ন) (?:দিক|ভাবে).{0,14}(?:ভাব|ভেবে|চিন্তা)|শাখা.{0,14}ভাব", {"think_in_branches"}),
@@ -730,6 +731,8 @@ class Brain:
         was = was and not book.match(text)  # “how did you build it?” is asked of the book, not of the log
         if was:
             only = set()
+        elif not online and not bench and (needs := demanded(text) & set(TOOLS)):  # the small brain took write_file for “a tree of physics”: with one tool in its hand it takes the right one
+            offered, may_need_tools = sorted(needs), True
         if of_days or was or len(text) < 400 and _OF_HIS.search(text) and _ASKED.search(text) and not only:
             await self.memory.think_of(text)
             known = (await asyncio.to_thread(self.memory.search, text))[1 if online else 0]

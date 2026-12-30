@@ -6,6 +6,7 @@
 - **Light in the sky that says what Jinn does**: teal at rest, white when it listens, violet when it thinks, green when it works, amber when it asks, red after a fault. Its height is the voice.
 - **Space**: round rafts far apart, things that one recognises, Jinn swims to a folder; the internet is a lighthouse that is dark when nothing goes.
 - **Lanterns**: timers, alarms, reminders and tasks are jars of glass on the water; the light in them runs down with the time or fills with the work. To the front, back, left, right, more time, by voice and by mouse.
+- **Small, and beside his work** (small.js, card.html): the small Jinn is a pill of night glass with a living edge, in the colours of the sky; it grows into the answer and draws back. A timer that runs and whatever is due stand over his other programs as the same lantern card; Jinn as a whole no longer comes over his work for it.
 - **Plans** (plans.js, groups.py): every kind of thing on its own raft, sorted by Jinn, corrected by him and learned; name, time, kind and share done are changed there.
 - **Work with a length**: “tomorrow I write the report for an hour”. It asks once for the hour, calls when it is time, and then the clock runs.
 - **Watch me** (teach.py): he shows something with the mouse, and Jinn does it later, step by step, with a box round each thing and a look after each press. Names are kept, never places and never what he types.
