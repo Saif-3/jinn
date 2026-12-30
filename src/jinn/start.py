@@ -119,7 +119,7 @@ def _ollama() -> subprocess.Popen | None:
 
 # Plasma keeps a drawing in its memory under the name of the icon: a new drawing under the old name was not seen in the taskbar
 # until the next login (30 Dec 2026). So a new drawing gets a new name.
-ICON_NAME = "jinn-orb"
+ICON_NAME = "jinn-eye"
 
 
 def _entry(share: Path) -> bool:
