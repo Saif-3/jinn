@@ -268,6 +268,9 @@ async def work(task: dict[str, Any], files: Files) -> goal.Goal:
     return one
 
 
+_BOASTS = re.compile(r"(?i)\b(?:removed|deleted|moved|renamed|installed|sent|trashed|no longer (?:there|appears?|in))\b|(?:মুছে|সরিয়ে|পাঠিয়ে|ইনস্টল করে) (?:দিয়েছি|ফেলেছি|দেওয়া হয়েছে|ফেলা হয়েছে)")
+
+
 async def turn(files: Files) -> str:
     """The next task whose hour has come."""
     from .agenda import following
@@ -287,7 +290,9 @@ async def turn(files: Files) -> str:
         state, said, one = "failed", f"{type(exc).__name__}: {str(exc)[:200]}", None
     if waits := task.get("wants"):  # said by the program, so that a proposal is never told as a deed
         list_ = "; ".join(f"{w['tool'].replace('_', ' ')} {next(iter(w['with'].values()), '')}"[:90] for w in waits[:4])
-        said = f"{said}\n" + (f"এখনো হয়নি, আপনার হ্যাঁ-এর অপেক্ষায়: {list_}।" if re.search(r"[\u0980-\u09ff]", task["wish"]) else f"Not done yet, it waits for your yes: {list_}.")
+        if _BOASTS.search(said):  # “setup.iso has been removed” stood before “not done yet” (30 Dec 2026)
+            said = ""
+        said = f"{said}\n" * bool(said) + (f"এখনো হয়নি, আপনার হ্যাঁ-এর অপেক্ষায়: {list_}।" if re.search(r"[\u0980-\u09ff]", task["wish"]) else f"Not done yet, it waits for your yes: {list_}.")
     done = {"state": state, "said": said, "goal": one.id if one else "", "wants": task.get("wants", []), "learned": task.get("learned", ""), "ended": time.time(), "runs": task["runs"] + 1}
     if task["repeat"]:
         again = following(datetime.fromtimestamp(task["at"]), task["repeat"], datetime.now())

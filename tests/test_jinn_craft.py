@@ -512,3 +512,21 @@ def test_its_own_tool_must_take_the_number_he_named(home, monkeypatch):
 def test_a_forgotten_import_is_put_in():
     done = craft._imports("def main(a, b, c):\n    return tempfile.mkdtemp() + str(Path('x')) + re.escape('y')\n")
     assert done.startswith("import re\nimport tempfile\nfrom pathlib import Path\n") and craft._imports(GOOD) == GOOD
+
+
+def test_lu_does_not_boast_of_what_only_waits(tmp_path, monkeypatch):
+    from jinn import goal, lu
+
+    monkeypatch.setattr(lu, "ROOT", tmp_path)
+
+    async def work(row, files):
+        row["wants"] = [{"tool": "trash_file", "with": {"file": "~/Downloads/setup.iso"}}]
+        one = goal.Goal(row["wish"], "en", folder=tmp_path / "goals")
+        one.state, one.said = "partly", "setup.iso has been removed from your Downloads folder."
+        return one
+
+    monkeypatch.setattr(lu, "work", work)
+    lu.add("Remove setup.iso from my Downloads")
+    asyncio.run(lu.turn(Files(tmp_path)))
+    told = lu.tasks()[-1]["said"]
+    assert "has been removed" not in told and "waits for your yes" in told
