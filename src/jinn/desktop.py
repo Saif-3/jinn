@@ -61,9 +61,12 @@ _OURS = f"const mine = workspace.windowList().filter(w => w.pid === {os.getpid()
 _AS_BAR = _OURS + """for (const w of mine) if (w.caption.startsWith('Jinn bar')) {
   const area = workspace.clientArea(KWin.PlacementArea, w);
   w.keepAbove = true; w.onAllDesktops = true; w.skipTaskbar = true; w.skipSwitcher = true;
-  if (PLACE) w.frameGeometry = { x: Math.round(area.x + (area.width - w.width) / 2), y: area.y + 8, width: w.width, height: w.height };
-  workspace.activeWindow = w;
+  if (PLACE) { const [h, v] = SPOT; w.frameGeometry = { x: Math.round(h === "left" ? area.x + 8 : h === "right" ? area.x + area.width - w.width - 8 : area.x + (area.width - w.width) / 2), y: Math.round(v === "bottom" ? area.y + area.height - w.height - 8 : v === "middle" ? area.y + area.height * 0.36 : area.y + 8), width: w.width, height: w.height }; }
+  if (ACTIVE) workspace.activeWindow = w;
 }"""
+# Not in a picture of the screen: newer KWin can leave a window out of it, an older one makes it clear for that moment.
+_VEIL = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn bar')) { if ('excludeFromCapture' in w) w.excludeFromCapture = ON; else w.opacity = ON ? 0 : 1; }"
+_BAR_STAYS = _AS_BAR.replace("PLACE", "false").replace("SPOT", '["middle", "top"]').replace("ACTIVE", "true")
 _IN_FRONT = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn') && !w.caption.startsWith('Jinn mark')) { w.minimized = false; workspace.activeWindow = w; }"
 _AS_MARK = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn mark')) { w.keepAbove = true; w.skipTaskbar = true; w.skipSwitcher = true; w.frameGeometry = workspace.clientArea(KWin.ScreenArea, w); }"
 
@@ -137,6 +140,12 @@ class Window(QWebEngineView):
         self.shape = ""
         self.web = None
         self.placed = False  # did he drag the bar somewhere himself?
+        self.spot = str(self.settings_.value("spot") or "top")  # where the bar stands: “bottom right”
+        self.away = ""  # and where it went for a moment
+        self.back = QTimer(self, singleShot=True)
+        self.back.timeout.connect(lambda: self.park(self.spot))
+        self.veiled = QTimer(self, singleShot=True, interval=2500)  # whatever happens, it is seen again
+        self.veiled.timeout.connect(lambda: self.veil(False))
         self.region: tuple[int, ...] = ()
         self.shrink = QTimer(self, singleShot=True, interval=350)
         self.shrink.timeout.connect(lambda: self.shape == "small" and self._cut(self.region))
@@ -172,6 +181,65 @@ class Window(QWebEngineView):
         path = QPainterPath()  # the window is solid there, so its corners are cut round
         path.addRoundedRect(QRectF(*region), 22, 22)
         self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+
+    # ── Where the small one stands ────────────────────────────────────────
+
+    @staticmethod
+    def _sides(spot: str) -> tuple[str, str]:
+        across = "left" if "left" in spot else "right" if "right" in spot else "middle"
+        return across, "bottom" if "bottom" in spot else "top" if "top" in spot else "middle"
+
+    def _corner(self, spot: str) -> tuple[int, int]:
+        """The upper left point of the window for a place, in the desktop's own points."""
+        area, (h, v) = self.screen().availableGeometry(), self._sides(spot)
+        x = area.x() + 8 if h == "left" else area.right() - BAR[0] - 7 if h == "right" else area.x() + (area.width() - BAR[0]) // 2
+        return x, area.bottom() - BAR[1] - 7 if v == "bottom" else area.y() + round(area.height() * 0.36) if v == "middle" else area.y() + 8
+
+    def _place(self, spot: str, active: bool = False) -> None:
+        if WINDOWS or "KDE" not in os.environ.get("XDG_CURRENT_DESKTOP", "KDE"):
+            self.move(*self._corner(spot))
+        else:
+            h, v = self._sides(spot)
+            kwin(_AS_BAR.replace("PLACE", "true").replace("SPOT", json.dumps([h, v])).replace("ACTIVE", "true" if active else "false"))
+        self.page().runJavaScript(f"window.jinn.anchor?.({json.dumps(self._sides(spot))})")
+
+    def park(self, spot: str) -> None:
+        """To an edge or a corner, for good."""
+        if self.shape != "small":
+            return
+        self.back.stop()
+        self.spot, self.away, self.placed = spot, "", False
+        self.settings_.setValue("spot", spot)
+        self._place(spot)
+
+    def step_aside(self, box: list[float] | None, seconds: float = 6) -> None:
+        """Away from a place that is needed now. It comes back by itself. box: in the screen's own pixels; None: he only wants it gone from here."""
+        if self.shape != "small" or not self.region:
+            return
+        h, v = self._sides(self.away or self.spot)
+        other = f"{'bottom' if v != 'bottom' else 'top'} {'' if h == 'middle' else h}".strip()
+        if box is None:
+            return self.park(other)
+        k, (x, y) = self.devicePixelRatioF(), (self.x(), self.y()) if self.placed and WINDOWS else self._corner(self.away or self.spot)
+        mine = QRectF(x + self.region[0], y + self.region[1], self.region[2], self.region[3]).adjusted(-10, -10, 10, 10)
+        if self.placed or mine.intersects(QRectF(box[0] / k, box[1] / k, max(1.0, box[2] / k), max(1.0, box[3] / k))):
+            self.away = other
+            self._place(other)
+        if self.away:
+            self.back.start(round(seconds * 1000))
+
+    def veil(self, on: bool) -> None:
+        """Out of the picture while the screen is photographed, without a flicker where the system can do that."""
+        self.veiled.stop()
+        if WINDOWS:
+            import ctypes
+
+            if not ctypes.windll.user32.SetWindowDisplayAffinity(int(self.winId()), 0x11 if on else 0):  # Windows 10 of 2020 and later
+                self.setWindowOpacity(0.0 if on else 1.0)
+        else:
+            kwin(_VEIL.replace("ON", "true" if on else "false"))
+        if on:
+            self.veiled.start()
 
     def paste(self) -> None:
         """What lies in the clipboard goes into the field he is in. Done by the window itself, so that it also
@@ -228,6 +296,18 @@ class Window(QWebEngineView):
         elif what == "drag" and self.shape == "small" and self.windowHandle():
             self.placed = True
             self.windowHandle().startSystemMove()
+        elif what == "park" and self.shape == "small":
+            to = str(wish.get("to", ""))
+            if to in ("dot", "bar"):
+                self.page().runJavaScript(f"window.jinn.dot?.({'true' if to == 'dot' else 'false'})")
+            else:
+                self.step_aside(None) if to == "aside" else self.park(to)
+        elif what == "clear":
+            self.step_aside([float(v) for v in wish["box"]])
+        elif what == "veil" and self.shape == "small":
+            self.veil(bool(wish.get("on")))
+        elif what == "fade" and self.shape == "small" and WINDOWS:  # on Linux the page itself becomes clear
+            self.setWindowOpacity(max(0.25, min(1.0, float(wish.get("to", 1)))))
 
     def room(self):
         """The web inside this window. Made when it is needed the first time."""
@@ -260,13 +340,14 @@ class Window(QWebEngineView):
             self.setWindowState(Qt.WindowState.WindowNoState)
             self.setFixedSize(*BAR)
             if WINDOWS and not self.placed:
-                area = self.screen().availableGeometry()
-                self.move(area.x() + (area.width() - BAR[0]) // 2, area.y() + 8)
+                self.move(*self._corner(self.spot))
             self.show()
             for wait in (120, 500):  # KWin knows the window a moment after it is shown
-                QTimer.singleShot(wait, lambda: kwin(_AS_BAR.replace("PLACE", "false" if self.placed else "true")))
+                QTimer.singleShot(wait, lambda: self.shape == "small" and (kwin(_BAR_STAYS) if self.placed else self._place(self.spot, True)))
         else:
             self.clearMask()
+            self.back.stop()
+            self.setWindowOpacity(1.0)
             self.setZoomFactor(1.12 if self.screen().size().width() / max(1.0, self.logicalDpiX() / 96) >= 1800 else 1.0)  # letters are small on a wide screen
             self.page().setBackgroundColor(QColor("#070d1c"))
             self.setMinimumSize(480, 420)
@@ -290,7 +371,7 @@ class Window(QWebEngineView):
         self.show()
         self.raise_()
         self.activateWindow()
-        kwin(_AS_BAR.replace("PLACE", "false") if self.shape == "small" else _IN_FRONT)
+        kwin(_BAR_STAYS if self.shape == "small" else _IN_FRONT)
         self.page().runJavaScript("window.jinn.focus?.()")
 
 
@@ -506,7 +587,7 @@ def main() -> int:
                         return
                 elif wish.get("what") == "come":
                     view.called()
-                elif wish.get("what") == "front":
+                elif wish.get("what") in ("front", "park", "clear", "veil"):
                     view.obey(wish)
                 elif wish.get("what") == "act":
                     acts.show(wish)

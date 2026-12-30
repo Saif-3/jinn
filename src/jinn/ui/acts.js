@@ -441,6 +441,13 @@
       else g.box(-w / 2, -h / 2, w, h, 7, { fill: SNOW, stroke: SNOW, inside: 0.6 });
       g.glow(0, 0, 40 + c * 50, ICE, 0.5);
     },
+    small_window(g, t, e, k) { // the little bar glides over the screen to its place, and the page under it is free
+      const c = e ? 1 : smooth(span((t % 2) / 2, 0.15, 0.7)), to = String(k.where || "aside");
+      g.box(-92, -62, 184, 118, 8, { stroke: MIST, alpha: 0.45, wide: 1.6 }), g.line([[-26, 72], [26, 72]], MIST, 3, 0.4), g.line([[0, 58], [0, 70]], MIST, 3, 0.4);
+      for (let i = 0; i < 4; i++) g.line([[-74, -26 + i * 18], [50 - ((i * 31) % 50), -26 + i * 18]], ICE, 4, 0.16 + c * 0.3);
+      const x = /left/.test(to) ? -62 : /right/.test(to) ? 62 : 0, y = /top|bar/.test(to) ? -50 : /^(left|right)$/.test(to) ? -8 : 44, w = /dot/.test(to) ? mix(54, 13, c) : 54;
+      g.box(mix(0, x, c) - w / 2, mix(-50, y, c) - 6.5, w, 13, 6.5, { fill: SNOW, stroke: SNOW, inside: 0.75, wide: 2 }), g.glow(mix(0, x, c), mix(-50, y, c), 34, ICE, 0.6);
+    },
     windows_inside(g, t, e, k) { // three panes change their places, and never lie over each other
       const c = e ? 1 : smooth(span((t % 2) / 2, 0.15, 0.7)), how = String(k.do || "");
       g.box(-92, -66, 184, 132, 9, { stroke: MIST, alpha: 0.35, wide: 1.4 });

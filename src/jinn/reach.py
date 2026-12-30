@@ -540,12 +540,22 @@ async def _picture(shot: Path, only_front: bool) -> None:
         await asyncio.sleep(0.1)
 
 
+async def _shoot(shot: Path, only_front: bool) -> None:
+    """The picture, without Jinn's own small bar in it when it is one of the whole screen."""
+    from . import bar
+
+    if only_front:
+        return await _picture(shot, True)
+    async with bar.Unseen():
+        await _picture(shot, False)
+
+
 async def _read(only_front: bool) -> list[tuple[str, float, float]]:
     global _screen
     folder = Path(tempfile.mkdtemp(prefix="jinn-", dir=place.run_folder()))
     try:
         shot = folder / "screen.png"
-        await _picture(shot, only_front)
+        await _shoot(shot, only_front)
         from PIL import Image
 
         with Image.open(shot) as opened:
@@ -762,7 +772,7 @@ async def _changed(before: Any) -> bool | None:
     try:
         shot = folder / "screen.png"
         async with _reading:
-            await _picture(shot, False)
+            await _shoot(shot, False)
 
         def look() -> bool | None:
             with Image.open(shot) as opened:
@@ -798,6 +808,9 @@ async def click_on_screen(files: Files, what: str, button: str = "left") -> Resu
             hands().post(OSEvent("sleep", ms=45))
 
     before = sight.SHOT.get("image") if sight.SHOT and not sight.SHOT.get("front") else None
+    from . import bar
+
+    await bar.out_of(_BOXES.get((x, y)) or (x - 20, y - 20, 40, 40))  # the click must not land on Jinn itself
     if (x, y) in _BOXES and await show_act("click_on_screen", _BOXES[x, y], seconds=1.5):
         await asyncio.sleep(0.6)  # he sees where before it happens
     back = await _his_hands_are_still()
@@ -853,6 +866,9 @@ async def point_at(files: Files, what: str, say: str = "") -> Result:
     except ToolError:
         pass
     name, x, y = await _find(what)
+    from . import bar
+
+    await bar.out_of(_BOXES[x, y])
     if not await show_act("point_at", _BOXES[x, y], text=say or what, seconds=8):
         raise ToolError("Marks can only be drawn from Jinn's own window")
     return Result(f"A light points at “{what}” on his screen for eight seconds.", title=f"Pointed at {what}")

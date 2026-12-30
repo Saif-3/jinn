@@ -394,8 +394,12 @@ html:has(body[data-shape="small"]), body[data-shape="small"] { background: trans
 [data-shape="small"] #hand-says { display: none; }
 [data-shape="small"]:has(#hand:not([hidden])) #bar { width: 348px; }
 [data-shape="small"] #bar { left: 50%; top: 0; bottom: auto; width: 280px; max-width: 100vw; border-radius: 24px; box-shadow: inset 0 0 0 1px var(--line); }
+[data-shape="small"][data-edge="bottom"] #bar { top: auto; bottom: 0; flex-direction: column-reverse; }
+[data-shape="small"][data-across="left"] #bar { left: 0; transform: none; } [data-shape="small"][data-across="right"] #bar { left: auto; right: 0; transform: none; }
+[data-shape="small"] #bar { opacity: 1; transition: opacity 0.35s, width var(--move) var(--ease); } [data-shape="small"].faint #bar { opacity: 0.42; }
 [data-shape="small"].wide #bar { width: 348px; }
 [data-shape="small"].open #bar { width: 400px; }
+[data-shape="small"].dot #bar { width: 44px !important; min-height: 44px; border-radius: 50%; } [data-shape="small"].dot #command > :not(#mini) { display: none; } [data-shape="small"].dot #command { justify-content: center; }
 [data-shape="small"] #command { order: 0; min-height: 44px; padding: 6px 7px; }
 [data-shape="small"] :is(#mini, #mini canvas) { width: 30px; height: 30px; }
 [data-shape="small"] .rnd { width: 30px; height: 30px; }

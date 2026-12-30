@@ -282,16 +282,30 @@
   }
   // Everything outside this area lets clicks through. It grows at once and shrinks when the
   // movement is over, so nothing is ever cut off.
-  let region = [0, 0, 0, 0];
+  let region = [0, 0, 0, 0], side_ = ["middle", "top"];
+  /** The window stands at this edge: the bar lies there too, and grows into the screen. */
+  window.jinn.anchor = (where) => ((side_ = where), ([page.dataset.across, page.dataset.edge] = where), (region = [0, 0, 0, 0]), requestAnimationFrame(tellRegion));
+  // ── Only a dot of light ──
+  let dot = recall("jinn.dot", "") === "1";
+  window.jinn.dot = (on) => (remember("jinn.dot", (dot = on) ? "1" : ""), (region = [0, 0, 0, 0]), refresh(), setTimeout(tellRegion, 260));
+  // It fades while nobody needs it, so that what lies under it can be seen through. The pointer or a word brings it back.
+  let near_ = 0, faint = false;
+  const fades = () => {
+    const now = small() && !run && !talk && !showing && !sheetKind && !openCard && !field.value && performance.now() - near_ > 4500 && recall("jinn.fades", "on") !== "off";
+    if (now !== faint) (faint = now), page.classList.toggle("faint", now), tellWindow("fade", { to: now ? 0.42 : 1 });
+  };
+  setInterval(fades, 400);
+  for (const kind of ["pointerenter", "pointermove", "pointerdown", "keydown"]) addEventListener(kind, () => ((near_ = performance.now()), faint && fades()), { capture: true, passive: true });
   let shrink = 0;
   function tellRegion() {
     if (!small()) return;
-    const { left, width, height } = bar.getBoundingClientRect();
-    const now = [Math.floor(left), 0, Math.ceil(width), Math.ceil(height)];
+    const { left, top, width, height } = bar.getBoundingClientRect();
+    const now = [Math.floor(left), Math.floor(top), Math.ceil(width), Math.ceil(height)];
     clearTimeout(shrink);
     if (now[2] > region[2] || now[3] > region[3]) {
       const wide = Math.max(now[2], region[2]);
-      region = [Math.floor((innerWidth - wide) / 2), 0, wide, Math.max(now[3], region[3])];
+      const tall = Math.max(now[3], region[3]);
+      region = [side_[0] === "left" ? 0 : side_[0] === "right" ? innerWidth - wide : Math.floor((innerWidth - wide) / 2), side_[1] === "bottom" ? innerHeight - tall : 0, wide, tall];
       tellWindow("region", { region });
     }
     shrink = setTimeout(() => String(now) !== String(region) && tellWindow("region", { region: (region = now) }), 450);
@@ -1404,6 +1418,7 @@
     const kinds = () => open().map((o) => o.kind).filter(Boolean);
     /** Where each window lies, in hundredths of the free room, the one in front first, and whether two lie over each other. */
     function placed() {
+      if (small() || !panes.room) return { windows: [], over: false }; // as the small bar there are none
       const all = panes.list, { x, y, w, h: high } = panes.room;
       return { windows: all.map(({ kind, box }) => ({ kind, x: Math.round(((box.x - x) / w) * 100), y: Math.round(((box.y - y) / high) * 100), w: Math.round((box.w / w) * 100), h: Math.round((box.h / high) * 100) })), over: panes.over };
     }
@@ -4088,6 +4103,7 @@
     const ready = Boolean(talk?.ready);
     const open = Boolean(sheetKind) || shown.has || (small() && showing);
     page.classList.toggle("open", open);
+    page.classList.toggle("dot", dot && small() && !open && !openCard && !dictation.on); // to ask something or show an answer it opens by itself
     page.classList.toggle("wide", typed || Boolean(run) || Boolean(talk));
     page.classList.toggle("heard", Boolean(talk?.words) || Boolean(talk && run));
     if (small()) chat.hidden = !showing || (sheetKind && sheetKind !== "note");
@@ -4276,11 +4292,13 @@
     orb.onpointermove = (event) => {
       if (!down || !small() || Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 5) return;
       down = null;
-      tellWindow("drag");
+      tellWindow("drag"), post("/api/bar", { region, screen: [screen.width, screen.height] }).catch(() => {}); // where he lets go of it, it settles at the nearest edge
     };
+    orb.oncontextmenu = (event) => small() && (event.preventDefault(), window.jinn.dot(!dot));
     orb.onclick = () => {
       if (!down) return; // it was moved, not pressed
       down = null;
+      if (page.classList.contains("dot")) return window.jinn.dot(false);
       if (small()) return setShape("full");
       if (rooms.web.on || rooms.gallery.on || rooms.tree.on || rooms.coder.on || rooms.lu.on) return void goHome();
       if (stage.now || board.any) { // out of whatever is open, back to him

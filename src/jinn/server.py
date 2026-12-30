@@ -849,6 +849,20 @@ async def _agenda(request: web.Request) -> web.Response:
     return web.json_response({"id": which, "rows": [agenda.shown(r) for r in AGENDA.open()], "rev": AGENDA.rev}, headers=_NO_STORE)
 
 
+async def _bar(request: web.Request) -> web.Response:
+    """He has taken the small bar with the mouse: when he lets go it settles at the nearest edge."""
+    from jinn import bar
+
+    try:
+        body = await _read_object(request)
+        region, screen = [float(v) for v in body["region"]][:4], [max(1.0, float(v)) for v in body["screen"]][:2]
+        return web.json_response({"spot": await bar.settle(region, screen) if len(region) == 4 and len(screen) == 2 else ""}, headers=_NO_STORE)
+    except (KeyError, TypeError, ValueError):
+        return _error(400, "where?")
+    except brain.ToolError:
+        return web.json_response({"spot": ""}, headers=_NO_STORE)  # this desktop does not tell where windows lie: it stays where he put it
+
+
 async def _coder(request: web.Request) -> web.Response:
     """The coding agent: what it does and what it would change (GET), and his presses (POST)."""
     from jinn import coder
@@ -1364,6 +1378,7 @@ def create_app(
     app.router.add_get("/api/watch", _watch)
     app.router.add_post("/api/watch", _watch)
     app.router.add_post("/api/screen", _screen)
+    app.router.add_post("/api/bar", _bar)
     app.router.add_get("/api/senses", _senses)
     app.router.add_post("/api/senses", _senses)
     app.router.add_get("/api/hands", _hands)
