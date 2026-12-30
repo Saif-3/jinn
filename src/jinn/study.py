@@ -578,8 +578,12 @@ async def _his_wish(record: dict) -> None:
 
 async def _for_him(record: dict) -> str:
     """The steps that make his next day better. Three of four belong to them as long as there is something to do."""
-    from . import insight, rehearse
+    from . import apprentice, insight, rehearse
 
+    if SETTINGS["share"]:
+        _busy[0] = "what you taught it last"
+        if said := await apprentice.step():
+            return said
     if rehearse.due():
         _busy[0] = "an exam with your own wishes"
         if told := await rehearse.exam():

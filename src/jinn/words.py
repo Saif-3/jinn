@@ -13,6 +13,7 @@ import os
 import re
 import time
 import unicodedata
+from typing import Any
 from pathlib import Path
 
 from .learning import DEFAULT_FOLDER
@@ -45,6 +46,29 @@ def _word(typed: str) -> str:
         if typed.endswith(end) and len(typed) > len(end) + 2 and (root := _BN.get(typed[: -len(end)])):
             return root + bangla.removeprefix("-") if bangla != "-এ" else root + "ে"
     return ""
+
+
+def own_letters(value: Any, asked: str = "") -> Any:
+    """Bangla written with the letters of a neighbour goes back into Bangla. The online brain wrote “ਡੈਸਕਟਪ; ਡਾਕੂਮੈਂਟਸ” for ডেস্কটপ and
+    ডকুমেন্টস (30 Dec 2026), and no window has such a name. The Indic alphabets stand in the same order in Unicode, so each letter
+    has its place. What he wrote himself in such letters stays."""
+    if isinstance(value, dict):
+        return {k: own_letters(v, asked) for k, v in value.items()}
+    if isinstance(value, list):
+        return [own_letters(v, asked) for v in value]
+    if not isinstance(value, str) or not re.search(r"[\u0901-\u0963\u0a01-\u0a74]", value) or re.search(r"[\u0901-\u0963\u0a01-\u0a74]", asked):
+        return value
+    signs = {"\u0a70": "ং", "\u0a71": "", "\u0935": "ব", "\u0a35": "ব", "\u0933": "ল", "\u0a33": "ল"}
+    his = {bones(w): w for w in re.findall(r"[\u0980-\u09ff]+", _nfc(asked)) if len(bones(w)) > 2}
+    back = "".join(signs.get(c) if c in signs else (n if unicodedata.name(n := chr(0x0980 + (ord(c) - 0x0900) % 0x80), "") else "") if "\u0901" <= c <= "\u0963" or "\u0a01" <= c <= "\u0a74" else c for c in unicodedata.normalize("NFD", value))
+    return re.sub(r"[\u0980-\u09ff]+", lambda m: his.get(bones(m[0]), m[0]), _nfc(back))  # and best of all: as he wrote it himself
+
+
+def bones(word: str) -> str:
+    """The consonants of a word, the same for both ways of writing it: রিপোর্ট and report."""
+    text = latin(word) if re.search(r"[\u0980-\u09ff]", word) else word
+    text = text.casefold().replace("chr", "kr").replace("ng", "n").replace("ph", "f").replace("ck", "k").replace("sh", "s").replace("ch", "s")
+    return re.sub(r"[aeiouyhw]", "", text.translate(str.maketrans("czqvj", "kskbs"))) or text
 
 
 def banglish(text: str) -> str:

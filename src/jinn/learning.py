@@ -118,6 +118,9 @@ class Learning:
             from .reflex import REFLEX
 
             REFLEX.protest()  # that way of doing it is given up
+            from . import apprentice
+
+            apprentice.counted(False)
             self._append("mistakes.jsonl", {"id": before, "time": int(time.time()), "question": seen["question"], "answer": seen["answer"], "complaint": question})
         elif before and time.time() - self.turns[before].get("time", 0) < 240 and praises(question):
             from .journal import JOURNAL

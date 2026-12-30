@@ -119,6 +119,14 @@ def truth(asked: str, reply: str, work: list, bengali: bool, way: dict[str, Any]
     return f"\n\nএকটা কথা ঠিক করে বলি: কাজটা পুরো হয়নি। “{name}” ধাপে আটকেছে। কারণ: {cause}।" if bengali else f"\n\nTo be exact: this is not finished. The step “{name}” failed. The reason: {cause}."
 
 
+_ORDER = re.compile(
+    _nfc(
+        r"(?i)(?<![\u0980-\u09ff])(?:খোলো|খুলো|খোল|দেখাও|দাও|চালাও|করো|আনো|বানাও|পাঠাও|লেখো|লিখো|মুছো|রাখো|সাজাও|বসাও|সরাও|নামাও|বাড়াও|কমাও|থামাও|শোনাও|থাকুক)(?![\u0980-\u09ff])(?!.*\?)"
+        r"|\b(?:kholo|khulo|dao|dekhao|koro|chalao|ano|banao|pathao|likho|lekho|rakho|sajao|bosao|shorao|namao|barao|komao|thamao|shonao|thakuk)\b(?!.*\?)"
+        r"|^\W*(?:please |jinn,? |now )*(?:open|close|write|save|put|move|play|make|create|send|delete|arrange|start|stop|show|set|have)\b(?!.*\?)"
+    )
+)
+
 # What it can say that it did, and the tools that really do it. (30 Dec 2026: “সেভ বাটনে ক্লিক করেছি, কিন্তু স্ক্রিনশট নেওয়া
 # যায়নি”, and nothing had been clicked: one true word about a failure hid the false one beside it.)
 _SAYS = [
@@ -148,6 +156,42 @@ def unfounded(reply: str, work: list, loose: bool = False) -> list[tuple[str, st
             if rule.search(part) and not did & tools and not (loose and tried & tools) and (en, bn) not in out:
                 out.append((en, bn))
     return out
+
+
+# “Done. The note is saved”, “দুটো পাশাপাশি বসিয়ে দিচ্ছি”, and not one tool was called in the whole answer. (Found on 30 Dec 2026 when
+# his wishes were given to the online brain in other words: three times in nine. It had seen the same thing done a minute before.)
+_CLAIMS = re.compile(
+    _nfc(
+        r"(?i)(?:করে|দিয়ে|খুলে|লিখে|পাঠিয়ে|বানিয়ে|সরিয়ে|মুছে|চালিয়ে|রেখে|বসিয়ে|সাজিয়ে|বাড়িয়ে|কমিয়ে|থামিয়ে|নামিয়ে) ?(?:দিয়েছি|দিচ্ছি|দিলাম|ফেলেছি|ফেলছি|রেখেছি|রাখছি|রাখলাম)|(?:খুলেছি|খুলছি|খুললাম|বানিয়েছি|বানাচ্ছি|পাঠিয়েছি|পাঠাচ্ছি|লিখেছি|লিখছি|মুছেছি|মুছছি|সরিয়েছি|বসিয়েছি|বসাচ্ছি|সাজিয়েছি|সাজাচ্ছি|চালিয়েছি|চালাচ্ছি|খুঁজছি|সেভ করেছি|সেভ করলাম|পড়লাম|পড়েছি|দেখলাম|চেক করলাম|চেক করেছি)(?![\u0980-\u09ff])|(?:করা|বসানো|সাজানো|রাখা|লেখা|খোলা|বন্ধ করা|মোছা|পাঠানো|সরানো|চালানো|বানানো) (?:হল|হলো|হয়েছে)(?![\u0980-\u09ff])"
+        r"|^\W*done\b|\b(?:is|are|has been|have been) (?:now |just )?(?:saved|opened|open now|created|written|placed|moved|arranged|sent|deleted|closed|playing|set)\b"
+        r"|\bI(?:['’]ve| have|['’]m| am|['’]ll)?(?: just| now)? (?:open|sav|creat|writ|wrote|plac|put|mov|arrang|sen[dt]|delet|clos|play|start|search|look)\w*(?: (?:it|them|that|this|the|your|both|for|up)\b| ?[:.…])"
+    ),
+    re.M,
+)
+
+
+_LOOKED = re.compile(_nfc(r"(?i)খুঁজে পাইনি|খুঁজে পেলাম না|খুঁজে পাওয়া যায়নি|\bI (?:could not|couldn['’]?t|did not|didn['’]?t|cannot|can['’]?t) find\b"))
+
+
+def idle(reply: str, work: list) -> bool:
+    """It says that it did something, or is doing it, and in this answer nothing was done at all."""
+    if any(results for _, _, results in work):
+        return False
+    if _LOOKED.search(_nfc(reply)):  # “I could not find your CV”, and it had not looked
+        return True
+    return any(_CLAIMS.search(part.strip()) and not _BEFORE.search(part) and not _ADMITS.search(part) for part in re.split(_nfc(r"(?<=[।.!?])\s+|\n+"), _nfc(reply)))
+
+
+def nothing(bengali: bool) -> str:
+    return "\n\nএকটা কথা ঠিক করে বলি: এইবার আসলে কিছুই করা হয়নি। আরেকবার বলুন, করে দেখাচ্ছি।" if bengali else "\n\nTo be exact: nothing was done just now. Tell me once more and I will do it."
+
+
+def wants(asked: str, picks: list[tuple[str, float]] | None) -> bool:
+    """Is something to be done for this wish? By its words, or because the small sorter of wishes sees a tool in it."""
+    return bool(_ORDER.search(_nfc(asked))) or bool(picks) and picks[0][0] != "talk" and picks[0][1] >= 0.35
+
+
+STILL = "(You were about to tell him that you did this, or are doing it. No tool was called in this answer, so NOTHING has happened. That something like it was done before does not count: he wants it now. Call the tool now. Only if he asks for nothing to be done: answer him without saying that you did something; and when you speak of an earlier piece of work, say that it was earlier. He has not seen your last answer.)"
 
 
 DENIES = re.compile(_nfc(r"(?i)(?:কোনো|কোন|কিছু)(?:ই)? ?(?:কমান্ড|কোড|কাজ|প্রোগ্রাম|কিছু)?\S* ?(?:চালিয়ে|চালানো|চালাই|করি|করা|খুলি|বন্ধ)\S* ?(?:নেয় না|হয়নি|নাই|নি(?!\S))|\bnothing (?:was|has been) (?:run|done|started|opened)\b"))

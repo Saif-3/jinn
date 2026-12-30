@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -275,6 +275,8 @@ def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
     """The sentence for a deed that speaks for itself."""
     if call.name in ("set_reminder", "agenda"):  # the day and the hour come from the program, never from a model
         return agenda.SAID[""][0 if bengali else 1]
+    if call.name == "remember" and result and result.title == "Learned a way":
+        return result.items[0 if bengali else 1]
     if call.name == "remember" and result and result.items:  # the brain went on after it and wrote the fact into a file too (29 Dec 2026)
         before = next((i.removeprefix("Before: ") for i in result.items[1:] if i.startswith("Before: ")), "")
         if before:
@@ -681,6 +683,8 @@ class Brain:
         if online and _PRIVATE & set(offered) and not SETTINGS["share"]:
             _waking.add(waking := asyncio.create_task(wake(local_model)))  # it will answer, so it gets ready meanwhile
             waking.add_done_callback(_waking.discard)
+        if of_kind := extra.get("of_kind"):  # the tools of what he taught have to be within its reach, first of all
+            offered, may_need_tools = list(dict.fromkeys([*(s["tool"] for score, r in of_kind[:2] if score >= apprentice.NEAR for s in r["steps"]), *(offered or [])])) or offered, may_need_tools or online
         if ways := extra.get("ways"):
             offered, may_need_tools = list(dict.fromkeys([*(w["tool"] for w in ways), *(offered or [])])) or offered, may_need_tools or not online
         picks = extra.get("picks") or []
@@ -709,7 +713,10 @@ class Brain:
         asks_back = bool(_ASKED.search(text)) or bool(re.search(_nfc(r"(?i)\b(?:did|have) you\b|করেছ"), text))  # “is my alarm set” may be answered with “it is set”
         nudge, force = "", bool(_ABOUT_FILES.search(text)) or bool(picks and picks[0][0] in TOOLS and picks[0][1] > (0.4 if len(picks) < 2 or picks[0][1] > 3 * picks[1][1] else 0.6) and picks[0][0] != "talk")  # force: it has to choose a tool now, or say that none fits
 
-        force = force or deeds.wants_deed(text)  # “Switched to the eighth tab”, and nothing had been done (30 Dec 2026)
+        in_bangla = words.banglish(text) if len(text) < 400 else ""  # “ekta note likho …” is as much an order as in his own letters
+        of_kind = extra.get("of_kind") or []
+        force = force or deeds.wants_deed(text) or bool(in_bangla) and deeds.wants_deed(in_bangla) or bool(of_kind) and of_kind[0][0] >= 0.72 and not asks_back  # “Switched to the eighth tab”, and nothing had been done (30 Dec 2026)
+        wish = not was and (force or honest.wants(text, picks) or bool(in_bangla) and honest.wants(in_bangla, None))
         if lesson := words.taught(text):
             quick = commands.Quick("learn_word", {"said": lesson[0], "means": lesson[1]}, ("শিখে নিলাম। এখন থেকে ওটাই বুঝব।", "Learned. From now on I understand it that way."))
         elif commands.MEND.search(text) and not session.files.program:
@@ -744,6 +751,8 @@ class Brain:
         if quick is None and not bench and not demanded(text) and (known_way := REFLEX.match(text)) and known_way[0] in TOOLS:
             quick = commands.Quick(known_way[0], known_way[1], _READY.get(known_way[0], ("", "")))  # a brain has done exactly this before
             extra["reflex"] = True
+        if quick and extra.get("of_kind") and apprentice.goes_wrong(extra["of_kind"], quick.tool):
+            quick = None  # he has taught it another way for this kind of work
         if was and quick and quick.tool not in _ONLY_LOOKS | {"where_windows"}:
             quick = None  # he asks what was, and wants nothing done
         if half:
@@ -890,7 +899,7 @@ class Brain:
             troubled = bool(work) and bool(honest.open_failures(work))
             if extra.get("way") and troubled:  # a step failed, and it is known by now why, and what else there is
                 messages.append({"role": "user", "content": honest.nudge(extra["way"], language == "bn")})
-            careful = (bool(work) or was) and "scolded" not in extra and not went_private  # after a tool its words are compared with what the tool did, before he hears them
+            careful = (bool(work) or was or wish) and "scolded" not in extra and not went_private  # after a tool its words are compared with what the tool did, before he hears them
             quiet = troubled and online and not went_private and "way" not in extra  # nothing is given up before another way was looked for
             if nudge:
                 messages.append({"role": "user", "content": nudge})
@@ -1039,6 +1048,11 @@ class Brain:
             if careful and was and not calls and extra.get("log") and (live._DENIES.search(_nfc(said)) or honest.DENIES.search(_nfc(said))):
                 extra["scolded"] = True
                 nudge = f"What you just said is not true. The program's log of what YOU did, line by line:\n{extra['log']}\nAnswer his question once more from these lines: which of them he means, at what hour, what they did. If nothing in his words had asked for it, say that it was your own mistake. No excuse about other programs."
+                continue
+            if careful and not calls and not was and "idle" not in extra and wish and honest.idle(said, work):
+                extra["idle"], nudge, may_need_tools, force = True, honest.STILL, True, True
+                if not online:
+                    offered = offered or list(BASIC_TOOLS)
                 continue
             if careful and not calls and (lies := honest.unfounded(said, work)):
                 extra["scolded"], nudge = True, honest.scold(lies, work)
@@ -1191,6 +1205,8 @@ class Brain:
         more = honest.truth(text, reply, work, bengali, extra.get("way"))
         if (way := extra.get("way")) and not more and honest.open_failures(work) and way["ways"] and not honest.suggests(reply):
             more = "\n\n" + honest.report(way, bengali)
+        if not more and extra.get("idle") and honest.idle(reply, work):  # told once that nothing had been done, and it still says so
+            more = honest.nothing(bengali)
         if more and said:
             await emit({"type": "delta", "text": more})
         reply += more
@@ -1210,6 +1226,8 @@ class Brain:
             await asyncio.to_thread(journal.JOURNAL.turn, text, reply, ran, time.monotonic() - started)
             await asyncio.to_thread(self.learning.record, turn, text, reply, brain, ran, offline)
             await asyncio.to_thread(deeds.DEEDS.add, turn, text, reply, work, model, time.monotonic() - started, offline)
+            if extra.get("of_kind") and model != "instant" and work and all(result.ok for _, _, results in work for _, result in results):
+                await asyncio.to_thread(apprentice.counted, True)
         except OSError:
             turn = ""  # the answer is still good; only feedback on it is unavailable
         await emit(
@@ -1274,6 +1292,12 @@ class Brain:
                 found["ways"] = ways
         if not online:
             await self.memory.think_of(text)  # it gets eight facts, so they have to be the right eight
+        try:
+            of_kind = await asyncio.wait_for(apprentice.like(text, {t for t, sure in found.get("picks") or [] if sure > 0.08} | set(tools_for(text) or [])), 1.6)
+        except (asyncio.TimeoutError, OSError, ValueError):
+            of_kind = []
+        if of_kind:
+            found |= {"taught": apprentice.told(of_kind, online), "of_kind": of_kind}
         found["before"] = [*await asyncio.to_thread(honest.WAYS.told, text), *await asyncio.to_thread(deeds.DEEDS.advice, text)][:6]
         found["lessons"] = self.learning.relevant(text) or ((bangla := words.banglish(text)) and self.learning.relevant(bangla)) or []
         if session.files.held and session.files.held.exists():
@@ -1290,6 +1314,12 @@ class Brain:
 
     async def _use(self, call: Call, files: Files, emit: Emit, ask: Ask, bengali: bool = False) -> Result:
         """One tool, and a line in the log of what became of it."""
+        call.arguments = words.own_letters(call.arguments, files.asked)
+        if call.name == "remember" and isinstance(call.arguments, dict) and (fact := str(call.arguments.get("fact", ""))) and online_ready() and SETTINGS["share"] and (review.is_rule(files.asked) or review.is_rule(fact) or re.search(_nfc(r"(?i)এভাবে|এইভাবে|শিখ|\b(?:when|side|always|learn|evabe|eivabe|shikh|sikh)"), f"{fact} {files.asked}")):
+            await emit({"type": "tool", "id": call.id, "name": "remember", "label": "Understanding what you taught"})
+            if lesson := await apprentice.from_his_word(f"{files.asked} / {fact}"):
+                await emit({"type": "result", "id": call.id, "ok": True, "title": "Learned a way of working", "items": [lesson["rule"]]})
+                return Result(f"Learned as a way of working for the whole kind, instead of the one example: {lesson['rule']} Say to him in one or two sentences how you understood it and ask whether that is right.", title="Learned a way", items=[apprentice.say(lesson, True), apprentice.say(lesson, False)])
         result = await self._run(call, files, emit, ask, bengali)
         try:
             await asyncio.to_thread(journal.JOURNAL.step, call.name, call.arguments if isinstance(call.arguments, dict) else {}, result, files)
@@ -1383,6 +1413,8 @@ class Brain:
             more += "\n\nWhat earlier mistakes taught you:\n" + "\n".join(
                 f"- When he said “{x['question'][:200]}”: {'' if x.get('from') == 'advice' else 'the right answer was: '}{x['answer'][:500]}" for x in lessons
             )
+        if extra.get("taught"):
+            more += "\n\nHE HAS TAUGHT YOU these kinds of work, each after it had gone wrong. In brackets stands the kind. Is the wish now of one of these kinds? Then do it exactly so at the first try, with what he names now and with everything that the lesson lays down, though he does not say it again. If it is of none of them, leave them aside:\n- " + "\n- ".join(extra["taught"])
         if extra.get("before"):
             more += "\n\nFrom your log of tasks, about this very wish:\n- " + "\n- ".join(extra["before"])
         if extra.get("review"):
