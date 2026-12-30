@@ -16,6 +16,8 @@
       /** { name, box: [x, y, w, h], text, seconds, how, count, ok }: box in the pixels of this page */
       window.play = (one) => {
         const again = shows.find((s) => s.name === one.name && s.end < 0 && one.over);
+        if (one.marks) { shows = [{ ok: true, seconds: 18, ...one, born: clock, end: -1 }]; if (!frame) (last = performance.now()), (frame = requestAnimationFrame(paint)); return; }
+        shows = shows.filter((s) => !s.marks); // something is done now: the numbers go
         if (again) return void Object.assign(again, { end: Math.max(clock, again.born + WAY + 0.3), ok: one.ok !== false, box: one.box || again.box });
         if (one.over && !one.box) return;
         shows = shows.filter((s) => s.end >= 0);
@@ -36,6 +38,16 @@
           if (s.end < 0 && t > s.seconds) s.end = clock;
           const end = s.end >= 0 ? clamp((clock - s.end) / 0.6) : 0, a = 1 - clamp((s.end >= 0 ? clock - s.end - 0.55 : 0) / 0.35);
           if (a <= 0) { s.dead = true; continue; }
+          if (s.marks) { // a box and a number round everything that can be pressed; what sends or deletes is amber
+            pen.font = "700 13px Anek, 'Noto Sans', sans-serif";
+            s.marks.forEach((m, i) => {
+              const k = out((t - i * 0.012) / 0.28); if (k <= 0) return;
+              const [mx, my, mw, mh] = m.box, grow = (1 - k) * 10, color = m.risky ? "#ffbf5e" : ICE, tag = String(m.n), wide_ = pen.measureText(tag).width + 12, tx = Math.max(2, Math.min(innerWidth - wide_ - 2, mx - 4)), ty = my > 20 ? my - 11 : my + mh - 8;
+              g.box(mx - 3 - grow, my - 3 - grow, mw + 6 + grow * 2, mh + 6 + grow * 2, 7, { stroke: "#04122a", wide: 4.5, alpha: 0.45 * a * k }), g.box(mx - 3 - grow, my - 3 - grow, mw + 6 + grow * 2, mh + 6 + grow * 2, 7, { stroke: color, fill: color, inside: 0.08, wide: 1.8, alpha: a * k });
+              g.ink(color, 1, a * k), pen.beginPath(), pen.roundRect(tx, ty, wide_, 18, 9), pen.fill(), (pen.fillStyle = "#04122a"), (pen.textAlign = "center"), (pen.textBaseline = "middle"), pen.fillText(tag, tx + wide_ / 2, ty + 9.8);
+            });
+            pen.globalAlpha = 1; continue;
+          }
           const from = [innerWidth / 2, 26], come = out(t / WAY);
           const on = s.name === "click_on_screen" || s.name === "point_at";
           const to = on || s.name === "type_on_page" ? [cx, cy] : [cx, Math.max(40, y)];

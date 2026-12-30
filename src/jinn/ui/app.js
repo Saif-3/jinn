@@ -1436,7 +1436,7 @@
       const bn = /[\u0980-\u09ff]/.test(said), S = window.jinn;
       const to = /^(?:(?:switch|change|set|turn|put|make|show)(?: the| your| my| everything| all)*(?: display| screen| page| interface| language| menu| mode)*(?: to| in| into)? )?(english|ইংলিশ|ইংরেজি|bangla|bengali|বাংলা)(?: (?:mode|মোড|মুড)(?:ে|ে যাও|টা)?)(?: ?(?:চালু|অন|on|করো|করে দাও|যাও|দাও|koro|e jao|jao))*$/.exec(said) || /^(?:switch|change|set|turn|put|make|show)(?: the| your| my| everything| all)*(?: display| screen| page| interface| language| menu)+(?: to| in| into) (english|bangla|bengali)$/.exec(said) || /^(?:ডিসপ্লে|স্ক্রিন|সব|সবকিছু|display|sob)(?:টা)? (ইংলিশে|ইংরেজিতে|বাংলায়|english e|banglay) ?(?:দেখাও|করো|করে দাও|রাখো|dekhao|koro)$/.exec(said);
       if (to) { const want = /^(?:eng|ইং)/.test(to[1]) ? "en" : "bn"; if (want === S.tongue.now) return want === "bn" ? "ডিসপ্লে বাংলাতেই আছে।" : "The display is in English already."; return setTimeout(() => S.tongue.set(want), 1500), want === "bn" ? "ডিসপ্লে বাংলা করছি।" : "The display turns English."; }
-      const back = [["north", /northern lights|aurora|আকাশ আলো|আকাশের আলো|অরোরা/], ["silk", /silk(?: of light)?|liquid light|তরল আলো|সিল্ক/], ["", /(?:still|calm|quiet) water|শান্ত পানি/]].find(([, rule]) => rule.test(said));
+      const back = [["north", /northern lights|aurora|আকাশ আলো|আকাশের আলো|অরোরা/], ["silk", /silk(?: of light)?|liquid light|তরল আলো|সিল্ক/], ["still", /(?:still|calm|quiet) water|শান্ত পানি/], ["", /\baura\b|অরা/]].find(([, rule]) => rule.test(said));
       if (back && said.split(" ").length < 8) return remember("jinn.back", back[0]), S.city?.back(back[0]), bn ? "বদলে দিয়েছি।" : "Changed.";
       const glass = /^(?:make (?:the )?)?(?:glass )?(clear(?:er)?|frosted|normal)(?: glass)?$|^(?:গ্লাস|কাচ)(?:টা)? (?:আরও |একটু )?(পরিষ্কার|ঘোলা|ঠিক)(?: করো| করে দাও)?$/.exec(said);
       if (glass && /glass|গ্লাস|কাচ/.test(said)) { const v = /clear|পরিষ্কার/.test(glass[0]) ? 0.55 : /frost|ঘোলা/.test(glass[0]) ? 1.6 : 1; return remember("jinn.glass", String(v)), S.glass?.set({ clear: v }), bn ? "বদলে দিয়েছি।" : "Changed."; }
@@ -3072,7 +3072,7 @@
         choices("Language of the display", [["en", "English", "Everything on the screen in English", ""], ["bn", "বাংলা", "Bangla, with the English words that everybody uses", ""]], tongue.now, (value) => tongue.set(value)),
         tip("Jinn always answers in the language you speak to it."),
         lab("Behind everything"),
-        choices("Behind everything", [["", "Still water", "Night over the water, hardly moving", ""], ["silk", "Silk of light", "Soft bands of light over the water", ""], ["north", "Northern lights", "Light that stands in the sky", ""]], back, (value) => (remember("jinn.back", value), city?.back(value))),
+        choices("Behind everything", [["", "Aura", "Light in the sky that shows what Jinn does", ""], ["still", "Still water", "Only the night over the water", ""], ["silk", "Silk of light", "Soft bands of light over the water", ""], ["north", "Northern lights", "Light that stands in the sky", ""]], back, (value) => (remember("jinn.back", value), city?.back(value))),
         lab("Glass"),
         h(".ln", null, words("Glass", "How much is seen through it"), h("span.r", null, segments("Glass", [["0.55", "Clear"], ["1", "Normal"], ["1.6", "Frosted"]], remembered("jinn.glass") || "1", (value) => (remember("jinn.glass", value), glass?.set({ clear: Number(value) }))))),
       ];

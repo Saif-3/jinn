@@ -844,6 +844,10 @@ async def _agenda(request: web.Request) -> web.Response:
             AGENDA.end(which, what)
         elif what == "later":
             AGENDA.later(which, max(1.0, min(1440.0, float(body.get("minutes", 5)))))
+        elif what == "more":
+            AGENDA.more(which, max(1.0, min(1440.0, float(body.get("minutes", 5)))))
+        elif what == "part":
+            AGENDA.change(which, part=max(0, min(100, int(body.get("part", 0)))))
         elif what == "timer":
             made = AGENDA.add("timer", "", datetime.now() + timedelta(minutes=max(1.0, min(600.0, float(body.get("minutes", 5))))))
             which = made["id"]

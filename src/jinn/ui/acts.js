@@ -1089,6 +1089,22 @@
       g.line([...spots.slice(0, i + 1), at], LILAC, 3, 0.8), g.glow(...at, 16, LILAC, 0.5);
       g.line([at, [at[0] + 6, at[1] + 15], [at[0] + 9, at[1] + 9], [at[0] + 15, at[1] + 8], at], SNOW, 2.4);
     },
+    watch_me(g, t, e) { // his pointer goes from thing to thing; an eye follows, and every thing that he used keeps a box
+      const spots = [[-50, -26, 40], [4, -26, 34], [44, 16, 40]], c = e ? 3 : (t * 0.8) % 3.6, i = min(2, floor(c)), k = smooth(clamp(c - i)), from = i ? spots[i - 1] : [-70, 40], to = spots[i], x = mix(from[0], to[0], k), y = mix(from[1], to[1], k);
+      windowed(g, -78, -58, 156, 100, ICE, 0.7);
+      spots.forEach(([bx, by, w], n) => { const on = n < i || n === i && k > 0.92 || e; g.box(bx - w / 2, by - 11, w, 22, 6, { stroke: on ? SUN : MIST, fill: on ? SUN : null, inside: 0.16, wide: on ? 2.6 : 1.4, alpha: on ? 1 : 0.4 }); });
+      g.line([[x, y], [x + 5, y + 15], [x + 9, y + 9], [x + 15, y + 8], [x, y]], SNOW, 2.4);
+      g.ring(0, 66, 11, ICE, 2, 0.9), g.dot((x / 78) * 5, 66 + (y / 58) * 3, 4.4, SNOW);
+    },
+    do_shown(g, t, e) { // the same steps, one after the other, by itself: each gets its box and then its sign
+      const n = 4, c = e ? n : (t * 1.5) % (n + 0.8);
+      for (let i = 0; i < n; i++) { const x = -57 + i * 38, k = smooth(clamp(c - i)), on = k > 0; g.box(x - 15, -15, 30, 30, 8, { stroke: k >= 1 ? MINT : on ? ICE : MIST, fill: on ? (k >= 1 ? MINT : ICE) : null, inside: 0.15, wide: 2.4, alpha: on ? 1 : 0.4 }); if (i) g.line([[x - 23, 0], [x - 15, 0]], k > 0 ? MINT : MIST, 2, 0.7); if (k >= 1) g.line([[x - 6, 0], [x - 1.5, 5], [x + 7, -6]], SNOW, 2.8); else if (on) g.ring(x, 0, 4 + 9 * k, ICE, 2, 1 - k); }
+      g.line([[-66, 40], [-66 + 132 * min(1, c / n), 40]], MINT, 4, 0.9), g.line([[-66, 40], [66, 40]], MIST, 1.5, 0.4);
+    },
+    mark_screen(g, t, e) { // boxes with numbers settle on everything that can be pressed
+      windowed(g, -78, -56, 156, 112, ICE, 0.7);
+      [[-46, -20, 48], [14, -20, 52], [-52, 14, 34], [-6, 14, 40], [46, 14, 40], [0, 42, 120]].forEach(([x, y, w], i) => { const k = e ? 1 : smooth(clamp((t % 3) * 2.4 - i * 0.5)), o = (1 - k) * 9; if (k <= 0) return; g.box(x - w / 2 - o, y - 10 - o, w + o * 2, 20 + o * 2, 5, { stroke: ICE, wide: 2, alpha: k, fill: ICE, inside: 0.08 }), g.dot(x - w / 2, y - 10, 7.5, ICE, k), g.say(String(i + 1), x - w / 2, y - 9.5, 10, "#04122a", k, 720); });
+    },
     what_am_i_doing(g, t, e) { // the steps behind him, and faintly the one that will come
       const c = e ? 1 : smooth(span((t % 2.8) / 2.8, 0.05, 0.75)), way = [[-62, 30], [-34, 4], [-6, 22], [20, -8]];
       way.forEach(([x, y], n) => (n && g.line([way[n - 1], [x, y]], ICE, 3, 0.35 + 0.15 * n), g.node(x, y, 5 + n, ICE, 0.4 + 0.2 * n)));

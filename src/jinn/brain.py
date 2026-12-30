@@ -37,7 +37,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, scratch, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from . import quiet as background  # noqa: E402
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
@@ -756,6 +756,8 @@ class Brain:
             quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
         elif online and not bench and ((meant := goal.about(text)) or goal.wanted(text) and not coder.wanted(text) and not demanded(text) & {"install_program"}):
             return await self._pursue(session, text, meant, language, emit, ask, extra, work, used, started)
+        elif asked := teach.match(text) or (teach.match(in_bangla) if in_bangla else None):
+            quick = commands.Quick(*asked)
         elif asked := lu.match(text):
             quick = commands.Quick(*asked)
         elif asked := mirror.match(text) or (mirror.match(in_bangla) if in_bangla else None):
@@ -838,6 +840,8 @@ class Brain:
                     reply = told
                 elif call.name == "read_code" and (told := mirror.say(result, language == "bn")):
                     reply = told
+                elif call.name in ("watch_me", "do_shown", "mark_screen"):
+                    reply = teach.say(result, language == "bn", call.name)
                 elif call.name == "small_window":
                     reply = bar.say(result, language == "bn")
                 elif call.name == "windows_inside":

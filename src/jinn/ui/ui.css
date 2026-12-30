@@ -599,11 +599,24 @@ body.gliding :is(:is(#lens, .lens), #paper, #tree, #coder, #gallery, #sculpt, #c
 [data-shape="small"] :is(.glass.room, #sculpt, #coach, #yard, #facing) { display: none; }
 
 /* What lies ahead: the card when something is set, the tags at the clock, and what comes forward when it is due. */
-#setcard { position: fixed; z-index: 60; left: 50%; bottom: calc(var(--base) + 120px); display: flex; align-items: center; gap: 22px; max-width: min(560px, 90vw); padding: 20px 30px 20px 22px; border-radius: 18px; background: #0b1f40; color: #fff; box-shadow: 0 30px 90px #00030acc, inset 0 0 0 1px color-mix(in srgb, var(--hue) 45%, transparent); transform: translate(-50%, 0); }
-#setcard .words { display: grid; gap: 5px; min-width: 0; }
-#setcard b { font-size: 20px; font-weight: 620; line-height: 1.3; overflow-wrap: anywhere; }
-#setcard strong { color: var(--hue); font-size: 25px; font-weight: 640; font-variant-numeric: tabular-nums; }
-#setcard small { color: #b4cbe8; font-size: 14.5px; }
+/* The lantern in small: glass, and in it the light. --full is 0 to 1. */
+.jar { flex: none; overflow: visible; }
+.jar .raft { fill: color-mix(in srgb, var(--hue) 22%, #06142b); stroke: var(--hue); stroke-width: 0.9; stroke-opacity: 0.7; }
+.jar .glass { fill: #0c2342; fill-opacity: 0.55; } .jar .edge { fill: none; stroke: color-mix(in srgb, var(--hue) 55%, #fff); stroke-width: 1.3; } .jar .lid { fill: color-mix(in srgb, var(--hue) 45%, #eaf6ff); fill-opacity: 0.75; }
+.jar .level { transform: translateY(calc(43px - 33px * var(--full, 1))); transition: transform 0.9s linear; }
+.jar .wave { fill: var(--hue); fill-opacity: 0.8; } .jar .wave.back { fill: color-mix(in srgb, var(--hue) 60%, #fff); fill-opacity: 0.5; }
+#lampcard .jar .wave, #ringing .jar .wave { animation: lap 3.4s linear infinite; } :is(#lampcard, #ringing) .jar .wave.back { animation-duration: 5.2s; animation-direction: reverse; }
+@keyframes lap { to { transform: translateX(26px); } }
+#lampcard { position: fixed; z-index: 60; left: calc(var(--x) * 1vw); bottom: calc(var(--y) * 1vh); transform: translate(-50%, 0); display: grid; justify-items: center; gap: 14px; min-width: 270px; max-width: min(400px, 90vw); padding: 22px 30px 20px; border-radius: 26px; background: #0b1f40; color: #fff; text-align: center; }
+#lampcard[data-water="true"] { cursor: grab; touch-action: none; user-select: none; } #lampcard[data-water="true"]:active { cursor: grabbing; }
+#lampcard[data-water="false"] { left: 50%; bottom: calc(var(--base) + 110px); }
+#lampcard .words { display: grid; gap: 3px; min-width: 0; }
+#lampcard strong { font-size: 44px; font-weight: 300; line-height: 1.1; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+#lampcard b { font-size: 18px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+#lampcard small { color: color-mix(in srgb, var(--hue) 65%, #fff); font-size: 14.5px; }
+#lampcard .ways { display: flex; gap: 9px; } #lampcard > .round, #lampcard > button { position: absolute; right: 8px; top: 8px; }
+body[data-rings] :is(#hearth, .hello) { visibility: hidden; }
+html.clear :is(#lampcard, #agenda, #ringing .call) { background: none; box-shadow: none; } html.clear #agenda li { background: #ffffff0d; } html.clear #agenda li:hover { background: #ffffff1a; } #agenda li { cursor: pointer; }
 .dial { flex: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .dial .mark { stroke: #6f8fb8; stroke-width: 1.6; }
 .dial .way { stroke: #ffffff14; stroke-width: 6; }
@@ -613,9 +626,8 @@ body.gliding :is(:is(#lens, .lens), #paper, #tree, #coder, #gallery, #sculpt, #c
 #tags { position: fixed; z-index: 21; right: 24px; bottom: calc(var(--base) + 8px); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 #tags[hidden] { display: none; }
 #tags button { border: 0; cursor: pointer; font: 500 14.5px/1.2 var(--ui); }
-#tags .tag { position: relative; display: flex; align-items: center; gap: 8px; max-width: 290px; padding: 8px 13px 8px 10px; border-radius: 11px; background: #0b1f40e6; color: #eaf3ff; box-shadow: inset 3px 0 0 var(--hue); }
-#tags .tag:hover, #tags .more:hover { background: #15325f; }
-#tags .tag svg { flex: none; stroke: var(--hue); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#tags .tag { position: relative; display: flex; align-items: center; gap: 8px; max-width: 290px; padding: 6px 14px 6px 9px; border-radius: 20px; background: color-mix(in srgb, var(--hue) 9%, #061226b8); color: #eaf3ff; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 34%, transparent); transition: background 0.2s; }
+#tags .tag:hover, #tags .more:hover { background: color-mix(in srgb, var(--hue, #7cd8ff) 24%, #061226e0); }
 #tags .tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tags .tag small { flex: none; color: #b4cbe8; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 #tags .tag.going::after { content: ""; position: absolute; left: 30px; right: 10px; top: 50%; height: 2px; border-radius: 1px; background: #fff; transform-origin: left; animation: strike 0.32s ease-out both; }
@@ -624,15 +636,10 @@ body.gliding :is(:is(#lens, .lens), #paper, #tree, #coder, #gallery, #sculpt, #c
 #tags button:focus-visible, #agenda button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .dust { position: fixed; z-index: 61; pointer-events: none; }
 .dust i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0; }
-#ringing { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: #01040bcc; }
+#ringing { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: #01040b99; }
+#ringing[data-water="true"] { place-items: end center; padding-bottom: calc(var(--y) * 1vh); background: none; pointer-events: none; } #ringing[data-water="true"] .call { pointer-events: auto; padding: 26px 34px 24px; gap: 8px; } #ringing[data-water="true"] time { color: #fff; font-size: 46px; font-weight: 300; line-height: 1.1; } #ringing[data-water="true"] b { font-size: 20px; }
 #ringing .call { display: grid; justify-items: center; gap: 13px; width: min(560px, 92vw); padding: 40px 38px 32px; border-radius: 26px; background: #0b1f40; color: #fff; text-align: center; box-shadow: 0 50px 140px #000308, inset 0 0 0 1.5px color-mix(in srgb, var(--hue) 55%, transparent); }
 #ringing .call:focus { outline: none; }
-#ringing .round { position: relative; display: grid; place-items: center; width: 132px; height: 132px; margin-bottom: 4px; border-radius: 50%; background: var(--hue); }
-#ringing .round i { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 3px var(--hue); animation: spread 2.4s ease-out infinite; }
-#ringing .round i:nth-child(2) { animation-delay: 0.5s; } #ringing .round i:nth-child(3) { animation-delay: 1s; }
-@keyframes spread { from { transform: none; opacity: 0.8; } to { transform: scale(1.9); opacity: 0; } }
-#ringing .bell { stroke: #07172f; stroke-width: 1.7; fill: none; stroke-linecap: round; stroke-linejoin: round; transform-origin: 50% 12%; animation: swing 1.2s ease-in-out infinite; }
-@keyframes swing { 0%, 60%, 100% { transform: none; } 10% { transform: rotate(17deg); } 22% { transform: rotate(-15deg); } 34% { transform: rotate(10deg); } 46% { transform: rotate(-6deg); } }
 #ringing time { color: var(--hue); font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #ringing b { font-size: 31px; font-weight: 660; line-height: 1.28; overflow-wrap: anywhere; }
 #ringing p { max-width: 46ch; margin: 0; color: #b9d0ec; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -644,15 +651,14 @@ body.gliding :is(:is(#lens, .lens), #paper, #tree, #coder, #gallery, #sculpt, #c
 #agenda p { color: #b9d0ec; font-size: 15.5px; line-height: 1.5; }
 #agenda ul { display: grid; gap: 7px; margin: 10px 0 0; padding: 0; list-style: none; }
 #agenda li { display: flex; align-items: center; gap: 11px; padding: 9px 8px 9px 12px; border-radius: 11px; background: #10274c; transition: opacity 0.4s; }
-#agenda li > svg { flex: none; stroke: var(--hue); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #agenda li .words { flex: 1; display: grid; min-width: 0; }
 #agenda li b { font-size: 16px; font-weight: 580; overflow-wrap: anywhere; }
 #agenda li small { color: #b4cbe8; font-size: 13.5px; overflow-wrap: anywhere; }
 #agenda .tick { flex: none; width: 23px; height: 23px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1.8px var(--hue); cursor: pointer; }
 #agenda .tick:hover { background: color-mix(in srgb, var(--hue) 40%, transparent); }
 #agenda li.done { opacity: 0.4; } #agenda li.done .tick { background: var(--hue); } #agenda li.done b { text-decoration: line-through; }
-[data-shape="small"] :is(#tags, #agenda, #setcard) { display: none; }
-@media (prefers-reduced-motion: reduce) { #ringing .round i, #ringing .bell { animation: none; } }
+[data-shape="small"] :is(#tags, #agenda, #lampcard) { display: none; }
+@media (prefers-reduced-motion: reduce) { .jar .wave { animation: none !important; } }
 /* The coding agent: at the left what it does, at the right what it wants to change, piece by piece. */
 #coder header .who { flex: 1; display: grid; min-width: 0; }
 #coder header .who b { font-size: 19px; font-weight: 640; }
@@ -1292,7 +1298,7 @@ html.clear [data-over]:not(#a) { background: linear-gradient(170deg, #12264af7, 
 #palette .top_ { display: flex; align-items: center; gap: 12px; padding: 6px 18px; border-bottom: 1px solid #a9d2ff24; } #palette .top_ svg { width: 20px; height: 20px; color: #7cd8ff; } #palette input { flex: 1; height: 50px; border: 0; background: none; color: #fff; font: 520 18px var(--ui); outline: 0; } #palette kbd { color: #8fabcd; font: 500 13px var(--ui); }
 #palette-list { max-height: 52vh; overflow: auto; padding: 8px; } .go_ { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; text-align: left; font-size: 16px; } .go_ i { display: grid; place-items: center; color: #7cd8ff; } .go_ svg { width: 19px; height: 19px; } .go_ span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .go_ small { color: #9fbbdf; font-size: 13px; } .go_[aria-selected="true"] { background: #7cd8ff24; }
 /* What rings: glass before the water, the light of its kind */
-html.clear #ringing { background: #01040b99; } html.clear #ringing .call { background: linear-gradient(170deg, color-mix(in srgb, var(--hue) 14%, #14305af2), #081528f8 60%); }
+html.clear #ringing[data-water="false"] .call { background: linear-gradient(170deg, color-mix(in srgb, var(--hue) 14%, #14305af2), #081528f8 60%); }
 html.clear #talk .day { width: max-content; margin: 18px auto 6px; padding: 4px 15px; border-radius: 14px; background: #0c2142e8; } html.clear #talk .day::before, html.clear #talk .day::after { content: none; }
 /* The dock and what stands at the left edge never lie over each other. */
 body.docked #bench > header { left: 106px; } body.docked #bench .parts { left: 106px; } body.docked[data-view="mind"] #yours { margin-left: 88px; }

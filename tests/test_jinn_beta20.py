@@ -113,3 +113,182 @@ def test_a_sign_of_life_comes_only_when_something_came():
     asyncio.run(go())
     assert sent == ["alive"]
     assert json.dumps(sent)
+
+
+# ── He shows it once with the mouse ───────────────────────────────────────
+
+from jinn import controls, teach  # noqa: E402
+from jinn.controls import Control, Told  # noqa: E402
+from jinn.windows import Window  # noqa: E402
+
+
+@pytest.mark.parametrize("said, state, name", [
+    ("Watch me, I'll show you how to send a photo", "start", "send a photo"), ("watch me and learn", "start", ""), ("teach mode", "start", ""), ("let me show you how to open the wifi settings", "start", "open the wifi settings"),
+    ("আমি দেখাচ্ছি, দেখে শেখো", "start", ""), ("ছবি পাঠানো কীভাবে করতে হয় দেখাচ্ছি", "start", "ছবি পাঠানো"), ("শেখার মোড চালু করো", "start", ""), ("দেখে শেখো", "start", ""),
+])
+def test_showing_begins_with_his_words(said, state, name):
+    tool, given, _ = teach.match(said)
+    assert (tool, given["state"], given.get("name", "")) == ("watch_me", state, name)
+
+
+@pytest.mark.parametrize("said", ["show me the weather", "watch this video", "open the folder", "আমাকে আবহাওয়া দেখাও", "what is teaching", "show me my pictures"])
+def test_other_sentences_do_not_begin_a_lesson(said, tmp_path, monkeypatch):
+    monkeypatch.setattr(teach, "FILE", tmp_path / "shown.json")
+    assert teach.match(said) is None
+
+
+@pytest.mark.parametrize("said", ["that's it", "I'm done showing", "দেখানো শেষ", "এভাবেই করতে হয়", "শেষ"])
+def test_showing_ends_with_his_words(said, monkeypatch):
+    assert teach.match(said) is None or teach.match(said)[1].get("state") != "done"
+    monkeypatch.setattr(teach.WATCH, "on", True)
+    assert teach.match(said) == ("watch_me", {"state": "done"}, ("", ""))
+
+
+@pytest.mark.parametrize("said, given", [("show me what I can press", {}), ("সব বক্স করে দেখাও", {}), ("কোথায় কোথায় চাপা যায়", {}), ("number everything", {})])
+def test_boxes_by_voice(said, given):
+    assert teach.match(said)[:2] == ("mark_screen", given)
+
+
+def test_a_number_means_a_box_only_while_boxes_stand_there(monkeypatch):
+    monkeypatch.setitem(teach._LAST, "marks", [])
+    assert teach.match("press 5") is None
+    monkeypatch.setitem(teach._LAST, "marks", [("Save", "button", (1, 1, 20, 20))] * 6)
+    monkeypatch.setitem(teach._LAST, "at", teach.time.monotonic())
+    assert teach.match("press 5")[1] == {"press": "5"} and teach.match("পাঁচ নাম্বারটা চাপো")[1] == {"press": "5"} and teach.match("click on box three")[1] == {"press": "3"}
+
+
+def raw(do, name, role="button", app="dolphin", title="Home"):
+    return {"do": do, "name": name, "role": role, "app": app, "title": title, "t": 1}
+
+
+def test_only_real_steps_are_kept_and_nothing_secret():
+    steps = teach.clean([raw("window", "Home"), raw("press", "New Folder"), raw("press", "New Folder"), raw("press", "Name", "field"), raw("write", "Name", "field"), raw("press", "Password", "field"), raw("press", "OK"), raw("press", "Log in", title="My bank"), raw("press", "Views", app="Jinn", title="Jinn")])
+    assert [(s["do"], s["name"]) for s in steps] == [("press", "New Folder"), ("write", "Name"), ("press", "OK")]
+
+
+class Desk:
+    """A small program on a desktop that is not there: pressing one thing brings the next."""
+
+    def __init__(self, pages):
+        self.pages, self.at, self.pressed, self.wrote = pages, 0, [], []
+        self.window = Window("w1", "Home", "dolphin", False, True, 0, 0, 800, 600)
+
+    async def read(self, window=None, fresh=False):
+        return Told(self.window, [Control(n, r, 10 + 50 * i, 10, 40, 20, way=[i]) for i, (n, r) in enumerate(self.pages[min(self.at, len(self.pages) - 1)])])
+
+    async def act(self, told, control, do="press", text=""):
+        (self.wrote if do == "write" else self.pressed).append(text or control.name)
+        self.at += 1
+        return True
+
+
+@pytest.fixture
+def desk(monkeypatch, tmp_path):
+    monkeypatch.setattr(teach, "FILE", tmp_path / "shown.json")
+
+    def make(*pages):
+        one = Desk(pages)
+        monkeypatch.setattr(controls, "read", one.read), monkeypatch.setattr(controls, "act", one.act)
+
+        async def window(step):
+            return one.window
+
+        async def nothing(*a, **k):
+            return False
+
+        monkeypatch.setattr(teach, "_window_of", window)
+        monkeypatch.setattr("jinn.bar.out_of", nothing), monkeypatch.setattr("jinn.reach.show_act", nothing)
+        monkeypatch.setattr(teach._there, "__defaults__", (0.5,))
+        return one
+
+    return make
+
+
+def lesson(name, *steps):
+    teach._save([{"id": "a", "name": name, "steps": [{"do": d, "name": n, "role": r, "app": "dolphin", "title": "Home"} for d, n, r in steps], "ok": 0, "bad": 0, "row": 0}])
+
+
+def test_what_was_shown_is_done_step_by_step_and_counted(desk):
+    one = desk([("Menu", "button")], [("New Folder", "menu"), ("Quit", "menu")], [("Done", "button")])
+    lesson("make a new folder", ("press", "Menu", "button"), ("press", "New Folder", "menu"))
+    assert teach.match("make a new folder")[1] == {"name": "make a new folder"}
+    result = asyncio.run(teach.do_shown(Files(), "make a new folder"))
+    assert result.ok and not result.doubt and one.pressed == ["Menu", "New Folder"]
+    assert teach._load()[0]["ok"] == 1
+
+
+def test_it_stops_at_the_first_step_that_is_not_there(desk):
+    one = desk([("Menu", "button")], [("Something else", "menu")])
+    lesson("make a new folder", ("press", "Menu", "button"), ("press", "New Folder", "menu"), ("press", "OK", "button"))
+    with pytest.raises(teach.ToolError, match="Stopped at step 2 of 3"):
+        asyncio.run(teach.do_shown(Files(), "make a new folder"))
+    assert one.pressed == ["Menu"] and teach._load()[0]["bad"] == 1
+
+
+def test_another_name_in_the_sentence_takes_its_place(desk):
+    one = desk([("Rahim", "item"), ("Karim", "item")], [("Message", "field")])
+    lesson("open Rahim's chat", ("press", "Rahim", "item"))
+    tool, given, _ = teach.match("open Karim's chat")
+    assert tool == "do_shown" and json.loads(given["names"]) == {"Rahim": "karim"}
+    asyncio.run(teach.do_shown(Files(), **given))
+    assert one.pressed == ["Karim"]
+
+
+def test_it_asks_what_to_write_and_never_kept_what_he_wrote(desk):
+    one = desk([("Name", "field")], [("OK", "button")])
+    lesson("rename it", ("write", "Name", "field"))
+    with pytest.raises(teach.ToolError, match="Ask him what to write"):
+        asyncio.run(teach.do_shown(Files(), "rename it"))
+    asyncio.run(teach.do_shown(Files(), "rename it", "Holidays"))
+    assert one.wrote == ["Holidays"]
+
+
+def test_what_sends_or_deletes_is_asked_first(desk):
+    desk([("Send", "button")])
+    lesson("send the photo", ("press", "Send", "button"))
+    assert teach._asks(Files(), "send the photo")[1].endswith("Send” (button)")
+    lesson("open the menu", ("press", "Menu", "button"))
+    assert teach._asks(Files(), "open the menu") is None
+
+
+# ── Lanterns ──────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def lanterns(monkeypatch, tmp_path):
+    from datetime import datetime, timedelta
+
+    from jinn import agenda
+
+    monkeypatch.setattr(agenda.AGENDA, "_own", tmp_path / "agenda.json")
+    agenda.AGENDA.add("timer", "", datetime.now() + timedelta(minutes=5))
+    agenda.AGENDA.add("task", "ঘর গোছানো", None)
+    agenda.AGENDA.add("task", "finish the report", None)
+    return agenda
+
+
+@pytest.mark.parametrize("said, do", [
+    ("টাইমারটা সামনে আনো", "front"), ("bring the timer to the front", "front"), ("টাইমারের কতক্ষণ বাকি?", "left"), ("how much time is left on the timer?", "left"), ("টাইমার পেছনে নাও", "back"), ("put the timer back", "back"),
+    ("ঘর গোছানো অর্ধেক হয়েছে", "part"), ("the report is 60% done", "part"), ("ঘর গোছানো সামনে আনো", "front"), ("টাইমার বাতিল করো", "remove"), ("টাইমারটা বামে নাও", "front"), ("move the timer to the right", "front"), ("show my timers", "list"),
+])
+def test_a_lantern_by_voice(lanterns, said, do):
+    assert lanterns.match(said)[1]["do"] == do
+
+
+@pytest.mark.parametrize("said", ["ক্রোম সামনে আনো", "bring chrome to the front", "how long is the film", "ব্যাটারি কত আছে"])
+def test_other_things_are_no_lantern(lanterns, said):
+    assert lanterns.match(said) is None
+
+
+def test_how_far_a_task_is_done_is_kept_and_shown(lanterns):
+    result = asyncio.run(lanterns.agenda(Files(), "part", "the report", "60"))
+    assert result.show["agenda"]["did"] == "front" and result.show["agenda"]["item"]["part"] == 60
+    assert "60 percent" in asyncio.run(lanterns.agenda(Files(), "left", "the report")).text
+    with pytest.raises(lanterns.ToolError):
+        asyncio.run(lanterns.agenda(Files(), "part", "timer", "60"))
+
+
+def test_more_time_keeps_what_has_gone_by(lanterns):
+    row = lanterns.AGENDA.open()[0]
+    longer = lanterns.AGENDA.more(row["id"], 5)
+    assert 299 < longer["at"] - row["at"] < 301 and longer["made"] == row["made"]

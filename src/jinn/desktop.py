@@ -442,6 +442,8 @@ class Over(QWebEngineView):
 
     def show_act(self, wish: dict) -> None:
         screen = QApplication.primaryScreen()
+        for mark in wish.get("marks") or []:
+            mark["box"] = [v / screen.devicePixelRatio() for v in mark["box"]]
         if box := wish.get("box"):
             wish["box"] = [v / screen.devicePixelRatio() for v in box]  # the screen's own pixels
         elif window := wish.pop("window", None):
@@ -516,6 +518,47 @@ class Ring(QWidget):
             pen.drawText(self.rect().adjusted(18, 0, -4, -2), Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft, self.words)
 
 
+class Marks(QWidget):
+    """The numbered boxes on Windows: a window that consists only of the frames and the numbers (its mask), without anything clear in
+    it, so that Windows keeps its way of drawing for everything below."""
+
+    def __init__(self) -> None:
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowTransparentForInput | Qt.WindowType.WindowDoesNotAcceptFocus | Qt.WindowType.Tool)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setWindowTitle("Jinn mark")
+        self.marks: list[tuple[QRect, QRect, str, bool]] = []
+        self.leaving = QTimer(self, singleShot=True)
+        self.leaving.timeout.connect(self.hide)
+
+    def show_act(self, wish: dict) -> None:
+        screen = QApplication.primaryScreen()
+        ratio, whole = screen.devicePixelRatio(), screen.geometry().adjusted(1, 1, -1, -1)
+        self.marks, region = [], QRegion()
+        for one in wish["marks"]:
+            x, y, w, h = (round(v / ratio) for v in one["box"])
+            frame = QRect(x - 3, y - 3, w + 6, h + 6).translated(-whole.x(), -whole.y())
+            tag = QRect(frame.x() - 2, frame.y() - 10 if frame.y() > 12 else frame.bottom() - 8, 10 + 8 * len(str(one["n"])), 17)
+            self.marks.append((frame, tag, str(one["n"]), bool(one.get("risky"))))
+            region += QRegion(frame) - QRegion(frame.adjusted(2, 2, -2, -2))
+            region += QRegion(tag)
+        self.setGeometry(whole)
+        self.setMask(region)
+        self.show()
+        self.update()
+        self.leaving.start(int(min(20.0, float(wish.get("seconds", 18))) * 1000))
+
+    def paintEvent(self, event) -> None:
+        pen = QPainter(self)
+        pen.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+        for frame, tag, number, risky in self.marks:
+            colour = QColor("#ffbf5e" if risky else "#7cd8ff")
+            pen.fillRect(frame, colour)
+            pen.fillRect(tag, colour)
+            pen.setPen(QColor("#04122a"))
+            pen.drawText(tag, Qt.AlignmentFlag.AlignCenter, number)
+
+
 class Acts:
     """Keeps the picture over the screen only as long as it is of use."""
 
@@ -526,6 +569,10 @@ class Acts:
 
     def show(self, wish: dict) -> None:
         if WINDOWS or os.environ.get("JINN_RING"):
+            self.boxes = getattr(self, "boxes", None) or Marks()
+            if wish.get("marks"):
+                return self.boxes.show_act(wish)
+            self.boxes.hide()  # something is done now: the numbers go
             self.ring = getattr(self, "ring", None) or Ring()
             return self.ring.show_act(wish)
         if self.over is None:

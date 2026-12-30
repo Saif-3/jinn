@@ -279,7 +279,7 @@
       float rock(int i, vec2 q) { float n = float(i); return 0.006 * sin(uTime * 0.9 + n * 1.7) + q.x * 0.018 * sin(uTime * 0.7 + n * 2.0) + q.y * 0.016 * cos(uTime * 0.55 + n) - (1.0 - rise(i)) * 0.2; }
       vec3 set(vec3 p, int i) { return vec3(uPlace[i].x + p.x * uFace.x + p.z * uFace.y, p.y + rock(i, p.xz) + ${RAFT}, uPlace[i].y - p.x * uFace.y + p.z * uFace.x); }
       vec3 stand(vec3 p, int i) { if (i == 0) return p; there = rise(i) * uOpen[i].y; return set(p, i); }`;
-    const at_ = (p) => Object.fromEntries(["uVP", "uModel", "uGrow", "uTint", "uWave", "uWaveC", "uShow", "uUnit", "uTime", "uEye", "uRes", "uSky", "uMood", "uHeight", "uColor", "uPlace", "uFace", "uOpen", "uLive", "uJ", "uJd", "uJc", "uFlip", "uN", "uBack", "uPass", "uSong", "uJy", "uGate", "uGateZ", "uNet", "uSigns", "uRip"].map((n) => [n, gl.getUniformLocation(p, n)]));
+    const at_ = (p) => Object.fromEntries(["uVP", "uModel", "uGrow", "uTint", "uWave", "uWaveC", "uShow", "uUnit", "uTime", "uEye", "uRes", "uSky", "uMood", "uHeight", "uColor", "uPlace", "uFace", "uOpen", "uLive", "uJ", "uJd", "uJc", "uFlip", "uN", "uBack", "uPass", "uSong", "uJy", "uGate", "uGateZ", "uNet", "uSigns", "uRip", "uAura", "uVoice"].map((n) => [n, gl.getUniformLocation(p, n)]));
     const make_ = (v, f) => { const p = g.program(v, f); return { p, at: at_(p) }; };
     wire = make_(`${COMMON} layout(location=0) in vec3 p; layout(location=1) in float id; layout(location=2) in float b; uniform vec4 uColor; uniform float uFlip; out vec4 v;
       void main() { int i = int(id + 0.5); vec3 q = stand(p, i); vec4 w = uModel * vec4(q, 1.0); float deep = w.y; if (uFlip > 0.5) { w.x += 0.006 * sin(w.y * 46.0 + uTime * 1.6) * min(1.0, w.y * 6.0); w.y = -w.y * 0.92; } float far = distance(w.xyz, uEye), d = length(w.xz);
@@ -330,13 +330,16 @@
     // The night over the water: mist that hardly moves, a few stars, the light of the horizon. He may choose silk of light or
     // the lights of the north instead (uBack). All of it is read from one small picture of noise, which costs next to nothing.
     sky = make_(`void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`,
-      `uniform vec2 uRes, uSky, uBack; uniform vec4 uMood; uniform float uTime, uShow; uniform sampler2D uN; out vec4 o;
+      `uniform vec2 uRes, uSky, uBack; uniform vec4 uMood, uAura; uniform float uVoice; uniform float uTime, uShow; uniform sampler2D uN; out vec4 o;
       float h1(vec2 v) { vec3 q = fract(vec3(v.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       float ns(vec2 u) { return texture(uN, u).r; }
       void main() { vec2 p = gl_FragCoord.xy / uRes; float up = p.y - uSky.y, wide = uRes.x / uRes.y, u = (p.x - uSky.x) * wide, y = clamp(up / max(0.2, 1.0 - uSky.y), 0.0, 1.0), high = smoothstep(-0.01, 0.05, up), near = exp(-max(up, 0.0) * 5.5);
         vec3 c = mix(vec3(0.005, 0.013, 0.031), vec3(0.016, 0.062, 0.112), pow(1.0 - y, 3.0)); c = mix(vec3(0.004, 0.015, 0.032) + vec3(0.008, 0.036, 0.066) * exp(min(up, 0.0) * 7.0) * uShow, c, high);
         float m = ns(vec2(u * 0.17 - uTime * 0.0012, up * 0.30 + uTime * 0.0009)) * 0.62 + ns(vec2(u * 0.41 + uTime * 0.0021, up * 0.72 + 0.37)) * 0.38; c += vec3(0.024, 0.070, 0.125) * smoothstep(0.40, 0.78, m) * high * (0.45 + 0.55 * near);
         if (uBack.x > 0.01) { float k = ns(vec2(u * 0.16 + uTime * 0.0035, up * 0.21)) * 5.0 + ns(vec2(u * 0.33 + 0.4, up * 0.4 - uTime * 0.005)) * 1.8, a = up * 6.0 + k * 2.0 + u * 1.2 - uTime * 0.11, l = pow(0.5 + 0.5 * sin(a), 3.4), e = pow(0.5 + 0.5 * sin(a * 2.0 + k + 1.0), 9.0); c += uBack.x * high * (l * 0.7 + e * 0.2) * mix(vec3(0.03, 0.18, 0.30), vec3(0.11, 0.12, 0.34), ns(vec2(u, up) * 0.15 + 0.6)) * (0.3 + 0.9 * m); }
+        if (uAura.a > 0.01) { // the aura over Jinn: curtains of light that stand on the horizon. Its colour is what Jinn does, its height and its trembling the voice
+          float x = u * 0.30 + (ns(vec2(u * 0.10 + uTime * 0.0021, 0.15)) - 0.5) * 0.9, b = pow(ns(vec2(x * 0.9 + 0.3, uTime * 0.0045)), 1.6) * (0.55 + 0.45 * ns(vec2(x * 7.0 - uTime * 0.004, uTime * 0.016))) * 2.1, tall = 0.26 + 0.20 * ns(vec2(x * 1.7, uTime * 0.006 + 0.5)) + 0.22 * uVoice, foot = 0.05 + 0.05 * sin(x * 7.0 + uTime * 0.09), f = y - foot, wide_ = exp(-u * u * 0.62);
+          float rays = 0.72 + 0.28 * ns(vec2(x * 26.0, uTime * (0.03 + 0.10 * uVoice))); c += uAura.a * b * rays * wide_ * smoothstep(-0.05, 0.09, f) * exp(-max(f, 0.0) / tall * 1.5) * mix(uAura.rgb, uAura.rgb.brg * 0.5 + uAura.rgb * 0.5, clamp(f * 1.6, 0.0, 0.8)) * 1.55; }
         if (uBack.y > 0.01) { float x = u * 0.17 + ns(vec2(u * 0.12 + uTime * 0.0015, 0.2)) * 0.5, b = pow(ns(vec2(x * 1.4, uTime * 0.004)), 2.2) * (0.62 + 0.38 * ns(vec2(x * 11.0, uTime * 0.02))) * 2.2, foot = 0.30 + 0.09 * sin(x * 9.0 + uTime * 0.07), f = y - foot; c += uBack.y * b * smoothstep(-0.06, 0.06, f) * exp(-max(f, 0.0) * 3.4) * mix(vec3(0.08, 0.52, 0.55), vec3(0.24, 0.20, 0.64), clamp(f * 1.9, 0.0, 1.0)); }
         vec2 g = gl_FragCoord.xy / (uRes.y / 95.0), k = fract(g) - 0.5; float s = h1(floor(g)); vec2 off = vec2(fract(s * 917.0), fract(s * 331.0)) * 0.7 - 0.35; c += step(0.982, s) * exp(-dot(k - off, k - off) * 95.0) * high * smoothstep(0.02, 0.35, up) * (0.30 + 0.16 * sin(uTime * 0.9 + s * 9e3)) * vec3(0.75, 0.9, 1.0);
         float band = exp(-abs(up) * (up > 0.0 ? 7.5 : 11.0)) * (0.35 + 0.65 * exp(-pow((p.x - uSky.x) * 1.7, 2.0))); c += band * mix(vec3(0.016, 0.100, 0.180), uMood.rgb * 0.34, uMood.a) * (0.45 + 0.55 * uShow);
@@ -486,6 +489,81 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
       if (net.wait < 0) (net.wait = net.in ? 0.09 : 0.2), movers.push({ kind: "net", out: !net.in, t: 0, long: 0.95 });
     }
   }
+  /** What lies ahead as lanterns on the water: glass with coloured light in it, like water in a jar. For a timer, an alarm or a reminder the
+      jar was full when it was set and runs empty as the hour comes; for a thing to do it fills as far as it is done. A day away it is a
+      small one at the horizon, and it floats nearer as its hour does. The one that he asks for comes to the front and stays until he
+      sends it back; the one that is due shines and rocks. Amber rings, blue reminds, green counts down, violet is to be done. */
+  let lamps_ = [], mouse = [-999, -999], lantern = null, front_ = null;
+  addEventListener("pointermove", (e) => (mouse = [e.clientX, e.clientY]), { passive: true });
+  function makeLantern() {
+    const names = ["uVP", "uEye", "uAt", "uSize", "uHue", "uIs", "uTime", "uPass"], p = g.program(`uniform mat4 uVP; uniform vec3 uEye; uniform vec4 uAt, uSize; uniform float uPass; out vec3 l; flat out vec3 n, e; out vec2 k;
+      vec2 turn(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
+      void main() { int f = gl_VertexID / 6, c = gl_VertexID % 6; vec2 q = vec2(c == 1 || c == 3 || c == 4 ? 1.0 : -1.0, c == 2 || c == 4 || c == 5 ? 1.0 : -1.0); k = q * 2.7; e = l = n = vec3(0.0);
+        if (uPass < 0.5) { gl_Position = f > 0 ? vec4(2.0, 2.0, 2.0, 1.0) : uVP * vec4(uAt.x + k.x * uSize.x, 0.0, uAt.z + k.y * uSize.x, 1.0); return; } // its round raft, and the light on the water
+        float s = f % 2 == 0 ? 1.0 : -1.0; int ax = f / 2; n = ax == 0 ? vec3(s, 0, 0) : ax == 1 ? vec3(0, s, 0) : vec3(0, 0, s); vec3 p = ax == 0 ? vec3(s, q.y, q.x) : ax == 1 ? vec3(q.x, s, q.y) : vec3(q.x, q.y, s);
+        l = p * vec3(1.0, uSize.y, 1.0); vec3 w = l * uSize.x; w.xy = turn(w.xy, uSize.w); w.xz = turn(w.xz, uAt.w); w += vec3(uAt.x, uAt.y + uSize.y * uSize.x, uAt.z);
+        vec3 o = uEye; if (uPass < 1.5) { w.y = -w.y; o.y = -o.y; } o -= vec3(uAt.x, uAt.y + uSize.y * uSize.x, uAt.z); o.xz = turn(o.xz, -uAt.w); o.xy = turn(o.xy, -uSize.w); e = o / uSize.x; gl_Position = uVP * vec4(w, 1.0); }`,
+      `uniform vec4 uHue, uIs, uSize; uniform float uTime, uPass; in vec3 l; flat in vec3 n, e; in vec2 k; out vec4 o; // uIs: how full, how bright, how awake, which one
+      float top(vec2 p) { return (uIs.x * 1.86 - 0.96) * uSize.y + (0.022 + 0.05 * uIs.z) * (sin(p.x * 3.1 + uTime * 1.7 + uIs.w) + sin(p.y * 3.9 - uTime * 1.3 + p.x * 1.4)); }
+      float edge(vec3 p) { vec3 a = vec3(1.0, uSize.y, 1.0) - abs(p); return a.x > a.y ? (a.x > a.z ? max(a.y, a.z) : max(a.x, a.y)) : (a.y > a.z ? max(a.x, a.z) : max(a.x, a.y)); }
+      float h1(float x) { return fract(sin(x * 91.7) * 43758.5453); }
+      void main() { vec3 hue = uHue.rgb;
+        if (uPass < 0.5) { float r = length(k), d = r - 1.62, px = fwidth(r), lit = uIs.y; if (d < 0.0) { float a = 0.72 * uHue.a, rim = smoothstep(px * 2.2, px * 0.5, abs(d + px)); vec3 c = vec3(0.015, 0.05, 0.10) + hue * (0.16 * lit * exp(-max(r - 1.0, 0.0) * 3.0) + 0.10 * exp(d * 9.0) + 0.75 * rim); o = vec4(c * uHue.a, a); return; }
+          float rings = 0.5 + 0.5 * sin(d * 16.0 - uTime * (1.6 + 3.0 * uIs.z)); o = vec4(hue * uHue.a * lit * exp(-d * 3.1) * smoothstep(2.7, 2.2, r) * (0.16 + 0.20 * rings), 0.0); return; }
+        vec3 d = normalize(l - e); if (dot(d, n) > 0.0) discard;
+        vec3 far = abs(vec3(1.0, uSize.y, 1.0) * sign(d) - l) / max(abs(d), vec3(1e-5)); float t = min(far.x, min(far.y, far.z)); vec3 m = l + d * t;
+        float a = l.y - top(l.xz), b = m.y - top(m.xz), in_ = a < 0.0 && b < 0.0 ? 1.0 : a > 0.0 && b > 0.0 ? 0.0 : (a < 0.0 ? a / (a - b) : b / (b - a)), way = t * in_, thick = 1.0 - exp(-way * 0.95);
+        float px = max(fwidth(l.x) + fwidth(l.y) + fwidth(l.z), 1e-4), thin = clamp(0.075 / px, 0.22, 1.0), e1 = edge(l), e2 = edge(m), line = smoothstep(px * 1.05, px * 0.25, e1) * thin, back = smoothstep(px * 1.0, px * 0.2, e2) * thin, soft_ = exp(-e1 * 7.0), graze = pow(1.0 - abs(dot(d, n)), 3.0);
+        vec3 mid = l + d * t * 0.5; float core = exp(-dot(mid.xz, mid.xz) * 1.6) * (0.75 + 0.25 * sin(uTime * 1.1 + uIs.w)), deep = 0.55 + 0.45 * smoothstep(-uSize.y, uSize.y, -mid.y);
+        vec3 rich = hue * hue * 1.05 + hue * 0.12, wet = mix(rich, mix(hue, vec3(1.0), 0.35), core * 0.62) * (0.50 + 0.72 * core) * deep + 0.05 * hue * sin(mid.x * 5.0 + mid.y * 4.0 + uTime) * core;
+        vec3 c = hue * 0.05 + wet * thick * uIs.y + rich * uIs.z * (0.25 + 0.75 * core) * (0.55 + 0.45 * sin(uTime * 5.0)); float cover = 0.26 + 0.62 * thick + 0.2 * uIs.z;
+        if (a * b < 0.0) { vec3 s = l + d * t * abs(a / (a - b)); float g_ = 0.5 + 0.5 * sin(s.x * 6.0 + s.z * 5.0 + uTime * 2.0); c += mix(hue, vec3(1.0), 0.35) * (0.16 + 0.16 * g_) * uIs.y; cover = max(cover, 0.6); } // the face of the water, seen from above or below
+        c += mix(hue, vec3(1.0), 0.45) * smoothstep(px * 1.5, 0.0, abs(a)) * 0.62 * thin * uIs.y; // where it meets the glass
+        for (int i = 0; i < 5; i++) { float q = float(i) + uIs.w * 3.0, u = fract(uTime * (0.05 + 0.05 * h1(q)) * (1.0 + 2.0 * uIs.z) + h1(q + 4.0)); vec2 at = vec2(h1(q + 1.0) - 0.5, h1(q + 2.0) - 0.5) * 1.3; float y = mix(-uSize.y, top(at), u); vec3 to = vec3(at.x, y, at.y) - l; float off = length(to - d * dot(to, d)); c += vec3(1.0) * smoothstep(0.055, 0.03, off) * smoothstep(0.012, 0.03, off) * 0.35 * step(0.04, uIs.x) * uIs.y; } // small bubbles: it is alive
+        float lid = smoothstep(0.86, 0.90, l.y / uSize.y); c += vec3(0.75, 0.88, 1.0) * (0.05 + 0.16 * lid) * (0.4 + graze) + mix(hue, vec3(1.0), 0.42) * (line * 0.74 + back * 0.24 * (1.0 - thick) + soft_ * 0.15 + (smoothstep(px * 2.0, 0.0, abs(l.y - 0.86 * uSize.y)) * step(abs(n.y), 0.5) * 0.35 * thin)); // glass, its edges and its lid
+        cover = max(cover, max(line * 0.8, 0.3 + 0.4 * lid)); float f = uHue.a; if (uPass < 1.5) f *= 0.42 * exp(-(l.y + uSize.y) * 0.75); o = vec4(c * f, cover * f); }`);
+    lantern = { p, at: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) };
+  }
+  /** What of the time or of the work is left in the jar. */
+  const full = (l, now) => (l.kind === "task" && (l.part || !l.at) ? clamp((l.part || 0) / 100) : l.at && l.from ? clamp((l.at - now) / max(1, l.at - l.from)) : 1);
+  function drawLamps(dt) {
+    if (!lamps_.length || eye.show < 0.1) return;
+    lantern || makeLantern();
+    const back = Math.atan2(-stand[2] + eye.fz, -stand[0] + eye.fx), now = Date.now() / 1000, ease = (k) => (calm ? 1 : 1 - Math.exp(-dt * k)), up = [ray.u[0], ray.u[1], ray.u[2]];
+    let side = 0;
+    const seen = lamps_.filter((l) => l.id === front_?.id || !entered).slice(0, 10);
+    for (const l of seen) {
+      const mine = l.id === front_?.id, hours = l.at ? max(0, (l.at - now) / 3600) : 20, i = side++, near = clamp(1 - hours / 1.5);
+      let x, z, high;
+      const spot = mine && water(front_.x * innerWidth, front_.y * innerHeight);
+      if (spot) (x = spot[0]), (z = spot[1]), (high = front_.high * innerHeight);
+      else { const far = 2.5 + 8 * (1 - Math.exp(-hours / 5)), a = back + (i % 2 ? 1 : -1) * (0.30 + floor(i / 2) * 0.19); (x = eye.fx + cos(a) * far), (z = eye.fz + sin(a) * far), (high = 0); }
+      l.x ??= x * 1.3, l.z ??= z * 1.3, l.is ??= full(l, now), l.y ??= -0.5, l.wake ??= 0;
+      const k = ease(mine ? 2.6 : 1.7); (l.vx = x - l.x), (l.vz = z - l.z), (l.x += l.vx * k), (l.z += l.vz * k), (l.y += ((l.gone ? -1.2 : 0) - l.y) * ease(l.gone ? 1.6 : 2.2)); if (l.gone && l.y < -1) { lamps_ = lamps_.filter((o) => o !== l); continue; }
+      const want = high ? high / 2.9 / (l.unit || 200) : 0.066 + 0.03 * near;
+      l.size = (l.size || 0.02) + (want - (l.size || 0.02)) * ease(2.8), (l.wake += ((l.due ? 1 : 0) - l.wake) * ease(3)), (l.is += (full(l, now) - l.is) * ease(l.kind === "timer" ? 6 : 2));
+      l.turn = (l.turn ?? 0.5 + i) + (((mine ? Math.atan2(stand[0] - l.x, stand[2] - l.z) * -1 + 0.62 : 0.6 + i * 0.7 + 0.12 * sin(clock * 0.3 + i)) - (l.turn ?? 0.5 + i))) * ease(1.6);
+      if (l.wake > 0.4 && clock - (l.rip || 0) > 0.85) (l.rip = clock), rips.push({ x: l.x, z: l.z, t: 0, k: 1.5 }), rips.length > 8 && rips.shift();
+      l.p = at(l.x, l.size * 1.45, l.z), l.unit = l.p[2] * 0.2888 * innerHeight, l.off = hypot(l.x - stand[0], l.z - stand[2]);
+    }
+    gl.useProgram(lantern.p), gl.bindVertexArray(empty), gl.uniformMatrix4fv(lantern.at.uVP, false, vp), gl.uniform3fv(lantern.at.uEye, stand), gl.uniform1f(lantern.at.uTime, calm ? 0 : clock);
+    const order = [...seen].sort((a, b) => b.off - a.off);
+    for (const pass of [1, 0, 2]) for (const l of order) {
+      const u = lantern.at, i = lamps_.indexOf(l), y = l.size * (0.10 + 0.05 * sin(clock * 1.1 + i * 2.1)) + l.y * l.size * 3, rock = 0.035 * sin(clock * 0.9 + i) + l.wake * 0.10 * sin(clock * 7), show = eye.show > 0.5 ? 1 : eye.show * 2, mist = l.id === front_?.id ? 1 : clamp(1.25 - l.off * 0.055, 0.35, 1);
+      gl.uniform4f(u.uAt, l.x, y, l.z, l.turn), gl.uniform4f(u.uSize, l.size, 1.42, 0, rock), gl.uniform4f(u.uHue, ...g.rgb(l.color), show * clamp(1 + l.y * 1.1) * max(0.35, min(1, mist))), gl.uniform4f(u.uIs, l.is, 0.95 + 0.55 * l.wake * (0.6 + 0.4 * sin(clock * 5)), l.wake, i), gl.uniform1f(u.uPass, pass), gl.drawArrays(gl.TRIANGLES, 0, 36);
+    }
+    gl.useProgram(null);
+    for (const l of seen) {
+      if (!l.p[2] || l.id === front_?.id) continue;
+      const h = l.size * l.unit * 1.5, over = hypot(mouse[0] - l.p[0], mouse[1] - l.p[1]) < max(26, h * 1.6);
+      if (l.wake > 0.1) g.glow(l.p[0], l.p[1], h * 5, l.color, 0.5 * l.wake);
+      if (over) g.say(`file_lamp${l.id}`, l.name, l.p[0], l.p[1] - h - 22, { size: 14, bold: 600, kind: "glass", alpha: 1 });
+    }
+  }
+  /** The lantern under the pointer. */
+  const lampAt = (px, py) => (eye.show > 0.3 ? lamps_.find((l) => !l.gone && l.p && l.p[2] && abs(px - l.p[0]) < max(20, l.size * l.unit * 1.4) && abs(py - l.p[1]) < max(24, l.size * l.unit * 1.7)) : null);
+  const AURA = { idle: ["#2fa7a0", 0.62], wake: ["#8fd8ff", 1], listen: ["#9fdcff", 1], easy: ["#6f9bff", 0.9], normal: ["#8a86ff", 1], hard: ["#a45cff", 1.2], tool: ["#38d39a", 1.05], speak: ["#4fc3ff", 1], success: ["#4fe0b0", 1.1], error: ["#ff5a78", 1.05], ask: ["#ffb648", 1.1], off: ["#2fa7a0", 0.2] }, aura = [0.18, 0.65, 0.63, 0, 0];
+  let auraOn = true;
   const net = { on: false, in: false, wait: 0 }, a_ = () => eye.show * grow[0];
 
   // ── Each picture ──────────────────────────────────────────────────────
@@ -519,6 +597,12 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
     gl.disable(gl.BLEND), gl.disable(gl.DEPTH_TEST), gl.bindVertexArray(empty);
     gl.useProgram(sky.p), gl.uniform2f(sky.at.uRes, width, height), gl.uniform2f(sky.at.uSky, horizon[0] / box_[0], 1 - horizon[1] / box_[1]), gl.uniform4fv(sky.at.uMood, mood), gl.uniform1f(sky.at.uShow, eye.show), gl.uniform1f(sky.at.uTime, calm ? 0 : clock);
     for (const i of [0, 1]) back[i] += (backTo[i] - back[i]) * (1 - Math.exp(-dt * 2));
+    { // what he does stands in the sky: quiet teal at rest, white when it listens, violet when it thinks, green when it works, amber when it asks, red after a fault
+      const scene = window.jinn.scene, does = scene?.asks ? "ask" : document.body.dataset.orb || "idle", [color, strong] = AURA[does] || AURA.idle, to = g.rgb(color), voice = Math.max(scene?.levels?.voice || 0, scene?.levels?.mic || 0);
+      for (let i = 0; i < 3; i++) aura[i] += (to[i] - aura[i]) * (1 - Math.exp(-dt * 1.6));
+      aura[3] += ((auraOn ? strong * (0.45 + 0.55 * eye.show) : 0) - aura[3]) * (1 - Math.exp(-dt * 1.4)), (aura[4] += (Math.min(1, voice * 1.5) - aura[4]) * (1 - Math.exp(-dt * (voice > aura[4] ? 9 : 2.4))));
+      gl.uniform4f(sky.at.uAura, aura[0], aura[1], aura[2], aura[3] * (1 + 0.6 * aura[4])), gl.uniform1f(sky.at.uVoice, aura[4]);
+    }
     gl.uniform2f(sky.at.uBack, ...back), gl.activeTexture(gl.TEXTURE0), gl.bindTexture(gl.TEXTURE_2D, noise), gl.uniform1i(sky.at.uN, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (eye.show < 0.02) return moving(dt);
@@ -547,7 +631,7 @@ const beam = () => { const u = use(door), p = gatePlace(); gl.uniform4f(u.uGate,
     gl.enable(gl.DEPTH_TEST), gl.depthMask(false), max(netUp, netDown) > 0.02 && beam(), gl.depthMask(true);
     if (ball && J.y > -0.12) window.jinn.glass.orb({ ...spot_(J.y), alpha: lit * soft((J.y + 0.12) / 0.16) }, width, height);
     gl.disable(gl.DEPTH_TEST);
-    moving(dt), drawGate(dt);
+    moving(dt), drawGate(dt), drawLamps(dt);
     use(spot), gl.bindVertexArray(mesh.lamps.array), gl.drawArrays(gl.POINTS, 0, mesh.lamps.count);
     gl.bindVertexArray(null);
     for (const [name, color] of alerts) { // something needs him there
@@ -626,8 +710,13 @@ const beam = () => { const u = use(door), p = gatePlace(); gl.uniform4f(u.uGate,
       if (color) moodTo.splice(0, 3, ...g.rgb(color));
       moodTo[3] = color ? strong : 0;
     },
-    /** What is over the water: "" calm, "silk" light that flows, "north" the lights of the north. */
-    back(kind = "") { (backTo[0] = kind === "silk" ? 1 : 0), (backTo[1] = kind === "north" ? 1 : 0); },
+    /** What lies ahead: [{ id, name, at (seconds), color }]. */
+    lamps(list) { const old = new Map(lamps_.map((l) => [l.id, l])); lamps_ = list.map((l) => Object.assign(old.get(l.id) || {}, l, { gone: false })); for (const l of old.values()) if (l.p && !lamps_.includes(l)) (l.gone = true), touch(l.p[0], l.p[1] + l.size * l.unit, 1.6), lamps_.push(l); /* it sinks */ if (front_ && !lamps_.some((l) => l.id === front_.id && !l.gone)) front_ = null; },
+    /** One of them comes to the front: where on the page it stands, and how high it is there. Without an id the front is empty again. */
+    lampFront(id = "", x = 0.72, y = 0.78, high = 0.2) { front_ = id && lamps_.some((l) => l.id === id) ? { id, x, y, high } : null; return Boolean(front_) && eye.show > 0.3; },
+    lampAt, lampSpot: (id) => { const l = lamps_.find((x) => x.id === id); return l?.p?.[2] ? { x: l.p[0], y: l.p[1], half: l.size * l.unit * 1.45, is: l.is } : null; },
+    /** What is over the water: "" the aura that shows what Jinn does, "still" nothing, "silk" light that flows, "north" the lights of the north. */
+    back(kind = "") { (backTo[0] = kind === "silk" ? 1 : 0), (backTo[1] = kind === "north" ? 1 : 0), (auraOn = !kind); },
     alert(name, color = RED) { color ? alerts.set(name, color) : alerts.delete(name); },
     busy: (percent) => (load = percent || 0),
   };

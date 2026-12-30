@@ -400,7 +400,12 @@ class Agenda:
         if row and row["repeat"]:  # the series stays as it is, and only this time comes again
             self.end(which, "done")
             return self.add(row["kind"], row["text"], datetime.now() + timedelta(minutes=minutes), "", row["said"], row["context"])
-        return self.change(which, state="waiting", at=time.time() + minutes * 60)
+        return self.change(which, **{"state": "waiting", "at": time.time() + minutes * 60, "from": time.time()})
+
+    def more(self, which: str, minutes: float) -> dict[str, Any] | None:
+        """Longer than he first said: what has gone by stays gone."""
+        row = next((r for r in self.rows() if r["id"] == which), None)
+        return self.change(which, at=max(row["at"], time.time()) + minutes * 60, state="waiting") if row and row["at"] else row
 
     def beat(self) -> list[dict[str, Any]]:
         """Called again and again: what is due begins to ring. Gives those that began now."""
@@ -439,7 +444,7 @@ def _tell(bn: str, en: str, title: str, show: dict | None = None, items: list[st
 
 
 def shown(row: dict[str, Any]) -> dict[str, Any]:
-    return {k: row.get(k) for k in ("id", "kind", "text", "at", "repeat", "said", "context", "state", "late")}
+    return {k: row.get(k) for k in ("id", "kind", "text", "at", "repeat", "said", "context", "state", "late", "made", "from", "part")}
 
 
 # ── What he says ──────────────────────────────────────────────────────────
@@ -537,6 +542,36 @@ def several(text: str) -> list[str]:
     return [p for p in parts if p] if 1 < len(parts) <= 20 and all(len(p) < 90 for p in parts) else []
 
 
+_THING = r"(?:alarm|timer|reminder|task|to-?do|lantern|lamp|অ্যালার্ম|এলার্ম|টাইমার|রিমাইন্ডার|টাস্ক|কাজ|বাতি|লণ্ঠন|লন্ঠন)"
+_TO_FRONT = re.compile(_nfc(r"^(?:please |jinn |জিন )?(?:(?:bring|get|put|show|move)(?: me)? (?:the |my |that )?(?P<a>.{2,70}?) (?:to|in|into)(?: the)? front|(?P<b>.{2,70}?)(?:টাকে|টারে|টা|কে|গুলো)? (?:সামনে|shamne|samne) (?:আনো|আন|নিয়ে আসো|নিয়ে আয়|আসো|দেখাও|দাও|ano|niye asho|dekhao))$"))
+_TO_BACK = re.compile(_nfc(rf"^(?:please |jinn |জিন )?(?:(?:put|send|move)(?: the| my| that)? .{{0,60}}?{_THING}s?(?: away| back)+|.{{0,60}}?{_THING}\S* (?:পেছনে|পিছনে|জায়গায়|pechone|pichone) (?:নাও|পাঠাও|রাখো|দাও|সরাও|nao|pathao|rakho))$"))
+_ASIDE = re.compile(_nfc(r"^(?:please |jinn |জিন )?(?:(?:move|put|take|bring)(?: the| my)? (?P<a>.{2,60}?) (?:to |on |in )?(?:the )?(?P<c>left|right|middle|centre|center)(?: side)?|(?P<b>.{2,60}?)(?:টাকে|টা|কে)? (?P<d>বামে|বাঁয়ে|বাম পাশে|বাম দিকে|ডানে|ডান পাশে|ডান দিকে|মাঝে|মাঝখানে|bame|dane|majhe) (?:নাও|নিয়ে যাও|রাখো|সরাও|আনো|দাও|nao|rakho|ano|shorao))$"))
+_HOW_LONG = re.compile(_nfc(r"^(?:how (?:much time|long|many minutes)(?: is| are)?(?: there)?(?: left| remaining| to go)?(?: on| for| in| until| till)?(?: the| my)? ?(?P<a>.{0,60}?)(?: left| remaining| to go)?|(?P<b>.{0,60}?)(?:টার|টায়|র|ের|এর)? (?:আর )?(?:কত(?:ক্ষণ|টুকু)?(?: সময়| মিনিট)?|কতখন|koto(?:khon| somoy| minute)?) (?:বাকি|আছে|লাগবে|baki|ache)(?: আছে| ache)?)$"))
+_SO_FAR = re.compile(_nfc(r"^(?P<a>.{2,90}?)(?:টা|টার|র|ের| is| কাজ)? (?:(?P<n>\d{1,3}) ?(?:%|percent|per cent|শতাংশ|ভাগ|পারসেন্ট|পার্সেন্ট)|(?P<h>half|অর্ধেক|আধা|ordhek))(?: of it)?(?: is)?(?: ?(?:done|complete|completed|finished|ready|through|হয়েছে|হয়ে গেছে|হইছে|শেষ|করেছি|কমপ্লিট|hoyeche|hoise|shesh))+$"))
+
+
+def _of_one(low: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
+    """One of them: to the front, back to its place, how much is left, and how far a thing is done."""
+    if not (rows := AGENDA.open()):
+        return None
+    if _TO_BACK.match(low):
+        return "agenda", {"do": "back"}, ("", "")
+    if (m := _ASIDE.match(low)) and (hit := _which(m["a"] or m["b"], soft=bool(re.search(_THING, m["a"] or m["b"])))):
+        side = next(k for k, look in (("left", "left|বাম|বাঁ|bam"), ("right", "right|ডান|dan"), ("middle", "")) if re.search(_nfc(look), m["c"] or m["d"]))
+        return "agenda", {"do": "front", "about": min(hit, key=lambda r: r["at"] or 9e12)["id"], "when": side}, ("", "")
+    for look, do in ((_TO_FRONT, "front"), (_HOW_LONG, "left")):
+        if m := look.match(low):
+            about = (m["a"] or m["b"] or "").strip()
+            if do == "left" and not about:
+                about = "timer"
+            hit = _which(about, soft=bool(re.search(_THING, about)))
+            if hit and not (do == "left" and not hit[0]["at"]):
+                return "agenda", {"do": do, "about": hit[0]["id"] if len(hit) == 1 or do == "left" else about}, ("", "")
+    if (m := _SO_FAR.match(low)) and len(hit := _which(m["a"], soft=False)) == 1 and hit[0]["kind"] == "task" and len(rows):
+        return "agenda", {"do": "part", "about": hit[0]["id"], "when": "50" if m["h"] else str(min(100, int(m["n"])))}, ("", "")
+    return None
+
+
 def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """Whatever is about alarms, reminders and tasks needs no model."""
     said = " ".join(_nfc(text).split())
@@ -546,6 +581,8 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     rings = [r for r in AGENDA.open() if r["state"] == "rings"]
     nothing = ("", "")
     bare = re.sub(r"[.!?।,]+", " ", low).strip()
+    if one := _of_one(bare if "%" not in low else re.sub(r"[.!?।,]+", " ", low).strip()):
+        return one
     if rings:
         if m := re.fullmatch(_nfc(rf"(?:snooze|later|again|not now|পরে|আবার|একটু পরে?|pore|abar)?(?: ?(?:in |for )?{_N} ?{_UNIT}(?: ?(?:later|more|পরে?|pore?))?(?: ?(?:again|আবার|abar|মনে করিয়ে দিও|bolo|বলো))?)?"), bare):
             if bare:
@@ -721,7 +758,21 @@ async def agenda(files: Files, do: str = "list", about: str = "", when: str = ""
         line = lambda r, bn: (f"{spoken(datetime.fromtimestamp(r['at']), bn)}" if r["at"] else ("কাজ" if bn else "to do")) + (f": {r['text']}" if r["text"] else {"alarm": ": অ্যালার্ম" if bn else ": alarm", "timer": ": টাইমার" if bn else ": timer"}.get(r["kind"], "")) + (f" ({_repeats(r['repeat'], bn)})" if r["repeat"] else "")  # noqa: E731
         more = len(rows) - 5
         return _tell(f"{len(rows)}টা আছে। ".translate(_BN_DIGITS) + "। ".join(line(r, True) for r in rows[:5]) + (f"। আরও {more}টা সামনে আছে।".translate(_BN_DIGITS) if more > 0 else "।"), f"There {'is' if len(rows) == 1 else 'are'} {len(rows)}. " + ". ".join(line(r, False) for r in rows[:5]) + (f". And {more} more, in front of you." if more > 0 else "."), "What lies ahead", show, [line(r, False) for r in rows[:10]])
+    if do.startswith("back"):
+        return _tell("ঠিক আছে, জায়গায় রেখে দিলাম।", "It is back in its place.", "Back", {"agenda": {"did": "back"}})
     rows = _which(about) if about else [r for r in AGENDA.open() if r["state"] == "rings"] or AGENDA.open()
+    if do.startswith(("front", "left", "bring")) and rows:  # one lantern stands in front: the one that comes first
+        r = min(rows, key=lambda r: r["at"] or 9e12)
+        name = r["text"] or {"alarm": "alarm", "timer": "timer"}.get(r["kind"], r["kind"])
+        bn = r["text"] or {"alarm": "অ্যালার্ম", "timer": "টাইমার"}.get(r["kind"], "কাজ")
+        show = {"agenda": {"did": "front", "item": shown(r), **({"to": when} if when in ("left", "right", "middle") else {})}}
+        if when in ("left", "right", "middle"):
+            return _tell("সরিয়ে দিলাম।", "Moved.", "Moved", show, [name])
+        if r["kind"] == "task" and (r.get("part") or not r["at"]):
+            part = r.get("part") or 0
+            return _tell(f"{bn}: {part} শতাংশ হয়েছে।".translate(_BN_DIGITS), f"{name}: {part} percent done.", "In front", show, [name])
+        rest = max(0, r["at"] - time.time())
+        return _tell(f"{bn}: আর {_in(rest, True)} বাকি।", f"{name}: {_in(rest, False)} left.", "In front", show, [name])
     if not rows:
         names = "; ".join(r["text"] or r["kind"] for r in AGENDA.open()[:8])
         raise ToolError("Nothing of that kind is set." + (f" What there is: {names}" if names else ""))
@@ -730,6 +781,12 @@ async def agenda(files: Files, do: str = "list", about: str = "", when: str = ""
         names = ", ".join(f"{r['text'] or r['kind']}" + (f" ({spoken(datetime.fromtimestamp(r['at']), False)})" if r["at"] else "") for r in rows[:6])
         bn = ", ".join(f"{r['text'] or 'অ্যালার্ম'}" + (f" ({spoken(datetime.fromtimestamp(r['at']), True)})" if r["at"] else "") for r in rows[:6])
         return _tell(f"কোনটা? আছে: {bn}।", f"Which one? There are: {names}.", "Which one?", {"agenda": {"did": "list"}})
+    if do.startswith("part"):
+        part = max(0, min(100, int(re.sub(r"\D", "", when.translate(_DIGITS)) or 0)))
+        row = AGENDA.change(rows[0]["id"], part=part)
+        if row is None or row["kind"] != "task":
+            raise ToolError("Only a thing to do can be partly done")
+        return _tell(f"{row['text']}: {part} শতাংশ হয়েছে, লিখে রাখলাম।".translate(_BN_DIGITS), f"{row['text']}: {part} percent done, noted.", "Partly done", {"agenda": {"did": "front", "item": shown(row)}}, [row["text"]])
     if do.startswith(("later", "snooze")):
         found = _when(when or "in 5 minutes")
         minutes = max(1 / 6, (found.at - datetime.now()).total_seconds() / 60) if found.at else 5
@@ -748,6 +805,6 @@ async def agenda(files: Files, do: str = "list", about: str = "", when: str = ""
 
 for tool in (
     Tool("set_reminder", "Set an alarm, a timer, a reminder, or put something on his list of things to do. It reads the time out of words itself", {"kind": "alarm, timer, reminder or task", "text": "what it is about, in his language, without the time (optional for an alarm or timer)", "when": "the time in his own words, for example “tomorrow 7 am”, “in 20 minutes”, “প্রতিদিন রাত ১০টা” (leave out for a task without a time)"}, set_reminder, "Setting it"),
-    Tool("agenda", "His alarms, reminders, timers and tasks: list them, mark one as done, take one away, or let it ring later", {"do": "list, done, remove or later", "about": "which one, in words, or all (optional)", "when": "for later: when, for example in 10 minutes (optional)"}, agenda, "Looking at your list"),
+    Tool("agenda", "His alarms, reminders, timers and tasks: list them, mark one as done, take one away, let it ring later, bring one to the front (they float as lanterns on the water, and the light in them shows how much is left), send it back, or note how far a task is done", {"do": "list, front, back, done, remove, later or part", "about": "which one, in words, or all (optional)", "when": "for later: when, for example in 10 minutes; for part: the percentage that is done (optional)"}, agenda, "Looking at your list"),
 ):  # fmt: skip
     TOOLS[tool.name] = tool
