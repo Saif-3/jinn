@@ -54,7 +54,11 @@ _CALLED = {
     "Web Server": r"web ?server|http server|ওয়েব ?সার্ভার",
 }  # fmt: skip
 _CALLED = {k: re.compile(_nfc(rf"(?i)(?<![\w\u0980-\u09ff])(?:{v})(?:টা|টি|এর|ের|র|s|ta|er)?(?![\w\u0980-\u09ff])")) for k, v in _CALLED.items()}
-KIND_BN = {"Database": "ডেটাবেস", "Git": "গিট", "Web Browser": "ব্রাউজার", "Web Server": "ওয়েব সার্ভার", "Programming Language": "প্রোগ্রামিং ভাষা", "Game": "গেম ইঞ্জিন", "Neural Network": "নিউরাল নেটওয়ার্ক", "Operating System": "অপারেটিং সিস্টেমের কার্নেল", "Search Engine": "সার্চ ইঞ্জিন", "Blockchain / Cryptocurrency": "ব্লকচেইন"}
+_AREAS = {
+    "Languages and text": {"Programming Language", "Regex Engine", "Template Engine", "Text Editor", "Shell", "Command-Line Tool"}, "Data and versions": {"Database", "Git", "Search Engine", "Blockchain / Cryptocurrency"},
+    "Web and networks": {"Web Browser", "Web Server", "Front-end Framework / Library", "Network Stack", "BitTorrent Client", "Distributed Systems"}, "Machines": {"Processor", "Emulator / Virtual Machine", "Operating System", "Memory Allocator", "Docker"},
+    "Space and games": {"3D Renderer", "Game", "Physics Engine", "Voxel Engine", "Augmented Reality"}, "Minds": {"AI Model", "Neural Network", "Visual Recognition System", "Bot"},
+}  # fmt: skip
 
 
 # ── What is there ─────────────────────────────────────────────────────────
@@ -557,11 +561,16 @@ def standing(files: Files) -> Result:
     kinds = {k: [p for p in PARTS.values() if k in p.kinds] for k in [*_CALLED, "Uncategorized"]}
     whole = [k for k, ps in kinds.items() if ps and all(p.id in have for p in ps)]
     kids = [{"name": f"{k} ({sum(p.id in have for p in ps)}/{len(ps)})", "children": [{"name": mark(p.id) + p.name, "children": [{"name": mark(n) + PARTS[n].name, "children": []} for n in p.needs]} for p in ps]} for k, ps in sorted(kinds.items(), key=lambda x: -sum(p.id in have for p in x[1]) / max(1, len(x[1]))) if ps]
+    of = lambda name: next((area for area, names in _AREAS.items() if name.rsplit(" (", 1)[0] in names), "Other parts")  # noqa: E731
+    areas: dict[str, list] = {}
+    for k in kids:
+        areas.setdefault(of(k["name"]), []).append(k)
+    items, kids = [k["name"] for k in kids[:14]], [{"name": f"{area} ({sum(p.id in have for p in inside)}/{len(inside)})", "children": ks} for area, ks in areas.items() if (inside := [p for p in PARTS.values() if any(of(k) == area for k in p.kinds)])]
     if own:
         kids.insert(0, {"name": f"My own ideas ({len(own)})", "children": [{"name": "✓ " + p.name, "children": []} for p in own.values()]})
     tries = [r["tries"] for r in tried.values() if r.get("proven")]
     text = f"{len(have & set(PARTS))} of {len(PARTS)} parts are built from nothing and proven ({sum(t == 1 for t in tries)} at the first try); {len(whole)} of {len(kinds)} kinds of things have all their parts: {', '.join(whole) or 'none yet'}. Own ideas that were proven: {', '.join(p.name for p in own.values()) or 'none yet'}. Failed so far: {', '.join(PARTS[i].name for i, r in tried.items() if i in PARTS and not r.get('proven')) or 'none'}. The tree is open in front of him."
-    return Result(text, title=f"Built from nothing: {len(have & set(PARTS))} of {len(PARTS)}", items=[f"{k['name']}" for k in kids[:14]], show={"tree": {"id": "scratch", "title": "What I can build from nothing", "kind": "subject", "root": {"name": "From nothing", "children": kids}}})
+    return Result(text, title=f"Built from nothing: {len(have & set(PARTS))} of {len(PARTS)}", items=items, show={"tree": {"id": "scratch", "title": "What I can build from nothing", "kind": "subject", "root": {"name": "From nothing", "children": kids}}})
 
 
 TOOLS["build_from_scratch"] = Tool(
