@@ -521,6 +521,10 @@ _ASKED = re.compile(_nfc(r"(?i)\?|^\W*(?:what|when|which|where|who|whose|how|did
 
 
 _BOOK_NAME = re.compile(_nfc(r"(?i)\bmy ([\w -]{2,30}?) (?:book|textbook|pdf)\b|আমার ([\w\u0980-\u09ff ]{2,30}?) বই"))
+_TOLD_BY_A_BRAIN = {"builders_book", "my_log"}
+_WHO = re.compile(_nfc(r"(?i)\W*(?:(?:hey |hi |hello )?(?:who|what) are you|what(?:'s| is) your name|(?:আচ্ছা |হ্যালো |hello )?(?:তুমি|আপনি|তুই|tumi|apni) (?:কে|কেডা|ke)|(?:তোমার|আপনার|tomar) (?:নাম|nam) (?:কী|কি|ki))\W*"))
+_MADE_BY = re.compile(_nfc(r"(?i)\W*(?:who (?:made|created|built|developed|programmed) you|(?:তোমাকে|আপনাকে|tomake|তোমারে) (?:কে|ke) (?:বানিয়েছে|তৈরি করেছে|বানাইছে|banaise|baniyeche|toiri koreche)|(?:তোমার|আপনার) (?:মালিক|নির্মাতা|বস) কে)\W*"))
+_SAY_IT = re.compile(_nfc(r"(?i)^\W*(?:please |জিন,? |jinn,? )?(?:(?:tell|say|write|give|sing)(?: me)? (?:a|an|one|another|some)(?: \w+){0,2} (?:joke|poem|story|riddle|rhyme|fact|compliment|limerick)s?\b(?! (?:to|in|into|as) (?:a |the )?file)|(?:আমাকে )?(?:একটা|একটি|আরেকটা|ছোট)(?: [\u0980-\u09ff]+){0,2} (?:কৌতুক|জোকস?|কবিতা|গল্প|ধাঁধা|ছড়া)(?:টা)? (?:বলো|শোনাও|লেখো|দাও|শুনাও))[^\n]{0,60}$"))
 _WHOLE_WISH = {"code_project": "task", "python_task": "task", "change_own_design": "wish", "install_program": "what", "find_program": "need"}  # these take the wish as he said it
 
 
@@ -753,12 +757,17 @@ class Brain:
         repeats = 0
         claims_allowed = bool(_PAST.search(text))  # telling what was done before is no false claim
         asks_back = bool(_ASKED.search(text)) or bool(re.search(_nfc(r"(?i)\b(?:did|have) you\b|করেছ"), text))  # “is my alarm set” may be answered with “it is set”
-        nudge, force = "", bool(_ABOUT_FILES.search(text)) or bool(picks and picks[0][0] in TOOLS and picks[0][1] > (0.4 if len(picks) < 2 or picks[0][1] > 3 * picks[1][1] else 0.6) and picks[0][0] != "talk")  # force: it has to choose a tool now, or say that none fits
+        if _SAY_IT.search(_nfc(text)):  # “I do not have a tool for telling jokes”
+            offered, may_need_tools, picks, only = [], False, [], set()
+            text_only = True
+        else:
+            text_only = False
+        nudge, force = "(He wants to hear it from you now. No tool is needed: say it yourself, short and good, in his language.)" if text_only and not online else "", bool(_ABOUT_FILES.search(text)) or bool(picks and picks[0][0] in TOOLS and picks[0][1] > (0.4 if len(picks) < 2 or picks[0][1] > 3 * picks[1][1] else 0.6) and picks[0][0] != "talk")  # force: it has to choose a tool now, or say that none fits
 
         in_bangla = words.banglish(text) if len(text) < 400 else ""  # “ekta note likho …” is as much an order as in his own letters
         of_kind = extra.get("of_kind") or []
         force = force or deeds.wants_deed(text) or bool(in_bangla) and deeds.wants_deed(in_bangla) or bool(of_kind) and of_kind[0][0] >= 0.72 and not asks_back  # “Switched to the eighth tab”, and nothing had been done (30 Dec 2026)
-        wish = not was and (force or honest.wants(text, picks) or bool(in_bangla) and honest.wants(in_bangla, None))
+        wish = not was and not text_only and (force or honest.wants(text, picks) or bool(in_bangla) and honest.wants(in_bangla, None))
         if asked_him := mentor.match(text):  # “হ্যাঁ” to “ওস্তাদকে জিজ্ঞেস করব?” belongs to that question
             quick = commands.Quick(*asked_him)
         elif lesson := words.taught(text):
@@ -813,8 +822,12 @@ class Brain:
             quick = None  # he asks what was, and wants nothing done
         if half:
             quick = None  # the end of his sentence is missing: nothing is started with the beginning
-        if was and quick is None and not online and not only and re.search(_nfc(r"(?i)তুমি|তোমার|\byou\b|\btumi\b"), text) and re.search(_nfc(r"(?i)চাল|করেছ|করছ|করলে|খুল|বানি|লিখে|\b(?:run|ran|do|done|did|open|make|made|write|written)\b|chal|kor"), text):
+        if was and quick is None and not online and not only and re.search(_nfc(r"(?i)তুমি|তোমার|\byou\b|\btumi\b"), text) and re.search(_nfc(r"(?i)চাল|করেছ|করছ|করলে|খুল|বানি|লিখে|পাঠি|\b(?:run|ran|do|done|open|make|made|write|written|sen[dt]|call(?:ed)?|delete[d]?|move[d]?)\b|chal|kor|pathi"), text):
             return await self._finish(session, text, await asyncio.to_thread(journal.JOURNAL.told_was, text, language == "bn"), "local", "instant", [], [], offline, emit, started, extra)  # the small brain got lost in the log; the log speaks for itself
+        if quick is None and (_WHO.fullmatch(_nfc(text)) or _MADE_BY.fullmatch(_nfc(text))):  # the small brain called its maker by another name
+            made = bool(_MADE_BY.fullmatch(_nfc(text)))
+            told_ = ("সাইফ আমাকে বানিয়েছেন, মানে আপনি।" if made else "আমি জিন, আপনার সহকারী। আপনি, সাইফ, আমাকে বানিয়েছেন। এই কম্পিউটারের কাজ করি, কথা বলি, আর প্রতিদিন একটু করে শিখি।") if language == "bn" else ("Saif made me: you did." if made else "I am Jinn, your assistant. You, Saif, made me. I work on this computer for you, talk with you, and learn a little every day.")
+            return await self._finish(session, text, told_, "local", "instant", [], [], offline, emit, started, extra)
         if quick is None and _HEARS.fullmatch(_nfc(text).strip()):
             return await self._finish(session, text, "হ্যাঁ, শুনতে পাচ্ছি। আপনার এই কথাটাই তো আমার কাছে পৌঁছেছে।" if language == "bn" else "Yes, I hear you: these words have just reached me.", "local", "instant", [], [], offline, emit, started, extra)
         if quick is None and len(text) < 160 and not _MAKES.search(text) and _STUDIES.search(_nfc(text)):
@@ -845,7 +858,9 @@ class Brain:
                 if done and all(r.ok and not r.doubt for _, r in done):
                     self._later = asyncio.create_task(mentor.learned())
                 return await self._finish(session, text, mentor.say(result, done, language == "bn"), "local", "instant", used, work, offline, emit, started, extra)
-            if result.ok or result.title == "Not allowed" or (call.name == "python_task" and craft.told(result, False)):
+            if result.ok and call.name in _TOLD_BY_A_BRAIN and not half:
+                pass  # what stands in it has to be told in his language and to his question: “Done” is no answer to “how did you build it?”
+            elif result.ok or result.title == "Not allowed" or (call.name == "python_task" and craft.told(result, False)):
                 if call.name == "find_pattern" and len(result.items) > 2:
                     reply = patterns.spoken(result, language == "bn")
                 elif call.name in ("set_reminder", "agenda"):
@@ -889,12 +904,15 @@ class Brain:
                 else:
                     reply = onscreen.after(call.name, result, language == "bn") or (quick.done[language != "bn"] if result.ok and quick.done[0] else commands.after(quick, result, language == "bn"))
                 return await self._finish(session, text, reply, "local", "instant", used, work, offline, emit, started, extra)
-            if result.title == "Not seen":  # it was tried and looked at: the truth at once, not a second try by a model
+            if result.ok and call.name in _TOLD_BY_A_BRAIN:
+                may_need_tools, offered = False, []
+            elif result.title == "Not seen":  # it was tried and looked at: the truth at once, not a second try by a model
                 reply = ("চেষ্টা করেছি, কিন্তু পর্দায় সেটা দেখতে পাচ্ছি না। আরেকবার বলবেন?" if language == "bn" else "I tried, but I do not see it on your screen. Shall I try again?") if "opened" in result.text or "open inside" in result.text else ("বন্ধ করতে গিয়েছিলাম, কিন্তু এখনো খোলা দেখছি।" if language == "bn" else "I tried to close it, but I still see it.")
                 return await self._finish(session, text, reply, "local", "instant", used, work, offline, emit, started, extra)
             if extra.get("reflex"):
                 REFLEX.protest()  # it does not work any more; the brain finds a new way now
-            failed.append(json.dumps([call.name, call.arguments], sort_keys=True, ensure_ascii=False))
+            if not result.ok:
+                failed.append(json.dumps([call.name, call.arguments], sort_keys=True, ensure_ascii=False))
         elif page.wants_page(text) and page.without_subject(text, session.files.said):
             reply = page.ASK_SUBJECT[language != "bn"]
             return await self._finish(session, text, reply, "local", "instant", used, work, offline, emit, started, extra)

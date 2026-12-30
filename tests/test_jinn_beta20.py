@@ -657,3 +657,53 @@ def test_when_the_large_online_brain_is_taken_away_the_smaller_one_answers(monke
 
     asyncio.run(go())
     assert asked == [brain.ONLINE_MODEL, brain.ONLINE_RESERVE, brain.ONLINE_RESERVE]  # it is not asked again for ten minutes
+
+
+def test_what_the_great_test_heard_as_a_poor_answer(tmp_path, monkeypatch):
+    from jinn import agenda, brain, journal, mirror
+
+    assert mirror.match("তোমার নিজের কোড কত লাইন?")[0] == "read_code"
+    assert journal.match("what went wrong today?")[1] == {"what": "backlog"} and journal.match("আজকে কী কী ভুল করেছ?")[1] == {"what": "backlog"}
+    for said in ("তুমি কে?", "who are you", "আপনার নাম কী?"):
+        assert brain._WHO.fullmatch(unicodedata.normalize("NFC", said))
+    for said in ("who made you", "তোমাকে কে বানিয়েছে?"):
+        assert brain._MADE_BY.fullmatch(unicodedata.normalize("NFC", said))
+    for said, talk in (("tell me a short joke", True), ("একটা ছোট কবিতা শোনাও", True), ("একটা গল্প বলো রাজার", True), ("write a story to a file", False), ("একটা গান শোনাও", False), ("tell me a time", False)):
+        assert bool(brain._SAY_IT.search(unicodedata.normalize("NFC", said))) is talk, said
+    monkeypatch.setattr(agenda, "AGENDA", agenda.Agenda(tmp_path / "a.json"))
+    from datetime import datetime, timedelta
+
+    one = agenda.AGENDA.add("timer", "", datetime.now() + timedelta(minutes=5))
+    agenda.AGENDA.add("timer", "", datetime.now() + timedelta(minutes=10))
+    asked = agenda.agenda(None, "remove", "timer") if not __import__("inspect").iscoroutinefunction(agenda.agenda) else __import__("asyncio").run(agenda.agenda(None, "remove", "timer"))
+    assert "অ্যালার্ম" not in asked.text + "".join(map(str, asked.items)) + str(agenda.SAID)
+    agenda.AGENDA.front = one["id"]
+    (agenda.agenda(None, "remove", "timer") if not __import__("inspect").iscoroutinefunction(agenda.agenda) else __import__("asyncio").run(agenda.agenda(None, "remove", "timer")))
+    assert [r["id"] for r in agenda.AGENDA.open()] != [] and one["id"] not in [r["id"] for r in agenda.AGENDA.open()]
+
+
+def test_headlines_are_told_with_paper_and_hour(monkeypatch):
+    import asyncio
+
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    from jinn import reach
+
+    feed = """<?xml version="1.0"?><rss><channel><item><title>Tigers win the second Test - Prothom Alo</title><link>https://x</link><pubDate>Wed, 30 Dec 2026 10:00:00 GMT</pubDate><source url="https://p">Prothom Alo</source></item></channel></rss>"""
+    asked = {}
+
+    async def go():
+        async def give(request):
+            asked.update(request.query)
+            return web.Response(text=feed, content_type="application/xml")
+
+        app = web.Application()
+        app.router.add_get("/rss/search", give)
+        async with TestServer(app) as far:
+            real = reach.aiohttp.ClientSession.get
+            monkeypatch.setattr(reach.aiohttp.ClientSession, "get", lambda self, url, **k: real(self, str(far.make_url(url.removeprefix("https://news.google.com"))), **k))
+            return await reach._headlines("what is the latest news about Bangladesh cricket")
+
+    told = asyncio.run(go())
+    assert asked["q"] == "Bangladesh cricket when:7d" and "Tigers win the second Test (Prothom Alo)" in told.text and "30 Dec" in told.text

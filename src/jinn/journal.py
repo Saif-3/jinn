@@ -399,6 +399,7 @@ def where_is(files: Files, what: str = "", copy: str = "yes") -> Result:
     return Result(f"The whole path: {path}" + (". It is in his clipboard too." if copy != "no" else ""), title="The whole path", items=[str(path)], show={"copy": str(path)} if copy != "no" else {})
 
 
+_WRONG = re.compile(_nfc(r"(?i)(?:jinn,? |জিন,? )?(?:what (?:went|did go) wrong(?: today| lately)?|what (?:mistakes?|faults?) (?:did|have) you (?:make|made)(?: today)?|what (?:failed|did not work)(?: today)?|(?:আজকে |আজ |তুমি )*(?:কী কী|কি কি|কী|কি|কোথায়) (?:ভুল|সমস্যা) (?:হয়েছে|করেছ(?:ো|েন)?|হলো|হয়েছিল|করলে)|(?:ajke |aj |tumi )*(?:ki ki|ki) (?:bhul|vul) (?:hoyeche|korecho|korso))"))
 _DONE = re.compile(_nfc(r"(?i)(?:jinn,? |জিন,? )?(?:what (?:all )?(?:did|have) you (?:do|done|did)(?: for me)? (?:today|yesterday)|(?:tell|show) me what you (?:did|have done) (?:today|yesterday)|(?:তুমি )?(?:আজকে|আজ|গতকাল)(?: তুমি)? (?:কী কী|কি কি|কী|কি) (?:কাজ )?কর(?:েছ|েছো|ছ|ছো|লে|লা|েছেন)|(?:tumi )?(?:ajke|aj|gotokal)(?: tumi)? (?:ki ki|ki) (?:kaj )?kor(?:echo|la|le|so|cho))"))
 _LOG = re.compile(_nfc(r"(?i)(?:(?:please|jinn|now|can you) )*(?:show|open|read|give|bring|see|check|update|write)(?: me| up)?(?: your| the| our| my| jinn'?s?)*(?: own| conversation| daily| today'?s?| learning| error| memory)*(?: (back ?log|mistakes?(?: log)?|faults?(?: log)?|problems?)| (?:log|journal|diary)(?: file| book)?s?)(?: file)?(?: of (today|yesterday))?|(?:তোমার |আজকের |জিনের |গতকালের )*(?:(ব্যাকলগ|ভুলের (?:লিস্ট|তালিকা|লগ))|লগ|ডায়েরি)(?: ?ফাইল)?(?:টা)? ?(?:দেখাও|খোলো|খুলো|আপডেট করো|লেখো|পড়ো)"))
 _PATH = re.compile(_nfc(r"(?i)(?:(?:please|jinn|now|can you) )*(?:(?:show|tell|give|copy|say|get|read)(?: me)?(?: the| its| this| full| whole| exact| complete)* (?:path|address|location)(?: of)?(?: (?P<of>.+?))?|what(?:'s| is)(?: the| its| full| whole| exact)* (?:path|location)(?: of)?(?: (?P<of2>.+?))?|where (?:exactly )?is (?:this|it)(?: (?:file|folder|picture|page))?(?: saved| kept| stored)?|(?P<of3>.*?)(?:র|এর)? ?(?:পুরো |ফুল |full )?(?:পাথ|path|ঠিকানা)(?:টা)? ?(?:দেখাও|বলো|দাও|কপি করো|কী|কি|copy koro|bolo|dao)|এটা (?:ঠিক )?কোথায় (?:আছে|রাখা))"))
@@ -435,6 +436,8 @@ def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     if found := _LOG.fullmatch(plain):
         kind = "backlog" if found[1] or found[3] else "yesterday" if found[2] == "yesterday" or _nfc("গতকাল") in plain else "today"
         return "my_log", {"what": kind}, ("ব্যাকলগটা সামনে। এখানে যা এখনো ঠিক হয়নি।", "The backlog: what is still wrong.") if kind == "backlog" else ("এই যে আমার লগ। নিজে নিজেই আপডেট হয়।", "Here is my log. It keeps itself up to date.")
+    if _WRONG.fullmatch(plain):
+        return "my_log", {"what": "backlog"}, ("", "")
     if _DONE.fullmatch(plain):
         return "my_log", {"what": "yesterday" if re.search(_nfc(r"(?i)yesterday|গতকাল|kalke"), plain) else "today"}, ("", "")
     if _MADE.fullmatch(plain):

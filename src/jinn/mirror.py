@@ -475,7 +475,7 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     said = " ".join(_nfc(text).split())
     if len(said) > 220 or not about_own(said) or _MORE.search(said):
         return None
-    if _WHOLE.search(said):
+    if _WHOLE.search(said) or re.search(_nfc(r"(?i)how many (?:lines|files)|how (?:big|long|large) is|(?:কত|কয়) ?(?:হাজার |টা )?(?:লাইন|ফাইল)|কত বড়|koto line"), said):
         return "read_code", {"do": "map", "what": "", "where": ""}, ("", "")
     return None
 

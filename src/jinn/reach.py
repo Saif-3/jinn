@@ -100,8 +100,47 @@ async def _in_office(http: aiohttp.ClientSession, query: str, asked: str = "") -
     return f"Say of the holder only what stands here, no story of how he came to it. In office now, by Wikidata (this page was changed last on {entity.get('modified', '')[:10]}): {hits[0].get('label', office)}: {names}" + (f", since {since(row)}" if since(row) else "")
 
 
+_nfc_ = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
+_NEWS_WORDS = re.compile(_nfc_(r"(?i)\b(?:what(?:'s| is| are)?|the|latest|newest|recent|breaking|top|today'?s?|todays?|news|headlines?|about|on|of|from|in|for|me|tell|show|give|any|now)\b|(?:আজকের|আজকে|আজ|সর্বশেষ|নতুন|তাজা|খবর(?:গুলো|টা)?|সংবাদ|শোনাও|বলো|দেখাও|নিয়ে|সম্পর্কে|কী|কি|আছে)(?![\u0980-\u09ff])"))
+
+
+async def _headlines(query: str) -> Result | None:
+    """The headlines of the last days on what he names, from many papers, each with its paper and its hour. The front page of one paper,
+    which was read before, holds nothing on “Bangladesh cricket” on most days (seen in the great test of 31 December)."""
+    import xml.etree.ElementTree as xml
+    from email.utils import parsedate_to_datetime
+
+    bengali = bool(re.search(r"[\u0980-\u09ff]", query))
+    about = " ".join(_NEWS_WORDS.sub(" ", _nfc_(query)).split()).strip(" ?.,।")
+    place = {"hl": "bn", "gl": "BD", "ceid": "BD:bn"} if bengali else {"hl": "en-US", "gl": "US", "ceid": "US:en"}
+    where, ask = ("https://news.google.com/rss/search", {"q": f"{about} when:7d", **place}) if about else ("https://news.google.com/rss", {"hl": "bn", "gl": "BD", "ceid": "BD:bn"} if bengali else {"hl": "en-BD", "gl": "BD", "ceid": "BD:en"})
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=9), headers=AGENT) as http, http.get(where, params=ask) as reply:
+            reply.raise_for_status()
+            text = await reply.text()
+        if "<!DOCTYPE" in text[:300].upper() or "<!ENTITY" in text:
+            return None
+        rows = []
+        for item in xml.fromstring(text).iter("item"):
+            title, paper, link = (item.findtext(k) or "" for k in ("title", "source", "link"))
+            try:
+                at = parsedate_to_datetime(item.findtext("pubDate") or "").astimezone()
+            except (TypeError, ValueError):
+                continue
+            rows.append((at, title.removesuffix(f" - {paper}").strip(), paper, link))
+    except (aiohttp.ClientError, asyncio.TimeoutError, xml.ParseError, ValueError):
+        return None
+    rows = sorted(rows, key=lambda r: r[0], reverse=True)[:9] if about else rows[:9]
+    if not rows:
+        return None
+    lines = [f"- {at:%d %b, %H:%M}: {title} ({paper})" for at, title, paper, _ in rows]
+    return Result(f"Headlines {f'about “{about}” ' if about else ''}from Google News, the newest first. {DATA}\n" + "\n".join(lines) + "\nTell him the two to four most important things that happened, in your own words and as facts, each with its paper. Never only say that there is news or where it stands.", title=f"Headlines{f': {about}' if about else ''}", items=[f"{title} · {paper}, {at:%d %b}" for at, title, paper, _ in rows])
+
+
 async def web_search(files: Files, query: str) -> Result:
     if not _search_key() and re.search(r"(?i)\bnews\b|headlines|খবর|সংবাদ", query):
+        if told := await _headlines(query):
+            return told
         return await read_page(files, "https://www.bbc.com/bengali" if re.search(r"[\u0980-\u09ff]", query) else "https://www.bbc.com/news")
     asked = f"{query} {files.asked}"
     if _OFFICE.search(asked) or any(unicodedata.normalize("NFC", w) in unicodedata.normalize("NFC", asked) for w in _OFFICE_BN):

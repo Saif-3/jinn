@@ -567,7 +567,7 @@ def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     if _ME.fullmatch(_nfc(said)):
         return "make_tree", {"subject": "about me"}, ("আপনার সম্পর্কে যা মনে রেখেছি, গাছের মতো সাজানো।", "What I keep about you, as a tree.")
     if (m := _GROW.fullmatch(" ".join(_nfc(said).split()))) and not re.search(_nfc(r"(?i)\b(?:it|this|that|christmas|family|file|folder|binary|3d)\b|^(?:এটা|ওটা)"), subject := (m["a"] or m["b"] or m["c"]).strip()):
-        return "make_tree", {"subject": subject}, ("", "")
+        return "make_tree", {"subject": subject}, ("ট্রিটা বানিয়ে সামনে রেখেছি। কোনো ডালে চাপলে সেটা খোলে।", "The tree stands in front of you. Press a branch to open it.")
     return None
 
 

@@ -943,8 +943,12 @@ async def agenda(files: Files, do: str = "list", about: str = "", when: str = ""
     every = bool(re.search(_nfc(r"(?i)\ball\b|\beverything\b|সব|\bshob\b|\bsob\b"), about))
     if len(rows) > 1 and not every:
         names = ", ".join(f"{r['text'] or r['kind']}" + (f" ({spoken(datetime.fromtimestamp(r['at']), False)})" if r["at"] else "") for r in rows[:6])
-        bn = ", ".join(f"{r['text'] or 'অ্যালার্ম'}" + (f" ({spoken(datetime.fromtimestamp(r['at']), True)})" if r["at"] else "") for r in rows[:6])
-        return _tell(f"কোনটা? আছে: {bn}।", f"Which one? There are: {names}.", "Which one?", {"agenda": {"did": "list"}})
+        if do.startswith(("remove", "done", "later", "more")) and len({r["kind"] for r in rows}) == 1 and (ahead := next((r for r in rows if r["id"] == AGENDA.front), None)):
+            rows = [ahead]  # the one that he has just had in front of him
+        words_bn = {"alarm": "অ্যালার্ম", "timer": "টাইমার", "reminder": "রিমাইন্ডার", "task": "কাজ"}
+        bn = ", ".join(f"{r['text'] or words_bn.get(r['kind'], 'কাজ')}" + (f" ({spoken(datetime.fromtimestamp(r['at']), True)})" if r["at"] else "") for r in rows[:6])
+        if len(rows) > 1:
+            return _tell(f"কোনটা? আছে: {bn}।", f"Which one? There are: {names}.", "Which one?", {"agenda": {"did": "list"}})
     if do.startswith(("begin", "start")):
         r = rows[0]
         found = long(f"task for {when}") if when else None
