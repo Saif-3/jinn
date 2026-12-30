@@ -1723,12 +1723,28 @@ async def _fill(text: str, name: str, model: str, extra: dict[str, Any]) -> Call
 # answers in a second, takes over until the large one has room again.
 HEDGE = 0.9  # seconds; an online brain that has not begun by then gets a rival
 _BUSY = {"until": 0.0, "answered": ONLINE_MODEL}
-_FULL = (429, 500, 502, 503, 504)
+_FULL = (404, 410, 429, 500, 502, 503, 504)
+_GONE = {"until": 0.0}
+
+
+def gone(model: str, status: int) -> bool:
+    """NVIDIA takes a model away for a while: “404, function not found” (31 Dec 2026, in the night: every online answer failed for it and the
+    laptop's brain took half a minute for each, while the smaller Nemotron stood there and answered in half a second)."""
+    if model == ONLINE_MODEL and status in (404, 410):
+        _GONE["until"] = time.monotonic() + 600
+    return status in (404, 410)
+
+
+def large() -> str:
+    """The large online brain, or the one that stands in for it while it is not there."""
+    return ONLINE_RESERVE if time.monotonic() < _GONE["until"] else ONLINE_MODEL
 
 
 async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str, deep: bool, large: bool = False, prefer: str = "") -> aiohttp.ClientResponse:
     """The first online brain that has room for this question."""
     order = [ONLINE_MODEL, ONLINE_RESERVE, ONLINE_MODEL, ONLINE_RESERVE] if time.monotonic() > _BUSY["until"] else [ONLINE_RESERVE, ONLINE_MODEL, ONLINE_RESERVE]
+    if time.monotonic() < _GONE["until"]:
+        order = [ONLINE_RESERVE] * 2
     if large:
         order = [ONLINE_MODEL] * 3  # of these two only the large one can see; whoever asked has another way
     order = order if key else []
@@ -1770,6 +1786,7 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
                     return resp
                 if model == ONLINE_MODEL:
                     _BUSY["until"] = time.monotonic() + 15
+                    gone(model, resp.status)
                 if full is not None:
                     full.release()
                 full = resp

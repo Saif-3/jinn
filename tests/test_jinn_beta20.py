@@ -604,3 +604,56 @@ def test_offline_the_tool_gets_his_words_when_the_small_brain_only_talks():
         needs = [n for n, p in inspect.signature(TOOLS[tool].run).parameters.items() if n != "files" and p.default is p.empty]
         assert field in schema["properties"] and set(needs) <= {field}
     assert brain._BOOK_NAME.search("what does chapter 1 of my physics book say")[1] == "physics"
+
+
+@pytest.mark.parametrize("said, has", [
+    ("১৮৭৫ টাকার ওপর ৭.৫% ভ্যাট কত হবে, আর মোট কত?", "২,০১৫.৬৩"), ("what is 15% VAT on 2,400", "2,760"), ("২০০০ টাকায় ১০% ছাড় দিলে কত দিতে হবে?", "১,৮০০"),
+])
+def test_tax_and_discount_at_once(said, has):
+    from jinn import sums
+
+    _, _, (bn, en) = sums.match(said)
+    assert has in bn + en
+
+
+@pytest.mark.parametrize("said, given", [
+    ("will it rain tomorrow in Dhaka", {"town": "Dhaka", "day": "tomorrow"}), ("কালকে কি বৃষ্টি হবে?", {"day": "tomorrow"}), ("ঢাকায় আজকে বৃষ্টি হবে?", {"town": "ঢাকা", "day": "today"}), ("will it rain in Khulna", {"town": "Khulna", "day": "today"}),
+])
+def test_rain_is_asked_of_the_weather(said, given):
+    from jinn import everyday
+
+    name, values, _ = everyday.match(said)
+    assert name == "weather" and values == {k: unicodedata.normalize("NFC", v) for k, v in given.items()}
+
+
+def test_when_the_large_online_brain_is_taken_away_the_smaller_one_answers(monkeypatch):
+    """31 December: NVIDIA answered “404, function not found” for the large Nemotron, and everything fell to the slow brain of the laptop."""
+    import asyncio
+
+    from aiohttp import ClientSession, web
+    from aiohttp.test_utils import TestServer
+
+    from jinn import brain, gemini, omni
+
+    asked = []
+
+    async def house(request):
+        asked.append((await request.json())["model"])
+        return web.json_response({"title": "Not Found"}, status=404) if asked[-1] == brain.ONLINE_MODEL else web.json_response({"who": asked[-1]})
+
+    async def go():
+        app = web.Application()
+        app.router.add_post("/chat/completions", house)
+        async with TestServer(app) as far, ClientSession() as http:
+            monkeypatch.setattr(brain, "NVIDIA", str(far.make_url("/")).rstrip("/"))
+            monkeypatch.setattr(gemini, "usable", lambda: False)
+            monkeypatch.setattr(omni, "usable", lambda: False)
+            monkeypatch.setitem(brain._BUSY, "until", 0.0)
+            monkeypatch.setitem(brain._GONE, "until", 0.0)
+            for _ in range(2):
+                reply = await brain._knock(http, {"messages": []}, "k", False)
+                assert reply.status == 200 and (await reply.json())["who"] == brain.ONLINE_RESERVE
+            assert brain.large() == brain.ONLINE_RESERVE
+
+    asyncio.run(go())
+    assert asked == [brain.ONLINE_MODEL, brain.ONLINE_RESERVE, brain.ONLINE_RESERVE]  # it is not asked again for ten minutes

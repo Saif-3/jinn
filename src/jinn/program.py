@@ -137,23 +137,26 @@ async def _write(messages: list[dict[str, str]]) -> str:
 
     pen = scribe.pen()
     if not ONLY_HERE.get() and (key := brain.nvidia_key()):
-        payload = {"model": brain.ONLINE_MODEL, "messages": messages, "temperature": 0.2, "max_tokens": 9000, "chat_template_kwargs": {"enable_thinking": False}, "stream": True}
-        try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=150, sock_connect=6)) as http:
-                async with http.post(f"{brain.NVIDIA}/chat/completions", json=payload, headers={"Authorization": f"Bearer {key}"}) as resp:
-                    said = ""
-                    if resp.status == 200 and "event-stream" not in resp.headers.get("Content-Type", "event-stream"):
-                        said = (await resp.json())["choices"][0]["message"]["content"] or ""
-                    elif resp.status == 200:
-                        async for line in resp.content:  # letter by letter, so that he can watch it
-                            if line.startswith(b"data: {") and (choices := json.loads(line[6:]).get("choices")):
-                                piece = choices[0].get("delta", {}).get("content") or ""
-                                said += piece
-                                await pen.piece(piece)
-                    if said:
-                        return said
-        except (aiohttp.ClientError, TimeoutError, KeyError, ValueError, TypeError):
-            pass  # the brain on this laptop does it then
+        for _ in range(2):  # once more with the other one, when the large one is not there
+            payload = {"model": brain.large(), "messages": messages, "temperature": 0.2, "max_tokens": 9000, "chat_template_kwargs": {"enable_thinking": False}, "stream": True}
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=150, sock_connect=6)) as http:
+                    async with http.post(f"{brain.NVIDIA}/chat/completions", json=payload, headers={"Authorization": f"Bearer {key}"}) as resp:
+                        said = ""
+                        if resp.status == 200 and "event-stream" not in resp.headers.get("Content-Type", "event-stream"):
+                            said = (await resp.json())["choices"][0]["message"]["content"] or ""
+                        elif resp.status == 200:
+                            async for line in resp.content:  # letter by letter, so that he can watch it
+                                if line.startswith(b"data: {") and (choices := json.loads(line[6:]).get("choices")):
+                                    piece = choices[0].get("delta", {}).get("content") or ""
+                                    said += piece
+                                    await pen.piece(piece)
+                        if said:
+                            return said
+                        if not brain.gone(payload["model"], resp.status):
+                            break
+            except (aiohttp.ClientError, TimeoutError, KeyError, ValueError, TypeError):
+                break  # the brain on this laptop does it then
     model = await brain.fitting(brain.MODEL)
     payload = {"model": model, "messages": messages, "stream": True, "think": False, "keep_alive": hardware.keep(), "options": brain.how(brain.MODEL) | {"num_predict": 3600, "num_ctx": 8192, "temperature": 0.2}}
     try:

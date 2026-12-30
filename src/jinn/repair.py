@@ -382,7 +382,7 @@ async def _think(prompt: str, words: int, think: bool = True, free: float = 0.2)
                 async with await (gemini.ask(http, payload) if model == "gemini" else http.post(f"{brain.NVIDIA}/chat/completions", json=payload, headers={"Authorization": f"Bearer {key}"})) as reply:
                     if reply.status != 200:
                         trouble = f"error {reply.status}"
-                        await asyncio.sleep(4)
+                        await asyncio.sleep(0 if brain.gone(model, reply.status) else 4)
                         continue
                     async for line in reply.content:
                         if line.startswith(b"data: {"):

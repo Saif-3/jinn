@@ -79,11 +79,14 @@ async def ask_teacher(prompt: str, words: int = 1500, system: str = "", think: b
     }  # fmt: skip
     for wait in (3, 12, 30, 0):
         if quick:
-            payload["model"] = brain.ONLINE_MODEL if wait == 3 else brain.ONLINE_RESERVE
+            payload["model"] = brain.large() if wait == 3 else brain.ONLINE_RESERVE
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=180)) as http:
             async with http.post(f"{brain.NVIDIA}/chat/completions", json=payload, headers={"Authorization": f"Bearer {key}"}) as reply:
                 if reply.status == 200:
                     return (await reply.json())["choices"][0]["message"]["content"] or ""
+        if brain.gone(payload["model"], reply.status) and payload["model"] != brain.large():
+            payload["model"] = brain.large()
+            continue
         if reply.status not in (429, 500, 502, 503) or not wait:
             break
         await asyncio.sleep(wait)

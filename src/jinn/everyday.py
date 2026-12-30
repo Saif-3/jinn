@@ -48,6 +48,9 @@ _FOLDERS = {"Downloads": r"downloads?|ডাউনলোডস?", "Documents": r
 _IN = {folder: _R(rf"(?:what(?: is|'s| do i have) (?:in|inside)|list|show me what is in) (?:my |the )?(?:{name})(?: folder)?|(?:আমার )?(?:{name})(?:ে|এ|-এ)?(?: ?ফোল্ডারে?)? ?(?:কী কী|কি কি|কী|কি) (?:আছে|রাখা আছে)") for folder, name in _FOLDERS.items()}
 
 
+_RAIN = _R(r"(?:will it|is it going to|does it look like it will) rain(?: (?P<d1>today|tomorrow|tonight))?(?: (?:in|at) (?P<t1>[a-z][a-z ]{2,24}?))?(?: (?P<d2>today|tomorrow|tonight))?|(?:(?P<d3>আজকে?|কালকে?|আগামীকাল) )?(?:কি )?(?:(?P<t2>[\u0980-\u09ff]{2,20}?)(?:তে|য়|ে) )?(?P<d4>আজকে?|কালকে?|আগামীকাল)? ?(?:কি )?বৃষ্টি (?:হবে|নামবে|আসবে)(?: কি(?: ?না)?)?")
+
+
 def _named(name: str) -> str:
     return _NAMES.get(_nfc(name.strip()), name.strip())
 
@@ -77,6 +80,9 @@ def match(text: str) -> Wish | None:
         return "install_program", {"what": _named(name)}, ("", "")
     if m := _SIDE.fullmatch(said):
         return "arrange_windows", {"windows": f"{_named(m['a'])}; {_named(m['b'])}", "places": "left; right", "layout": "columns"}, ("", "")
+    if m := _RAIN.fullmatch(said):
+        when = " ".join(m[g] or "" for g in ("d1", "d2", "d3", "d4"))
+        return "weather", {k: v for k, v in (("town", (m["t1"] or m["t2"] or "").strip()), ("day", "tomorrow" if re.search(_nfc(r"(?i)tomorrow|কাল|kal"), when) else "today")) if v}, ("", "")
     for folder, rule in _IN.items():
         if rule.fullmatch(said):
             return "list_folder", {"folder": folder}, ("", "")

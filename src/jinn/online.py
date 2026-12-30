@@ -59,6 +59,7 @@ async def check(key: str = "") -> str:
                     if resp.status in (401, 403):
                         state = "refused"
                         break
+                    brain.gone(model, resp.status)
                     state = "full"
     except (aiohttp.ClientError, asyncio.TimeoutError):
         state = "full" if state == "full" else "offline"

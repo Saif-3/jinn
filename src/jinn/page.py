@@ -477,10 +477,15 @@ async def _fill_online(messages: list[dict[str, str]], key: str) -> dict[str, An
         "response_format": {"type": "json_schema", "json_schema": {"name": "page", "schema": FORM}},
     }  # fmt: skip
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60, sock_connect=6)) as http:
-        async with http.post(f"{brain.NVIDIA}/chat/completions", json=payload, headers={"Authorization": f"Bearer {key}"}) as resp:
-            if resp.status != 200:
-                raise ValueError(resp.status)
-            text = (await resp.json())["choices"][0]["message"]["content"]
+        for _ in range(2):  # once more with the other one, when the large one is not there
+            async with http.post(f"{brain.NVIDIA}/chat/completions", json=payload | {"model": brain.large()}, headers={"Authorization": f"Bearer {key}"}) as resp:
+                if resp.status == 200:
+                    text = (await resp.json())["choices"][0]["message"]["content"]
+                    break
+                if not brain.gone(brain.large(), resp.status):
+                    raise ValueError(resp.status)
+        else:
+            raise ValueError("no online brain")
     plan = json.loads(text[text.index("{") : text.rindex("}") + 1])
     # A server that ignores the form is caught here, not in the middle of drawing the page.
     allowed = {"colour": COLOURS, "mode": ("dark", "light"), "scene": SCENES, "feeling": FEELINGS, "drawing": DRAWINGS}
