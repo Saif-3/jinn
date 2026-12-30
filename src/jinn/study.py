@@ -217,6 +217,25 @@ def report(days: int = 14) -> dict[str, Any]:
     return {"days": [{"day": name, **one} for name, one in kept], "notes": len(NOTES.notes), "dropped": _record().get("dropped", 0), "now": _busy[0], "waits": waits()}
 
 
+def told(bengali: bool) -> str:
+    """“Do you learn at all?”: answered with what was counted, by the program itself."""
+    from . import rehearse
+    from .deeds import DEEDS
+
+    start = time.mktime((*time.localtime()[:3], 0, 0, 0, 0, 0, -1))
+    notes, his, ideas = today()["notes"], rehearse.shown(), sum((r.get("idea") or {}).get("time", 0) >= start for r in DEEDS.rows(45))
+    exams, now = his["exams"], _busy[0]
+    if bengali:
+        out = f"হ্যাঁ, শিখছি। আজ {notes}টা যাচাই করা নোট নিয়েছি, আপনার কথা বলার {his['today']}টা নতুন ধরন শিখেছি, আর {ideas}টা ভুলের জন্য অন্য ব্রেইনদের সাথে মিলে নতুন উপায় ভেবেছি।"
+        if exams:
+            out += f" নিজের পরীক্ষায় আপনার {exams[-1]['of']}টা কথার মধ্যে {exams[-1]['right']}টা বড় ব্রেইন ছাড়াই ঠিক বুঝেছি" + (f", প্রথমবার ছিল {exams[0]['of']}টার মধ্যে {exams[0]['right']}টা।" if len(exams) > 1 else "।")
+        return (out + (f" এই মুহূর্তে করছি: {now}।" if now else " এখন কথা বলছেন, তাই থেমে আছি; একটু পরেই আবার শুরু করব।")).translate(str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯"))
+    out = f"Yes. Today: {notes} checked notes, {his['today']} new ways in which you say things, and new ways for {ideas} mistakes, thought over with the other brains."
+    if exams:
+        out += f" In my own exam I understood {exams[-1]['right']} of {exams[-1]['of']} of your wishes without a large brain" + (f"; the first time it was {exams[0]['right']} of {exams[0]['of']}." if len(exams) > 1 else ".")
+    return out + (f" At this moment: {now}." if now else " Just now I listen to you, so it waits; it goes on in a moment.")
+
+
 def waits() -> str:
     """Why it is not studying at this moment, in plain words."""
     from . import brain, online
@@ -565,15 +584,17 @@ async def _for_him(record: dict) -> str:
         _busy[0] = "an exam with your own wishes"
         if told := await rehearse.exam():
             return f"exam with his wishes: {told['right']} of {told['of']} understood without a large brain"
+    both = []  # each waits a minute or two for the large brains, so they go beside each other
     if await asyncio.to_thread(insight.waiting):
-        _busy[0] = "what went wrong for you"
-        return f"thought over a mistake: {await insight.think()}"
+        both.append(("thought over a mistake", insight.think()))
     if SETTINGS["share"]:
-        _busy[0] = "your own wishes, said in other ways"
-        said = await rehearse.step()
-        if said not in ("nothing to rehearse", "no brain online"):
-            return f"his wishes: {said}"
-    return ""
+        both.append(("his wishes", rehearse.step()))
+    _busy[0] = "what went wrong for you, and your own wishes said in other ways"
+    done = await asyncio.gather(*(work for _, work in both), return_exceptions=True)
+    told = [f"{what}: {said}" for (what, _), said in zip(both, done, strict=True) if isinstance(said, str) and said not in ("nothing to rehearse", "no brain online")]
+    if not told and (wrong := next((d for d in done if isinstance(d, BaseException)), None)):
+        raise wrong
+    return " | ".join(told)
 
 
 async def lesson(record: dict) -> str:

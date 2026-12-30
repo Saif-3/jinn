@@ -85,7 +85,7 @@ def quick(text: str) -> tuple[str, dict[str, str]] | None:
     return None
 
 
-_SAME = [{"arrange_windows", "windows_inside", "window_control"}, {"open_website", "search_in_browser", "visit", "web_search"}, {"run_in_terminal", "run_command"}, {"where_windows", "is_open", "what_is_on_screen"}, {"open_app", "open_folder"}]
+_SAME = [{"arrange_windows", "windows_inside", "window_control"}, {"open_website", "search_in_browser", "visit", "web_search"}, {"run_in_terminal", "run_command"}, {"where_windows", "is_open", "what_is_on_screen"}, {"open_app", "open_folder", "arrange_windows"}, {"agenda", "set_reminder"}, {"browser_go", "browser_tab", "click_on_screen"}, {"close_front", "window_control", "click_on_screen"}]
 
 
 def like(a: str, b: str) -> bool:
@@ -148,7 +148,7 @@ async def step(deeds: Any = None) -> str:
     kept, known, clash = [], 0, []
     before = REFLEX.last
     for i, (text, meant) in enumerate(mixed, 1):
-        if not meant or not (one := by.get(i)) or one.get("tool") != row["tool"] or not _values(row["with"], one.get("with")):
+        if not meant or not (one := by.get(i)) or not like(str(one.get("tool") or ""), row["tool"]) or not _values(row["with"], one.get("with")):
             continue
         now = quick(text)
         if now and like(now[0], row["tool"]):

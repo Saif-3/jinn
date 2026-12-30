@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -116,10 +117,25 @@ def _ollama() -> subprocess.Popen | None:
     return child
 
 
+# Plasma keeps a drawing in its memory under the name of the icon: a new drawing under the old name was not seen in the taskbar
+# until the next login (30 Dec 2026). So a new drawing gets a new name.
+ICON_NAME = "jinn-orb"
+
+
+def _entry(share: Path) -> bool:
+    """The desktop entry says the new name. True when it was changed."""
+    file = share / "applications/jinn.desktop"
+    old = file.read_text("utf-8")
+    new = re.sub(r"(?m)^Icon=.*$", f"Icon={ICON_NAME}", old)
+    if new != old:
+        file.write_text(new, "utf-8")
+    return new != old
+
+
 def _lay_icons(share: Path) -> bool:
     """The icon in the desktop's own folder, with a simpler drawing of its own for the smallest sizes. True when something was new."""
     base, new = share / "icons/hicolor", False
-    for source, place_ in ((ICON, "scalable/apps/jinn.svg"), *((ICON.parent / f"icon/jinn-{n}.png", f"{n}x{n}/apps/jinn.png") for n in (16, 22, 24))):
+    for source, place_ in [(source, f"{where}/apps/{name}{source.suffix}") for name in (ICON_NAME, "jinn") for source, where in ((ICON, "scalable"), *((ICON.parent / f"icon/jinn-{n}.png", f"{n}x{n}") for n in (16, 22, 24)))]:
         target = base / place_
         if source.is_file() and (not target.is_file() or target.read_bytes() != source.read_bytes()):
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -148,7 +164,7 @@ def install() -> int:
     _lay_icons(share)
     (apps / "jinn.desktop").write_text(
         "[Desktop Entry]\nType=Application\nName=Jinn\nComment=Personal AI assistant\n"
-        f'Exec="{SOURCE.parent / "scripts/jinn.sh"}"\nIcon=jinn\nCategories=Utility;\nStartupWMClass=jinn\n',
+        f'Exec="{SOURCE.parent / "scripts/jinn.sh"}"\nIcon={ICON_NAME}\nCategories=Utility;\nStartupWMClass=jinn\n',
         "utf-8",
     )
     if refresh := place.program("kbuildsycoca6", "update-desktop-database"):  # else KDE goes on starting what the entry said before (28 Dec 2026)
@@ -177,7 +193,7 @@ def main() -> int:
     share = Path.home() / ".local/share"
     if not place.WINDOWS and (share / "applications/jinn.desktop").is_file():
         try:
-            if _lay_icons(share) and (refresh := place.program("kbuildsycoca6")):  # a new version brought a new icon
+            if _lay_icons(share) | _entry(share) and (refresh := place.program("kbuildsycoca6")):  # a new version brought a new icon
                 os.utime(share / "icons/hicolor")
                 subprocess.run([refresh], capture_output=True, timeout=20)
         except (OSError, subprocess.SubprocessError):

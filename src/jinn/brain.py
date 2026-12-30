@@ -318,6 +318,13 @@ def _fact_in(text: str) -> str:
 
 # “ওটা মুছে দাও”, and nothing is there that “ওটা” could mean: the brain once pressed the delete key for it (30 Dec 2026).
 _THAT = r"(?:ওটা|এটা|সেটা|ওইটা|এইটা|ঐটা|ota|eta|oita|eita|it|that|this|that one|this one|them|these|those|ওগুলো|এগুলো|সেগুলো)"
+_STUDIES = re.compile(
+    _nfc(
+        r"(?i)\b(?:are you|is (?:jinn|the brain|it)|do you) (?:still |really )?(?:learn(?:ing)?|studying)\b(?! (?:to|how|that))|\b(?:background|by yourself|by itself).{0,20}\blearn|\blearn\w*.{0,20}\b(?:background|by yourself|by itself)\b"
+        r"|(?:ব্যাকগ্রাউন্ডে|নিজে নিজে|অন্য(?:ান্য)? ব্রেইন\S*|একা একা).{0,40}(?:শিখ|লার্ন)|(?:শিখছ|শিখতেছ|লার্নিং কর)\S*(?: না| তো| কি| নাকি)*\s*[?।]?$|\b(?:background|nije ?ki|nije nije).{0,30}(?:learn|shikh|sikh)",
+    )
+)
+_MAKES = re.compile(_nfc(r"(?i)\b(?:write|make|build|code|website|page|video|song|report)\b|বানাও|লেখো|রিপোর্ট"))
 _HEARS = re.compile(_nfc(r"(?i)(?:(?:hello|hi+|hey|ok|jinn|check(?: if| whether)?|হ্যালো|জিন|এই|আচ্ছা)[, ]+)*(?:(?:can|do|are) you (?:hear(?:ing)?|listening(?: to)?)(?: me| to me| my voice)?(?: now| clearly)?|(?:the )?(?:mic(?:rophone)?|audio) (?:works?|is working)|(?:mic(?:rophone)?|voice) (?:test|check)(?:ing)?|(?:তুমি |আমার কথা |আমাকে |কি |কী |এখন )*শুনতে (?:পাচ্ছ|পাও|পাচ্ছেন|পারছ|পাইতেছ)\S*(?: কি| আমাকে| আমার কথা)*|(?:tumi |amar kotha |amake |ki )*shunte (?:paccho|pao|parcho|paitecho)(?: ki)?)[?.!।\s]*"))
 _NAMELESS = re.compile(_nfc(rf"(?i)^\W*(?:(?:please|jinn|ok|okay|now|জিন|এখন|আচ্ছা|তাহলে|তো)[, ]+)*(?:{_THAT}(?:কে|ke)? ?(?P<bn>মুছে|মুছ|ডিলিট|ডিলেট|পাঠিয়ে|পাঠাও|সেন্ড|delete|muche|send|pathao|pathiye)(?: ?(?:দাও|দেন|করো|ফেলো|কর|dao|koro|felo))*|(?P<en>delete|remove|trash|send|erase) {_THAT})\W*$"))
 _PAST = re.compile(_nfc(r"(?i)\b(did|done|have you|has|earlier|before|previous(?:ly)?|last|repeat|again|what (?:were|was)|you (?:still )?remember)\b|করেছ|করলা|করলে|কী কর|কি কর|আগে|আবার বল|বলছ|বলেছ"))
@@ -720,6 +727,10 @@ class Brain:
             quick = None  # the end of his sentence is missing: nothing is started with the beginning
         if quick is None and _HEARS.fullmatch(_nfc(text).strip()):
             return await self._finish(session, text, "হ্যাঁ, শুনতে পাচ্ছি। আপনার এই কথাটাই তো আমার কাছে পৌঁছেছে।" if language == "bn" else "Yes, I hear you: these words have just reached me.", "local", "instant", [], [], offline, emit, started, extra)
+        if quick is None and len(text) < 160 and not _MAKES.search(text) and _STUDIES.search(_nfc(text)):
+            from . import study
+
+            return await self._finish(session, text, await asyncio.to_thread(study.told, language == "bn"), "local", "instant", [], [], offline, emit, started, extra)
         if quick is None and (nameless := _NAMELESS.match(_nfc(text))) and not self._something_meant(session):
             sends = bool(re.search(_nfc(r"(?i)send|পাঠ|সেন্ড|path"), nameless["bn"] or nameless["en"]))
             reply = (("কী পাঠাব, আর কাকে?" if sends else "কোনটা মুছব? নামটা বলুন।") if language == "bn" else "What shall I send, and to whom?" if sends else "Which one shall I delete? Tell me its name.")
