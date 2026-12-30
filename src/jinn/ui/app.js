@@ -65,6 +65,7 @@
     bad: "M16.5 13V4.500h3V13h-3ZM16.5 13l-4 7c-1.5 0-2.3-1-2-2.500l.5-3H6c-1.3 0-2.2-1.2-1.8-2.500l1.7-6c.3-.9 1-1.5 2-1.500h8.6",
     copy: "M9 9h10v11H9ZM15 9V4H5v11h4",
     talk: "M4.5 5.500h15v10.500h-8l-4 3.500V16h-3Z",
+    code: "m8.500 7-5 5 5 5M15.500 7l5 5-5 5M13.500 4.500l-3 15",
     terminal: "m5 8 4 4-4 4M12 16.500h7",
     small: "M4 5.500h16v13H4ZM11.5 11.500h6v4.500h-6Z",
     hand: "M8 12.500V6.200a1.4 1.4 0 0 1 2.8 0v4.6-6.400a1.4 1.4 0 0 1 2.8 0v6.4-5a1.4 1.4 0 0 1 2.8 0v6-2.600a1.4 1.4 0 0 1 2.8 0V15a6 6 0 0 1-6 6h-1.200a6 6 0 0 1-4.7-2.300l-3.6-4.600a1.5 1.5 0 0 1 2.3-1.900Z",
@@ -118,7 +119,7 @@
   // A tip says what a button does, and after a line what it is now or which key does the same.
   const round = (name, title, onclick, more = "bare") => h(`button.rnd.${more}`, { "data-tip": title, "aria-label": title.replace("|", ". "), onclick }, icon(name));
   /** The keys beside every "Close": the whole room for it, and down into the dock. */
-  const TILES = ["web", "folder", "file", "pictures", "code", "lu", "tree", "report", "terminal"];
+  const TILES = ["web", "folder", "file", "pictures", "code", "scribe", "lu", "tree", "report", "terminal"];
   function minus(kind, more) {
     const keys = document.createDocumentFragment();
     if (TILES.includes(kind)) keys.append(panes.key(round("whole", "Whole room|And back again. Rest on it to choose another place", () => panes.act(panes.whole === kind ? "small" : "large", kind), more), kind));
@@ -608,6 +609,7 @@
         const line = rows[event.id];
         if (line) line.children[1].textContent = `${event.title}…`;
         if (event.visit) visit(event.visit);
+        if (event.code) rooms.scribe.see(event.code, event.title);
       },
       /** It was done, but the server does not see it on this screen. */
       unseen(event) {
@@ -1244,7 +1246,7 @@
   const inside = (() => {
     const kept = [], ids = {};
     let count = 0;
-    const HOLDS = { web: "web", folder: "shelf", file: "lens", pictures: "gallery", code: "coder", lu: "lu", tree: "tree", report: "paper", terminal: "terminal", lesson: "coach" }; // the element of each kind
+    const HOLDS = { web: "web", folder: "shelf", file: "lens", pictures: "gallery", code: "coder", scribe: "scribe", lu: "lu", tree: "tree", report: "paper", terminal: "terminal", lesson: "coach" }; // the element of each kind
     const dock = window.jinn.makeDock({ h, icon, still: matchMedia("(prefers-reduced-motion: reduce)").matches, press: (one) => pressSign(one), close: (one) => closeSign(one) });
     const FOLDER = "folder|downloads?|documents?|pictures?|photos?|music|videos?|desktop|files?|ফোল্ডার|ডাউনলোড|ডকুমেন্ট|পিকচার|ছবি|মিউজিক|ভিডিও";
     /** Everything that is open here, the uppermost first: its name, the words for it, how it closes and how it comes back. */
@@ -1254,6 +1256,7 @@
         card && { kind: "file", name: card.title || card.name, place: card.folder ? `${card.folder}/${card.name}` : card.name, words: `file|picture|photo|image|document|card|page|video|ফাইল|ছবি|কার্ড${/^html?$/.test(card.kind) ? "|web ?(?:page|site)|site|blog|portfolio|ওয়েব ?(?:সাইট|পেজ)|পেজ" : ""}`, close: () => lens.close(), gone: () => (lens.close(), !shelf.on && board.alone && setTimeout(() => lens.card || board.clear(), 260)), back: () => lens.open(card, shelf.on ? shelf.files() : null) }, // closed by a word: the card that it lay on goes too
         rooms.gallery.on && { kind: "pictures", name: "Pictures", words: "pictures?|photos?|images?|screen ?shots?|gallery|folder|ছবি|স্ক্রিনশট|গ্যালারি", back: rooms.gallery.keep(), close: () => rooms.gallery.close() },
         rooms.coder.on && { kind: "code", name: "Edith", words: "code|edith|এডিথ|ইডিথ|coding(?: agent)?|agent|কোড(?:িং)?|এজেন্ট", back: rooms.coder.keep(), close: () => rooms.coder.close() },
+        rooms.scribe.on && { kind: "scribe", name: rooms.scribe.name, words: "code (?:writing |window)|live code|কোডের জানালা|কোড লেখা", back: rooms.scribe.keep(), close: () => rooms.scribe.close() },
         rooms.lu.on && { kind: "lu", name: "LU", words: "lu|el ?you|এলইউ|এল ইউ|লু|local agent", back: rooms.lu.keep(), close: () => rooms.lu.close() },
         rooms.tree.on && { kind: "tree", name: rooms.tree.name, words: "tree|branches|mind ?map|ট্রি|গাছ|ডালপালা", back: rooms.tree.keep(), close: () => rooms.tree.close() },
         rooms.web.on && { kind: "web", name: rooms.web.now.title || "Web", url: rooms.web.now.url, words: "web(?: ?(?:page|site))?|browser|internet|page|site|youtube|ওয়েব|ব্রাউজার|ইন্টারনেট|পেজ", close: () => rooms.web.close(), back: () => rooms.web.open() },
@@ -1272,7 +1275,7 @@
       const list = small() ? [] : open().filter((one) => one.kind !== "talk" && one.kind !== "settings" && !$(HOLDS[one.kind])?.classList.contains("tucking")), front = panes.front;
       for (const kind of Object.keys(ids)) if (!list.some((one) => one.kind === kind)) delete ids[kind];
       for (const one of list) ids[one.kind] ||= `${one.kind}${++count}`;
-      const all = [...list.map((one) => ({ id: ids[one.kind], kind: one.kind, name: one.name, state: one.kind === front || (!panes.list.length && one.kind === stage.now) ? "front" : "open" })), ...(small() ? [] : kept.map((k) => ({ id: k.id, kind: k.kind, name: k.name, state: "down" })))];
+      const all = [...list.map((one) => ({ id: ids[one.kind], kind: one.kind, name: one.name, state: one.kind === front || (!panes.list.length && one.kind === stage.now) ? "front" : "open" })), ...(small() ? [] : kept.map((k) => ({ id: k.id, kind: k.kind, name: k.kind === "scribe" ? rooms.scribe.name : k.name, state: "down" })))].map((one) => (one.kind === "scribe" ? { ...one, work: rooms.scribe.state } : one));
       order = [...order.filter((id) => all.some((one) => one.id === id)), ...all.map((one) => one.id).filter((id) => !order.includes(id))];
       dock.see(order.map((id) => all.find((one) => one.id === id)));
     }
@@ -1293,6 +1296,8 @@
     const closed = [], gone_ = (one) => one?.back && one.kind !== "settings" && (closed.push({ name: one.name, back: one.back, at: performance.now() }), closed.length > 8 && closed.shift());
     const reopen = () => { const one = closed.pop(); if (one) one.back(), setTimeout(show, 60); return one; };
     addEventListener("keydown", (event) => { if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "t" && !small()) { event.preventDefault(); if (!reopen()) note("Nothing was closed that could come back."); } });
+    /** Something new of this kind begins: the old one that waits in the dock is not kept beside it. */
+    const fresh = (kind) => { for (let i = kept.length - 1; i >= 0; i--) if (kept[i].kind === kind) kept.splice(i, 1); };
     const drop = (one) => { const i = kept.findIndex((k) => k === one || (k.kind === one.kind && k.name === one.name)); if (i >= 0) kept.splice(i, 1); };
     const CORNER = /(?:from|at|on|in)(?: the| my)? (?:(?:bottom|left|lower|down|corner|side|screen)[ -]?)+$|^নিচ(?:ের|ে)? ?(?:বাম|বাঁ)?(?: পাশের| দিকের)? /;
     function down(one) {
@@ -1443,7 +1448,7 @@
     const PLACES_ = /\b(?:terminal|console|web|browser|manual|report|space|mind|bench|settings?|tray|calendar|conversation|edith|lu|trees?|desktop|taskbar)\b|টার্মিনাল|ব্রাউজার|ওয়েব|ম্যানুয়াল|রিপোর্ট|স্পেস|মাইন্ড|বেঞ্চ|সেটিংস|ট্রে|ক্যালেন্ডার|এডিথ|ইডিথ/;
     /** Whether a sentence speaks of a window and not of the files in the folder: “make the terminal large” opened the first file (30 Dec 2026). */
     const means = (said) => /window|উইন্ডো|জানালা/.test(said) || (/^(?:সব|sob|shob|all|every)/.test(said) && ELSEWHERE.test(said) && /সরাও|সরি|বন্ধ|সাজা|sor|shor|bond|close|hide|saj|shaj/.test(said)) || PLACES_.test(said) || [...open(), ...kept].some((o) => !["file", "folder", "pictures"].includes(o.kind) && new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা| ta|\\s|$)`.normalize("NFC")).test(said));
-    return { bar: dock.bar, means, show, arrange, allDown, hear: obey, open, kinds, put, keys, flick, report: all, shut, push };
+    return { bar: dock.bar, means, show, fresh, arrange, allDown, hear: obey, open, kinds, put, keys, flick, report: all, shut, push };
   })();
   function ownWords(text, reply, current) {
     const said = text.normalize("NFC");
@@ -3361,7 +3366,7 @@
   const PAPERS = ["report", "manual"], SHEETS = { settings: "main", models: "models", voice: "voice", words: "words" };
   function goHome(all = false) {
     if (!all) inside.allDown(); // nothing of his is lost on the way home: it waits in the dock
-    rooms.gallery.close(), rooms.tree.close(), rooms.coder.close(), rooms.lu.close(), rooms.web.close(), rooms.sculpt.close(), coach.close();
+    rooms.gallery.close(), rooms.tree.close(), rooms.coder.close(), rooms.lu.close(), rooms.scribe.close(), rooms.web.close(), rooms.sculpt.close(), coach.close();
     if (stage.now) look(stage.now);
     board.clear(), (paper.hidden = true);
     if (sheetKind === "settings") closeSheet();
@@ -4334,6 +4339,7 @@
       else if (rooms.gallery.on) rooms.gallery.close();
       else if (rooms.coder.on) rooms.coder.close();
       else if (rooms.lu.on) rooms.lu.close();
+      else if (rooms.scribe.on) rooms.scribe.close();
       else if (rooms.tree.on) rooms.tree.close();
       else if (rooms.web.on) rooms.web.close();
       else if (board.any) board.clear();
@@ -4495,6 +4501,7 @@
     addEventListener("contextmenu", (event) => { const at = event.target.closest?.(FIELD); if (at) event.preventDefault(), at.focus(), tellWindow("edit"); });
   }
   const tools = {
+    show: () => inside.show(), arrives: (kind) => inside.fresh(kind), // for a window that opens itself anew
     h, round, pill, icon, note, post, events, session, small, inWindow, tellWindow, setShape, sound, openSheet, closeSheet, useHands, visit, sign: signPicture,
     act: (card, what) => post("/api/file", { session, n: card.n, do: what }).then((r) => r.ok || note("That did not work.", true)).catch(() => {}),
     minus,

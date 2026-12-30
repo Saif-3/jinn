@@ -1126,6 +1126,37 @@ body[data-shape="full"][data-shape] #caption { left: var(--middle, 50%); max-wid
 @keyframes goal-done { from { transform: scale(0.2); } }
 @media (prefers-reduced-motion: reduce) { #goal, #goal li.fresh::before { transition: none; animation: none; } }
 
+/* The small window in which code is written (scribe.js). The numbers of the lines carry the meaning: they light up where Python has been. */
+#scribe { position: fixed; display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 12px; --ran: #58d6a3; } #scribe[hidden] { display: none; }
+#scribe header { display: flex; align-items: flex-start; gap: 10px; flex: none; } #scribe header .who { flex: 1; display: grid; gap: 1px; min-width: 0; } #scribe header .tools { display: flex; gap: 6px; }
+#scribe header b { overflow: hidden; font-size: 16px; font-weight: 620; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; } #scribe header small { overflow: hidden; color: #a9c7e8; font-size: 13.5px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+#scribe .rail { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; flex: none; margin: 0; padding: 0; list-style: none; }
+#scribe .rail li { display: grid; gap: 5px; color: #8fabcd; font-size: 12.5px; line-height: 1.3; } #scribe .rail i { position: relative; height: 3px; overflow: hidden; border-radius: 3px; background: #ffffff17; }
+#scribe .rail i::after { content: ""; position: absolute; inset: 0; border-radius: 3px; background: #7cd8ff; transform: scaleX(0); transform-origin: left; transition: transform 0.35s var(--ease), background 0.2s; }
+#scribe .rail .past { color: #c9dcf4; } #scribe .rail .past i::after { background: var(--ran); transform: none; } #scribe .rail .now { color: #fff; } #scribe .rail .now i::after { animation: scribe-run 1.5s ease-in-out infinite; } #scribe .rail .bad { color: #ffb3bf; } #scribe .rail .bad i::after { background: #ff8f9f; transform: scaleX(0.55); }
+@keyframes scribe-run { 0% { transform: translateX(-100%); } 60%, 100% { transform: translateX(100%); } }
+#scribe .sheet { position: relative; flex: 1; min-height: 0; overflow: auto; border-radius: 12px; background: #050f22; overscroll-behavior: contain; } #scribe .sheet:focus-visible { outline: 2px solid #7cd8ff; outline-offset: -2px; }
+#scribe .sheet ol { min-width: max-content; margin: 0; padding: 10px 16px 14px 0; list-style: none; counter-reset: line; }
+#scribe .sheet li { position: relative; display: block; min-height: 1.6em; padding: 0 0 0 52px; counter-increment: line; color: #dce9fb; font: 13px/1.6 var(--mono); }
+#scribe .sheet li::before { content: counter(line); position: absolute; left: 0; width: 34px; color: #64809f; font-variant-numeric: tabular-nums; text-align: right; transition: color 0.25s; }
+#scribe .sheet li::after { content: ""; position: absolute; left: 41px; top: 0; bottom: 0; width: 2px; background: #ffffff12; transition: background 0.25s; }
+#scribe .sheet code { font: inherit; white-space: pre; } #scribe .c { color: #7f97b5; font-style: italic; } #scribe .s { color: #ffd9a0; } #scribe .k { color: #8fc7ff; } #scribe .n { color: #ffb48a; } #scribe .f { color: #8df0c4; }
+#scribe .sheet li.ran::before { color: var(--ran); } #scribe .sheet li.ran::after { background: var(--ran); }
+#scribe .pen code::after { content: ""; display: inline-block; width: 8px; height: 1.15em; margin-left: 2px; border-radius: 2px; background: #7cd8ff; box-shadow: 0 0 14px 2px #7cd8ff8c; vertical-align: text-bottom; animation: scribe-pen 1s ease-in-out infinite; } @keyframes scribe-pen { 50% { opacity: 0.45; } }
+#scribe .sheet .bad { background: #ff8f9f24; } #scribe .sheet li.bad::before { color: #ffb3bf; font-weight: 700; } #scribe .sheet li.bad::after { background: #ff8f9f; } #scribe .bad code { text-decoration: underline wavy #ff8f9f; text-decoration-skip-ink: none; text-underline-offset: 4px; }
+#scribe footer { flex: none; } #scribe footer[hidden] { display: none; }
+#scribe .why, #scribe .good { position: relative; display: grid; gap: 3px; max-height: 132px; padding: 10px 13px 11px 16px; overflow: auto; border-radius: 12px; font-size: 14px; line-height: 1.45; animation: scribe-rise 0.32s var(--ease); } @keyframes scribe-rise { from { opacity: 0; transform: translateY(10px); } }
+#scribe .why { background: #3a1222; box-shadow: inset 3px 0 0 #ff8f9f; color: #ffe3e8; } #scribe .why span { color: #ffc3cd; font: 12.5px/1.5 var(--mono); overflow-wrap: anywhere; } #scribe :is(.why, .good) b { font-size: 14.5px; font-weight: 620; } #scribe .why small { color: #f0b9c4; font-size: 13px; }
+#scribe .good { padding-left: 50px; background: #0b2b2c; color: #e4fff4; } #scribe .good pre { margin: 0; color: #bff3dc; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; } #scribe .good small { color: #9fd9c3; font-size: 13px; }
+#scribe .good i { position: absolute; left: 14px; top: 12px; width: 24px; height: 24px; border-radius: 50%; background: conic-gradient(var(--ran) var(--turn, 360deg), #ffffff1f 0); mask: radial-gradient(circle, #0000 8.5px, #000 9px); } #scribe .good::before { content: ""; position: absolute; left: 21px; top: 19px; width: 9px; height: 5px; border: solid var(--ran); border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg); }
+@property --turn { syntax: "<angle>"; inherits: false; initial-value: 360deg; }
+#scribe.sealed .good i { animation: scribe-turn 0.7s cubic-bezier(0.4, 0, 0.2, 1); } #scribe.sealed .good::before { animation: scribe-tick 0.3s 0.6s both var(--ease); } @keyframes scribe-turn { from { --turn: 0deg; } } @keyframes scribe-tick { from { opacity: 0; transform: rotate(-45deg) scale(0.2); } }
+#scribe.sealed .sheet li.ran::before { animation: scribe-glow 1.2s ease-out; } @keyframes scribe-glow { from { color: #fff; text-shadow: 0 0 12px var(--ran); } }
+#scribe.pane[data-tall="s"] .rail span { display: none; } #scribe.pane[data-tall="s"] :is(.why, .good) { max-height: 84px; }
+#dock .slot:is([data-work="thinking"], [data-work="writing"], [data-work="checking"], [data-work="running"], [data-work="looking"], [data-work="wrong"]) .app i { animation: dock-works 1.6s ease-in-out infinite; } @keyframes dock-works { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--hue) 34%, transparent); } }
+#dock .slot[data-work="failed"] { --hue: #ff8f9f; }
+@media (prefers-reduced-motion: reduce) { #scribe *, #scribe *::before, #scribe *::after, #dock .app i { animation: none !important; transition: none !important; } #scribe .rail .now i::after { transform: scaleX(0.5); } }
+
 /* The room of LU (lu.js) */
 #lu { position: fixed; display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; } #lu[hidden] { display: none; }
 #lu header { display: flex; align-items: center; gap: 14px; flex: none; } #lu header .who { flex: 1; display: grid; min-width: 0; } #lu header b { font-size: 19px; font-weight: 640; } #lu header small { color: #a9c7e8; font-size: 14px; }
@@ -1173,7 +1204,7 @@ body[data-shape="full"][data-shape] #caption { left: var(--middle, 50%); max-wid
 #ghost { position: fixed; z-index: 18; border-radius: 16px; background: #7cd8ff1f; box-shadow: inset 0 0 0 2px #7cd8ffb3; pointer-events: none; transition: left 0.16s, top 0.16s, width 0.16s, height 0.16s; }
 #ghost[hidden] { display: none; }
 [data-shape="small"] :is(.pane, #dock, #ghost, .running) { display: none !important; }
-body:has(.pane) :is(#hearth, #learns, #caption) { visibility: hidden; }
+body:has(.pane:not(#scribe)) :is(#hearth, #learns, #caption) { visibility: hidden; }
 /* What a window leaves out when it is small. Its own keys always stay. */
 .pane header > .rnd, .pane header .tools { flex: none; }
 .pane[data-wide="s"] .side { width: 40px; height: 40px; }
@@ -1197,7 +1228,7 @@ body:has(.pane) :is(#hearth, #learns, #caption) { visibility: hidden; }
 #places_ hr { grid-column: 1 / -1; width: 100%; height: 1px; margin: 1px 0; border: 0; background: #a9d2ff26; } #places_ .wide { grid-column: span 2; display: flex; justify-content: center; padding: 9px 4px; font-size: 13px; }
 body.roomy .pane { visibility: hidden; } /* the settings have the room alone; the windows stand where they stood when it closes */
 /* Every window in a small size: what matters stays, the rest goes under it or away. Nothing is cut off. */
-:is(#lu, #coder, #tree, #gallery, #lens, #paper).pane { overflow: hidden; }
+:is(#lu, #coder, #tree, #gallery, #lens, #paper, #scribe).pane { overflow: hidden; }
 :is(#lu, #coder, #tree).pane:not([data-wide="l"]) header { flex-wrap: wrap; row-gap: 8px; } :is(#lu, #coder, #tree).pane header .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(#lu, #coder, #tree).pane[data-wide="s"] header { gap: 8px; } :is(#lu, #coder, #tree).pane[data-wide="s"] header .tools { display: contents; } :is(#lu, #coder, #tree).pane[data-wide="s"] header .foot { flex: 1 1 100%; order: 9; } :is(#lu, #coder, #tree).pane[data-wide="s"] header .foot:empty { display: none; } :is(#lu, #coder, #tree).pane[data-wide="s"] header .who { flex: 1 1 0; }
 #lu.pane:not([data-wide="l"]) .three { grid-template-columns: minmax(170px, 0.7fr) 1.5fr; } #lu.pane:not([data-wide="l"]) .rules { display: none; }

@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   window.jinn = window.jinn || {};
-  const SIGNS = { web: ["globe", "#6fb1ff"], folder: ["folder", "#7cd8ff"], file: ["page", "#ffd9a0"], pictures: ["picture", "#ff9fc4"], code: ["pen", "#8fc7ff"], lu: ["lamp", "#ffd27a"], tree: ["branch", "#a7e79a"], report: ["report", "#58d6a3"], terminal: ["terminal", "#8df0c4"], lesson: ["hand", "#ffbf5e"], settings: ["gear", "#c9d6ee"], space: ["space", "#7cd8ff"], mind: ["mind", "#c3a6ff"], bench: ["bench", "#ffbf5e"], talk: ["talk", "#9fe0ff"] };
+  const SIGNS = { web: ["globe", "#6fb1ff"], folder: ["folder", "#7cd8ff"], file: ["page", "#ffd9a0"], pictures: ["picture", "#ff9fc4"], code: ["pen", "#8fc7ff"], scribe: ["code", "#8df0c4"], lu: ["lamp", "#ffd27a"], tree: ["branch", "#a7e79a"], report: ["report", "#58d6a3"], terminal: ["terminal", "#8df0c4"], lesson: ["hand", "#ffbf5e"], settings: ["gear", "#c9d6ee"], space: ["space", "#7cd8ff"], mind: ["mind", "#c3a6ff"], bench: ["bench", "#ffbf5e"], talk: ["talk", "#9fe0ff"] };
   /** press(one): the sign was pressed. close(one): its little cross. */
   window.jinn.makeDock = ({ h, icon, still, press, close }) => {
     const bar = h("nav", { id: "dock", "aria-label": "Open windows", hidden: "" }), signs = new Map();
@@ -30,6 +30,7 @@
         node.one = one;
         const says = { front: "in front. Press to put it down", open: "open. Press to bring it forward", down: "put down. Press to open it again" }[one.state];
         if (node.dataset.state !== one.state) node.dataset.state = one.state;
+        if ((node.dataset.work || "") !== (one.work || "")) node.dataset.work = one.work || ""; // someone is at work in it, or has finished
         if (node.word.textContent !== short(one.name)) node.word.textContent = short(one.name);
         const label = `${one.name}, ${says}`;
         if (node.key.getAttribute("aria-label") !== label) node.key.setAttribute("aria-label", label), (node.key.dataset.tip = `${one.name}|${says[0].toUpperCase()}${says.slice(1)}`), node.lastChild.setAttribute("aria-label", `Close ${one.name}`), (node.lastChild.dataset.tip = "Close it");

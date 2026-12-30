@@ -7,6 +7,7 @@ the mistake back, up to three times. What worked is kept as an example for the n
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from pathlib import Path
@@ -131,21 +132,41 @@ async def _write(messages: list[dict[str, str]]) -> str:
     from jinn.memory import ONLY_HERE
     from jinn.tools import ToolError
 
+    from jinn import scribe
+
+    pen = scribe.pen()
     if not ONLY_HERE.get() and (key := brain.nvidia_key()):
-        payload = {"model": brain.ONLINE_MODEL, "messages": messages, "temperature": 0.2, "max_tokens": 9000, "chat_template_kwargs": {"enable_thinking": False}}
+        payload = {"model": brain.ONLINE_MODEL, "messages": messages, "temperature": 0.2, "max_tokens": 9000, "chat_template_kwargs": {"enable_thinking": False}, "stream": True}
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120, sock_connect=6)) as http:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=150, sock_connect=6)) as http:
                 async with http.post(f"{brain.NVIDIA}/chat/completions", json=payload, headers={"Authorization": f"Bearer {key}"}) as resp:
-                    if resp.status == 200 and (said := (await resp.json())["choices"][0]["message"]["content"]):
+                    said = ""
+                    if resp.status == 200 and "event-stream" not in resp.headers.get("Content-Type", "event-stream"):
+                        said = (await resp.json())["choices"][0]["message"]["content"] or ""
+                    elif resp.status == 200:
+                        async for line in resp.content:  # letter by letter, so that he can watch it
+                            if line.startswith(b"data: {") and (choices := json.loads(line[6:]).get("choices")):
+                                piece = choices[0].get("delta", {}).get("content") or ""
+                                said += piece
+                                await pen.piece(piece)
+                    if said:
                         return said
         except (aiohttp.ClientError, TimeoutError, KeyError, ValueError, TypeError):
             pass  # the brain on this laptop does it then
     model = await brain.fitting(brain.MODEL)
-    payload = {"model": model, "messages": messages, "stream": False, "think": False, "keep_alive": hardware.keep(), "options": brain.how(brain.MODEL) | {"num_predict": 3600, "num_ctx": 8192, "temperature": 0.2}}
+    payload = {"model": model, "messages": messages, "stream": True, "think": False, "keep_alive": hardware.keep(), "options": brain.how(brain.MODEL) | {"num_predict": 3600, "num_ctx": 8192, "temperature": 0.2}}
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600, sock_connect=5)) as http:
             async with http.post(f"{brain.OLLAMA}/api/chat", json=payload) as resp:
-                return (await resp.json())["message"]["content"]
+                said = ""
+                async for line in resp.content:
+                    if line.strip():
+                        piece = json.loads(line).get("message", {}).get("content") or ""
+                        said += piece
+                        await pen.piece(piece)
+                if not said:
+                    raise ValueError
+                return said
     except (aiohttp.ClientError, TimeoutError, KeyError, ValueError):
         raise ToolError("The brain on this laptop could not finish the program. Try again, or ask for a smaller one") from None
 
@@ -268,6 +289,17 @@ async def change_program(files: Any, change: str) -> Any:
 
 
 async def _until_it_works(files: Any, path: Path, ending: str, messages: list[dict[str, str]], request: str) -> Any:
+    from jinn import scribe
+
+    pen = scribe.begin(path.name, {".py": "python", ".js": "js", ".html": "html", ".sh": "sh"}.get(ending, ending.strip(".")))
+    try:
+        return await _tried(files, path, ending, messages, request, pen)
+    except Exception as exc:
+        await pen.failed(str(exc) or type(exc).__name__)
+        raise
+
+
+async def _tried(files: Any, path: Path, ending: str, messages: list[dict[str, str]], request: str, pen: Any) -> Any:
     from jinn import desk, keep, tools
     from jinn.knowledge import Net
     from jinn.tools import Result
@@ -276,8 +308,11 @@ async def _until_it_works(files: Any, path: Path, ending: str, messages: list[di
     tries, out, problem = 0, "", "?"
     while problem and tries < 3:
         tries += 1
+        await pen.again()
         answer = await _write(messages)
         code = _code(answer)
+        await pen.whole(code)
+        await pen.stage("checking", "Checking it")
         game = messages[0]["content"].count("one call Game({...})") > 0
         wrong = _mistake_in_game(code) if game else ""
         page = _game_page(code) if game else code
@@ -287,13 +322,16 @@ async def _until_it_works(files: Any, path: Path, ending: str, messages: list[di
         if not problem and ending == ".html":
             problem = await _open_quietly(path)
         if not problem and ending in desk._RUNNERS:
+            await pen.stage("running", "Trying it in a closed box")
             exit_code, out = await desk.boxed([*desk._RUNNERS[ending], path.name], path.parent, "")
             out = out.strip()[-1500:]
             problem = out[-900:] or f"exit code {exit_code}" if exit_code else ""
         if problem:
+            await pen.wrong("It was tried", problem)
             messages = [*messages[:2], {"role": "assistant", "content": f"```\n{code[:7000]}```"}, {"role": "user", "content": f"It does not work yet:\n{problem}\nFind the cause and write the whole corrected program again, in one code block."}]
     if not problem and request and ending != ".html":
         await Net("worked").add(request[:400], ending=ending, code=code[:3000])
+    await (pen.failed(problem) if problem else pen.done(out, path.name))
     shown = files.show(path)
     opened = ""
     if ending == ".html":

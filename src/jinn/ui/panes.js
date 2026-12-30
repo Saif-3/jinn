@@ -20,6 +20,7 @@
   const KINDS = {
     web: ["web", 1.35, (a) => mid(a, 1900)], folder: ["shelf", 1.15, (a) => mid(a, 1320)], file: ["lens", 1, (a) => mid(a, file(a), 0.94)], pictures: ["gallery", 1.1, (a) => mid(a, 1500)],
     code: ["coder", 1.2, (a) => mid(a, 1500)], lu: ["lu", 1, (a) => mid(a, 1500)], tree: ["tree", 1.2, (a) => mid(a, 1500)], report: ["paper", 1, (a) => mid(a, 1080)],
+    scribe: ["scribe", 0.72, (a) => { const w = Math.min(a.w, Math.max(400, Math.min(580, a.w * 0.32))), high = Math.min(a.h, Math.max(320, Math.min(520, a.h * 0.62))); return { x: a.x + a.w - w, y: a.y + a.h - high, w, h: high }; }], // small, and out of the middle
     terminal: ["terminal", 0.85, (a) => { const w = Math.min(a.w, Math.max(420, Math.min(760, a.w * 0.42))); return { x: a.x + a.w - w, y: a.y, w, h: a.h }; }],
   };
   const mid = (a, most, tall = 1) => { const w = Math.min(a.w, most), high = a.h * tall; return { x: a.x + (a.w - w) / 2, y: a.y + (a.h - high) / 2, w, h: high }; };

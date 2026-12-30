@@ -25,6 +25,7 @@ KINDS: dict[str, tuple[str, str, str]] = {
     "folder": (r"folders?|files? list|downloads?|documents?|music|desktop folder|ফোল্ডার|ডাউনলোডস?|ডকুমেন্টস?|মিউজিক", "ফোল্ডার", "the folder"),
     "file": (r"files?|document|pdf|picture|photo|image|card|ফাইল|ডকুমেন্ট|পিডিএফ|ছবি|কার্ড", "ফাইল", "the file"),
     "pictures": (r"pictures?|photos?|images?|gallery|screen ?shots?|ছবি(?:গুলো)?|গ্যালারি|স্ক্রিনশট", "ছবিগুলো", "the pictures"),
+    "scribe": (r"code (?:writing|window)|writing window|(?:the )?window (?:with|of) (?:the )?code|live code|কোড(?:ের)? (?:লেখার )?(?:জানালা|উইন্ডো)|কোড লেখা", "কোডের জানালা", "the code window"),
     "code": (r"edith|idith|edit|code|coding|coder|coding agent|এডিথ|ইডিথ|এডিট|কোড(?:িং)?", "Edith", "Edith"),
     "lu": (r"lu|l u|el ?you|এলইউ|এল ইউ|লু", "LU", "LU"),
     "tree": (r"trees?|branches|mind ?map|pattern|ট্রি|গাছ|ডালপালা|প্যাটার্ন", "ট্রি", "the tree"),

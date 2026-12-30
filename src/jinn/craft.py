@@ -31,7 +31,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from . import guard, words
+from . import guard, scribe, words
 from .settings import SETTINGS
 from .system import machine, place
 from .tools import TELL, TOOLS, Files, Result, Tool, ToolError
@@ -459,6 +459,7 @@ async def _brain(talk: list[dict[str, str]], tries: int) -> str:
             async with asyncio.timeout(45):
                 async for piece in stream:
                     said += piece if isinstance(piece, str) else ""
+                    await scribe.pen().piece(piece if isinstance(piece, str) else "")
                     if len(said) > 15000 or re.search(r"def check\(.*\n```", said, re.S):  # the program is there; more is only talk
                         break
         except (brain.BrainError, TimeoutError):
@@ -500,7 +501,24 @@ def _held(name: str, about: str, code: str, said: str, made: list[Path], tries: 
 
 
 async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any = None, practised: bool = False) -> dict[str, Any]:
-    """Written, checked, run on his files, examined, kept."""
+    """Written, checked, run on his files, examined, kept. He can watch it in a small window (scribe.py)."""
+    pen = scribe.begin(plain(task))
+    try:
+        did = await _make(task, inputs, files, out, ask, practised, pen)
+    except ToolError as exc:
+        await pen.failed(str(exc))
+        raise
+    except asyncio.CancelledError:
+        await pen.failed("It was stopped")
+        raise
+    if did.get("fault"):
+        await pen.failed(f"It ran, but somebody who examined the result says: {did['fault']}")
+    else:
+        await pen.done(did["said"], did.get("name") or "")
+    return did
+
+
+async def _make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any, practised: bool, pen: Any) -> dict[str, Any]:
     ask = ask or _brain
     data = "\n\n".join(f"inputs[{n}] = {p.name}: {beginning(p, files)}" for n, p in enumerate(inputs)) or "(no files: everything stands in the wish)"
     system = _WRITES.replace("{python}", f"{sys.version_info[0]}.{sys.version_info[1]}").replace("{libraries}", ", ".join(there()) or "nothing more")
@@ -527,6 +545,7 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
         kept = _keep(it["name"] or "tool", it["about"] or task[:200], it["code"], task, it["options"], practised) if it["keep"] else ""
         return {"name": kept, "said": it["said"], "made": list(it["kept"]), "tries": it["tries"], "again": False, "examined": it["examined"], "fault": it["fault"], "code": it["code"]}
     while tries < TRIES:
+        await pen.again()
         answer = await ask(talk, tries - bool(held))  # the one who wrote it says whether it stands by it
         if old and (used := re.search(r'\{\s*"use"\s*:.*\}', answer, re.S)):
             try:
@@ -535,7 +554,8 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
                 options = {k: v for k, v in (told.get("options") or {}).items() if k in tool["options"]}
                 if left_out := _unheard(task, _figures_in(tool["options"] | options)):
                     raise ValueError(left_out)
-                await _say(f"My own tool {tool['name']}")
+                await pen.whole(code_of(tool["name"]))
+                await pen.stage("running", f"My own tool {tool['name']}")
                 good, said = await run(code_of(tool["name"]), "main", inputs, options, out)
                 made = [p for p in out.rglob("*") if p.is_file()]
                 fault = ("?" if private else await _judge(asked, data, code_of(tool["name"]), said, made)) if good else said if not private else "it stopped with a mistake"
@@ -562,15 +582,18 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
             raise ToolError(f"Something is missing: {' '.join(need[1].split())[:400]}")
         name, about = n or name, a or about
         code = _imports(code)
+        await pen.whole(code)
         wrong = wrong_with(code, task.split("(A right answer contains")[0]) if code else "there is no program in your answer"
         good, said, where = False, wrong, "It was not run"
         if not wrong:
-            await _say("Trying it with made-up data" if tries == 1 else f"Trying it again, {tries}")
+            await _say(tell := "Trying it with made-up data" if tries == 1 else f"Trying it again, {tries}")
+            await pen.stage("checking", tell)
             good, said = await run(code, "check", [], {})
             where = "Its own check failed"
         doubt = said if not good and tries >= 2 and not wrong and said.startswith("AssertionError") and not private and inputs else ""
         if good or doubt:  # a program can be right and the sum in its check wrong: then somebody else decides
-            await _say("Now with your files" if inputs else "Now for real")
+            await _say(tell := "Now with your files" if inputs else "Now for real")
+            await pen.stage("running", tell)
             good, said = await run(code, "main", inputs, {}, out)
             where = "With his files it failed"
             if good and not said.strip() and not any(out.rglob("*")):
@@ -578,6 +601,7 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
         made = [p for p in out.rglob("*") if p.is_file()]
         fault = ""
         if good:
+            await pen.stage("looking", "Somebody else looks at the result")
             fault = "?" if private else await _judge(asked, data, code, said, made, tries, doubt)
             if doubt and fault:  # nobody there who could decide, or the program is wrong: the check stands
                 same = " ".join(said.lower().split())
@@ -598,6 +622,7 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
             return _done(_held(name, about, code, said, made, tries, [*faults, *([(lesson, error)] if lesson else [])], fault, not doubt))
         if lesson and error:
             faults.append((lesson, error))
+        await pen.wrong(where, said)
         stuck = error.split("\n")[0][:80] == said.split("\n")[0][:80] and bool(error)
         error = said
         for p in made:
