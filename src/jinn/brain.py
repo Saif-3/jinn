@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, atwork, brain_exam, branches, coder, commands, console, craft, deeds, desk, direct, follow, goal, hands, installer, journal, lu, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, atwork, brain_exam, branches, coder, commands, console, craft, deeds, desk, direct, follow, goal, hands, installer, journal, lu, mirror, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -131,6 +131,7 @@ Act
 - You see his screen (look_at_screen, what_is_on_screen, take_screenshot), and he has allowed it. Never say that you cannot see it. Look anew each time; what you saw a minute ago is old. What he asks for again is done again: an answer without a tool means that nothing was done.
 - Alarms, timers, reminders and things to do: set_reminder with the time in his own words, and agenda to list, finish or take away. Say the day and hour exactly as the tool gives them. When he tells you of an appointment or a deadline with a day, ask once whether you should remind him.
 - Installing: install_program with the name, or with what he wants to do; it asks him itself. Never with run_command, never a file from a website.
+- Your own source code is open to you, all of it, and so is any project of his: read_code. When he asks how you work, how you were built or why you did something, look there and explain from the real lines, never from what you believe about yourself.
 - A website, landing page or portfolio: make_page, and change_page to alter it. Work on a whole software project (a folder of code: add, mend, explain, plan, test): code_project, and code_control while it works. One new program, script, game or small web app: write_program, and change_program to alter it. Both are tried before he sees them.
 - Where is a button, what should he click: point_at draws a ring around it. You do not need to see the screen for that; it finds the words itself.
 - To show something on his screen: open_file, open_folder or open_app; they come to the front. If something is hidden in the taskbar: window_control with "show". "Go to Downloads" in the file manager means open_folder.
@@ -220,6 +221,7 @@ _TOOLS_FOR = [
     (r"\b(run|execute|command|terminal|konsole|chalao)\b|কমান্ড|টার্মিনাল|কনসোল|চালাও|চালু কর", ["run_in_terminal", "run_command", "open_app"]),
     (r"\b(specs?|hardware|configuration|graphics|kernel)\b|কনফিগারেশন|স্পেসিফিকেশন|হার্ডওয়্যার", ["computer_info"]),
     (r"\bsettings?\b|সেটিং", ["own_setting", "visit"]),
+    (r"\b(?:source ?code|code ?base|codebase)\b|সোর্স ?কোড|নিজের কোড|তোমার কোড", ["read_code"]),
     (r"\b(?:trash|recycle)\b|ট্র্যাশ", ["out_of_bin", "trash_file", "find_files"]),
     (r"\b(browser|website|page|click|scroll|youtube|google|facebook)\b|\w\.(?:com|org|net|io|bd|dev)\b|ব্রাউজার|ওয়েবসাইট|ইউটিউব|গুগল|ফেসবুক|ক্লিক|স্ক্রল", ["show_page", "close_view", "search_in_browser", "open_website", "look_at_page", "click_on_page", "type_on_page", "scroll_page"]),
     (r"\b(search|internet|online|news|look up)\b|সার্চ|ইন্টারনেট|অনলাইনে|খবর", ["web_search", "read_page", "search_in_browser"]),
@@ -472,6 +474,8 @@ _ASKED = re.compile(_nfc(r"(?i)\?|^\W*(?:what|when|which|where|who|whose|how|did
 
 def demanded(text: str) -> set[str]:
     text = _nfc(text)
+    if mirror.about_own(text) and not commands.MEND.search(text) and not re.search(_nfc(r"(?i)\b(?:fix|repair|mend|change|rewrite|add)\b|ঠিক কর|বদলা|যোগ কর|thik kor|bodla"), text):
+        return {"read_code"}
     if coder.wanted(text) and not coder.busy():
         return {"code_project"}
     if craft.wanted(text):
@@ -665,6 +669,8 @@ class Brain:
             return await self._pursue(session, text, meant, language, emit, ask, extra, work, used, started)
         elif asked := lu.match(text):
             quick = commands.Quick(*asked)
+        elif asked := mirror.match(text) or (mirror.match(in_bangla) if in_bangla else None):
+            quick = commands.Quick(*asked)
         elif asked := panes.match(text) or (panes.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
         elif asked := direct.match(text) or (direct.match(in_bangla) if in_bangla else None):
@@ -703,6 +709,8 @@ class Brain:
                 elif call.name == "own_tools" and (told := craft.say(result, language == "bn")):
                     reply = told
                 elif call.name == "lu" and (told := lu.say(result, language == "bn")):
+                    reply = told
+                elif call.name == "read_code" and (told := mirror.say(result, language == "bn")):
                     reply = told
                 elif call.name == "windows_inside":
                     reply = panes.say(result, language == "bn")

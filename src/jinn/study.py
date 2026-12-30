@@ -601,6 +601,12 @@ async def reading(record: dict) -> str:
             _busy[0] = "writing Python"
             if (said := await craft.practice()) not in ("nothing to practise now", "no exercise came"):
                 return f"practised Python: {said}"
+        if steps % 6 == 4:  # how it is built itself: one file of its own code (he allowed it on 30 Dec 2026)
+            from . import mirror
+
+            _busy[0] = "its own source code"
+            if (said := await mirror.study()) != "nothing of its own code to study now":
+                return f"read its own code: {said}"
         if steps % 12 == 11:  # what went wrong and has no cure yet: two brains look for the way that would have been right
             from . import insight
 

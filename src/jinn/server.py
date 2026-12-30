@@ -853,6 +853,7 @@ async def _coder(request: web.Request) -> web.Response:
     """The coding agent: what it does and what it would change (GET), and his presses (POST)."""
     from jinn import coder
 
+    await asyncio.to_thread(coder.wake)
     work = coder.STATE["work"]
     if request.method == "POST":
         body = await _read_object(request)

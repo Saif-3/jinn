@@ -25,7 +25,6 @@ import re
 import shlex
 import shutil
 import sys
-import tempfile
 import time
 import unicodedata
 from collections import Counter, defaultdict
@@ -473,6 +472,58 @@ def acts(said: str) -> list[tuple[str, dict[str, str], str]]:
     return out
 
 
+def _room(id_: str) -> Path:
+    """A place for the copy that is still there after a restart. (A folder for passing things is emptied by the system.)"""
+    room = KEPT / "work"
+    room.mkdir(parents=True, exist_ok=True, mode=0o700)
+    n, copy = 1, room / id_
+    while copy.exists():
+        n += 1
+        copy = room / f"{id_}-{n}"
+    copy.mkdir()
+    return copy
+
+
+def wake() -> None:
+    """After a start: the work that lay open is there again. Only one is ever open, older ones are cleared away."""
+    room = KEPT / "work"
+    if STATE["work"] or not room.is_dir():
+        return
+    papers = sorted(room.glob("*.json"))
+    for paper in reversed(papers):
+        if STATE["work"] is None and (work := Work.revive(paper)):
+            STATE["work"] = work
+            continue
+        shutil.rmtree(paper.with_suffix(""), ignore_errors=True)
+        paper.unlink(missing_ok=True)
+    for left in room.iterdir():
+        if left.is_dir() and not left.with_suffix(".json").exists():
+            shutil.rmtree(left, ignore_errors=True)
+
+
+def write_paper(work: "Work") -> str:
+    """What she found out or planned, as a file of his own. Until 30 Dec 2026 it was only in her copy, and he never saw it."""
+    from . import keep
+    from .journal import JOURNAL
+
+    if work.home is None or not work.said.strip():
+        return ""
+    folder = work.home / "Documents/Jinn/Reports"
+    name = re.sub(r"[^\w -]+", " ", work.root.name).strip() or "project"
+    read = list(dict.fromkeys(e["detail"].split("\n")[0][:120] for e in work.log if e["what"].lower().startswith(("read", "looks", "search"))))
+    plan = "".join(f"- [{'x' if p['done'] else ' '}] {p['step']}\n" for p in work.plan)
+    text = f"# {'Plan' if work.mode == 'plan' else 'What Edith found'}: {work.root.name}\n\n{time.strftime('%d %B %Y, %H:%M')}. Folder: `{work.root}`\n\n## What was asked\n\n{work.task}\n\n## {'The plan' if work.mode == 'plan' else 'The answer'}\n\n{work.said}\n" + (f"\n## Steps\n\n{plan}" if plan else "") + ("\n## What she looked at\n\n" + "".join(f"- {r}\n" for r in read[:40]) if read else "")
+    path = keep.free(folder / f"Edith - {name} - {time.strftime('%Y-%m-%d')}.md")
+    keep.save(path, text)
+    JOURNAL.file(path, "made", work.task)
+    for c in work.changes():  # a report that she wrote into her copy is his as well, before anything of the code is put in
+        if c["kind"] == "new" and re.search(r"(?i)(?:report|analysis|review|notes|summary|classif)\w*\.(?:md|txt|csv|html)$", c["path"]):
+            one = keep.free(folder / f"{name} - {Path(c['path']).name}")
+            keep.save(one, (work.copy / c["path"]).read_bytes())
+            JOURNAL.file(one, "made", work.task)
+    return str(path)
+
+
 class Work:
     """One task on one project. It lives until its changes are put in or thrown away."""
 
@@ -480,7 +531,9 @@ class Work:
         self.id = time.strftime("%Y%m%d-%H%M%S")
         self.root, self.task, self.mode, self._ask = root, task, mode, ask or online
         self.names = files_of(root)
-        self.copy = Path(tempfile.mkdtemp(prefix="jinn-code-"))
+        self.home: Path | None = None  # his home folder: what was found out is written down there
+        self.paper = ""  # and this is the file
+        self.copy = _room(self.id)
         self.base: dict[str, str] = {}  # the fingerprints of the files as they were
         for n in self.names:
             target = self.copy / n
@@ -509,6 +562,44 @@ class Work:
 
     def close(self) -> None:
         shutil.rmtree(self.copy, ignore_errors=True)
+        self.copy.with_suffix(".json").unlink(missing_ok=True)
+
+    # ── Nothing is lost when Jinn or the computer is switched off in the middle ──
+
+    _KEPT = ("id", "task", "mode", "names", "base", "talk", "plan", "log", "notes", "state", "said", "question", "seconds", "commands", "before", "after", "good_before", "good_after", "dirty", "paper")
+
+    def write_down(self) -> None:
+        """Where the work stands, beside its copy. Without it a restart had thrown away an hour of work (30 Dec 2026)."""
+        if not self.copy.is_dir():
+            return
+        what = {k: getattr(self, k) for k in self._KEPT} | {"root": str(self.root), "home": str(self.home or ""), "system": getattr(self, "system", ""), "nudged": sorted(self.nudged)}
+        try:
+            half = self.copy.with_suffix(".half")
+            half.write_text(json.dumps(what, ensure_ascii=False), "utf-8")
+            half.replace(self.copy.with_suffix(".json"))
+        except (OSError, TypeError, ValueError) as exc:
+            print(f"Jinn's coding agent could not write down where it stands: {exc}", flush=True)
+
+    @classmethod
+    def revive(cls, paper: Path) -> "Work | None":
+        """The work as it stood, from its paper and its copy."""
+        try:
+            what = json.loads(paper.read_text("utf-8"))
+            work = cls.__new__(cls)
+            for k in cls._KEPT:
+                setattr(work, k, what[k])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        work.root, work.copy, work.home = Path(what["root"]), paper.with_suffix(""), Path(what["home"]) if what["home"] else None
+        if not work.copy.is_dir() or not work.root.is_dir() or work.state == "in":
+            return None
+        work._ask, work.began, work.seen, work.failing, work.nudged = online, time.time(), Counter(), Counter(), set(what["nudged"])
+        if what["system"]:
+            work.system = what["system"]
+        if work.state == "working":
+            work.state, work.said = "stopped", "Jinn was closed in the middle of this. Everything until then is kept. Say “Edith, go on” and she goes on from there."
+            work.note("Jinn was closed here", "The work until then is kept")
+        return work
 
     def _path(self, name: str) -> Path:
         name = name.strip().replace("\\", "/").removeprefix("./")
@@ -664,6 +755,7 @@ class Work:
             self.state, self.said = "failed", f"Something went wrong inside me: {type(exc).__name__}"
         finally:
             self.seconds += time.time() - self.began
+            self.write_down()
 
     async def _go(self) -> None:
         self.state, self.began = "working", time.time()
@@ -721,6 +813,7 @@ class Work:
             if any("── stop" in r for r in results):
                 raise ToolError("It went in circles and got no further, so I stopped it. What was changed until then can be looked at")
             self.talk.append({"role": "user", "content": "\n".join(results) or "Good. Go on."})
+            await asyncio.to_thread(self.write_down)
         raise ToolError(f"It was not finished after {MOST_STEPS} rounds, so I stopped it. What was changed until then can be looked at")
 
     async def _act(self, n: int, what: str, given: dict[str, str], inside: str) -> str:
@@ -816,7 +909,7 @@ class Work:
             })  # fmt: skip
         return {
             "id": self.id, "project": self.root.name, "task": self.task, "mode": self.mode, "state": self.state, "plan": self.plan, "log": self.log[-60:], "said": self.said, "question": self.question,
-            "seconds": round(self.seconds + (time.time() - self.began if self.state == "working" else 0)), "before": self.before, "after": self.after, "good": self.good_after, "changes": rows,
+            "seconds": round(self.seconds + (time.time() - self.began if self.state == "working" else 0)), "before": self.before, "after": self.after, "good": self.good_after, "changes": rows, "paper": self.paper,
         }  # fmt: skip
 
     def fresh(self, name: str) -> bool:
@@ -878,6 +971,12 @@ class Work:
         for older in sorted((KEPT / "undo").iterdir())[:-40]:
             shutil.rmtree(older, ignore_errors=True)
         self.state = "in"
+        self.write_down()
+        from .journal import JOURNAL
+
+        for n in done["in"][:20]:
+            if (self.root / n).is_file():
+                JOURNAL.file(self.root / n, "made" if n not in self.base else "changed", self.task)
         return done
 
 
@@ -953,6 +1052,13 @@ def _news(bn: str, en: str) -> None:
 async def _until_done(work: Work) -> None:
     await work.go()
     n = len(work.changes()) if work.mode == "do" else 0
+    asked_for_words = work.mode != "do" or n and all(c["kind"] == "new" and c["path"].endswith((".md", ".txt", ".csv")) for c in work.changes())
+    if work.state == "done" and asked_for_words:
+        try:
+            work.paper = await asyncio.to_thread(write_paper, work)
+            work.write_down()
+        except (ToolError, OSError) as exc:
+            work.note("The report could not be saved", str(exc), False)
     if work.state == "asks":
         _news(f"কোডের কাজে একটা প্রশ্ন আছে: {work.question}", f"One question about the code: {work.question}")
     elif work.state == "failed":
@@ -969,6 +1075,10 @@ def begin(work: Work) -> None:
     STATE["task"] = asyncio.create_task(_until_done(work))
 
 
+def _shown(files: Files, path: Path) -> str:
+    return files.show(path) if path.is_relative_to(files.home) else str(path)  # Jinn itself may lie elsewhere
+
+
 def _project(files: Files, name: str) -> Path:
     """The folder that he means: a path, or the name of a project in the usual places."""
     name = name.strip().strip("\"'“”")
@@ -981,6 +1091,10 @@ def _project(files: Files, name: str) -> Path:
     tops = [files.home / d for d in ("Development", "Projects", "projects", "dev", "code", "src", "repos", "git", "Documents/Jinn", "Documents", "Desktop", "Downloads", "source/repos", "")]
     found = {p.name: p for top in reversed(tops) if top.is_dir() for p in top.iterdir() if p.is_dir() and not p.name.startswith(".")}
     want = re.sub(r"(?i)\b(?:the|my|project|repo(?:sitory)?|folder|app)\b|প্রজেক্ট\S*|ফোল্ডার\S*", " ", name).strip().casefold()
+    from . import mirror
+
+    if mirror._OWN_NAME.fullmatch(_nfc(name)):
+        return mirror.own_root()
     if want and (near := [p for n, p in found.items() if n.casefold() == want] or [p for n, p in found.items() if want in n.casefold()]):
         if len(near) == 1 or near[0].name.casefold() == want:
             return near[0]
@@ -1004,16 +1118,25 @@ async def code_project(files: Files, task: str, folder: str = "", mode: str = "d
         root.mkdir(parents=True, exist_ok=True)
     if root == files.home or root.parent == root:
         raise ToolError("That is his whole home folder. Name the folder of the project")
-    files.check(root)
+    from . import mirror
+
+    if mirror.about_own(f"{files.asked} {task}"):  # “read your own code”: never some other folder whose name sounds like it (30 Dec 2026)
+        root = mirror.own_root()
+    own = root == mirror.own_root()
+    if own and mode == "do":
+        mode = "plan"  # Jinn's own program is changed only by the way that tries it first and can be taken back (“mend yourself”)
+    if not own:
+        files.check(root)
     if work:
         work.close()
     new = await asyncio.to_thread(Work, root, " ".join(task.split())[:4000] if "\n" not in task else task[:6000], mode)
     if not new.names and not re.search(r"(?i)\b(?:new|create|from scratch|start a|make a|build a|set up a)\b", task):
         new.close()
         raise ToolError("There is nothing in that folder")
+    new.home = files.home
     begin(new)
     what = {"ask": "reads the code to answer", "plan": "reads the code and makes a plan; it changes nothing", "do": "works on a copy; the project itself changes only when he has seen the changes and says yes"}[mode]
-    return Result(f"Edith, your coding agent, has begun on {files.show(root)} ({len(new.names)} files): it {what}. He sees every step in the room “Edith”. It takes one to ten minutes and he can go on talking; what he says about it goes to the agent. Tell him this in one or two sentences, and do not say that anything is finished.", title="Edith works", items=[f"Project: {root.name}", f"{len(new.names)} files"], show={"code": True})
+    return Result(f"Edith, your coding agent, has begun on {_shown(files, root)} ({len(new.names)} files): it {what}. He sees every step in the room “Edith”. It takes one to ten minutes and he can go on talking; what he says about it goes to the agent. Tell him this in one or two sentences, and do not say that anything is finished.", title="Edith works", items=[f"Project: {root.name}", f"{len(new.names)} files"], show={"code": True})
 
 
 def _question(files: Files, task: str, folder: str = "", mode: str = "do") -> tuple[str, str] | None:
@@ -1023,6 +1146,7 @@ def _question(files: Files, task: str, folder: str = "", mode: str = "do") -> tu
 
 
 async def code_control(files: Files, do: str, words: str = "") -> Result:
+    wake()
     work: Work | None = STATE["work"]
     do = do.strip().lower()
     if re.search(r"undo|back|revert", do):
@@ -1045,7 +1169,7 @@ async def code_control(files: Files, do: str, words: str = "") -> Result:
         if not told["in"]:
             raise ToolError("Nothing was put in" + (f": he changed {', '.join(told['not'])} meanwhile" if told["not"] else ", there are no changes"))
         rest = f" Not put in, because they were changed meanwhile: {', '.join(told['not'])}." if told["not"] else ""
-        return Result(f"Put into {files.show(work.root)}: {', '.join(told['in'])}.{rest} “Undo the code” takes it back.", title="The code is in", items=told["in"][:8], show={"code": True})
+        return Result(f"Put into {_shown(files, work.root)}: {', '.join(told['in'])}.{rest} “Undo the code” takes it back.", title="The code is in", items=told["in"][:8], show={"code": True})
     if re.search(r"discard|throw|reject|drop", do):
         STATE["work"] = None
         work.close()
@@ -1053,6 +1177,8 @@ async def code_control(files: Files, do: str, words: str = "") -> Result:
     if re.search(r"say|note|tell|answer|also|continue|go on|plan", do) or words:
         if not words and work.mode == "plan" and work.state == "done":
             return await _do_the_plan(work)
+        if not words and work.state in ("stopped", "failed"):
+            words = "Go on with it from where it stopped."
         if not words:
             raise ToolError("What shall the agent be told?")
         return await say(work, words)
@@ -1105,6 +1231,7 @@ _SAYS = (
     (r"(?:apply|install|put in|accept|keep) (?:the |this |that |your )?(?:code|changes?|code changes)(?: in)?|(?:কোড|বদল|পরিবর্তন|code)(?:টা|গুলো|ta|gulo)?(?: গুলো)? (?:বসাও|বসিয়ে দাও|লাগাও|bosao|boshao)", {"do": "apply"}, ("বসিয়েছি। ফেরত নিতে বলুন: কোড ফিরিয়ে নাও।", "It is in. Say “undo the code” to take it back.")),
     (r"(?:undo|take back|revert) (?:the |that |last |your )*(?:code|code changes?)|(?:কোড|code)(?:টা|ta)? (?:ফিরিয়ে|ফেরত) (?:নাও|দাও|আনো)|(?:কোড|code)(?:টা|ta)? (?:firiye|ferot) (?:nao|dao|ano)", {"do": "undo"}, ("আগের কোড ফিরিয়ে এনেছি।", "The old code is back.")),
     (r"(?:discard|throw away|reject) (?:the |these |those |your )?(?:code|code changes|changes)|(?:কোড|বদল)(?:টা|গুলো)? (?:ফেলে দাও|বাদ দাও)", {"do": "discard"}, ("ফেলে দিয়েছি। প্রজেক্ট আগের মতোই আছে।", "Thrown away. Your project is as it was.")),
+    (r"(?:edith |the )?(?:go on|continue|carry on|resume)(?: with)?(?: the)?(?: code| coding| work| edith)*|(?:এডিথ|ইডিথ|edith) ?(?:চালিয়ে যাও|কাজ চালিয়ে যাও|আবার শুরু করো|chaliye jao|abar shuru koro)|কোডের কাজ(?:টা)? চালিয়ে যাও", {"do": "continue"}, ("Edith আগের জায়গা থেকেই কাজটা ধরেছে।", "Edith goes on from where it stopped.")),
     (r"stop (?:the )?(?:coding(?: agent)?|coder|edith|work on the code)|(?:কোডের কাজ|কোডিং) (?:থামাও|বন্ধ করো)", {"do": "stop"}, ("কোডের কাজ থামিয়েছি। আসল ফাইলে কিছু বদলায়নি।", "Stopped. Nothing in your project has changed.")),
     (r"(?:do|carry out|start) (?:the |this |that )?plan|প্ল্যান(?:টা)? (?:করো|শুরু করো|চালাও)", {"do": "apply"}, ("প্ল্যান ধরে কাজ শুরু করেছি।", "I have begun with the plan.")),
     (r"(?:show|open)(?: me)? (?:the |your )?(?:code|coding|edith)(?:'?s)?(?: room| agent| changes| work)?|(?:কোডের কাজ|কোড এজেন্ট|কোডিং এজেন্ট|এডিথ|ইডিথ)(?:কে)?(?:টা)? (?:দেখাও|খোলো)", {"do": "status"}, ("এই যে।", "Here it is.")),
@@ -1113,6 +1240,8 @@ _SAYS = (
 
 def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """Putting in, taking back and stopping are never left to a model."""
+    if re.search(_nfc(r"(?i)\b(?:go on|continue|carry on|resume)\b|চালিয়ে|chaliye|আবার শুরু"), _nfc(text)) and not (re.search(_nfc(r"(?i)edith|cod(?:e|ing)|এডিথ|ইডিথ|কোড"), _nfc(text)) and STATE["work"] and STATE["work"].state in ("stopped", "failed")):
+        return None  # “go on” alone belongs to other work as well
     if STATE["work"] is None and not re.search(r"(?i)edith|এডিথ|ইডিথ|undo|take back|revert|ফিরিয়ে|ফেরত|firiye|ferot", text):
         return None
     said = " ".join(re.sub(r"[.!?।,]+", " ", _nfc(text).casefold()).split())

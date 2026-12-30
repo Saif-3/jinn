@@ -57,7 +57,7 @@
     drawn = key;
     plan.replaceChildren(...(w?.plan || []).map((p) => { const li = h("li", { dir: "auto" }, p.step); li.classList.toggle("done", p.done); return li; }));
     steps.replaceChildren(...(w ? [h("p.task", { dir: "auto" }, w.task)] : []), ...(w?.log || []).map((s) => { const first = s.detail.split("\n")[0], more = s.detail.slice(first.length + 1), row = more ? h("details", null, h("summary", null, h("b", null, s.what), " ", h("code", { dir: "auto" }, first)), h("pre", null, more)) : h("p", null, h("b", null, s.what), " ", h("code", { dir: "auto" }, first)); row.classList.toggle("bad", s.ok === false), row.classList.toggle("good", s.ok === true); return row; }),
-      ...(w?.state === "asks" ? [h("p.ask", { dir: "auto" }, w.question)] : []), ...(w && w.said && w.state !== "working" ? [h("p.said", { dir: "auto" }, w.said)] : []));
+      ...(w?.state === "asks" ? [h("p.ask", { dir: "auto" }, w.question)] : []), ...(w && w.said && w.state !== "working" ? [h("p.said", { dir: "auto" }, w.said), ...(w.paper ? [h("p.paper", null, "Saved as ", h("code", null, w.paper))] : [])] : []));
     line.hidden = !w || w.state === "in", (line.placeholder = w?.state === "asks" ? "Your answer…" : w?.state === "working" ? "Tell the agent something while it works…" : "Not right yet? Say what should be different…");
     const list = w?.mode === "do" ? w.changes : [];
     changes.replaceChildren(...(list.length ? list.map(card) : [h("p.none", null, !w ? "Here the changes will lie, piece by piece, before anything is in your project." : w.state === "working" ? "The changes come here when it is finished. Your project is untouched." : w.mode === "do" ? "No file is changed." : "Nothing was changed; it only read.")]));

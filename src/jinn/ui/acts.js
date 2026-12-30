@@ -395,6 +395,17 @@
       const a = -PI / 2 - c * PI * 1.7;
       g.line([[52, -40], [52 + Math.cos(a) * 18, -40 + sin(a) * 18]], MINT, 3), g.dot(52, -40, 4, MINT);
     },
+    read_code(g, t, e) { // a beam goes down the lines, and what they mean ties itself together at the side
+      const c = e ? 1 : span((t % 2.8) / 2.8, 0.04, 0.9), y = mix(-54, 54, c);
+      g.box(-92, -66, 104, 132, 8, { stroke: MIST, alpha: 0.5, wide: 1.6 });
+      for (let i = 0; i < 9; i++) {
+        const ly = -52 + i * 13, into = (i * 7) % 3, lit = ly < y;
+        g.line([[-80 + into * 9, ly], [-80 + into * 9 + 34 + ((i * 23) % 30), ly]], lit ? ICE : MIST, 4, lit ? 0.85 : 0.3);
+      }
+      c < 1 && (g.line([[-90, y], [10, y]], SNOW, 2.4), g.glow(-40, y, 40, ICE, 0.35));
+      const at = [[34, -44], [80, -20], [44, 8], [84, 34], [38, 54]];
+      at.forEach(([x, py], i) => { const on = smooth(span(c, 0.16 + i * 0.15, 0.3 + i * 0.15)); if (on < 0.02) return; if (i) g.line([at[i - 1], [mix(at[i - 1][0], x, on), mix(at[i - 1][1], py, on)]], MINT, 2, 0.7 * on); g.node(x, py, 3 + on * 4, i % 2 ? MINT : SNOW, on); });
+    },
     made_files(g, t, e) { // one sheet after the other lands on the shelf
       const c = e ? 1 : span((t % 2.4) / 2.4, 0.05, 0.85);
       g.line([[-88, 58], [88, 58]], MIST, 2, 0.5);
