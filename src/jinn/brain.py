@@ -520,6 +520,10 @@ _OF_HIS = re.compile(_nfc(r"(?i)\b(?:my|i|me|mine|we|our|us)\b|আমার|আ�
 _ASKED = re.compile(_nfc(r"(?i)\?|^\W*(?:what|when|which|where|who|whose|how|did|do|does|have|is|are|was|tell me)\b|\b(?:did i|have i|do i)\b|কী|কি(?![\u0980-\u09ff])|কবে|কখন|কোথায়|কত|কোন|কে(?![\u0980-\u09ff])|কেমন|\b(?:ki|kobe|kothay|koto|kon)\b"))
 
 
+_BOOK_NAME = re.compile(_nfc(r"(?i)\bmy ([\w -]{2,30}?) (?:book|textbook|pdf)\b|আমার ([\w\u0980-\u09ff ]{2,30}?) বই"))
+_WHOLE_WISH = {"code_project": "task", "python_task": "task", "change_own_design": "wish", "install_program": "what", "find_program": "need"}  # these take the wish as he said it
+
+
 def demanded(text: str) -> set[str]:
     text = _nfc(text)
     if mirror.about_own(text) and not commands.MEND.search(text) and not re.search(_nfc(r"(?i)\b(?:fix|repair|mend|change|rewrite|add)\b|ঠিক কর|বদলা|যোগ কর|thik kor|bodla"), text):
@@ -1126,6 +1130,12 @@ class Brain:
                 continue
             if not online and not calls and (written := re.match(r"\W*([a-z]+_[a-z_]+)\(", said)) and written[1] in TOOLS and (filled := await _fill(text, written[1], local_model, extra)):
                 calls, said = [filled], ""  # it wrote the call as text
+            if not online and not calls and not used and not was and "handed" not in extra and len(needs_ := demanded(text) & set(_WHOLE_WISH)) == 1 and not half:
+                extra["handed"], one = True, next(iter(needs_))  # the wish is clear and the small brain only talks about it: the tool gets his own words
+                calls, said = [Call(one, {_WHOLE_WISH[one]: text})], ""
+            elif not online and not calls and not used and not was and "handed" not in extra and demanded(text) == {"ask_book"} and (book_ := _BOOK_NAME.search(_nfc(text))):
+                extra["handed"], calls, said = True, [Call("find_files", {"name": (book_[1] or book_[2]).strip()})], ""  # “I have no access to your books” is not true: it is looked for
+                offered = ["find_files", "ask_book", "read_file"]
             if careful and not calls and not was and "idle" not in extra and wish and (honest.idle(said, work) or not online and not work and not asks_back and "?" not in said and bool(of_kind) and of_kind[0][0] >= 0.55):
                 extra["idle"], nudge, may_need_tools, force = True, honest.STILL, True, True
                 honest.caught("idle")

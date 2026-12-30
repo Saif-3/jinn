@@ -589,3 +589,15 @@ def test_the_answer_is_said_out_of_the_result():
     assert "error 2" in everyday.say("run_in_terminal", Result("I typed “ls x”. It ended with error 2.", items=["$ ls x"]), False, {})
     assert everyday.say("install_program", Result("nothing sure", items=["VLC"], title="?"), False, {}) == ""
     assert "6.1" in everyday.say("computer_info", Result("", items=["System: Arch", "Kernel: 6.1"]), False, {}, "check my linux kernel version")
+
+
+def test_offline_the_tool_gets_his_words_when_the_small_brain_only_talks():
+    """31 December: “Edith, add a dark mode …” was answered with “tell me which project”, and nothing was done."""
+    import jinn.server  # noqa: F401
+    from jinn import brain
+    from jinn.tools import TOOLS
+
+    for tool, field in brain._WHOLE_WISH.items():
+        schema = TOOLS[tool].schema()["function"]["parameters"]
+        assert field in schema["properties"] and set(schema.get("required", [])) <= {field}
+    assert brain._BOOK_NAME.search("what does chapter 1 of my physics book say")[1] == "physics"
