@@ -482,7 +482,7 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
     asked = plain(task)
     talk = [{"role": "system", "content": system}, {"role": "user", "content": wish}]
     name = about = error = ""
-    tries, faults, before = 0, [], {}
+    tries, faults, before, ran = 0, [], {}, set()
     held: dict[str, Any] | None = None  # a program that ran well, with one objection against it
     spare: dict[str, Any] | None = None  # the last such one: better with the objection told to him than nothing
 
@@ -525,7 +525,7 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
         if not code and (need := re.search(r"(?s)<need>(.*?)</need>", answer)):
             raise ToolError(f"Something is missing: {' '.join(need[1].split())[:400]}")
         name, about = n or name, a or about
-        wrong = wrong_with(code, task) if code else "there is no program in your answer"
+        wrong = wrong_with(code, task.split("(A right answer contains")[0]) if code else "there is no program in your answer"
         good, said, where = False, wrong, "It was not run"
         if not wrong:
             await _say("Trying it with made-up data" if tries == 1 else f"Trying it again, {tries}")
@@ -543,6 +543,10 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
         if good:
             fault = "?" if private else await _judge(asked, data, code, said, made, tries, doubt)
             if doubt and fault:  # nobody there who could decide, or the program is wrong: the check stands
+                same = " ".join(said.lower().split())
+                if same in ran:  # two programs say the same about his files, and only the sums in their checks do not agree: he gets it, with that said
+                    spare = _held(name, about, code, said, made, tries, [], fault if fault != "?" else "the program's own test expected something else, so please compare it yourself", False)
+                ran.add(same)
                 good, said, where = False, doubt + (f"\nSomebody who looked at both says: {fault}" if fault != "?" else ""), "Its own check failed"
             if good and not doubt and fault not in ("", "?") and not private:
                 figures = _figures(said, made)

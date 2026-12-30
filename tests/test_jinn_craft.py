@@ -193,6 +193,14 @@ def test_nothing_found_cannot_be_stood_by(home, monkeypatch):
     assert "3600" in task(home).text
 
 
+def test_two_programs_with_one_result_are_told_with_the_doubt(home, monkeypatch):
+    wrong = (False, "AssertionError: expected salma\n  line 20, in check: assert x")
+    brain(monkeypatch, *[said(GOOD)] * 5)
+    pretend(monkeypatch, wrong, *[wrong, (True, "only in old: rahim, salma")] * 4)
+    result = task(home)
+    assert "rahim, salma" in result.text and "compare it yourself" in result.text and craft.library() == []
+
+
 def test_the_same_objection_twice_is_told_to_him(home, monkeypatch):
     async def judge(one, prompt, length=0):
         return '{"fits": false, "fault": "Nothing was moved, the seconds are zero"}', "x"
@@ -227,8 +235,7 @@ def test_when_only_the_sum_in_its_check_is_wrong_somebody_else_decides(home, mon
     heard, verdict = [], '{"fits": false, "fault": "It skips the last line"}'
     seen = brain(monkeypatch, *[said(GOOD)] * 5)
     pretend(monkeypatch, wrong, wrong, (True, "1"), wrong, (True, "1"), wrong, (True, "1"), wrong, (True, "1"))
-    with pytest.raises(ToolError):
-        task(home)
+    assert "somebody who examined the result says: It skips the last line" in task(home).text and craft.library() == []
     assert "skips the last line" in seen[2][-1]["content"]
 
 
