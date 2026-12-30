@@ -479,3 +479,36 @@ def test_every_pane_is_the_same_glass():
     for selector in re.findall(r'"([^"]+)": \[', listed):
         for one in re.sub(r"^:is\((.*)\)$", r"\1", selector).split(","):
             assert one.strip() in clear, f"{one} is glass in glass.js, and has a ground of its own in ui.css"
+
+
+# ── Small sums ────────────────────────────────────────────────────────────
+
+from jinn import sums  # noqa: E402
+
+
+@pytest.mark.parametrize("said, answer", [
+    ("what is 17 times 23", "391."), ("১৫ শতাংশ ২৪০০ টাকার কত?", "360."), ("২৪০০ টাকার ১৫ শতাংশ কত", "360."), ("What is 20% of 350?", "70."), ("১২ যোগ ৩০ কত", "42."), ("১০০ থেকে ৩৫ বিয়োগ করলে কত হয়", "65."), ("১২ কে ৫ দিয়ে গুণ করো", "60."), ("calculate (3+4)*5", "35."), ("1,200 plus 350", "1550."),
+])
+def test_a_small_sum_needs_no_brain(said, answer):
+    assert sums.match(said)[2][1] == answer
+
+
+@pytest.mark.parametrize("said", ["what is 5 minutes in seconds", "12-12-2026", "set a timer for 10 minutes", "open 2 windows", "I have 3 apples and 4 pears", "call 01712-345678", "২০ মিনিট পরে মনে করিয়ে দিও", "what is 2026"])
+def test_a_sentence_with_numbers_is_no_sum(said):
+    assert sums.match(said) is None
+
+
+@pytest.mark.parametrize("said, path, words", [
+    ("Documents-এ notes.txt নামে একটা ফাইল বানাও, লেখো: কাল মিটিং", "Documents/notes.txt", "কাল মিটিং"), ("make a file called ideas.txt in Documents and write: a lamp on water", "Documents/ideas.txt", "a lamp on water"), ("create a file called jog in Downloads", "Downloads/jog.txt", ""),
+])
+def test_a_new_file_with_its_words(said, path, words):
+    from jinn import direct
+
+    tool, given, _ = direct._new_thing(said)
+    assert tool == "write_file" and given == {"file": path, "content": unicodedata.normalize("NFC", words)}
+
+
+def test_small_is_never_clear():
+    """In Small there is no water behind the bar, only his own programs: clear glass there would be no ground at all (seen on 31 December)."""
+    glass = (book.HERE / "ui/glass.js").read_text("utf-8")
+    assert 'classList.toggle("clear", !small)' in glass and 'attributeFilter: ["data-shape", "data-view"]' in glass

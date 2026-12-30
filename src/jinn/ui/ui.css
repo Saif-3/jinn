@@ -1350,3 +1350,8 @@ body[data-view="space"] #tags { bottom: calc(var(--base) + 66px); }
 #tags.away { visibility: hidden; }
 #dock .slot span { font-size: 12.5px; } #plan .tick, #agenda .tick { width: 28px; height: 28px; } #tree .node { min-height: 28px; } #sheet em { font-size: 13px; }
 .talking #bench > header { max-width: calc(100% - 48px); overflow-x: auto; }
+/* Small, over his other programs: there is no water behind it, so it is the same night, a little solid. */
+[data-shape="small"] #bar { background: linear-gradient(170deg, #10264af7, #061226fa 70%); box-shadow: inset 0 0 0 1px #a9d2ff38, inset 0 1px 0 #d9ecff40; }
+#minilamp { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; margin-right: 4px; padding: 0 10px 0 6px; border: 0; border-radius: 15px; background: color-mix(in srgb, var(--hue) 16%, transparent); color: #eaf3ff; font: 600 13.5px var(--ui); font-variant-numeric: tabular-nums; cursor: pointer; } #minilamp:focus-visible { outline: 2px solid #fff; }
+body:not([data-shape="small"]) #minilamp { display: none; }
+[data-shape="small"] #bar:has(#minilamp) { min-width: min(372px, 100vw); }

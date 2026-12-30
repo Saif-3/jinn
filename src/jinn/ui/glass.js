@@ -24,12 +24,21 @@
   // ── Which panes there are ─────────────────────────────────────────────
   const visible = (n) => !n.hidden && n.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && n.offsetWidth > 20;
   function depth(n) { let z = 0; for (let e = n; e && e !== document.body; e = e.parentElement) { const v = parseInt(getComputedStyle(e).zIndex, 10); if (v) z = v; } return z; }
+  /** What the page may leave to the glass. In Small Jinn is only a bar over his programs, and no water is drawn there: then nothing may be
+      clear, or its words stand on nothing. On the bench a table lies over the water: there the page itself frosts the panes. */
+  function mode() {
+    const small = document.body.dataset.shape === "small", bench = document.body.dataset.view === "bench";
+    root.classList.toggle("clear", !small), root.classList.toggle("frost", bench && !small);
+    if (!small && !bench) return false;
+    for (const s of shown) s.node.removeAttribute("data-over");
+    return (shown = []), true;
+  }
+  new MutationObserver(mode).observe(document.body, { attributes: true, attributeFilter: ["data-shape", "data-view"] }); // at once, also while nothing is drawn
   /** The list is made anew four times a second, and at once when something opens. Where one lies over another, the words of the
       lower one would be seen through it: there the upper one is not clear any more. */
   function gather(now) {
     due = now + 260;
-    const bench = document.body.dataset.view === "bench"; // its table lies over the water, and what is drawn below it cannot be seen: there the page itself frosts the panes
-    root.classList.add("clear"), root.classList.toggle("frost", bench);
+    if (mode()) return;
     const old = new Map(shown.map((s) => [s.node, s])), next = [];
     for (const node of document.querySelectorAll(all)) {
       if (!visible(node) || node.closest("#words3d")) { old.has(node) && node.removeAttribute("data-over"); continue; }

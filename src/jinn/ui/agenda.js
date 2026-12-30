@@ -142,6 +142,17 @@
     const r = tags.getBoundingClientRect(), covered = [...document.querySelectorAll(".pane, #lens, .lens, #shelf, .shelf, .glass.room, #talks, #harbour, #terminal")].some((n) => { if (n.hidden || !n.offsetWidth || getComputedStyle(n).visibility === "hidden") return false; const o = n.getBoundingClientRect(); return o.right > r.left && o.left < r.right && o.bottom > r.top && o.top < r.bottom; });
     tags.classList.toggle("away", covered);
   }
+  /** Small, Jinn is only a bar: then the one that comes next stands in it as a tiny lantern with its numbers. */
+  let mini = null;
+  function small() {
+    const now = Date.now() / 1000, r = kit.small() && rows.filter((x) => x.at && x.state !== "rings" && (x.kind === "timer" || x.run || x.at - now < 3600)).sort((a, b) => a.at - b.at)[0];
+    if (!r) return mini?.remove(), void (mini = null);
+    if (!mini || mini.dataset.id !== r.id) {
+      mini?.remove(), (mini = kit.h("button", { id: "minilamp", type: "button", "data-id": r.id, onclick: () => (kit.setShape("full"), setTimeout(() => front(rows.find((x) => x.id === mini?.dataset.id) || r), 700)) }, jar(r, 26), kit.h("span", null, "")));
+      mini.style.setProperty("--hue", HUE[r.kind]), document.getElementById("mark")?.after(mini);
+    }
+    mini.setAttribute("aria-label", `${name(r)}, ${left(r)}`), (mini.lastChild.textContent = left(r));
+  }
   function fresh() { // the numbers and the jars, twice a second
     const r = card && rows.find((x) => x.id === card.dataset.id);
     if (card && !r) return back();
@@ -229,7 +240,7 @@
   const load = () => fetch("/api/agenda").then((r) => r.json()).then(take).catch(() => {});
   function second() {
     const now = Date.now() / 1000;
-    fresh(), give();
+    fresh(), give(), small();
     for (const r of rows) if ((r.kind === "timer" || r.run) && r.state !== "rings") { const at = tags?.querySelector(`[data-id="${r.id}"] small`); if (at) at.textContent = left(r); }
     if (rows.some((r) => r.state !== "rings" && r.at && r.at <= now) && now - beat > 1.5) (beat = now), post("rang", rows.find((r) => r.at && r.at <= now)); // due: the program marks it, and take() lets it ring
   }

@@ -499,6 +499,13 @@ async def research(files: Files, objective: str, again: str = "") -> Result:
     )  # fmt: skip
 
 
+def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
+    """“Show my research”, also from its key in the tray: the list, without a brain."""
+    if re.fullmatch(unicodedata.normalize("NFC", r"(?i)(?:please )?(?:show|open|list)(?: me)?(?: my| the)? research(?:es| projects?)?[ .!]*|(?:আমার )?(?:রিসার্চ|গবেষণা)(?:গুলো|টা)? (?:দেখাও|খোলো)[ ।!]*"), unicodedata.normalize("NFC", text).strip()):
+        return "research_list", {}, ("এই যে আপনার গবেষণাগুলো।", "Here is your research.")
+    return None
+
+
 def research_list(files: Files) -> Result:
     rows = projects()[:20]
     if not rows:

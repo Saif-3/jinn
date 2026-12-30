@@ -38,7 +38,7 @@ from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, q
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
 from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
-from . import book, portrait, ready as first_start  # noqa: E402
+from . import book, portrait, sums, ready as first_start  # noqa: E402
 from . import quiet as background  # noqa: E402
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
@@ -727,6 +727,7 @@ class Brain:
         only = demanded(text) & set(TOOLS) if online and not bench else set()
         of_days = daybook.asks_day(text) if not only else set()
         was = not bench and len(text) < 300 and bool(_WHAT_WAS.search(_nfc(text))) and not _DO_NOW.search(_nfc(text)) and not page.wants_page(text)
+        was = was and not book.match(text)  # “how did you build it?” is asked of the book, not of the log
         if was:
             only = set()
         if of_days or was or len(text) < 400 and _OF_HIS.search(text) and _ASKED.search(text) and not only:
@@ -760,6 +761,8 @@ class Brain:
             quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
         elif online and not bench and ((meant := goal.about(text)) or goal.wanted(text) and not coder.wanted(text) and not demanded(text) & {"install_program"}):
             return await self._pursue(session, text, meant, language, emit, ask, extra, work, used, started)
+        elif asked := sums.match(text) or research.match(text):
+            quick = commands.Quick(*asked)
         elif asked := portrait.match(text) or (portrait.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
         elif asked := book.match(text) or (book.match(in_bangla) if in_bangla else None):

@@ -251,8 +251,15 @@ _NEW = [
 _PLACES = {_nfc(k): v for k, v in {"ডাউনলোডস": "Downloads", "ডাউনলোড": "Downloads", "ডকুমেন্টস": "Documents", "ডকুমেন্ট": "Documents", "ডেস্কটপ": "Desktop", "পিকচারস": "Pictures", "ভিডিওস": "Videos"}.items()}
 
 
+_WRITES_IN = re.compile(_nfc(r"(?is)^(?P<a>.{4,120}?ফাইল.{0,24}?)[,;।]? *(?:আর |এবং |তাতে |ওখানে |ভেতরে |ওটাতে )*(?:লেখো|লিখো|লিখে দাও|লিখে রাখো|লেখা থাকবে)(?: ?[:：,-] ?| )(?P<b>.{1,2000})$|^(?P<c>.{4,120}?\bfile\b.{0,90}?)[,;]? *(?:and |then )*(?:write|put|with (?:the )?(?:text|words|content))(?: in it| into it)?(?: ?[:,-] ?| )(?P<d>.{1,2000})$"))
+
+
 def _new_thing(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """“Make a file called jog in Downloads”. The online brain made a folder of it (30 Dec 2026)."""
+    whole, words = _nfc(text).strip(), ""
+    if m := _WRITES_IN.match(whole):  # “… and write: X”: a new file with these words in it
+        whole, words = (m["a"] or m["c"]).strip(" ,;।"), (m["b"] or m["d"]).strip(" “”\"'")
+    text = whole
     said = re.sub(rf"^(?:আমার )?({'|'.join(sorted(_PLACES, key=len, reverse=True))})(?:ে|-?এ|তে)(?= )", r"\1-এ", _nfc(text).strip())
     if len(said) > 160 or "\n" in said or re.search(_nfc(r"(?i)\b(?:with|containing|and|then|that)\b|আর |তারপর|লেখা|যাতে"), said):
         return None  # there is more to it than an empty one
@@ -266,7 +273,9 @@ def _new_thing(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     if not folder and not re.search(r"\.\w{1,5}$", name):
         name += ".txt"
     path = f"{where}/{name}" if where else name if folder else f"Documents/{name}"
-    return ("create_folder", {"folder": path}, ("ফোল্ডারটা বানিয়েছি।", "The folder is made.")) if folder else ("write_file", {"file": path, "content": ""}, (f"ফাইলটা বানিয়েছি: {path}", f"The file is made: {path}"))
+    if folder and words:
+        return None
+    return ("create_folder", {"folder": path}, ("ফোল্ডারটা বানিয়েছি।", "The folder is made.")) if folder else ("write_file", {"file": path, "content": words}, (f"ফাইলটা বানিয়েছি: {path}", f"The file is made: {path}"))
 
 
 def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
