@@ -75,7 +75,9 @@ if (BEHIND) { const other = workspace.stackingOrder.filter(w => w.normalWindow &
 _AS_MARK = _OURS + "for (const w of mine) if (w.caption.startsWith('Jinn mark')) { w.keepAbove = true; w.skipTaskbar = true; w.skipSwitcher = true; w.frameGeometry = workspace.clientArea(KWin.ScreenArea, w); }"
 
 
-_AS_CARD = _OURS + "for (const w of mine) if (w.caption.startsWith('Card of Jinn')) { const area = workspace.clientArea(KWin.PlacementArea, w); w.keepAbove = true; w.onAllDesktops = true; w.skipTaskbar = true; w.skipSwitcher = true; w.frameGeometry = { x: area.x + area.width - w.width - 16, y: area.y + area.height - w.height - 16, width: w.width, height: w.height }; }"
+_AS_CARD = _OURS + "for (const w of mine) if (w.caption.startsWith('Card of Jinn')) { const area = workspace.clientArea(KWin.PlacementArea, w); w.keepAbove = true; w.onAllDesktops = true; w.skipTaskbar = true; w.skipSwitcher = true; w.frameGeometry = { x: area.x + area.width - w.width - 16, y: area.y + area.height - w.height - 16, width: w.width, height: w.height };"
+_AS_CARD += """ if (workspace.activeWindow === w && FRESH) { // Wayland knows no window without a keyboard: his own program gets it back at once (seen on his KDE, 31 Dec 2026)
+  const other = workspace.stackingOrder.filter(o => o.normalWindow && !o.minimized && !o.skipTaskbar && !mine.includes(o)).pop(); if (other) workspace.activeWindow = other; } }"""
 _MENU = "QMenu{background:#0a1c38;color:#f4f7ff;border:1px solid #2a4a72;padding:5px} QMenu::item{padding:7px 26px} QMenu::item:selected{background:#17396a}"
 
 
@@ -469,7 +471,7 @@ class Card(QWebEngineView):
         self.show()
         self.page().runJavaScript("window.jinn?.agenda?.again()")
         for wait in (80, 400):
-            QTimer.singleShot(wait, lambda: self.isVisible() and kwin(_AS_CARD))
+            QTimer.singleShot(wait, lambda: self.isVisible() and kwin(_AS_CARD.replace("FRESH", "true")))
 
     def go(self) -> None:
         self.hide()

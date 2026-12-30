@@ -1298,7 +1298,7 @@ html.clear :is(#bar, #doing, #tray, .pair, #views, #dock, #talk, #terminal, #you
 #palette-list { max-height: 52vh; overflow: auto; padding: 8px; } .go_ { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; text-align: left; font-size: 16px; } .go_ i { display: grid; place-items: center; color: #7cd8ff; } .go_ svg { width: 19px; height: 19px; } .go_ span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .go_ small { color: #9fbbdf; font-size: 13px; } .go_[aria-selected="true"] { background: #7cd8ff24; }
 /* What rings: glass before the water, the light of its kind */
 html.clear #ringing { background: none; }
-html.clear #talk .day { width: max-content; margin: 18px auto 6px; padding: 4px 15px; border-radius: 14px; background: #0c2142e8; } html.clear #talk .day::before, html.clear #talk .day::after { content: none; }
+html.clear #talk .day { width: max-content; margin: 18px auto 6px; padding: 4px 15px; border-radius: 14px; background: #0c2142; } html.clear #talk .day::before, html.clear #talk .day::after { content: none; }
 /* The dock and what stands at the left edge never lie over each other. */
 body.docked #bench > header { left: 106px; } body.docked #bench .parts { left: 106px; } body.docked[data-view="mind"] #yours { margin-left: 88px; }
 
