@@ -25,7 +25,10 @@
   let steps = [], done = 0, asking = false, folding = -1, onCards = false;
   const SLOTS = 16;
   // The act itself stands in the middle; what is done goes round it, in its order.
-  const spot = () => { const { left, right, bottom } = scene.home(), size = Math.max(130, Math.min(340, bottom * 0.36, (right - left) * 0.4)); return { size, x: (left + right) / 2, y: bottom * 0.36 }; };
+  /** With windows open the act is not laid over what he reads: it stands small beside the writing bar, with its words. */
+  let tucked = false, tuckedAt = -9;
+  const aside_ = () => { if (clock - tuckedAt > 0.4) (tuckedAt = clock), (tucked = document.body.dataset.shape === "full" && innerWidth > 1180 && [...document.querySelectorAll(".pane")].some((n) => !n.hidden && n.offsetWidth > 60 && getComputedStyle(n).visibility !== "hidden")); return tucked; };
+  const spot = () => { if (aside_()) { const r = document.getElementById("bar").getBoundingClientRect(); return { size: 58, x: r.right + 42, y: r.top + r.height / 2, tucked: true }; } const { left, right, bottom } = scene.home(), size = Math.max(130, Math.min(340, bottom * 0.36, (right - left) * 0.4)); return { size, x: (left + right) / 2, y: bottom * 0.36 }; };
   const angle = (i) => -Math.PI * 0.94 + (i % SLOTS) * 0.33;
   const slot = (i) => { const { size, x, y } = spot(); return [x + Math.cos(angle(i)) * size * 1.02, y + Math.sin(angle(i)) * size * 0.74]; };
   // An act is a small picture of its own, laid over the room: two of them, for the one that goes and the one that comes.
@@ -116,6 +119,12 @@
     if (fold > 0.3) city?.go();
     if (fold > 0.3 && !onCards && !view && !search) pose("");
     if (fold > 0.95) return void ((steps = []), (done = 0), (folding = -1));
+    if (place.tucked) {
+      const now = on || steps.at(-1), a = clamp((clock - now.born) / 0.3) * (fold > 0.3 ? 1 - clamp((fold - 0.3) / 0.5) : 1), end = now.over >= 0 ? clamp((clock - now.over) / END) : 0, color = asking ? SUN : end && !now.ok ? RED : "#eaf3ff";
+      act(0, asking ? "permission" : now.name, place.x, place.y, place.size, { t: calm ? 0.7 : clock - now.born, end: asking ? 0 : end, ok: now.ok, how: now.how, count: now.count, words: now.words, level: now.level, alpha: a });
+      g.say("on", (asking ? "Waiting for you" : now.label).slice(0, 26), place.x + 38, place.y, { size: 15, bold: 580, color, alpha: a, align: "left" });
+      return;
+    }
     const inward = fold > 0.3 ? smooth((fold - 0.3) / 0.6) : 0, flash = fold >= 0 ? Math.sin(clamp(fold / 0.3) * Math.PI) : 0, dim = asking ? 0.22 : 1;
     let before = null;
     steps.forEach((one, i) => {

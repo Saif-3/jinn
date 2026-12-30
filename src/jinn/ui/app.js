@@ -1105,7 +1105,9 @@
       }
       return state;
     };
-    setInterval(() => (talk || run) && !document.hidden && ask(), 2500);
+    // While he looks at his space, the record in Music turns only when music really plays, so that is asked too.
+    setInterval(() => (talk || run || stage.now === "space") && !document.hidden && ask(), 2500);
+    window.jinn.song = () => state.playing;
     return {
       now: () => ask(),
       /** Whether the microphone hears the music too. */
@@ -1250,7 +1252,14 @@
       for (const one of list) ids[one.kind] ||= `${one.kind}${++count}`;
       const all = [...list.map((one) => ({ id: ids[one.kind], kind: root(one.kind), key: one.kind, name: one.name, state: one.kind === front || (!panes.list.length && one.kind === stage.now) ? "front" : "open" })), ...(small() ? [] : kept.map((k) => ({ id: k.id, kind: root(k.kind), key: k.kind, name: k.kind === "scribe" ? rooms.scribe.name : k.name, state: "down" })))].map((one) => (one.kind === "scribe" ? { ...one, work: rooms.scribe.state } : one));
       order = [...order.filter((id) => all.some((one) => one.id === id)), ...all.map((one) => one.id).filter((id) => !order.includes(id))];
-      dock.see(order.map((id) => all.find((one) => one.id === id)));
+      dock.see((shown_ = order.map((id) => all.find((one) => one.id === id))));
+    }
+    /** “Open the harbour”: what is open and what waits, as a tree. */
+    let shown_ = [];
+    async function harbour() {
+      show();
+      const { windows = [] } = await fetch("/api/space").then((r) => r.json()).catch(() => ({}));
+      dock.harbour(shown_, windows, (w) => post("/api/space", { window: w.id }).then((r) => r.ok || note("That window is closed.", true)));
     }
     function pressSign(one) {
       if (one.state === "down") return void up(kept.find((k) => k.id === one.id));
@@ -1303,6 +1312,8 @@
     const allShut = () => { const list = open().filter((o) => o.kind !== "talk"); list.forEach(gone_), kept.splice(0); list.forEach((o) => (o.gone || o.close)()); setTimeout(show, 60); return list.length; };
     /** What the server asks for (windows_inside): a side, the front, the whole room, down, closed, everything tidy. */
     function arrange(what, kind = "") {
+      if (what === "harbour") return void harbour();
+      if (what === "harbour closed") return dock.shutHarbour();
       if (what === "all down") return allDown();
       if (what === "all closed") return allShut();
       if (what.startsWith("only")) { // “everything but the web”
@@ -1444,7 +1455,7 @@
       return { windows: all.map(({ kind, box }) => ({ kind: root(kind), key: kind, x: Math.round(((box.x - x) / w) * 100), y: Math.round(((box.y - y) / high) * 100), w: Math.round((box.w / w) * 100), h: Math.round((box.h / high) * 100) })), over: panes.over };
     }
     /** What really stands here now, for the server: it says "open" and "closed" only from this. */
-    const report = () => ({ small: small(), hidden: document.hidden, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind: root(kind), key: kind, name, place, url })), kept: kept.map(({ id, kind, name, place = "" }) => ({ kind: root(kind), key: kind, id, name, place })), ...placed(), tray: tray.open, pressed: pressing || undefined });
+    const report = () => ({ small: small(), hidden: document.hidden, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind: root(kind), key: kind, name, place, url })), kept: kept.map(({ id, kind, name, place = "" }) => ({ kind: root(kind), key: kind, id, name, place })), ...placed(), tray: tray.open, harbour: dock.harbours, pressed: pressing || undefined });
     /** For the brain: also the names of the buttons that he sees now. Names of his files are not buttons. */
     const all = () => ({ ...report(), buttons: small() ? [] : [...new Set(buttons().filter((b) => !b.closest(".tile, .card, .win, #chat, #found, #tucked, .places, .way, #output") && !HEAVY.test(b.textContent)).map((b) => (b.getAttribute("aria-label") || b.textContent || "").split(/[.|]/)[0].trim()).filter((t) => t.length > 1 && t.length < 32))].slice(0, 46), words: words() });
     /** Everything that can be read on this window, as it stands there: no guess from a picture. */
@@ -1654,13 +1665,13 @@
   }
   function compass() {
     const eye = () => window.jinn.city?.eye || {}, box = h("div", { id: "compass", role: "region", "aria-label": "How you look at your space" });
-    const way = (path, name, tip, act, on) => { const node = h("button", { type: "button", "data-tip": tip, onclick: () => (act(), show()) }); node.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`; node.append(name); node.is = on; return node; };
+    const way = (path, name, tip, act, on) => { const node = h("button", { type: "button", "data-tip": tip, "aria-label": name, onclick: () => (act(), show()) }); node.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`; node.is = on; return node; };
     const all = [
       way("M4 12c0-2.200 3.600-4 8-4s8 1.800 8 4-3.600 4-8 4M12 16l3-2.600M12 16l3 2.400", "360°", "Turn round|Your space turns slowly all the way round. Or take the water with the mouse and turn it yourself", () => window.jinn.city.round(!eye().round), () => eye().round),
-      way("M7 11V8a5 5 0 0 1 10 0v3M5.500 11h13v9h-13z", "Lock", "Hold still|Nothing turns or moves until you unlock it", () => { const on = !eye().lock; window.jinn.city.lock(on), (all[1].lastChild.textContent = on ? "Unlock" : "Lock"); }, () => eye().lock),
-      way("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", "All", "Everything in view|As it was at the beginning, turning and lock off. Or press twice on the water", () => (window.jinn.city.whole(), (all[1].lastChild.textContent = "Lock")), () => !eye().moved && !eye().round && !eye().lock),
+      way("M7 11V8a5 5 0 0 1 10 0v3M5.500 11h13v9h-13z", "Lock", "Hold still|Nothing turns or moves until you unlock it", () => { const on = !eye().lock; window.jinn.city.lock(on), all[1].setAttribute("aria-label", on ? "Unlock" : "Lock"); }, () => eye().lock),
+      way("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", "All", "Everything in view|As it was at the beginning, turning and lock off. Or press twice on the water", () => (window.jinn.city.whole(), all[1].setAttribute("aria-label", "Lock")), () => false),
     ];
-    const show = () => all.forEach((b) => b.setAttribute("aria-pressed", String(Boolean(b.is()))));
+    const show = () => (all.forEach((b) => b.setAttribute("aria-pressed", String(Boolean(b.is())))), all[2].classList.toggle("idle", !eye().moved && !eye().round && !eye().lock)); // there is nothing to put back: its key is quiet
     box.append(...all), page.append(box), show();
     setInterval(() => stage.now === "space" && show(), 500);
   }

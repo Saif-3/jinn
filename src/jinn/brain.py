@@ -599,6 +599,11 @@ class Call:
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
 
 
+def _told_before(messages: list[dict[str, Any]]) -> str:
+    """Everything the brain had been told before it answered: what stands there is no guess."""
+    return "\n".join(m["content"] for m in messages if isinstance(m.get("content"), str) and m.get("role") != "assistant")
+
+
 @dataclass
 class Preparing:
     """The model has begun to write a tool call."""
@@ -1095,6 +1100,7 @@ class Brain:
                 calls, said = [filled], ""  # it wrote the call as text
             if careful and not calls and not was and "idle" not in extra and wish and (honest.idle(said, work) or not online and not work and not asks_back and "?" not in said and bool(of_kind) and of_kind[0][0] >= 0.55):
                 extra["idle"], nudge, may_need_tools, force = True, honest.STILL, True, True
+                honest.caught("idle")
                 known_tool = next((s["tool"] for score, r in of_kind[:1] if score >= 0.55 for s in r["steps"] if s["tool"] not in deeds._LOOKING), "") or (picks[0][0] if picks and picks[0][0] in TOOLS and picks[0][1] >= 0.35 else "")
                 if not online and known_tool and (filled := await _fill(text, known_tool, local_model, extra)):
                     calls, said, nudge, force = [filled], "", "", False  # it knew what was wanted, only not how to call it
@@ -1102,7 +1108,12 @@ class Brain:
                 if not online:
                     offered = [s["tool"] for score, r in (extra.get("of_kind") or [])[:1] if score >= apprentice.NEAR for s in r["steps"]] or offered or list(BASIC_TOOLS)
                 continue
+            if careful and not calls and "looked" not in extra and not was and (guess := honest.guessed(said, work, _told_before(messages))):
+                extra["looked"], nudge, may_need_tools, force = guess, honest.LOOK.format(said=guess[:200]), True, online
+                honest.caught("state")
+                continue
             if careful and not calls and (lies := honest.unfounded(said, work)):
+                honest.caught("step")
                 extra["scolded"], nudge = True, honest.scold(lies, work)
                 force = online and wish  # it may still say that no tool fits
                 continue
@@ -1264,6 +1275,8 @@ class Brain:
             more = "\n\n" + honest.report(way, bengali)
         if not more and extra.get("idle") and honest.idle(reply, work):  # told once that nothing had been done, and it still says so
             more = honest.nothing(bengali)
+        if not more and extra.get("looked") and honest.guessed(reply, work, extra["looked"] if work else ""):  # told once to look, and it still only says so
+            more = honest.unseen(bengali)
         if stuck := await mentor.offer(text, work, extra.get("way"), bengali, (reply + more).rstrip().endswith("?")):
             more += stuck
         if more and said:

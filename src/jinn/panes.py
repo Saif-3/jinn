@@ -126,9 +126,18 @@ def _one(said: str) -> tuple[str, str] | None:
     return do, kind
 
 
+# The place at the left edge where windows wait has a name of its own: the Harbour, in Bangla ঘাট.
+_HARBOUR = _nfc(r"(?:(?:the )?(?:harbou?r|dock)|ঘাট(?:টা|টাকে|ে|ের)?|হারবার|হার্বার|ডক(?:টা|ে|ের)?|ghat(?:ta|e|er)?)")
+_HARBOUR_OPEN = re.compile(_nfc(rf"(?i)^(?:(?:please |now |jinn,? |জিন,? |আচ্ছা |এখন |একটু )*)(?:(?:open|show|see|let me see|what(?:'s| is| do i have)? (?:waiting )?(?:in|at)|bring up)(?: me)?(?: what is (?:in|at))? {_HARBOUR}|{_HARBOUR}(?: ?(?:খোলো|খোল|খুলো|দেখাও|দেখা|আনো|ওপেন করো|open(?: koro)?|kholo|khulo|dekhao|ano)| ?(?:কী কী|কি কি|কী|কি|ki ki|ki) ?(?:আছে|ache|acche)(?: দেখাও| dekhao)?)"
+                                    r"|(?:show|list|what are)(?: me)?(?: all)? (?:the |my )?(?:open |minimi[sz]ed |waiting )+(?:windows|things)|what (?:is|have i) (?:open|minimi[sz]ed)(?: now)?|(?:কী কী|কি কি|ki ki) (?:খোলা|মিনিমাইজ করা|khola|minimize kora) (?:আছে|ache|acche))[ ?।.]*$"))
+_HARBOUR_SHUT = re.compile(_nfc(rf"(?i)^(?:close|hide|shut) {_HARBOUR}$|^{_HARBOUR} (?:বন্ধ করো|বন্ধ কর|লুকাও|সরাও|bondho koro|close koro|shorao)$"))
+
+
 def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """“Web টা বামে রাখো আর folder ডানে”, “bring the terminal to the front”, “সব সরাও”: the wish, when Jinn's window is large."""
     said = " ".join(re.sub(r"[.!?।:“”\"]+|[-–](?=\S)", " ", _nfc(text)).split())
+    if INSIDE["small"] is False and said and len(said) < 80 and (_HARBOUR_OPEN.search(said) or _HARBOUR_SHUT.search(said)):
+        return "windows_inside", {"do": "harbour closed" if _HARBOUR_SHUT.search(said) else "harbour"}, ("", "")
     said = " ".join(_FROM.sub(" ", said).split())
     if INSIDE["small"] is not False or not said or len(said) > 100 or _HOME.search(said) or _NEW.search(said) or not _here():
         return None
@@ -166,6 +175,10 @@ def windows_inside(files: Files, do: str, window: str = "") -> Result:
     """Moves the windows that are open inside Jinn. The page says afterwards where they stand (onscreen.seen)."""
     if INSIDE["small"] is not False:
         raise ToolError("Jinn is only the small bar now, so no window is open inside it. For a program on his desktop use window_control")
+    if (one := do.strip().casefold()) in ("harbour", "harbor", "dock", "harbour closed"):
+        act = "harbour closed" if one == "harbour closed" else "harbour"
+        there = [f"{w['name']} ({'waits' if w['down'] else 'open'})" for w in _here()]
+        return Result("The Harbour is " + ("closed" if act != "harbour" else "open in front of him. In it: " + (", ".join(there) or "nothing")), title="Harbour", items=[f"{act}|"], show={"windows": [{"do": act, "of": ""}]})
     if not (there := _here()):
         raise ToolError("No window is open inside Jinn now, and none waits in the dock")
     wishes, kinds = [w.strip().casefold() for w in do.split(";")], [w.strip() for w in window.split(";")]
@@ -197,10 +210,11 @@ def say(result: Result, bengali: bool) -> str:
         kind = root(kind)
         bn, en = (f"{name} ", name) if name else (KINDS[kind][1] + ("টা" if kind not in ("code", "lu", "pictures", "settings", "talk") else ""), KINDS[kind][2]) if kind else ("এটা", "it")
         told.append({
+            "harbour": ("ঘাট খুলেছি", "here is the Harbour"), "harbour closed": ("ঘাট বন্ধ করেছি", "the Harbour is closed"),
             "front": (f"{bn} সামনে এনেছি", f"{en} is in front"), "left": (f"{bn} বাঁয়ে রেখেছি", f"{en} is on the left"), "right": (f"{bn} ডানে রেখেছি", f"{en} is on the right"), "top": (f"{bn} উপরে রেখেছি", f"{en} is at the top"),
             "bottom": (f"{bn} নিচে রেখেছি", f"{en} is at the bottom"), "large": (f"{bn} পুরো জায়গা জুড়ে", f"{en} has the whole room"), "small": (f"{bn} ছোট করেছি", f"{en} is smaller"), "tidy": ("সব পাশাপাশি সাজিয়ে দিয়েছি", "all of them stand side by side"),
-            "down": (f"{bn} সরিয়ে বাঁ পাশের ডকে রেখেছি", f"{en} waits in the dock at the left"), "close": (f"{bn} বন্ধ করেছি", f"{en} is closed"), "all down": ("সব সরিয়ে বাঁ পাশের ডকে রেখেছি", "all of them wait in the dock at the left"),
-            "all closed": ("সব বন্ধ করেছি", "all of them are closed"), "all up": ("সব ফিরিয়ে এনেছি", "all of them are back"), "only": (f"শুধু {bn} রেখেছি, বাকি সব ডকে", f"only {en} is left, the others wait in the dock"), "only closed": (f"শুধু {bn} রেখে বাকি সব বন্ধ করেছি", f"only {en} is left, the others are closed"),
+            "down": (f"{bn} সরিয়ে ঘাটে রেখেছি", f"{en} waits in the Harbour at the left"), "close": (f"{bn} বন্ধ করেছি", f"{en} is closed"), "all down": ("সব সরিয়ে ঘাটে রেখেছি", "all of them wait in the dock at the left"),
+            "all closed": ("সব বন্ধ করেছি", "all of them are closed"), "all up": ("সব ফিরিয়ে এনেছি", "all of them are back"), "only": (f"শুধু {bn} রেখেছি, বাকি সব ঘাটে", f"only {en} is left, the others wait in the dock"), "only closed": (f"শুধু {bn} রেখে বাকি সব বন্ধ করেছি", f"only {en} is left, the others are closed"),
         }[do][0 if bengali else 1])  # fmt: skip
     line = (", " if bengali else ", ").join(told)
     return line[:1].upper() + line[1:] + ("।" if bengali else ".")
@@ -213,6 +227,8 @@ def stand(acts: list[dict]) -> bool:
     opened, kept = {key(w) for w in onscreen.STATE["open"]} - {"talk"}, {key(k) for k in onscreen.STATE["docked"]}
     for act in acts:
         do, kind = act["do"], act["of"]
+        if do.startswith("harbour"):
+            return bool(onscreen.STATE["harbour"]) == (do == "harbour")
         if do in ("all down", "all closed"):
             if opened & set(at) or do == "all closed" and kept:
                 return False
@@ -234,7 +250,7 @@ def stand(acts: list[dict]) -> bool:
 TOOLS["windows_inside"] = Tool(
     "windows_inside",
     "Move the windows that are open INSIDE Jinn's own screen (web, folder, file, pictures, code = Edith, lu, tree, report, terminal): bring one to the front, put it on a side, make it large, put it down into the dock, close it, or tidy up all of them. For programs on his desktop use window_control",
-    {"do": f"{', '.join(DOES)}, all down, all closed, all up, or only (every other one goes down). For two windows at once: left; right", "window": "which one: web, folder, file, pictures, code, lu, tree, report, terminal, or its name; leave out for the one in front; for two at once: web; folder (optional)"},
+    {"do": f"{', '.join(DOES)}, all down, all closed, all up, only (every other one goes down), or harbour (shows the Harbour: everything that is open or put down, as a tree). For two windows at once: left; right", "window": "which one: web, folder, file, pictures, code, lu, tree, report, terminal, or its name; leave out for the one in front; for two at once: web; folder (optional)"},
     windows_inside,
     "Moving the windows",
 )

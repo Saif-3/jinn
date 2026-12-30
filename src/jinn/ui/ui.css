@@ -558,10 +558,10 @@ body:has(#paper:not([hidden])) #learns, body:has(:is(#shelf, .shelf):not([hidden
 #day .what { margin-top: 14px; padding-top: 13px; border-top: 1px solid #7cd8ff2e; } #day .what b { font-weight: 600; } #day .what p { margin-top: 5px; color: #c9dcf8; }
 #day .timer { display: flex; align-items: center; gap: 6px; margin-top: 15px; padding-top: 13px; border-top: 1px solid #7cd8ff2e; } #day .timer b { flex: 1; font-weight: 600; } #day .timer button { min-height: 40px; padding: 0 12px; border: 0; border-radius: 9px; background: #7cd8ff1f; color: #fff; font: 560 14.5px var(--ui); cursor: pointer; } #day .timer button:hover { background: #7cd8ff3d; }
 /* How he looks at his space: round it, held still, or everything in view */
-#compass { position: fixed; z-index: 9; right: 24px; bottom: calc(var(--base) + 14px); display: none; gap: 6px; }
-body[data-shape="full"][data-view="space"]:not(:has(:is(#shelf, .shelf):not([hidden]), #day:not([hidden]))) #compass { display: flex; }
-#compass button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: #0a1c38d9; box-shadow: inset 0 0 0 1px #7cd8ff33; color: #cfe4ff; font: 540 14.5px var(--ui); cursor: pointer; transition: background 0.18s; }
-#compass button:hover { background: #17396acc; } #compass button[aria-pressed="true"] { background: #7cd8ff3d; color: #fff; box-shadow: inset 0 0 0 1.5px var(--ice); }
+#compass { position: fixed; z-index: 9; right: 20px; bottom: calc(var(--base) + 14px); display: none; gap: 2px; padding: 4px; border-radius: 26px; background: linear-gradient(160deg, #14294de6, #081428f2); box-shadow: inset 0 0 0 1px #a9d2ff2b; }
+body[data-shape="full"][data-view="space"]:not(:has(.pane:not([hidden]), :is(#shelf, .shelf):not([hidden]), #day:not([hidden]))) #compass { display: flex; }
+#compass button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: #cfe4ff; cursor: pointer; transition: background 0.18s, opacity 0.25s; }
+#compass button:hover { background: #dbe7ff1f; } #compass button[aria-pressed="true"] { background: #7cd8ff33; color: #fff; box-shadow: inset 0 0 0 1.5px var(--ice); } #compass .idle { opacity: 0.38; }
 #compass svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .grip #compass, .grip #windows { opacity: 0.35; transition: opacity 0.2s; }
 
@@ -1264,5 +1264,22 @@ body.docked { --dock: 88px; }
 @media (prefers-reduced-motion: reduce) { .pane.glides, #ghost, #dock * { transition: none !important; } }
 /* ── Clear glass (glass.js) ─────────────────────────────────────────────────
    The card draws the panes, so the page itself keeps its panels empty. When the card cannot do it, everything above holds. */
-html.clear :is(#bar, #tray, .pair, #views, #dock, #talk, #terminal, #yours, #talks, #paper, #day, #alert, #when .due, #goal, #signs, #facing, #sculpt, .glass.room, #shelf, .shelf, #lens, .lens, #web, #gallery, #coach, #tree, #lu, #coder, #bench > header, #bench .parts, #bench aside.surface, #bench .tray, #places_, [data-pane]) { background: none; box-shadow: none; }
+html.clear :is(#bar, #tray, .pair, #views, #dock, #talk, #terminal, #yours, #talks, #paper, #day, #alert, #when .due, #goal, #signs, #facing, #sculpt, .glass.room, #shelf, .shelf, #lens, .lens, #web, #gallery, #coach, #tree, #lu, #coder, #bench > header, #bench .parts, #bench aside.surface, #bench .tray, #places_, #compass, #harbour, [data-pane]) { background: none; box-shadow: none; }
 html.clear [data-over]:not(#a) { background: linear-gradient(170deg, #12264af7, #081428fa); box-shadow: inset 0 0 0 1px #a9d2ff40, inset 0 1px 0 #d9ecff4d, 0 20px 50px #00030aa6; }
+/* ── The Harbour: everything that is open or was put down, as a tree that grows out of the dock (dock.js) ── */
+#harbour { position: fixed; z-index: 26; left: 98px; bottom: calc(var(--base) + 10px); width: min(620px, calc(100vw - 116px)); max-height: calc(100vh - var(--base) - 40px); overflow: auto; padding: 16px 18px 18px; border-radius: 22px; background: linear-gradient(160deg, #15305af2, #081528fa); box-shadow: inset 0 0 0 1px #a9d2ff33, 0 26px 60px #00030ab3; }
+#harbour > header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } #harbour > header b { flex: 1; font-size: 18px; font-weight: 640; } #harbour > header small { color: var(--text-2); font-size: 14px; font-weight: 480; }
+#harbour .grove { position: relative; display: grid; gap: 14px; padding-left: 34px; } #harbour svg.limbs { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke-width: 1.6; stroke-linecap: round; }
+#harbour svg.limbs path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: limb 0.5s var(--ease) forwards; } @keyframes limb { to { stroke-dashoffset: 0; } }
+#harbour .limb { display: grid; grid-template-columns: 118px 1fr; gap: 34px; align-items: center; } #harbour .limb > b { display: flex; width: max-content; align-items: center; gap: 8px; min-height: 40px; color: var(--hue); font-size: 14.5px; font-weight: 600; } #harbour .limb > b svg { width: 18px; height: 18px; }
+#harbour .leaves { display: grid; gap: 6px; min-width: 0; }
+#harbour .leaf { display: flex; align-items: center; min-width: 0; border-radius: 13px; background: #dbe7ff12; animation: leaf 0.34s var(--ease) both; } @keyframes leaf { from { opacity: 0; transform: translateX(-10px); } }
+#harbour .leaf > button:first-child { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 4px 6px 4px 11px; border-radius: 13px; color: #eaf3ff; font-size: 15px; font-weight: 540; text-align: left; }
+#harbour .leaf svg { flex: none; width: 18px; height: 18px; color: var(--hue); } #harbour .leaf span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #harbour .leaf small { flex: none; color: #9fbbdf; font-size: 12.5px; font-weight: 480; }
+#harbour .leaf:hover { background: #dbe7ff24; } #harbour .leaf[data-state="front"] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hue) 70%, transparent); } #harbour .leaf[data-state="down"] span { color: #b9cce6; }
+#harbour .none { margin: 6px 0 2px -30px; color: var(--text-2); font-size: 15px; }
+[data-shape="small"] #harbour { display: none; }
+@media (prefers-reduced-motion: reduce) { #harbour * { animation: none !important; } #harbour svg.limbs path { stroke-dashoffset: 0; } }
+html.clear #talk .day { width: max-content; margin: 18px auto 6px; padding: 4px 15px; border-radius: 14px; background: #0c2142e8; } html.clear #talk .day::before, html.clear #talk .day::after { content: none; }
+/* The dock and what stands at the left edge never lie over each other. */
+body.docked #bench > header { left: 106px; } body.docked #bench .parts { left: 106px; } body.docked[data-view="mind"] #yours { margin-left: 88px; }

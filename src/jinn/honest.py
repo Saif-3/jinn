@@ -60,6 +60,16 @@ _NEEDS_HIM = re.compile(r"(?i)password|only he may|sign(?:ed)? ?in|log(?:ged)? ?
 _PRIVATE = re.compile(r"(?i)password|passkey|\bpin\b|\botp\b")
 
 
+def admits(reply: str) -> bool:
+    """Does it say itself that something did not work?"""
+    return bool(_ADMITS.search(_nfc(reply)))
+
+
+def boasts(reply: str) -> bool:
+    """Does it say that something is done, without a word about what was not?"""
+    return bool(_DONE.search(_nfc(reply))) and not admits(reply)
+
+
 def why_of(result: Result) -> str:
     """The reason in one line, without the instructions that stand in it for a brain."""
     said = re.split(r"(?i)\b(?:say (?:that|exactly|so)|tell him|do not say|look at the screen and|ask for it|call \w+_\w+)\b", result.text, maxsplit=1)[0]
@@ -137,6 +147,10 @@ _SAYS = [
     ("deleted", "মোছা", r"মুছে (?:দিয়েছি|ফেলেছি|দিলাম)|মুছেছি|ডিলিট করেছি|\bI(?:['’]ve| have)?(?: just)? (?:deleted|removed|trashed)\b|\bhas been deleted\b", {"trash_file", "forget", "edit_file", "agenda", "run_command", "run_in_terminal", "work_on_screen", "use_keyboard", "undo_sorting", "windows_inside", "close_view", "use_shortcut", "change_page", "change_program"}),
     ("downloaded", "ডাউনলোড", r"ডাউনলোড করেছি|নামিয়েছি|নামিয়ে (?:দিয়েছি|রেখেছি)|\bI(?:['’]ve| have)?(?: just)? downloaded\b|\bhas been downloaded\b", {"download_file", "download_picture", "save_picture_on_page", "run_command", "run_in_terminal", "work_on_screen", "install_program"}),
     ("installed", "ইনস্টল", r"ইনস্টল করেছি|ইনস্টল করে দিয়েছি|ইনস্টল হয়ে গে(?:ছে|লো)|\bI(?:['’]ve| have)?(?: just)? installed\b|\bhas been installed\b", {"install_program", "run_command", "run_in_terminal", "work_on_screen"}),
+    ("closed", "বন্ধ করা", r"বন্ধ করেছি|বন্ধ করে দিয়েছি|বন্ধ করলাম|\bI(?:['’]ve| have)?(?: just)? closed\b|^\W*closed\b", {"close_front", "close_view", "window_control", "windows_inside", "arrange_windows", "browser_tab", "browser_go", "use_shortcut", "use_keyboard", "run_command", "run_in_terminal", "power", "work_on_screen", "click_on_screen", "click_on_page", "press_button", "small_window", "media_control", "use_mouse", "hand_control", "watch_screen", "own_setting"}),
+    ("switched", "বদলানো", r"(?:ট্যাবে|ট্যাব) (?:গিয়েছি|গেছি|বদলেছি|এসেছি)|\b(?:I(?:['’]ve| have)?(?: just)? )?switched (?:to|the|over)\b", {"browser_tab", "browser_go", "window_control", "use_shortcut", "use_keyboard", "work_on_screen", "click_on_screen", "click_on_page", "own_setting", "windows_inside", "arrange_windows", "press_button", "use_mouse"}),
+    ("moved", "সরানো", r"(?:ফাইল|ছবি|ফোল্ডার)\S*.{0,40}সরিয়ে (?:দিয়েছি|রেখেছি|নিয়েছি)|\bI(?:['’]ve| have)?(?: just)? moved\b", {"move_file", "rename_file", "trash_file", "windows_inside", "arrange_windows", "window_control", "run_command", "run_in_terminal", "python_task", "small_window", "use_mouse", "own_setting", "out_of_bin"}),
+    ("played", "চালানো", r"(?:গান|ভিডিও)\S*.{0,30}(?:চালিয়েছি|চালিয়ে দিয়েছি|চালু করেছি)|\bI(?:['’]ve| have)?(?: just)? (?:played|started playing)\b", {"play_video", "media_control", "open_website", "search_in_browser", "open_file", "work_on_screen", "click_on_page", "click_on_screen", "use_shortcut"}),
 ]
 _SAYS = [(en, bn, re.compile(_nfc(f"(?i){rule}")), tools) for en, bn, rule, tools in _SAYS]
 _OPENED = re.compile(_nfc(r"(?i)খুলেছি|খুলছি|খুলে (?:দিয়েছি|দিচ্ছি|দিলাম|রেখেছি)|\bI(?:['’]m| am) opening\b|খোলা হয়েছে|\bI(?:['’]ve| have)?(?: just)? opened\b|^\W*(?:it|the \w+) (?:is|has been) (?:now )?open(?:ed)?\b"))
@@ -167,7 +181,7 @@ def unfounded(reply: str, work: list, loose: bool = False) -> list[tuple[str, st
 _CLAIMS = re.compile(
     _nfc(
         r"(?i)(?:করে|দিয়ে|খুলে|লিখে|পাঠিয়ে|বানিয়ে|সরিয়ে|মুছে|চালিয়ে|রেখে|বসিয়ে|সাজিয়ে|বাড়িয়ে|কমিয়ে|থামিয়ে|নামিয়ে) ?(?:দিয়েছি|দিচ্ছি|দিলাম|ফেলেছি|ফেলছি|রেখেছি|রাখছি|রাখলাম)|(?:খুলেছি|খুলছি|খুললাম|বানিয়েছি|বানাচ্ছি|পাঠিয়েছি|পাঠাচ্ছি|লিখেছি|লিখছি|মুছেছি|মুছছি|সরিয়েছি|বসিয়েছি|বসাচ্ছি|সাজিয়েছি|সাজাচ্ছি|চালিয়েছি|চালাচ্ছি|খুঁজছি|সেভ করেছি|সেভ করলাম|পড়লাম|পড়েছি|দেখলাম|চেক করলাম|চেক করেছি)(?![\u0980-\u09ff])|(?:করা|বসানো|সাজানো|রাখা|লেখা|খোলা|বন্ধ করা|মোছা|পাঠানো|সরানো|চালানো|বানানো) (?:হল|হলো|হয়েছে)(?![\u0980-\u09ff])"
-        r"|(?:সেভ করা|রাখা|লেখা|খোলা|বসানো|সাজানো) (?:আছে|হয়ে গেছে)(?![\u0980-\u09ff])|^\W*done\b|\b(?:is|are) now (?:side by side|on the (?:left|right)|in (?:place|front)|open|closed|on|off)\b|\b(?:is|are|has been|have been) (?:now |just )?(?:saved|opened|open now|created|written|placed|moved|arranged|sent|deleted|closed|playing|set)\b"
+        r"|(?:সেভ করা|রাখা|লেখা|খোলা|বসানো|সাজানো) (?:আছে|হয়ে গেছে)(?![\u0980-\u09ff])|^\W*(?:done|closed|switched|moved|saved|sent|opened|deleted|started|stopped|paused|muted|played|added|removed)\b(?!.*\?)|\b(?:is|are) now (?:side by side|on the (?:left|right)|in (?:place|front)|open|closed|on|off)\b|\b(?:is|are|has been|have been) (?:now |just )?(?:saved|opened|open now|created|written|placed|moved|arranged|sent|deleted|closed|playing|set)\b"
         r"|\bI(?:['’]ve| have|['’]m| am|['’]ll)?(?: just| now)? (?:open|sav|creat|writ|wrote|plac|put|mov|arrang|sen[dt]|delet|clos|play|start|search|look)\w*(?: (?:it|them|that|this|the|your|both|for|up)\b| ?[:.…])"
     ),
     re.M,
@@ -186,6 +200,65 @@ def idle(reply: str, work: list) -> bool:
     if _LOOKED.search(_nfc(reply)):  # “I could not find your CV”, and it had not looked
         return True
     return any((_CLAIMS.search(part.strip()) or _I_DID.search(part.strip()) and not _NO_ACT.search(part)) and not _BEFORE.search(part) and not _ADMITS.search(part) for part in re.split(_nfc(r"(?<=[।.!?])\s+|\n+"), _nfc(reply)))
+
+
+# “n8n is not installed”, “Brave is already in front”, and it had not looked. How his computer stands now can only be known by looking.
+# (Found on 30 Dec 2026 in his own log.) What the program itself had told the brain before the answer is no guess, so that is taken out first.
+_STANDS = re.compile(
+    _nfc(
+        r"(?i)([\w.+\u0980-\u09ff-]{2,})\S*(?: \S+){0,3} (?:ইনস্টল করা (?:আছে|নেই|নাই|হয়নি)|ইনস্টল (?:আছে|নেই|নাই)|চলছে না|চালু (?:আছে|নেই|নাই)|খোলা (?:আছে|নেই|নাই)|সামনে(?:ই)? আছে|কানেক্ট(?:েড| করা) (?:আছে|নেই|নাই))"
+        r"|\b([\w.+-]{2,}) (?:is|isn['’]t|are|aren['’]t) (?:not |already |currently |still |now )*(?:installed|running|open|closed|in front|in the background|connected|signed in|logged in|turned on|turned off|muted)\b"
+    )
+)
+_LOOKED_NOW = {"is_open", "where_windows", "find_program", "system_status", "computer_info", "notifications", "what_is_on_screen", "look_at_screen", "look_at_page", "what_is_here", "take_screenshot", "list_folder", "find_files", "where_is", "run_command", "run_in_terminal", "python_task", "n8n", "read_page", "page_tables"}
+
+
+def guessed(reply: str, work: list, told: str = "") -> str:
+    """A sentence about how his computer stands now, though nothing had looked and nobody had told it. Empty when there is none."""
+    if any(r.ok for _, _, results in work for c, r in results):  # something ran: truth() and unfounded() compare with that
+        return ""
+    told = _nfc(told).casefold()
+    for part in re.split(_nfc(r"(?<=[।.!?])\s+|\n+"), _nfc(reply)):
+        if "?" in part or _BEFORE.search(re.sub(r"(?i)\balready\b", "", part)) or not (found := _STANDS.search(part)):
+            continue
+        name = (found[1] or found[2] or "").casefold()
+        if name in {"it", "that", "this", "he", "she", "they", "which", "what", "এটা", "ওটা", "সেটা", "ও"} or name and name in told:
+            continue
+        return part.strip()
+    return ""
+
+
+LOOK = "(You were about to tell him how something stands on his computer now: “{said}”. Nothing had looked, so you cannot know it. Look now with a tool (is_open, where_windows, find_program, system_status, look_at_screen) and then say what you really saw. If no tool can see it, say honestly that you have not looked.)"
+
+
+def unseen(bengali: bool) -> str:
+    return "\n\nএকটা কথা ঠিক করে বলি: এটা আমি এখন দেখে বলিনি, তাই ভুল হতে পারে। বললে দেখে নিচ্ছি।" if bengali else "\n\nTo be exact: I have not looked just now, so this may be wrong. Say the word and I will look."
+
+
+# ── What was caught, counted by the day ───────────────────────────────────
+CAUGHT = place.DATA / "caught.json"
+
+
+def caught(kind: str) -> None:
+    """One untrue word was stopped before he heard it, or was put right after it. The Report counts them, so that he sees whether it gets better."""
+    try:
+        days = json.loads(CAUGHT.read_text("utf-8"))
+    except (OSError, ValueError):
+        days = {}
+    day = days.setdefault(time.strftime("%Y-%m-%d"), {})
+    day[kind] = day.get(kind, 0) + 1
+    try:
+        CAUGHT.parent.mkdir(parents=True, exist_ok=True)
+        CAUGHT.write_text(json.dumps(dict(sorted(days.items())[-90:])), "utf-8")
+    except OSError:
+        pass
+
+
+def caught_days(days: int = 14) -> dict[str, dict[str, int]]:
+    try:
+        return dict(sorted(json.loads(CAUGHT.read_text("utf-8")).items())[-days:])
+    except (OSError, ValueError, AttributeError):
+        return {}
 
 
 def nothing(bengali: bool) -> str:

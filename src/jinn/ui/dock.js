@@ -48,6 +48,32 @@
       document.body.append(light);
       light.animate(up ? [small, { ...large, opacity: 0 }] : [large, small], { duration: up ? 260 : 300, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).onfinish = () => light.remove();
     }
-    return { bar, see, run };
+    // ── The Harbour ──────────────────────────────────────────────────────
+    // Asked for with the voice, everything that is open or waits here is shown as a tree: a limb for each kind of work, a leaf for
+    // each window, also those that stand on his own desktop. Pressed, a leaf comes to the front; its cross closes it, wherever it is.
+    const LIMBS = [["Files", "folder", "#7cd8ff", ["folder", "file", "pictures"]], ["Web", "globe", "#6fb1ff", ["web"]], ["Code", "code", "#8df0c4", ["code", "scribe", "terminal"]], ["Thinking", "branch", "#c3a6ff", ["tree", "lu", "lesson", "mind"]], ["Report", "report", "#58d6a3", ["report"]], ["Views", "space", "#7cd8ff", ["space", "bench"]]];
+    let grove = null;
+    function shutHarbour() { grove?.remove(), (grove = null); }
+    /** list: as for see(). desk: the windows of his own desktop, [{id, program, title, small}]. */
+    function harbour(list, desk = [], front = () => {}) {
+      shutHarbour();
+      const limbs = LIMBS.map(([name, sign, hue, kinds]) => ({ name, sign, hue, all: list.filter((one) => kinds.includes(one.kind)).map((one) => ({ sign: SIGNS[one.kind]?.[0] || "page", name: one.name, state: one.state, go: () => (one.state === "front" ? shutHarbour() : press(one)), shut: () => close(one) })) }));
+      limbs.push({ name: "On your desktop", sign: "small", hue: "#ffd9a0", all: desk.slice(0, 8).map((w) => ({ sign: "small", name: w.title || w.program, state: w.small ? "down" : "open", go: () => front(w) })) });
+      const some = limbs.filter((l) => l.all.length), tree = h(".grove"), lines = document.createElementNS("http://www.w3.org/2000/svg", "svg"), says = { front: "in front", open: "open", down: "waits" };
+      lines.setAttribute("class", "limbs"), tree.append(lines);
+      grove = h("aside", { id: "harbour", "aria-label": "Harbour: what is open and what waits" }, h("header", null, h("b", null, "Harbour"), h("small", null, `${list.length} here, ${desk.length} on your desktop`), h("button.rnd", { "aria-label": "Close", onclick: shutHarbour }, icon("close"))), tree);
+      let i = 0;
+      for (const l of some) tree.append((l.row = h(".limb", { style: `--hue:${l.hue}` }, (l.head = h("b", null, icon(l.sign), l.name)), h(".leaves", null, ...l.all.map((leaf) => (leaf.node = h(".leaf", { "data-state": leaf.state, style: `animation-delay:${0.12 + 0.03 * i++}s` }, h("button", { dir: "auto", onclick: () => (leaf.go(), setTimeout(shutHarbour, 120)) }, icon(leaf.sign), h("span", null, leaf.name), h("small", null, says[leaf.state])), leaf.shut && h("button.rnd", { "aria-label": `Close ${leaf.name}`, onclick: () => (leaf.shut(), leaf.node.remove(), draw()) }, icon("close")))))))));
+      if (!some.length) tree.append(h("p.none", null, "Nothing is open, and nothing waits here."));
+      document.body.append(grove);
+      const draw = () => { // the limbs: from the stem to each kind, and from there to its leaves
+        const box = tree.getBoundingClientRect(), at = (n, side) => { const r = n.getBoundingClientRect(); return [(side ? r.right + 8 : r.left - 6) - box.left, r.top + r.height / 2 - box.top]; }, stem = [2, box.height / 2], bend = (a, b) => `M${a[0]} ${a[1]}C${(a[0] + b[0]) / 2} ${a[1]} ${(a[0] + b[0]) / 2} ${b[1]} ${b[0]} ${b[1]}`;
+        lines.replaceChildren(...some.flatMap((l) => { const left = l.all.filter((leaf) => leaf.node.isConnected); if (!left.length) return l.row.remove(), []; return [[stem, at(l.head)], ...left.map((leaf) => [at(l.head, true), at(leaf.node)])].map(([a, b]) => { const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", bend(a, b)), p.setAttribute("pathLength", "1"), (p.style.stroke = l.hue + "99"); return p; }); }));
+      };
+      draw();
+      return grove;
+    }
+    addEventListener("pointerdown", (event) => grove && !grove.contains(event.target) && !bar.contains(event.target) && shutHarbour(), { capture: true });
+    return { bar, see, run, harbour, shutHarbour, get harbours() { return Boolean(grove); } };
   };
 })();

@@ -26,7 +26,7 @@ from typing import Any
 import aiohttp
 from aiohttp import web
 
-from . import gemini, guard
+from . import gemini, guard, honest
 from .journal import JOURNAL
 from .settings import SETTINGS
 
@@ -189,12 +189,22 @@ class Heard:
         self.keep, self.he, self.you, self.next, self.done = keep, "", "", "", False
         self.called = False  # since his last sentence something was handed on; what is said then is the report about it
         self.words = 0  # how much he has said; the same wish again without a new word from him is a stutter of Google's
+        self.failed, self.report = "", ""  # what became of the wish that was handed on, when it did not work; what Live says about it
         self.before, self.wrong, self.told = "", "", 0.0  # his last answer; what has to be put right; when that was done last
 
     def hear(self, said: dict) -> None:
         now = said.get("serverContent") or {}
         if said.get("toolCall"):  # Jinn does it and keeps it; what is still written down of this wish is not a second one
             self.he, self.you, self.next, self.done, self.called = "", "", "", True, True
+        if self.called:  # the report about it: a step that failed must not be told as done
+            self.report += (now.get("outputTranscription") or {}).get("text") or ""
+            if now.get("turnComplete") or now.get("interrupted"):
+                report, self.report = " ".join(self.report.split()), ""
+                if self.failed and report and honest.boasts(report):
+                    self.wrong = f"[program] What you said is not true: it did not work. This came of it: {self.failed}\nTell him so now in one or two sentences, in his language, with the reason. Call nothing."
+                    honest.caught("live")
+                if report:
+                    self.failed = ""
         if self.done:
             self.done = not (now.get("turnComplete") or now.get("interrupted"))
             return
@@ -220,6 +230,7 @@ class Heard:
         he, you = " ".join(he.split()), " ".join(you.split())
         if not cut and you and not self.called and time.monotonic() - self.told > 4 and (wrong := amiss(he, you)):
             self.wrong, self.told, self.called = wrong, time.monotonic(), True
+            honest.caught("live")
         if he and (same(he, you) or same(he, self.before)):
             he = "(it was not written down rightly what he said)"
         self.before = you or self.before
@@ -270,7 +281,7 @@ async def serve(request: web.Request, mind: Any) -> web.StreamResponse:
                 async with http.ws_connect(f"{URL}?key={gemini.key()}", heartbeat=25, max_msg_size=2**24, timeout=aiohttp.ClientWSTimeout(ws_close=2)) as google:
                     await google.send_json(setup(await model(http), handle, "" if handle else before))
                     begin, ready, leaving = asyncio.Event(), False, False
-                    out = asyncio.create_task(_from_page(page, google, learning, begin))
+                    out = asyncio.create_task(_from_page(page, google, learning, begin, heard))
                     try:
                         while True:
                             message = await (google.receive() if ready else asyncio.wait_for(google.receive(), 12))
@@ -327,7 +338,7 @@ def _why(why: str) -> str:
     return "Google's Live cannot be reached" + (f" ({why[:80]})" if why else "")
 
 
-async def _from_page(page: web.WebSocketResponse, google: aiohttp.ClientWebSocketResponse, learning: Any, begin: asyncio.Event | None = None) -> None:
+async def _from_page(page: web.WebSocketResponse, google: aiohttp.ClientWebSocketResponse, learning: Any, begin: asyncio.Event | None = None, heard: Heard | None = None) -> None:
     if begin:
         await begin.wait()  # sound before Google is ready ends the line
     async for message in page:
@@ -350,6 +361,8 @@ async def _from_page(page: web.WebSocketResponse, google: aiohttp.ClientWebSocke
             elif told.get("do") == "done":
                 turn = next((t for t in learning.recent(12, 1) if t.get("id") and t["id"] == told.get("turn")), None)
                 text, speak = ("Done by the page itself; he sees it.", False) if told.get("here") is True else answer(turn)  # done by the page itself, such as putting a folder down
+                if heard and turn and told.get("here") is not True and honest.admits(str(turn.get("answer", ""))):
+                    heard.failed = guard.clean(str(turn["answer"]))[:400]
                 reply = {"id": told.get("id"), "name": TOOL["name"], "response": {"result": text}, "scheduling": "WHEN_IDLE" if speak else "SILENT"}
                 await google.send_json({"toolResponse": {"functionResponses": [reply]}})
     await google.close()
