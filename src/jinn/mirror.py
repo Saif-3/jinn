@@ -455,7 +455,7 @@ def say(result: Result, bengali: bool) -> str:
     if not result.title.startswith("Read the code of"):
         return ""
     name, first, report_ = result.title.removeprefix("Read the code of "), result.items[0], result.items[-1].removeprefix("Report: ")
-    many, lines = re.findall(r"[\d,]+", first)[:2]
+    many, lines = re.findall(r"\d[\d,]*", first)[:2]
     parts = [i.split(":")[0] for i in result.items[1:4]]
     if bengali:
         digits = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")

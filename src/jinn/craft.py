@@ -784,7 +784,7 @@ async def practice(ask: Any = None) -> str:
 TOOLS["python_task"] = Tool(
     "python_task",
     "Write a Python program for a task with his files and run it at once, when no other tool does it: counting, adding up and comparing in tables and texts, converting, renaming lists, cutting and joining files, subtitles, pictures in rows, reading PDF, exact calculations over data. It tries itself, is examined and is kept as your own tool for the next time. It only reads his files and cannot move, rename, delete or change them; what it makes lies in Documents/Jinn/Made. Not for apps, games or websites (write_program) and not for his code projects (code_project)",
-    {"task": "the whole wish in his own words, with every detail", "data": "the files or folders it needs, separated by ; (numbers such as file 2, or paths). Leave out if everything stands in the wish"},
+    {"task": "the whole wish in his own words, with every detail", "data": "the files or folders it needs, separated by ; (numbers such as file 2, or paths). Leave out if everything stands in the wish (optional)"},
     python_task, "Writing a program and running it", confirm=_question,
 )  # fmt: skip
 TOOLS["own_tools"] = Tool("own_tools", "The tools that you wrote yourself in Python: list them, save the code of one for him, or forget one", {"do": "list, code or forget", "name": "which one (for code and forget)"}, own_tools, "My own tools")
@@ -795,6 +795,8 @@ _LIST = re.compile(_nfc(r"(?i)^\W*(?:(?:show|list|tell)(?: me)? )?(?:the )?(?:to
 
 def wanted(text: str) -> bool:
     text = _nfc(text)
+    if re.fullmatch(_nfc(r"(?i)\W*(?:please |can you )?(?:write|make|create|build)(?: me)? an? [\w -]{0,40}?(?:program|script|calculator|tool|converter|quiz|clock|timer)(?: (?:in|with|using) python)?\W*"), text):
+        return False  # a program for him to keep is another thing than a task that is done with a program
     return len(text) < 2000 and bool(_WANTED.search(text)) and not re.search(_nfc(r"(?i)^\W*(?:how|what|why|teach|explain|কীভাবে|কিভাবে|কেন)\b|\b(?:game|website|web ?page|app)\b|গেম|ওয়েবসাইট|অ্যাপ"), text)
 
 

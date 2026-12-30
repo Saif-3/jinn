@@ -675,11 +675,30 @@ def test_what_the_great_test_heard_as_a_poor_answer(tmp_path, monkeypatch):
 
     one = agenda.AGENDA.add("timer", "", datetime.now() + timedelta(minutes=5))
     agenda.AGENDA.add("timer", "", datetime.now() + timedelta(minutes=10))
-    asked = agenda.agenda(None, "remove", "timer") if not __import__("inspect").iscoroutinefunction(agenda.agenda) else __import__("asyncio").run(agenda.agenda(None, "remove", "timer"))
-    assert "অ্যালার্ম" not in asked.text + "".join(map(str, asked.items)) + str(agenda.SAID)
+    import asyncio
+    import inspect
+
+    def remove():
+        told = agenda.agenda(None, "remove", "timer")
+        return asyncio.run(told) if inspect.iscoroutine(told) else told
+
+    for r in agenda.AGENDA.open():
+        agenda.AGENDA.change(r["id"], made=r["made"] - 900)
+    asked = remove()  # two of them, both set long ago: he is asked, and they are called what they are
+    assert "অ্যালার্ম" not in str(asked) + str(agenda.SAID) and len(agenda.AGENDA.open()) == 2
     agenda.AGENDA.front = one["id"]
-    (agenda.agenda(None, "remove", "timer") if not __import__("inspect").iscoroutinefunction(agenda.agenda) else __import__("asyncio").run(agenda.agenda(None, "remove", "timer")))
-    assert [r["id"] for r in agenda.AGENDA.open()] != [] and one["id"] not in [r["id"] for r in agenda.AGENDA.open()]
+    remove()
+    assert one["id"] not in [r["id"] for r in agenda.AGENDA.open()] and len(agenda.AGENDA.open()) == 1
+    agenda.AGENDA.add("timer", "", datetime.now() + timedelta(minutes=3))
+    remove()  # the one set a moment ago
+    assert len(agenda.AGENDA.open()) == 1
+
+
+def test_the_lines_of_its_code_are_said_whole():
+    from jinn import mirror
+    from jinn.tools import Result
+
+    assert "৭৯,১২৩ লাইন" in unicodedata.normalize("NFC", mirror.say(Result("", title="Read the code of Jinn", items=["273 files, 79,123 lines", "a: 1", "b: 2", "c: 3", "Report: x"]), True))
 
 
 def test_headlines_are_told_with_paper_and_hour(monkeypatch):
@@ -707,3 +726,14 @@ def test_headlines_are_told_with_paper_and_hour(monkeypatch):
 
     told = asyncio.run(go())
     assert asked["q"] == "Bangladesh cricket when:7d" and "Tigers win the second Test (Prothom Alo)" in told.text and "30 Dec" in told.text
+
+
+def test_a_program_to_keep_is_no_task_of_its_own():
+    import jinn.server  # noqa: F401
+    from jinn import craft, program
+    from jinn.tools import TOOLS
+
+    said = "write a small calculator program in Python"
+    assert program.wanted(said) and not craft.wanted(said) and craft.wanted("count the words in my files with python")
+    assert TOOLS["python_task"].schema()["function"]["parameters"]["required"] == ["task"]
+    assert TOOLS["code_project"].schema()["function"]["parameters"]["required"] == ["task"]

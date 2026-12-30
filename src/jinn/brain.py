@@ -1763,6 +1763,7 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
     order = [ONLINE_MODEL, ONLINE_RESERVE, ONLINE_MODEL, ONLINE_RESERVE] if time.monotonic() > _BUSY["until"] else [ONLINE_RESERVE, ONLINE_MODEL, ONLINE_RESERVE]
     if time.monotonic() < _GONE["until"]:
         order = [ONLINE_RESERVE] * 2
+        prefer = prefer or ("gemini" if re.search(r"[\u0980-\u09ff]{3}", str(next((m.get("content") for m in reversed(payload.get("messages", [])) if m.get("role") == "user"), ""))) else "")  # the smaller one writes broken Bangla
     if large:
         order = [ONLINE_MODEL] * 3  # of these two only the large one can see; whoever asked has another way
     order = order if key else []

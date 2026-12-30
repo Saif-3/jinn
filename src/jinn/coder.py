@@ -1252,7 +1252,7 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
 
 
 for tool in (
-    Tool("code_project", "Edith, your coding agent: works on a whole software project (a folder with several files): adds something, finds and mends a mistake, changes how it works, writes tests, explains the code, or makes a plan. It works by itself on a copy and tries it. For one new small program use write_program", {"task": "everything that he wants, in full, in English, with every detail he gave", "folder": "the project's folder or its name, if he said it (optional)", "mode": "do, plan (only a plan, change nothing) or ask (a question about the code)"}, code_project, "Working on the project", _question),
+    Tool("code_project", "Edith, your coding agent: works on a whole software project (a folder with several files): adds something, finds and mends a mistake, changes how it works, writes tests, explains the code, or makes a plan. It works by itself on a copy and tries it. For one new small program use write_program", {"task": "everything that he wants, in full, in English, with every detail he gave", "folder": "the project's folder or its name, if he said it (optional)", "mode": "do, plan (only a plan, change nothing) or ask (a question about the code) (optional)"}, code_project, "Working on the project", _question),
     Tool("code_control", "About Edith's work that is going on or finished: status, say (tell it something or answer its question, in words), stop, apply (put the changes into the project, only when he says so), discard, undo", {"do": "status, say, stop, apply, discard or undo", "words": "for say: what he wants the agent to know (optional)"}, code_control, "Edith"),
 ):  # fmt: skip
     TOOLS[tool.name] = tool
