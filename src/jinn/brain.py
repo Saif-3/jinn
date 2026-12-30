@@ -418,6 +418,10 @@ def asked_language(text: str) -> str:
     return next((code for code, words in _SPEAK if words.search(_nfc(text)) and not re.search(r"(?i)\bwhy\b|কেন", text)), "")
 
 
+# One of these can stand in an English sentence, two of them cannot: “window gula sajiye rakho” was answered in English.
+_BANGLISH_TOO = set("rakho rakh rekhe sajiye shajiye sajao shajao bame dane baye samne shamne niche upore pashapashi pasha pashi gula gulo ta ke ar er theke bodol bodlao jayga soriye sorao shorao ano ene koro kore dao daw khulo kholo bondho dekhao kothay kemne keno ki ektu amar tomar jinis kaj".split())
+
+
 def reply_language(text: str, settled: str = "") -> str:
     """The language he asks for, else the one most of his words are in."""
     if _ASKS_BANGLA.search(text):
@@ -431,7 +435,7 @@ def reply_language(text: str, settled: str = "") -> str:
         if settled and 0.15 < share < 0.6:
             return settled
         return "bn" if share >= 0.34 else "en"
-    if _BANGLISH & set(re.findall(r"[a-z]+", text.lower())):
+    if len(set(re.findall(r"[a-z]+", text.lower())) & _BANGLISH_TOO) > 1 or _BANGLISH & set(re.findall(r"[a-z]+", text.lower())):
         return "bn"
     return settled if settled and latin <= 1 else "en"
 

@@ -603,6 +603,8 @@
         const line = rows[event.id];
         const near = atEnd();
         line.firstChild.className = `st ${event.ok ? "ok" : "no"}`;
+        // “Downloads|বাঁ দিকের অর্ধেকে|in the left half”: the program's own shorthand, for him in words.
+        event.items = event.items.map((i) => (/^[^|\n]+\|[^|\n]*\|[^|\n]+$/.test(i) ? i.split("|").filter((_, n) => n !== 1).join(": ") : /^(?:left|right|front|top|bottom|large|small|down|close|tidy|only|all \w+)[^|\n]*\|/.test(i) ? i.split("|").filter(Boolean).slice(0, 3).filter((p, n, all) => n !== 1 || all.length < 3).join(": ") : i));
         const one = event.items.length === 1 && !event.items[0].includes("\n");
         line.children[1].textContent = event.title + (one && event.items[0] !== event.title ? `: ${event.items[0].slice(0, 140)}` : "");
         if (event.items.length && !one) line.append(h("details", null, h("summary", null, `Show ${event.items.length} lines`), h(".", null, event.items.join("\n"))));

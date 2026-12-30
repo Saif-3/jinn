@@ -147,6 +147,27 @@ class Deeds:
                 r |= {"good": False, "class": "he asked again"}
                 self._write({k: r[k] for k in ("id", "good", "class")})
 
+    def look_again(self, talks: list[dict[str, Any]] | None = None, days: float = 14) -> int:
+        """The rows of the last days, judged once more with what is known today: what he had to say again and again, what he objected to
+        in words that were not understood then, and “side by side” by keys that only ever moved one window."""
+        rows, changed = sorted(self.rows(days), key=lambda r: r["time"]), {}
+        for i, r in enumerate(rows):
+            if r.get("good") is not True:
+                continue
+            want = _core(r["asked"])
+            tiles = [s for s in r["steps"] if s["tool"] == "use_shortcut" and re.search(r"(?i)window (?:left|right)|super\+(?:left|right)", str(s.get("with")))]
+            again = len(want) > 1 and wants_deed(r["asked"]) and not all(s["tool"] in _LOOKING | _NATURAL for s in r["steps"]) and sum(6 < o["time"] - r["time"] < 600 and (have := _core(o["asked"])) != set() and len(want & have) >= 0.7 * max(len(want), len(have)) for o in rows[i + 1 : i + 40]) >= 2
+            if tiles or again:
+                changed[r["id"]] = "he asked again"
+        from .learning import protests
+
+        for e in talks or []:
+            if e.get("kind") == "said" and protests(e.get("he") or "") and (last := next((r for r in reversed(rows) if 0 <= e["time"] - r["time"] < 240), None)) and last.get("good") is True:
+                changed[last["id"]] = "he objected"
+        for id_, class_ in changed.items():
+            self._write({"id": id_, "good": False, "class": class_})
+        return len(changed)
+
     def spoiled(self, asked: str, tool: str) -> str:
         """The way that he has refused for this very wish before, by words or by asking again: it is not gone a third time."""
         want = _core(asked)

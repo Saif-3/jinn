@@ -316,3 +316,18 @@ def test_live_keeps_what_got_no_answer_and_knows_what_he_taught(monkeypatch):
     monkeypatch.setattr(memory.MEMORY, "known", lambda online, limit, about="": ["He likes his windows side by side"])
     monkeypatch.setattr(live, "SETTINGS", {"share": True, "live_voice": "Puck"})
     assert "side by side" in live.setup("m")["setup"]["systemInstruction"]["parts"][0]["text"]
+
+
+def test_old_successes_are_judged_again(tmp_path, monkeypatch):
+    book, now = deeds.Deeds(tmp_path), 1_800_000_000
+    monkeypatch.setattr(deeds.time, "time", lambda: now + 900)
+    for n, (asked, tool, given, at) in enumerate([("Arrange the Downloads and Documents windows side by side", "use_shortcut", {"what": "window left"}, 0), ("Open the terminal window", "open_app", {"name": "konsole"}, 100), ("Close the music folder window", "window_control", {"action": "close"}, 700)]):
+        book._write({"id": str(n), "time": now + at, "asked": asked, "answer": "Done.", "steps": [{"tool": tool, "with": given, "ok": True}], "good": True, "class": "", "seconds": 1, "model": ""})
+    assert book.look_again([{"kind": "said", "he": "তোমাকে কি এটা বন্ধ করতে বলছি?", "time": now + 730}]) == 2
+    assert {r["id"]: r["good"] for r in book.rows()} == {"0": False, "1": True, "2": False}
+    assert book.look_again([]) == 0
+
+
+@pytest.mark.parametrize(("said", "language"), [("window gula sajiye rakho", "bn"), ("downloads bame ar pictures dane rakho", "bn"), ("Arrange the windows side by side", "en"), ("open the ta file", "en")])
+def test_bangla_in_latin_letters_is_answered_in_bangla(said, language):
+    assert brain.reply_language(said) == language

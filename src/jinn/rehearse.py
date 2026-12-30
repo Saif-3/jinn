@@ -148,7 +148,7 @@ async def step(deeds: Any = None) -> str:
     kept, known, clash = [], 0, []
     before = REFLEX.last
     for i, (text, meant) in enumerate(mixed, 1):
-        if not meant or not (one := by.get(i)) or not like(str(one.get("tool") or ""), row["tool"]) or not _values(row["with"], one.get("with")):
+        if not meant or not (one := by.get(i)) or not like(str(one.get("tool") or ""), row["tool"]) or not _values(row["with"], one.get("with"), row["asked"]):
             continue
         now = quick(text)
         if now and like(now[0], row["tool"]):
@@ -173,11 +173,13 @@ async def step(deeds: Any = None) -> str:
     return what
 
 
-def _values(want: dict, have: Any) -> bool:
+def _values(want: dict, have: Any, asked: str = "") -> bool:
     """The same names in it. Small words and capital letters do not count."""
     have = have if isinstance(have, dict) else {}
     flat = lambda d: {w for v in d.values() for w in re.findall(r"[\w\u0980-\u09ff]{2,}", _nfc(str(v)).casefold())} - {"the", "of", "side", "file", "folder", "window"}  # noqa: E731
     a, b = flat(want), flat(have)
+    if asked:  # only what he named himself has to come back; the rest was how the program wrote it down
+        a = {w for w in a if w in _nfc(asked).casefold()}
     return not a or len(a & b) >= 0.6 * len(a)
 
 
