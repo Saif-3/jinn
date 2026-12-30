@@ -177,13 +177,14 @@ async def _here(messages: list[dict[str, str]], deep: bool, role: str) -> str:
 async def _online(messages: list[dict[str, str]], deep: bool, role: str) -> str:
     from . import brain, gemini
 
-    for again in range(3):
+    waits = (4, 15, 40, 80, 150, 0)  # nobody stands beside it: it waits until there is room again
+    for again in range(len(waits)):
         said = ""
         try:
             async for piece in brain._nvidia(messages, brain.nvidia_key() or "", False, False, plain=True, length=2600, prefer="gemini" if gemini.usable() and (role in ("examiner", "other worker")) != bool(again % 2) else ""):
                 said += piece if isinstance(piece, str) else ""
         except (brain.BrainError, asyncio.TimeoutError):
-            await asyncio.sleep(3 + 6 * again)
+            await asyncio.sleep(waits[again])
             continue
         if said.strip():
             return said

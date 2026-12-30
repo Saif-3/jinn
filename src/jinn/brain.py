@@ -1028,13 +1028,13 @@ class Brain:
 
         async def say(messages: list[dict[str, str]], deep: bool, role: str) -> str:
             said, key = "", nvidia_key() or ""
-            for again in range(3):
+            for again in range(5):  # the free limit is counted by the minute: whoever waits half a minute gets an answer
                 try:
                     # Whoever examines is another brain than the one that did it, where there are two.
                     async for piece in _nvidia(messages, key, deep and not again, False, plain=True, length=7000 if deep and not again else 3000, prefer="gemini" if gemini.usable() and (role in ("examiner", "other worker")) != bool(again % 2) else ""):
                         said += piece if isinstance(piece, str) else ""
                 except (BrainError, asyncio.TimeoutError):
-                    await asyncio.sleep(1.5 + 3 * again)
+                    await asyncio.sleep((1.5, 5, 12, 25, 0)[again])
                     continue
                 if said.strip():
                     return said
