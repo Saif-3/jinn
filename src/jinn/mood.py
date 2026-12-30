@@ -45,7 +45,7 @@ _FACE = {"❤": "glad", "😍": "glad", "🥰": "glad", "👍": "glad", "😊": 
 
 def read(text: str) -> tuple[str, float] | None:
     """The feeling in these words and how strong it is (0.5 to 1), or None."""
-    text = _nfc(text or "").strip()
+    text = re.sub(_nfc(r"(?:কয়|ক|কত|[০-৯0-9]|এক|দুই|তিন|চার|পাঁচ|ছয়|সাত|আট|নয়|দশ|এগারো|বারো)\s*(?:টা|টায়|টার)?\s*(?:বাজে|baje)|কত\s*বাজে"), " ", _nfc(text or "")).strip()  # “কয়টা বাজে” is the clock
     if not text or len(text) > 1500:
         return None
     strong = min(1.0, 0.7 + 0.1 * len(re.findall(r"!|খুব|অনেক|একদম|very|so\b|really", text)))

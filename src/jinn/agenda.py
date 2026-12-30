@@ -123,7 +123,7 @@ def _read(text: str, now: datetime | None = None, alarm: bool = False) -> When:
     # “in ten minutes”, “১০ মিনিট পরে”, “for 5 minutes”, “এক ঘণ্টা ২০ মিনিটের টাইমার”
     # A span of time, said in one or two parts, as something that is still to pass.
     span = rf"{_B}{_N} ?{_UNIT}(?:ের|er)?(?:,? (?:and |আর |ar )?{_N} ?{_UNIT}(?:ের|er)?)?"
-    if m := re.search(_nfc(rf"{_B}(?:in|after|for) (?:the next )?{span[len(_B):]}|{span} (?:পরে?|বাদে?|pore?|por|bade?|later|from now|er moddhe|এর মধ্যে)|{span}(?= ?(?:timer|টাইমার))|{_B}timer (?:for |of )?{span[len(_B):]}"), low):
+    if m := re.search(_nfc(rf"{_B}(?:in|after|for) (?:the next )?{span[len(_B):]}|{span} (?:পরে?|বাদে?|pore?|por|bade?|later|from now|er moddhe|এর মধ্যে)|{span}(?:ে|এ|e)?(?= ?(?:timer|টাইমার))|{_B}timer (?:for |of )?{span[len(_B):]}"), low):
         found = [g for g in m.groups() if g]
         if len(found) >= 2 and not re.search(_nfc(r"প্রতি|every|proti"), low[max(0, m.start() - 8) : m.start()]):
             seconds = sum(_number(found[k]) * _SECONDS[_unit(found[k + 1])] for k in range(0, len(found) - 1, 2))
@@ -727,9 +727,12 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
         return "agenda", {"do": "work", "about": _piece(found.rest if found.at else work[1]), "when": json.dumps({"span": work[0]} | ({"at": found.at.timestamp()} if found.at and found.sure else {"day": found.at.date().isoformat()} if found.at else {}) | {"said": said})}, nothing
     if AGENDA.waiting and not AGENDA.waiting.get("span") and time.time() - AGENDA.waiting["asked"] < 120:
         found = when(said, alarm=AGENDA.waiting["kind"] == "alarm")
-        if found.at and len(_bare(found.rest)) < 14:
+        if AGENDA.waiting["kind"] == "timer" and not found.at:
+            found = when(f"{said.rstrip(' .।!?')} টাইমার")  # only “দশ মিনিট”, as the answer to “how long?”
+        length = AGENDA.waiting["kind"] != "timer" or re.search(_nfc(rf"{_N} ?{_UNIT}"), low)  # “আমার মন খারাপ আজকে” is no length of a timer
+        if found.at and length and len(_bare(found.rest)) < 9:
             w = AGENDA.waiting
-            return "set_reminder", {"kind": w["kind"], "text": w["text"], "when": said}, nothing
+            return "set_reminder", {"kind": w["kind"], "text": w["text"], "when": said if when(said).at else f"{said.rstrip(' .।!?')} টাইমার"}, nothing
     if _LEFT.fullmatch(bare) or re.fullmatch(_nfc(rf"(?:please |jinn )?{_LIST}"), bare) or re.match(_SHOWS, bare) and len(bare) < 110:
         return "agenda", {"do": "list", "about": said}, nothing
     kind = next((k for k, look in _KINDS.items() if re.search(rf"(?i)(?<![\w\u0980-\u09ff])(?:{_nfc(look)})(?![\w])", low)), "")

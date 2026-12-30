@@ -20,6 +20,7 @@ os.environ.setdefault("OMP_NUM_THREADS", "4")  # voices and ears leave some of t
 import re
 import threading
 import time
+import unicodedata
 import uuid
 import wave
 from collections import OrderedDict
@@ -1225,6 +1226,11 @@ def known_wish(text: str) -> bool:
     return bool(found) and found[0] not in _LARGE_EAR and (found[0] != "set_reminder" or len(text.split()) <= 6)
 
 
+_ENDS_BENGALI = re.compile(
+    unicodedata.normalize("NFC", r"(?:^|\s)(?:করো|করে|করবা|করবে|খোলো|খুলো|খোল|দাও|দেখাও|দেখি|বলো|বল|চালাও|থামাও|লেখো|লিখো|বানাও|আনো|রাখো|সরাও|নামাও|পাঠাও|খুঁজো|খোঁজো|শোনাও|আছে|আছো|নেই|নাই|কেন|কোথায়|কীভাবে|কিভাবে|হয়েছে|হইছে|লাগবে|পারো|পারবা|জানো|বাজে|তো|না)[\s।.!?]*$")
+)
+
+
 def _hear_long(audio: np.ndarray, language: str) -> str:
     """Up to 28 seconds at once; anything longer is cut where he takes a breath."""
     texts = []
@@ -1235,10 +1241,12 @@ def _hear_long(audio: np.ndarray, language: str) -> str:
             piece = piece[: 14 * 16000 + int(loud.argmin()) * 1600 + 800]
         audio = audio[piece.size :]
         # A whole command in Bengali: the small ear needs a fifth of a second for it, the large one three.
-        if language.startswith("auto") and piece.size < 16000 * 6 and re.search(r"[\u0980-\u09ff]", text := ears.second_opinion(piece)) and known_wish(text):
-            texts.append(text)
+        small = ears.second_opinion(piece) if language.startswith("auto") and piece.size < 16000 * 6 else ""
+        if re.search(r"[\u0980-\u09ff]", small) and known_wish(small):
+            texts.append(small)
             continue
-        if language.startswith("auto") and (text := ears.surely_english(piece, voice_seconds(piece), language[5:])) and not ears.phantom(text, piece, voice_seconds(piece)):
+        # “ডাউনলোড ফোল্ডারটা খোলো” is English to an English ear, “downloads folder to colo”: the word at the end tells it.
+        if language.startswith("auto") and not _ENDS_BENGALI.search(small) and (text := ears.surely_english(piece, voice_seconds(piece), language[5:])) and not ears.phantom(text, piece, voice_seconds(piece)):
             texts.append(text)
             continue
         text, spoken, english = ears.hear(piece, language if language in ("bn", "en") else "auto")

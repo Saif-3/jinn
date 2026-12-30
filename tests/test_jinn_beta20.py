@@ -955,3 +955,27 @@ def test_the_way_online_stays_open_between_two_questions(monkeypatch):
 
     asyncio.run(go())
     assert len(seen) == 4 and len(set(seen)) == 1
+
+
+# ── What the walk through the ear found (31 Dec 2026): a spoken sentence, the real page, the first sound of the answer ──
+def test_the_clock_is_no_blame():
+    from jinn import mood
+
+    assert mood.read("কয়টা বাজে") is None and mood.read("এখন কটা বাজে?") is None and mood.read("কত বাজে") is None
+    assert mood.read("তুমি বাজে কাজ করছো")[0] == "hurt"
+
+
+def test_a_timer_heard_a_little_wrong_and_the_next_sentence(monkeypatch, tmp_path):
+    from jinn import agenda
+
+    for said in ("পাঁচ মিনিটে টাইমার দাও", "পাঁচ মিনিটের টাইমার দাও", "10 minute timer"):
+        assert agenda.when(said).span, said
+    monkeypatch.setattr(agenda.AGENDA, "waiting", {"kind": "timer", "text": "", "said": "timer", "asked": agenda.time.time()})
+    assert agenda.match("আমার মন খারাপ আজকে") is None  # it became a timer of four hours
+    assert agenda.match("দশ মিনিট")[0] == "set_reminder"
+
+
+def test_a_bengali_order_is_not_given_to_the_english_ear():
+    from jinn import server
+
+    assert server._ENDS_BENGALI.search("ডাউনলোড বোল্ডারটা খোলো") and not server._ENDS_BENGALI.search("ওপেন দা ডোর")
