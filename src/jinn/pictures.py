@@ -136,7 +136,9 @@ async def _keep(files: Files, path: Path, title: str, body: bytes, ending: str) 
     while target.exists():
         n += 1
         target = path / f"{name} ({n}){ending}"
-    await asyncio.to_thread(target.write_bytes, body)
+    from . import keep
+
+    await asyncio.to_thread(keep.save, target, body)
     return target
 
 

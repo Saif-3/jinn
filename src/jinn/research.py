@@ -455,11 +455,14 @@ async def run(p: Project, bengali: bool = False, known: str = "") -> Project:
 
 
 def _file(files: Files, p: Project) -> Path:
+    from . import keep
+
     folder = files.home / "Documents" / "Jinn" / "Research"
     folder.mkdir(parents=True, exist_ok=True)
     name = re.sub(r"[^\w\u0980-\u09ff -]+", "", p.data.get("title") or p.data["objective"])[:70].strip() or p.data["id"]
     path = folder / f"{name}.md"
-    path.write_text(p.data["report"], "utf-8")
+    if not path.exists() or path.read_text("utf-8", "replace") != p.data["report"]:
+        keep.save(path, p.data["report"], over=True)  # his own notes in an earlier report are kept as a version
     files.mine.add(path)
     p.data["file"] = str(path)
     p.save()

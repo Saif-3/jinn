@@ -540,7 +540,12 @@ def test_a_file_that_exists_can_be_added_to_changed_and_undone(home, tmp_path, m
     assert (home / "Documents/joke.txt").read_text() == "1\ntwo"
     with pytest.raises(ToolError):
         desk.edit_file(files, "Documents/joke.txt", "x", "not there")
-    assert "one" in next((tmp_path / "undo").iterdir()).read_text()
+    assert "one" in next(p for p in (tmp_path / "undo").iterdir() if p.suffix == ".txt").read_text()
+    assert len(desk.old_version(files, "Documents/joke.txt").items) == 2
+    desk.old_version(files, "Documents/joke.txt", "back 2")
+    assert (home / "Documents/joke.txt").read_text() == "one"
+    desk.old_version(files, "Documents/joke.txt", "back")  # and that can be taken back as well
+    assert (home / "Documents/joke.txt").read_text() == "1\ntwo"
 
 
 @pytest.mark.skipif(not shutil.which("bwrap"), reason="needs bubblewrap")

@@ -18,7 +18,7 @@ from urllib.parse import quote_plus
 
 from .self import INSIDE
 from .system import machine, place
-from . import media, tools
+from . import keep, media, tools
 from .learning import DEFAULT_FOLDER
 from .reach import BROWSER, _page_result, show_act
 from .tools import TOOLS, Files, Result, Tool, ToolError, check_code
@@ -201,10 +201,7 @@ def _plan_edit(files: Files, file: str, text: str, instead_of: str) -> tuple[Pat
     path = files.path(file)
     if path.is_dir() or path.stat().st_size > 2_000_000:
         raise ToolError("Only text files up to 2 MB can be changed")
-    try:
-        old = path.read_text("utf-8")
-    except UnicodeDecodeError:
-        raise ToolError("That file is not text") from None
+    old, _, _ = keep.text_of(path)
     where = instead_of.strip()
     if files.asked and path.suffix.lower() in (".txt", ".md", "") and old.strip() and not _REPLACES.search(files.asked) and (where.lower() in ("everything", "all", "*") or where == old.strip()):
         where = instead_of = ""  # "write this in the file" never wipes out what is there
@@ -231,21 +228,36 @@ def _edit_question(files: Files, file: str, text: str, instead_of: str = "") -> 
 
 def keep_old(path: Path) -> None:
     """The version before a change, so nothing of his is ever lost."""
-    UNDO.mkdir(parents=True, exist_ok=True, mode=0o700)
-    (UNDO / f"{time.time_ns()}-{path.name}").write_bytes(path.read_bytes())
-    for older in sorted(UNDO.iterdir())[:-100]:
-        older.unlink()
+    keep.aside(path, UNDO)
 
 
 def edit_file(files: Files, file: str, text: str, instead_of: str = "") -> Result:
     path, old, new = _plan_edit(files, file, text, instead_of)
     if path.suffix.lower() in (".html", ".htm") and "jinn-kit" in new.lower():
         new, _ = tools.finish_page(files, path, new)
-    keep_old(path)
-    path.write_text(new, "utf-8")
+    _, ends, code = keep.text_of(path)
+    if new == old:
+        raise ToolError("Nothing would change: the file already stands like that")
+    keep.save(path, keep.put_back(new, ends, code), over=True, room=UNDO)
     problem = check_code(path)
     note = f" But it has a mistake now; correct it: {problem}" if problem else ""
     return Result(f"Changed {files.show(path)}. The old version is kept.{note}", f"Changed [{files.handle(path)}]. The old version is kept.{note}", "Changed", [files.show(path), *([f"Mistake found: {problem}"] if problem else [])])
+
+
+def old_version(files: Files, file: str, do: str = "list") -> Result:
+    """Earlier versions of a file that Jinn has changed, and one of them back in its place."""
+    path = files.path(file)
+    rows = keep.versions(path, UNDO)
+    if not rows:
+        raise ToolError(f"No earlier version of {files.show(path)} is kept. I keep one each time I change a file")
+    if not re.search(r"(?i)back|restore|undo|bring|ফিরি|ফেরত", do):
+        told = [f"{i}. {time.strftime('%d %b %H:%M', time.localtime(r['at']))}, {r['file'].stat().st_size:,} bytes" for i, r in enumerate(rows, 1)]
+        return Result(f"Earlier versions of {files.show(path)}, the newest first:\n" + "\n".join(told), title="Earlier versions", items=told)
+    number = int(m[0]) if (m := re.search(r"\d+", do)) else 1
+    if not 1 <= number <= len(rows):
+        raise ToolError(f"There are {len(rows)} earlier versions")
+    keep.save(path, rows[number - 1]["file"].read_bytes(), over=True, room=UNDO)
+    return Result(f"{files.show(path)} is again as it was on {time.strftime('%d %B at %H:%M', time.localtime(rows[number - 1]['at']))}. The version from before this is kept too.", title="The earlier version is back", items=[files.show(path)])
 
 
 # ── Running code in a closed box ──────────────────────────────────────────
@@ -392,6 +404,7 @@ for tool in (
     Tool("open_file", "Open a file in front of him: inside Jinn, or in its own program", {"file": tools._FILE, "where": "“program” only if he wants it in its own program or wants to edit it himself (optional)"}, open_file, "Opening"),
     Tool("open_folder", "Show a folder and everything in it, inside Jinn, in front of him", {"folder": "folder under home, for example Downloads (optional)", "where": "“file manager” only if he says Dolphin or file manager (optional)"}, open_folder, "Opening the folder"),
     Tool("open_app", "Start an installed program, or bring it to the front if it is open", {"name": "program name; add “new” for another window"}, open_app, "Opening the app"),
+    Tool("old_version", "The earlier versions of a file that you have changed: list them, or bring one back (undo a change of a file)", {"file": "its name or path", "do": "list, or back, or back 2 for the one before (optional)"}, old_version, "Looking for the earlier version"),
     Tool("window_control", "For the programs on his desktop (what is open inside Jinn: windows_inside). Bring a window to the front from the taskbar, hide, maximise, close it, put it on one half of the screen, or list all windows", {"action": "show, hide, maximise, close, left, right or list", "window": "words from its title or its program (optional: the one in front)"}, window_control, "Moving the window", _window_question),
     Tool("edit_file", "Add to a text file that exists, or change something in it. “Write this in the file” means add it. The old version is kept", {"file": tools._FILE, "text": "the new text", "instead_of": "the exact old text it replaces, or “everything” (optional: leave out to add at the end)"}, edit_file, "Changing the file", _edit_question),
     Tool("run_code", "Try a Python, JavaScript or shell file in a closed box without internet and see its output", {"file": tools._FILE, "given": "what to type into it (optional)"}, run_code, "Trying the code", _code_question if place.WINDOWS else None),

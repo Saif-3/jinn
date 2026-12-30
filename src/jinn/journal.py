@@ -33,7 +33,7 @@ FOLDER = Path(os.environ.get("JINN_JOURNAL") or place.DATA / "journal")
 MOST_FILES, MOST_EVENTS = 600, 6000
 _DID = {
     "write_file": "made", "create_folder": "made", "make_page": "made", "write_program": "made", "edit_file": "changed", "change_page": "changed", "change_program": "changed", "download_file": "downloaded", "download_picture": "downloaded",
-    "save_picture_on_page": "downloaded", "move_file": "moved", "rename_file": "renamed", "trash_file": "put in the trash", "unpack": "unpacked", "open_file": "opened", "read_file": "read", "open_folder": "opened", "take_screenshot": "made", "show_page": "opened", "copy_file": "copied",
+    "save_picture_on_page": "downloaded", "move_file": "moved", "rename_file": "renamed", "trash_file": "put in the trash", "unpack": "unpacked", "open_file": "opened", "read_file": "read", "open_folder": "opened", "take_screenshot": "made", "show_page": "opened", "copy_file": "copied", "old_version": "changed", "research": "made", "code_control": "changed",
 }  # fmt: skip
 _QUIET = {"current_time", "calculate", "system_status", "what_is_on_screen", "visit", "press_button", "close_view", "recall", "my_log", "where_is", "set_volume", "media_control", "eyes_control", "hand_control", "look_at_screen", "find_files", "list_folder"}
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
@@ -350,12 +350,41 @@ _LOG = re.compile(_nfc(r"(?i)(?:(?:please|jinn|now|can you) )*(?:show|open|read|
 _PATH = re.compile(_nfc(r"(?i)(?:(?:please|jinn|now|can you) )*(?:(?:show|tell|give|copy|say|get|read)(?: me)?(?: the| its| this| full| whole| exact| complete)* (?:path|address|location)(?: of)?(?: (?P<of>.+?))?|what(?:'s| is)(?: the| its| full| whole| exact)* (?:path|location)(?: of)?(?: (?P<of2>.+?))?|where (?:exactly )?is (?:this|it)(?: (?:file|folder|picture|page))?(?: saved| kept| stored)?|(?P<of3>.*?)(?:র|এর)? ?(?:পুরো |ফুল |full )?(?:পাথ|path|ঠিকানা)(?:টা)? ?(?:দেখাও|বলো|দাও|কপি করো|কী|কি|copy koro|bolo|dao)|এটা (?:ঠিক )?কোথায় (?:আছে|রাখা))"))
 
 
+def made_files(files: Files, about: str = "") -> Result:
+    """Every file that Jinn made, changed or fetched, the newest first, and whether each of them is still there."""
+    words_ = _words(about) - _words("file files folder you made make created wrote saved show list all the ফাইল বানিয়েছ বানালে")
+    rows = [f for f in reversed(JOURNAL.files) if f["did"] in ("made", "downloaded", "changed", "unpacked", "copied")]
+    if words_:
+        rows = [f for f in rows if words_ & _words(f"{Path(f['path']).name} {f['said']}")]
+    if not rows:
+        raise ToolError(f"I have made no file{' about ' + about if words_ else ''} that I know of")
+    told, items = [], []
+    for f in rows[:20]:
+        path = Path(f["path"])
+        there = path.exists()
+        size = f", {path.stat().st_size:,} bytes" if there and path.is_file() else ""
+        told.append(f"{files.show(path)} [{files.handle(path)}] {f['did']} {time.strftime('%d %b %H:%M', time.localtime(f['time']))}{size}" if there else f"{path.name}: no longer at {path.parent}, somebody moved or removed it")
+        items.append(f"{path.name} · {path.parent}{size}" if there else f"{path.name}: no longer there")
+    gone = sum(not Path(f["path"]).exists() for f in rows[:20])
+    return Result(f"{len(rows)} files, the newest first" + (f"; {gone} of these are gone from their place" if gone else "") + ":\n" + "\n".join(told), title=f"Files I made: {len(rows)}", items=items)
+
+
+_MADE = re.compile(_nfc(r"(?i)(?:(?:please|jinn|now|can you) )*(?:show|list|open|give|tell)(?: me)?(?: all| the| every| of| which| what)* files?(?: that| which)? (?:you(?:'ve| have)?|jinn(?: has)?) (?:made|created|written|wrote|saved)(?: today| so far)?|(?:what|which) files? (?:did you|have you) (?:make|made|create|created|save|saved|write|written)(?: today| so far)?"
+                         r"|(?:জিন |আচ্ছা )?(?:তুমি )?(?:আজ |আজকে |এ পর্যন্ত )?(?:কী কী|কি কি|কোন কোন|যত|যে) ফাইল(?:গুলো)? (?:বানিয়েছ|বানিয়েছো|বানাইছ|বানাইছো|তৈরি করেছ|তৈরি করেছো|সেভ করেছ|সেভ করেছো|বানালে|লিখেছ|লিখেছো)(?: দেখাও| বলো)?|তোমার বানানো (?:সব )?ফাইল(?:গুলো)?(?: দেখাও| কোথায়)?"
+                         r"|(?:tumi )?(?:ki ki|kon kon|joto|je) file(?: ?gulo| ?gula)? (?:baniyecho|banaiso|banaicho|banaichila|create korecho|create korso|save korecho|save korso|toiri korecho)(?: dekhao| bolo)?|tomar banano (?:sob )?files?(?: ?gulo| ?gula)?(?: dekhao| kothay)?"))  # fmt: skip
+_WHERE_NOW = re.compile(_nfc(r"(?i)where (?:did|have) you (?:save|saved|put|keep|kept|write|wrote|make|made)(?: it| that| the file| this)?|(?:ফাইলটা |ওটা |এটা )?কোথায় (?:সেভ করলে|সেভ করেছ|সেভ করেছো|রাখলে|রেখেছ|রেখেছো|বানালে)|(?:file ?ta |ota |eta )?kothay (?:save korla|save korle|save korso|save korecho|rakhla|rakhle|rekhecho|rakhso)"))
+
+
 def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """“Open your log”, “show me the path”: at once, without a model."""
     plain = re.sub(r"[.!?।]+$", "", _nfc(said).strip())
     if found := _LOG.fullmatch(plain):
         kind = "backlog" if found[1] or found[3] else "yesterday" if found[2] == "yesterday" or _nfc("গতকাল") in plain else "today"
         return "my_log", {"what": kind}, ("ব্যাকলগটা সামনে। এখানে যা এখনো ঠিক হয়নি।", "The backlog: what is still wrong.") if kind == "backlog" else ("এই যে আমার লগ। নিজে নিজেই আপডেট হয়।", "Here is my log. It keeps itself up to date.")
+    if _MADE.fullmatch(plain):
+        return "made_files", {"about": ""}, ("এই যে, নতুনটা আগে। কোনটা খুলব বলুন।", "Here they are, the newest first. Say which one I shall open.")
+    if _WHERE_NOW.fullmatch(plain):
+        return "where_is", {"what": "the file you made last"}, ("", "")
     if found := _PATH.fullmatch(plain):
         return "where_is", {"what": (found["of"] or found["of2"] or found["of3"] or "").strip()}, ("", "")
     return None
@@ -363,6 +392,7 @@ def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
 
 for tool in (
     Tool("my_log", "Open and read your own log: what was done today, which files, what he taught, what failed and why, or the backlog of open faults. It is written by itself all the time, so never write such a log with write_file or edit_file", {"what": "today, yesterday, a date like 2026-12-29, or backlog"}, my_log, "Opening the log"),
+    Tool("made_files", "Every file that you made, changed or downloaded for him, with its whole path, and whether it is still there. Use it when he looks for something that you made", {"about": "words of its name or of what it was for, or leave out for all of them (optional)"}, made_files, "Looking for the files I made"),
     Tool("where_is", "The whole path of a file or folder, or of what lies open in front of him, and put it in his clipboard", {"what": "its name, or leave out for what is open now (optional)", "copy": "no to only say it (optional)"}, where_is, "Finding the place"),
 ):  # fmt: skip
     TOOLS[tool.name] = tool

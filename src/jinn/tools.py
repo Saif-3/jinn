@@ -714,11 +714,15 @@ def create_folder(files: Files, folder: str) -> Result:
 
 
 def _plan_write(files: Files, file: str) -> Path:
+    from . import keep
+
+    keep.short_enough(Path(file))
     path = files.path(file, must_exist=False)
     if path.exists():  # also its own file of a moment ago: "another file" must never swallow the first one
         raise ToolError("A file with that name already exists. Use edit_file to change it or add to it, or choose another name")
     if any(parent.exists() and not parent.is_dir() for parent in path.parents):
         raise ToolError("Part of that path is a file, not a folder")
+    keep.good_name(path)
     return path
 
 
@@ -745,13 +749,14 @@ def write_file(files: Files, file: str, content: str = "") -> Result:
         content, better = finish_page(files, path, content)
     else:
         better = ""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("x", encoding="utf-8") as handle:
-        handle.write(content)
+    from . import keep
+
+    size = keep.save(path, content)
     files.mine.add(path)
     problem = check_code(path)
     note = f" But it has a mistake; correct it with edit_file now: {problem}" if problem else ""
     note += better
+    note = f" {_size(size)}, read back from the disk: it is whole." + (" It is EMPTY: there was no content. If he wanted something in it, write it with edit_file now." if not content.strip() else "") + note
     return Result(f"Saved {files.show(path)} [{files.handle(path)}].{note}", f"Saved [{files.handle(path)}].{note}", "Saved", [files.show(path), *([f"Mistake found: {problem}"] if problem else [])])
 
 

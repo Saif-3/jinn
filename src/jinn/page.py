@@ -520,14 +520,13 @@ def _question(files: Any, request: str) -> tuple[str, str] | None:
 
 
 async def make_page(files: Any, request: str) -> Any:
-    from jinn import desk, tools
+    from jinn import desk, keep, tools
 
     language = _language(request)
     prompt = ASK.format(language="natural, spoken Bengali in Bengali script" if language == "bn" else "plain English")
     plan = tidy(await _fill([{"role": "system", "content": prompt}, {"role": "user", "content": request}]), files.said or request, request)
     path = _place(files, request, plan["name"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(tools.with_kit(build(plan, language)), "utf-8")
+    keep.save(path, tools.with_kit(build(plan, language)))
     files.mine.add(path)
     files.page = path
     shown = await desk.open_file(files, str(path))
@@ -535,7 +534,7 @@ async def make_page(files: Any, request: str) -> Any:
 
 
 async def change_page(files: Any, change: str) -> Any:
-    from jinn import desk, tools
+    from jinn import desk, keep, tools
 
     path = files.page
     plan = plan_in(path.read_text("utf-8")) if path and path.exists() else None
@@ -548,8 +547,7 @@ async def change_page(files: Any, change: str) -> Any:
         look, subject = plan.get("look", "scene"), plan["drawing"]
         new = tidy(await _fill([{"role": "system", "content": CHANGE}, {"role": "user", "content": f"The plan:\n{before}\n\nHe says: {change}"}]), f"{files.said}\n{change}\n{before}")
         new |= {"look": looks.asked(change) or look, "drawing": subject}  # it stays the design it was, unless he wants another
-    desk.keep_old(path)
-    path.write_text(tools.with_kit(build(new, language)), "utf-8")
+    keep.save(path, tools.with_kit(build(new, language)), over=True, room=desk.UNDO)
     shown = await desk.open_file(files, str(path))
     return _told(files, path, new, "Changed", shown.text)
 

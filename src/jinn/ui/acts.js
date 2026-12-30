@@ -386,6 +386,23 @@
       g.line([[-60, -3], [-60, 9 + gap * 0.45]], MINT, 3, c);
       g.at(-60, 0, 0, c, () => (g.dot(0, 0, 5, MINT), 0));
     },
+    old_version(g, t, e) { // the hand of a clock runs back, and the older sheet comes forward
+      const c = e ? 1 : smooth(span((t % 2.4) / 2.4, 0.1, 0.8));
+      g.box(-34 + c * 34, -58, 92, 116, 8, { stroke: MIST, alpha: 0.6 * (1 - c * 0.5), wide: 1.6 });
+      g.box(-84 + c * 38, -50, 92, 116, 8, { fill: SNOW, stroke: SNOW, inside: 0.1 + c * 0.1, wide: 2.2 });
+      for (let i = 0; i < 4; i++) g.line([[-68 + c * 38, -28 + i * 20], [-10 + c * 38 - i * 9, -28 + i * 20]], ICE, 4.5, 0.55);
+      g.pen.beginPath(), g.ink(MINT, 3), g.pen.arc(52, -40, 26, -PI / 2, -PI / 2 - c * PI * 1.7, true), g.pen.stroke();
+      const a = -PI / 2 - c * PI * 1.7;
+      g.line([[52, -40], [52 + Math.cos(a) * 18, -40 + sin(a) * 18]], MINT, 3), g.dot(52, -40, 4, MINT);
+    },
+    made_files(g, t, e) { // one sheet after the other lands on the shelf
+      const c = e ? 1 : span((t % 2.4) / 2.4, 0.05, 0.85);
+      g.line([[-88, 58], [88, 58]], MIST, 2, 0.5);
+      for (let i = 0; i < 4; i++) {
+        const d = smooth(span(c, i * 0.2, i * 0.2 + 0.34)), x = -78 + i * 41;
+        d > 0.02 && (g.box(x, mix(-86, 0, d), 32, 52, 5, { fill: i === 3 ? SNOW : ICE, stroke: i === 3 ? SNOW : ICE, inside: 0.16, wide: 2, alpha: d }), g.line([[x + 8, mix(-68, 18, d)], [x + 24, mix(-68, 18, d)]], SNOW, 3, 0.6 * d), g.line([[x + 8, mix(-58, 28, d)], [x + 20, mix(-58, 28, d)]], SNOW, 3, 0.4 * d));
+      }
+    },
     trash_file(g, t, e) {
       const c = e ? 0.55 + e * 0.45 : span((t % 2.1) / 2.1, 0.05, 0.62) * 0.98, ball = smooth(span(c, 0, 0.5)), fall = span(c, 0.5, 0.86) ** 2, shut = back(span(c, 0.86, 1));
       const y = mix(-44, 38, fall), points = [];

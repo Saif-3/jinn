@@ -636,6 +636,8 @@ def _inputs(files: Files, names: str) -> list[Path]:
 
 def _lay_down(files: Files, made: list[Path], out: Path) -> list[Path]:
     """What it made, into Documents/Jinn/Made. Nothing that lies there is overwritten."""
+    from .journal import JOURNAL
+
     room, kept = files.home / "Documents/Jinn/Made", []
     for p in sorted(made)[:200]:
         target = room / p.relative_to(out)
@@ -647,6 +649,7 @@ def _lay_down(files: Files, made: list[Path], out: Path) -> list[Path]:
         shutil.move(str(p), target)
         files.mine.add(target)
         kept.append(target)
+        JOURNAL.file(target, "made", files.asked or "a program of its own")  # so that it is found again
     return kept
 
 

@@ -268,7 +268,7 @@ async def change_program(files: Any, change: str) -> Any:
 
 
 async def _until_it_works(files: Any, path: Path, ending: str, messages: list[dict[str, str]], request: str) -> Any:
-    from jinn import desk, tools
+    from jinn import desk, keep, tools
     from jinn.knowledge import Net
     from jinn.tools import Result
 
@@ -278,13 +278,10 @@ async def _until_it_works(files: Any, path: Path, ending: str, messages: list[di
         tries += 1
         answer = await _write(messages)
         code = _code(answer)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if path.exists():
-            desk.keep_old(path)
         game = messages[0]["content"].count("one call Game({...})") > 0
         wrong = _mistake_in_game(code) if game else ""
         page = _game_page(code) if game else code
-        path.write_text(tools.with_kit(page) if ending == ".html" else code, "utf-8")
+        keep.save(path, tools.with_kit(page) if ending == ".html" else code, over=True, room=desk.UNDO)
         files.mine.add(path)
         problem, out = tools.check_code(path) if ending != ".html" else wrong or _mistake_in_page(page), ""
         if not problem and ending == ".html":
