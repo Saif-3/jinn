@@ -864,6 +864,13 @@ async def _agenda(request: web.Request) -> web.Response:
             AGENDA.later(which, max(1.0, min(1440.0, float(body.get("minutes", 5)))))
         elif what == "more":
             AGENDA.more(which, max(1.0, min(1440.0, float(body.get("minutes", 5)))))
+        elif what == "begin":
+            row = next((r for r in AGENDA.rows() if r["id"] == which), None)
+            if row is None or not (row.get("span") or body.get("minutes")):
+                return _error(400, "How long?")
+            if body.get("minutes"):
+                row = AGENDA.change(which, span=max(60.0, min(43200.0, 60 * float(body["minutes"])))) or row
+            agenda._begun(row)
         elif what == "edit":
             try:
                 AGENDA.edit(which, text=str(body["text"]) if body.get("text") else None, when_=str(body["when"]) if body.get("when") else None, group=str(body.get("group", "")))

@@ -374,3 +374,40 @@ def test_the_guide_opens_by_voice(bare, said, do):
     assert ready.match(said)[1] == {"do": do} and ready.match("yes") is None and ready.match("set up a meeting") is None
     ready.STATE["on"] = ready.time.monotonic()
     assert ready.match("হ্যাঁ")[1] == {"do": "do"} and ready.match("পরেরটা")[1] == {"do": "next"} and ready.match("play a song") is None
+
+
+# ── Work with a length ────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("said, name, seconds", [
+    ("কালকে ১ ঘণ্টা ধরে রিপোর্ট লিখব", "রিপোর্ট লিখব", 3600), ("আমার কালকের টাস্ক আমি 1 ঘন্টা ধরে কোডিং করব", "কোডিং করব", 3600), ("কাল বিকেল ৫টায় ৪৫ মিনিট পড়ব", "পড়ব", 2700), ("tomorrow I will work on the video for one hour", "work on the video", 3600),
+    ("add a task: study physics for 30 minutes at 6 pm", "study physics", 1800), ("I want to practice English for half an hour", "practice English", 1800),
+])
+def test_he_says_how_long_he_will_work(lanterns, said, name, seconds):
+    tool, given, _ = lanterns.match(said)
+    assert (given["do"], given["about"], json.loads(given["when"])["span"]) == ("work", unicodedata.normalize("NFC", name), seconds)
+
+
+@pytest.mark.parametrize("said", ["play music for one hour", "what can I do in one hour", "how long is one hour", "wait for five minutes", "open the video for one minute"])
+def test_other_lengths_are_no_work(lanterns, said):
+    assert not (asked := lanterns.match(said)) or asked[1].get("do") != "work"
+
+
+def test_the_whole_way_of_an_hour_of_work(lanterns, monkeypatch):
+    say = lambda text: asyncio.run(lanterns.agenda(Files(), **lanterns.match(text)[1]))  # noqa: E731
+    assert "At what time" in say("কালকে ১ ঘণ্টা ধরে রিপোর্ট লিখব").text  # he said no hour, so he is asked, once
+    assert "10:00 AM" in say("সকাল ১০টায়").text
+    row = next(r for r in lanterns.AGENDA.open() if r.get("span"))
+    assert not row.get("run") and lanterns.groups.of(row) == "work"
+    lanterns.AGENDA.change(row["id"], at=lanterns.time.time() - 1)
+    assert lanterns.AGENDA.beat()[0]["id"] == row["id"]  # it is time: he is called
+    say("শুরু করো")
+    row = next(r for r in lanterns.AGENDA.open() if r["id"] == row["id"])
+    assert row["run"] and row["state"] == "waiting" and 3595 < row["at"] - lanterns.time.time() <= 3600
+
+
+def test_any_time_keeps_only_the_day(lanterns):
+    say = lambda text: asyncio.run(lanterns.agenda(Files(), **lanterns.match(text)[1]))  # noqa: E731
+    say("tomorrow I will work on the video for one hour"), say("any time")
+    row = lanterns.AGENDA.open()[-1]
+    assert row["at"] is None and row["day"] and row["span"] == 3600

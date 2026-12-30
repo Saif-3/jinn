@@ -466,7 +466,7 @@ def _tell(bn: str, en: str, title: str, show: dict | None = None, items: list[st
 
 
 def shown(row: dict[str, Any]) -> dict[str, Any]:
-    return {k: row.get(k) for k in ("id", "kind", "text", "at", "repeat", "said", "context", "state", "late", "made", "from", "part")} | {"group": groups.of(row)}
+    return {k: row.get(k) for k in ("id", "kind", "text", "at", "repeat", "said", "context", "state", "late", "made", "from", "part", "span", "run", "day")} | {"group": groups.of(row)}
 
 
 # ── What he says ──────────────────────────────────────────────────────────
@@ -565,6 +565,8 @@ def several(text: str) -> list[str]:
 
 
 _THING = r"(?:alarm|timer|reminder|task|to-?do|lantern|lamp|অ্যালার্ম|এলার্ম|টাইমার|রিমাইন্ডার|টাস্ক|কাজ|বাতি|লণ্ঠন|লন্ঠন)"
+_BEGIN = re.compile(_nfc(r"(?:ok(?:ay)? |আচ্ছা |ঠিক আছে )?(?:start(?: it| now| the work)?|begin(?: it)?|let(?:'s| us) (?:go|start|begin)|শুরু(?: করো| করি| করলাম| করছি)?|shuru(?: koro| kori)?)"))
+_BEGIN_ONE = re.compile(_nfc(r"(?:start|begin) (?:the |my |on )?(?P<a>.{2,80}?)(?: task| work)?(?: now)?|(?:এখন )?(?P<b>.{2,80}?)(?:টা|র|ের|এর)?(?: কাজ| টাস্ক)?(?:টা)? (?:এখন )?শুরু (?:করো|করি|করছি|করলাম)"))
 _TO_FRONT = re.compile(_nfc(r"^(?:please |jinn |জিন )?(?:(?:bring|get|put|show|move)(?: me)? (?:the |my |that )?(?P<a>.{2,70}?) (?:to|in|into)(?: the)? front|(?P<b>.{2,70}?)(?:টাকে|টারে|টা|কে|গুলো)? (?:সামনে|shamne|samne) (?:আনো|আন|নিয়ে আসো|নিয়ে আয়|আসো|দেখাও|দাও|ano|niye asho|dekhao))$"))
 _TO_BACK = re.compile(_nfc(rf"^(?:please |jinn |জিন )?(?:(?:put|send|move)(?: the| my| that)? .{{0,60}}?{_THING}s?(?: away| back)+|.{{0,60}}?{_THING}\S* (?:পেছনে|পিছনে|জায়গায়|pechone|pichone) (?:নাও|পাঠাও|রাখো|দাও|সরাও|nao|pathao|rakho))$"))
 _ASIDE = re.compile(_nfc(r"^(?:please |jinn |জিন )?(?:(?:move|put|take|bring)(?: the| my)? (?P<a>.{2,60}?) (?:to |on |in )?(?:the )?(?P<c>left|right|middle|centre|center)(?: side)?|(?P<b>.{2,60}?)(?:টাকে|টা|কে)? (?P<d>বামে|বাঁয়ে|বাম পাশে|বাম দিকে|ডানে|ডান পাশে|ডান দিকে|মাঝে|মাঝখানে|bame|dane|majhe) (?:নাও|নিয়ে যাও|রাখো|সরাও|আনো|দাও|nao|rakho|ano|shorao))$"))
@@ -609,6 +611,47 @@ def _changes(low: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     return None
 
 
+# ── A piece of work with a length: “tomorrow I write the report for an hour” ──
+_ENDS = r"(?:[\u0980-\u09ff]*(?:বো|ব|মু|তে হবে|তে চাই)|korbo|porbo|likhbo|banabo|dekhbo|jabo|korte hobe|korte chai)"
+_LONG_BN = re.compile(_nfc(rf"{_B}{_N} ?{_UNIT}(?:র|ের)?(?: (?:ধরে|ধইরা|যাবত|মতো|মত|dhore|moto))?(?! ?(?:পরে?|বাদে?|আগে|এর মধ্যে|মধ্যে|pore?|por|bade?|age|later))(?=[ ,.।]|$)"))
+_LONG_EN = re.compile(rf"\bfor (?:about |at least )?{_N} ?{_UNIT}\b|\bfor half an hour\b|\bfor an hour\b")
+_WORKS = re.compile(_nfc(rf"(?i)\b(?:i(?:'ll| will| want to| have to| need to| must|'m going to| am going to| plan to| should)|my task|add a task|new task|task\b)|টাস্ক|কাজ|(?<!\w){_ENDS}(?:\s*[.।!]?\s*$)"))
+_HALF = _nfc(r"আধা? ?ঘ(?:ণ্টা|ন্টা)|আধঘণ্টা|adha ghonta|half an hour")
+
+
+def long(text: str) -> tuple[float, str] | None:
+    """How long he wants to work on something, and the sentence without that: (3600, “tomorrow I write the report”)."""
+    low = _nfc(text).translate(_DIGITS)
+    if "?" in low or not _WORKS.search(low) or re.search(_nfc(rf"(?i)(?<![\w\u0980-\u09ff])(?:{_ALARM}|{_TIMER}|{_REMIND})|^(?:play|open|show|search|find|wait|sleep|mute)\b|^(?:what|how|when|why|who|can|could|do)\b|গান|চালাও|বাজাও"), low):
+        return None
+    if m := re.search(rf"(?i)(?:for )?(?:{_HALF})(?: {_nfc('ধরে')})?", low):
+        return 1800.0, " ".join((low[: m.start()] + " " + low[m.end() :]).split())
+    if m := _LONG_EN.search(low.lower()) or _LONG_BN.search(low.lower()):
+        n = [g for g in m.groups() if g]
+        seconds = 3600.0 if len(n) < 2 else _number(n[0]) * _SECONDS[_unit(n[1])]
+        if 60 <= seconds <= 12 * 3600:
+            return seconds, " ".join((low[: m.start()] + " " + low[m.end() :]).split())
+    return None
+
+
+def _piece(text: str) -> str:
+    """The work itself: without “I will”, “my task for tomorrow”, “from”."""
+    text = _bare(text)
+    text = re.sub(_nfc(r"(?i)^(?:(?:add|new|my|a|the)? ?task(?: is)?(?: to)?[ :,]*|i(?:'ll| will| want to| have to| need to| must|'m going to| am going to| plan to| should) |to |from |আমার |আমি |টাস্ক |কাজ হলো |থেকে |ধরে |হলো |amar |ami )+"), "", text.strip(" ,.:।"))
+    return re.sub(_nfc(r"(?i)[ ,]+(?:from|at|on|for|থেকে|আমি)$"), "", text).strip(" ,.:।")
+
+
+def _begun(row: dict[str, Any]) -> dict[str, Any] | None:
+    now = time.time()
+    return AGENDA.change(row["id"], **{"run": True, "from": now, "at": now + row["span"], "state": "waiting", "late": False})
+
+
+def _day_words(day: str) -> str:
+    """2027-01-01 as a sentence understands it again."""
+    d = datetime.fromisoformat(day)
+    return "tomorrow" if d.date() == (datetime.now() + timedelta(days=1)).date() else d.strftime("%d %B")
+
+
 def _of_one(low: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """One of them: to the front, back to its place, how much is left, and how far a thing is done."""
     if not (rows := AGENDA.open()):
@@ -651,7 +694,24 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
                 return "agenda", {"do": "later", "about": rings[0]["id"], "when": f"in {n:g} minutes"}, nothing
         if re.fullmatch(_nfc(rf"(?:ok(?:ay)?|yes|stop|quiet|got it|thanks?(?: you)?|i(?:'m| am) up|{_DONE}|ঠিক আছে|থামো|থামাও|চুপ|আচ্ছা|বুঝেছি|উঠেছি|উঠছি|thamo|accha|thik ache)(?: (?:it|that|the alarm|now|jinn|জিন|অ্যালার্ম))*"), bare):
             return "agenda", {"do": "done", "about": rings[0]["id"]}, nothing
-    if AGENDA.waiting and time.time() - AGENDA.waiting["asked"] < 120:
+    if AGENDA.waiting and AGENDA.waiting.get("span") and time.time() - AGENDA.waiting["asked"] < 120:
+        w = AGENDA.waiting
+        if re.fullmatch(_nfc(r"(?:any ?time|whenever|no(?: time)?|not sure|does ?n.?t matter|যেকোনো সময়?|যে কোনো সময়?|যখন ইচ্ছা|না|জানি না|সময় নেই|jekono somoy|na)"), bare):
+            return "agenda", {"do": "work", "about": w["text"], "when": json.dumps({"span": w["span"], "day": w["day"]})}, nothing
+        if re.fullmatch(_nfc(r"(?:(?:right )?now|start(?: it)?(?: now)?|yes|এখন(?:ই)?|এখনি|এখনই শুরু(?: করো)?|শুরু(?: করো)?|হ্যাঁ|ekhon|ekhoni|ha)"), bare):
+            return "agenda", {"do": "work", "about": w["text"], "when": json.dumps({"span": w["span"], "now": True})}, nothing
+        if not long(said) and (found := when(f"{w['said']} {said}")).at and found.sure and len(_bare(found.rest)) < 60 + len(w["text"]):
+            return "agenda", {"do": "work", "about": w["text"], "when": json.dumps({"span": w["span"], "at": found.at.timestamp()})}, nothing
+    if _BEGIN.fullmatch(bare) and (open_ := [r for r in AGENDA.open() if r.get("span") and not r.get("run")]) and (rings or AGENDA.front):
+        one = next((r for r in open_ if r["state"] == "rings" or r["id"] == AGENDA.front), None)
+        if one:
+            return "agenda", {"do": "begin", "about": one["id"]}, nothing
+    if (m := _BEGIN_ONE.fullmatch(bare)) and len(hit := _which(m["a"] or m["b"], soft=False)) == 1 and hit[0]["kind"] == "task" and not hit[0].get("run"):
+        return "agenda", {"do": "begin", "about": hit[0]["id"]}, nothing
+    if (work := long(said)) and _piece(when(work[1]).rest if when(work[1]).at else work[1]):
+        found = when(work[1])
+        return "agenda", {"do": "work", "about": _piece(found.rest if found.at else work[1]), "when": json.dumps({"span": work[0]} | ({"at": found.at.timestamp()} if found.at and found.sure else {"day": found.at.date().isoformat()} if found.at else {}) | {"said": said})}, nothing
+    if AGENDA.waiting and not AGENDA.waiting.get("span") and time.time() - AGENDA.waiting["asked"] < 120:
         found = when(said, alarm=AGENDA.waiting["kind"] == "alarm")
         if found.at and len(_bare(found.rest)) < 14:
             w = AGENDA.waiting
@@ -822,6 +882,27 @@ async def agenda(files: Files, do: str = "list", about: str = "", when: str = ""
     if do.startswith("back"):
         AGENDA.front = ""
         return _tell("ঠিক আছে, জায়গায় রেখে দিলাম।", "It is back in its place.", "Back", {"agenda": {"did": "back"}})
+    if do.startswith("work"):  # a piece of work with a length
+        told = json.loads(when) if when.strip().startswith("{") else {}
+        span, name = float(told.get("span") or 0), " ".join(about.split())
+        if not span or not name:
+            raise ToolError("What is it, and how long does he want to work on it?")
+        AGENDA.waiting = None
+        if told.get("at") and told["at"] <= time.time():
+            raise ToolError("That hour is over already. Ask him which one he means")
+        if not told.get("at") and not told.get("now") and told.get("said") is not None:  # he said no hour: he is asked once
+            AGENDA.waiting = {"kind": "task", "text": name, "span": span, "day": told.get("day", ""), "said": {"": "", datetime.now().date().isoformat(): "today"}.get(told.get("day", ""), told.get("day", "") and _day_words(told["day"])), "asked": time.time()}
+            day = _day_words(told["day"]) if told.get("day") else ""
+            return _tell(f"“{name}”, {_in(span, True)}। {'কয়টায় শুরু করবেন?' if day else 'এখনই শুরু করব, নাকি কোনো সময়ে?'} “যেকোনো সময়” বললেও হবে।", f"“{name}”, {_in(span, False)}. {'At what time do you begin?' if day else 'Shall we begin now, or at some hour?'} “Any time” is fine as well.", "When?")
+        row = AGENDA.add("task", name, datetime.fromtimestamp(told["at"]) if told.get("at") else None, "", str(told.get("said") or ""))
+        row = AGENDA.change(row["id"], span=span, **({"day": told["day"]} if told.get("day") and not told.get("at") else {}))
+        if told.get("now"):
+            row = _begun(row)
+            return _tell(f"শুরু হলো: {name}, {_in(span, True)}।", f"It has begun: {name}, {_in(span, False)}.", "Begun", {"agenda": {"did": "front", "item": shown(row)}}, [name])
+        g = next(g for g in groups.names() if g["id"] == groups.of(row))
+        bn_when = f"{spoken(datetime.fromtimestamp(row['at']), True)}, " if row["at"] else ""
+        en_when = f"{spoken(datetime.fromtimestamp(row['at']), False)}, " if row["at"] else ""
+        return _tell(f"“{name}” রাখলাম “{g['bn']}”-এ, {bn_when}{_in(span, True)}। {'সময় হলে ডাকব, তখন ঘড়ি চলবে।' if row['at'] else '“শুরু করো” বললেই ঘড়ি চলবে।'}", f"“{name}” is under “{g['en']}”, {en_when}{_in(span, False)}. {'I call you when it is time, and then the clock runs.' if row['at'] else 'Say “start” and the clock runs.'}", "Work kept", {"agenda": {"did": "set", "item": shown(row)}}, [name])
     if do.startswith("open"):
         one = next((g for g in groups.names() if g["id"] == groups.named(about)), None) if about else None
         rows = [r for r in AGENDA.open() if one is None or groups.of(r) == one["id"]]
@@ -859,6 +940,15 @@ async def agenda(files: Files, do: str = "list", about: str = "", when: str = ""
         names = ", ".join(f"{r['text'] or r['kind']}" + (f" ({spoken(datetime.fromtimestamp(r['at']), False)})" if r["at"] else "") for r in rows[:6])
         bn = ", ".join(f"{r['text'] or 'অ্যালার্ম'}" + (f" ({spoken(datetime.fromtimestamp(r['at']), True)})" if r["at"] else "") for r in rows[:6])
         return _tell(f"কোনটা? আছে: {bn}।", f"Which one? There are: {names}.", "Which one?", {"agenda": {"did": "list"}})
+    if do.startswith(("begin", "start")):
+        r = rows[0]
+        found = long(f"task for {when}") if when else None
+        if not r.get("span") and not found:
+            raise ToolError(f"How long does he want to work on “{r['text']}”? Ask him, then call this again with when=“30 minutes”")
+        if found:
+            r = AGENDA.change(r["id"], span=found[0]) or r
+        r = _begun(r)
+        return _tell(f"শুরু হলো: {r['text']}, {_in(r['span'], True)}।", f"It has begun: {r['text']}, {_in(r['span'], False)}.", "Begun", {"agenda": {"did": "front", "item": shown(r)}}, [r["text"]])
     if do.startswith("part"):
         part = max(0, min(100, int(re.sub(r"\D", "", when.translate(_DIGITS)) or 0)))
         row = AGENDA.change(rows[0]["id"], part=part)
@@ -883,6 +973,6 @@ async def agenda(files: Files, do: str = "list", about: str = "", when: str = ""
 
 for tool in (
     Tool("set_reminder", "Set an alarm, a timer, a reminder, or put something on his list of things to do. It reads the time out of words itself", {"kind": "alarm, timer, reminder or task", "text": "what it is about, in his language, without the time (optional for an alarm or timer)", "when": "the time in his own words, for example “tomorrow 7 am”, “in 20 minutes”, “প্রতিদিন রাত ১০টা” (leave out for a task without a time)"}, set_reminder, "Setting it"),
-    Tool("agenda", "His alarms, reminders, timers and tasks: list them, mark one as done, take one away, let it ring later, bring one to the front (they float as lanterns on the water, and the light in them shows how much is left), send it back, or note how far a task is done", {"do": "list, open (one group), front, back, done, remove, later, part, sort (into a group), time (a new time) or name (a new name)", "about": "which one, in words, or all (optional)", "when": "for later: when, for example in 10 minutes; for part: the percentage that is done; for sort: the group (time, work, study, home, people, health, money, other, or a new name); for time and name: the new one (optional)"}, agenda, "Looking at your list"),
+    Tool("agenda", "His alarms, reminders, timers and tasks: list them, mark one as done, take one away, let it ring later, bring one to the front (they float as lanterns on the water, and the light in them shows how much is left), send it back, or note how far a task is done", {"do": "work (something that he does for a certain length; when is JSON like {\"span\": 3600, \"at\": unix time} or {\"span\": 3600, \"now\": true}), begin (its clock runs now), list, open (one group), front, back, done, remove, later, part, sort (into a group), time (a new time) or name (a new name)", "about": "which one, in words, or all (optional)", "when": "for later: when, for example in 10 minutes; for part: the percentage that is done; for sort: the group (time, work, study, home, people, health, money, other, or a new name); for time and name: the new one (optional)"}, agenda, "Looking at your list"),
 ):  # fmt: skip
     TOOLS[tool.name] = tool

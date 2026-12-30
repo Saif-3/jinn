@@ -28,7 +28,7 @@
   const post = (what, r, more = {}) => kit.post("/api/agenda", { do: what, id: r.id, ...more }).then((x) => x.json()).then(take).catch(() => {});
 
   /** How much of the time is left, or how much of the work is done: 0 to 1. */
-  const full = (r) => (r.kind === "task" && (r.part || !r.at) ? (r.part || 0) / 100 : r.at ? Math.max(0, Math.min(1, (r.at - Date.now() / 1000) / Math.max(1, r.at - (r.from || r.made || Date.now() / 1000)))) : 0);
+  const full = (r) => (r.span && !r.run && !r.part ? 1 : r.kind === "task" && !r.run && (r.part || !r.at) ? (r.part || 0) / 100 : r.at ? Math.max(0, Math.min(1, (r.at - Date.now() / 1000) / Math.max(1, r.at - (r.from || r.made || Date.now() / 1000)))) : 0);
   /** The lantern in small, for lists and for places where the water cannot be seen: glass, and in it the light that runs down or fills. */
   function jar(r, size) {
     const s = document.createElementNS(NS, "svg"), put = (to, tag, at) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) n.setAttribute(k, v); to.append(n); return n; }, id = `jar${r.id}${size}`;
@@ -43,12 +43,17 @@
   const many = (n) => Math.round(n).toLocaleString(lang());
   /** What stands under the time: “of 25 minutes”, “60 % done”, the hour. */
   function under(r) {
+    const lasts = r.span ? say(`${long(r.span)}ের কাজ`, `${long(r.span)} of work`).replace("টাের", "টার") : "";
+    if (r.span && !r.run && !r.part) return [lasts, r.at ? hour(r) : r.day ? new Date(`${r.day}T12:00`).toLocaleDateString(lang(), { weekday: "long", day: "numeric", month: "short" }) : say("যেকোনো সময়", "any time")].join(", ");
+    if (r.run) return say(`${long(r.span)}র মধ্যে, শেষ ${clockOf(new Date(r.at * 1000))}`, `of ${long(r.span)}, until ${clockOf(new Date(r.at * 1000))}`);
     if (r.kind === "task" && (r.part || !r.at)) return r.part ? say(`${many(r.part)}% হয়েছে, ${many(100 - r.part)}% বাকি`, `${r.part}% done, ${100 - r.part}% left`) : say("শুরু হয়নি", "Not begun");
     if (r.kind !== "timer") return [hour(r), r.repeat && (r.repeat === "daily" ? say("প্রতিদিন", "every day") : say("প্রতি সপ্তাহে", "every week"))].filter(Boolean).join(", ");
     const all = Math.round((r.at - (r.from || r.made)) / 60 * 10) / 10;
     return all >= 1 ? say(`${many(all)} মিনিটের মধ্যে`, `of ${all} minute${all === 1 ? "" : "s"}`) : say(`${many(all * 60)} সেকেন্ডের মধ্যে`, `of ${Math.round(all * 60)} seconds`);
   }
-  const main = (r) => (r.kind === "task" && (r.part || !r.at) ? `${many(r.part || 0)}%` : r.at ? left(r) : "");
+  /** 5400 seconds: “1 hour 30 minutes”. */
+  function long(s) { const m = Math.round(s / 60), H = Math.floor(m / 60), M = m % 60; return [H && say(`${many(H)} ঘণ্টা`, `${H} hour${H > 1 ? "s" : ""}`), M && say(`${many(M)} মিনিট`, `${M} minute${M > 1 ? "s" : ""}`)].filter(Boolean).join(" ") || say(`${many(s)} সেকেন্ড`, `${s} seconds`); }
+  const main = (r) => (r.span && !r.run && !r.part ? long(r.span) : r.kind === "task" && !r.run && (r.part || !r.at) ? `${many(r.part || 0)}%` : r.at ? left(r) : "");
 
   // ── The tags beside the clock ───────────────────────────────────────────
   function drawTags() {
@@ -58,7 +63,7 @@
     const list = near.map((r) => {
       const old = was.get(r.id), tag = old || h("button.tag", { "data-id": r.id, onclick: () => (card?.dataset.id === r.id ? back() : front(rows.find((x) => x.id === r.id))) });
       was.delete(r.id), speaks(r), tag.style.setProperty("--hue", HUE[r.kind]), (tag.style.opacity = r.id === coming ? "0" : "");
-      tag.replaceChildren(jar(r, 24), h("span", { dir: "auto" }, name(r)), h("small", null, r.kind === "timer" ? left(r) : hour(r)));
+      tag.replaceChildren(jar(r, 24), h("span", { dir: "auto" }, name(r)), h("small", null, r.kind === "timer" || r.run ? left(r) : hour(r)));
       return tag;
     });
     for (const gone of was.values()) if (rows.some((r) => r.id === gone.dataset.id)) gone.remove(); // it comes forward, or stands further down
@@ -116,7 +121,7 @@
     const { h, pill, round } = kit, [X, Y] = spot, H = 0.2;
     back(false), speaks(r);
     const water = open_(X, Y) && window.jinn.city?.lampFront(r.id, X, Y, H), act = (what, more) => () => (post(what, r, more), back());
-    const ways = r.kind === "task" ? [pill("pri", say("হয়ে গেছে", "Done"), act("done")), ...(r.part >= 100 ? [] : [pill("sec", say("+২৫%", "+25%"), () => post("part", r, { part: Math.min(100, (r.part || 0) + 25) }))])] : r.kind === "timer" ? [pill("pri", say("থামাও", "Stop"), act("removed")), pill("sec", say("+৫ মিনিট", "+5 min"), () => post("more", r, { minutes: 5 }))] : [pill("pri", say("হয়ে গেছে", "Done"), act("done")), pill("sec", say("১০ মিনিট পরে", "10 min later"), () => post("more", r, { minutes: 10 }))];
+    const ways = r.run ? [pill("pri", say("হয়ে গেছে", "Done"), act("done")), pill("sec", say("+১৫ মিনিট", "+15 min"), () => post("more", r, { minutes: 15 }))] : r.kind === "task" ? [r.span ? pill("pri", say("শুরু করো", "Start"), () => post("begin", r)) : "", pill(r.span ? "sec" : "pri", say("হয়ে গেছে", "Done"), act("done")), ...(r.part >= 100 || r.span ? [] : [pill("sec", say("+২৫%", "+25%"), () => post("part", r, { part: Math.min(100, (r.part || 0) + 25) }))])] : r.kind === "timer" ? [pill("pri", say("থামাও", "Stop"), act("removed")), pill("sec", say("+৫ মিনিট", "+5 min"), () => post("more", r, { minutes: 5 }))] : [pill("pri", say("হয়ে গেছে", "Done"), act("done")), pill("sec", say("১০ মিনিট পরে", "10 min later"), () => post("more", r, { minutes: 10 }))];
     card = h("aside", { id: "lampcard", role: "status", "data-id": r.id, "data-water": String(Boolean(water)) }, water ? "" : jar(r, 96), h(".words", null, h("strong", null, main(r)), h("b", { dir: "auto" }, name(r)), h("small", { dir: "auto" }, under(r))), h(".ways", null, ...ways), round("close", say("পেছনে নাও", "Send it back"), () => back()));
     card.style.setProperty("--hue", HUE[r.kind]), place(), document.body.append(card), (tongue = null), held(card);
     calm || card.animate([{ opacity: 0, transform: "translate(-50%, 18px) scale(0.96)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 420, delay: water ? 260 : 0, easing: OUT, fill: "backwards" });
@@ -160,11 +165,12 @@
     if (kit.small()) (small_ = true), kit.setShape("full"); // it comes in front of whatever he does
     kit.tellWindow?.("front");
     const X = 0.5, Y = 0.83, H = 0.2, water = !small_ && innerHeight > 620 && open_(X, 0.72) && window.jinn.city?.lampFront(r.id, X, Y, H); // the lantern itself shines and rocks under the card
+    const starts = r.span && !r.run, over = r.span && r.run; // it is time to begin; or the time for it is over
     const later = (n, words) => pill("sec", words, () => shut(() => post("later", r, { minutes: n })));
-    const node = h("div", { id: "ringing", role: "alertdialog", "aria-label": name(r) }, h(".call", null, water ? "" : jar({ ...r, id: r.id }, 104), h("time", null, r.kind === "timer" ? say("সময় শেষ", "Time is up") : clockOf(new Date())), h("b", { dir: "auto" }, name(r)),
+    const node = h("div", { id: "ringing", role: "alertdialog", "aria-label": name(r) }, h(".call", null, water ? "" : jar({ ...r, id: r.id }, 104), h("time", null, r.kind === "timer" || over ? say("সময় শেষ", "Time is up") : starts ? say("শুরু করার সময়", "Time to begin") : clockOf(new Date())), h("b", { dir: "auto" }, name(r)),
       r.late ? h("p.late", null, say(`এটা ছিল ${hour(r)}-এ। তখন জিন চালু ছিল না।`, `This was for ${hour(r)}. Jinn was not running then.`)) : "",
       r.said && r.said !== r.text ? h("p", { dir: "auto" }, say("আপনি বলেছিলেন: ", "You said: "), h("q", null, r.said)) : "", r.context ? h("p", { dir: "auto" }, r.context.replace("you spoke of: ", say("তখন কথা হচ্ছিল: ", "You spoke of: ")).replace("open then: ", say("সামনে খোলা ছিল: ", "Open then: "))) : "",
-      h(".ways", null, pill("pri", r.kind === "alarm" ? say("উঠেছি", "I am up") : r.kind === "timer" ? say("থামাও", "Stop") : say("হয়ে গেছে", "Done"), () => shut(() => post("done", r))), later(5, say("৫ মিনিট পরে", "In 5 minutes")), later(60, say("১ ঘণ্টা পরে", "In an hour")))));
+      h(".ways", null, starts ? pill("pri", say(`শুরু করো, ${long(r.span)}`, `Start, ${long(r.span)}`), () => shut(() => post("begin", r))) : pill("pri", r.kind === "alarm" ? say("উঠেছি", "I am up") : r.kind === "timer" ? say("থামাও", "Stop") : say("হয়ে গেছে", "Done"), () => shut(() => post("done", r))), over ? pill("sec", say("আরও ১৫ মিনিট", "15 more minutes"), () => shut(() => post("more", r, { minutes: 15 }))) : later(5, say("৫ মিনিট পরে", "In 5 minutes")), later(60, say("১ ঘণ্টা পরে", "In an hour")))));
     node.dataset.water = String(Boolean(water)), node.style.setProperty("--y", (1 - Y + H + 0.035) * 100), node.style.setProperty("--hue", HUE[r.kind]), document.body.append(node), document.body.toggleAttribute("data-rings", true), (big = { id: r.id, node, row: r });
     const card = node.firstElementChild, to = card.getBoundingClientRect();
     if (!calm && from) {
@@ -173,7 +179,7 @@
     }
     (card.tabIndex = -1), card.focus({ preventScroll: true }); // not on “Done”: he may be typing in the moment in which it comes
     bell(true), post("rang", r);
-    setTimeout(() => big?.id === r.id && kit.say?.(r.kind === "timer" && !r.text ? say("সময় শেষ।", "The time is up.") : r.kind === "alarm" && !r.text ? say("সাইফ, সময় হয়ে গেছে।", "Saif, it is time.") : say(`সাইফ, মনে করিয়ে দিচ্ছি: ${r.text}।`, `Saif, a reminder: ${r.text}.`)), 1500);
+    setTimeout(() => big?.id === r.id && kit.say?.(starts ? say(`সাইফ, এখন ${r.text}, ${long(r.span)}। শুরু করব?`, `Saif, it is time for ${r.text}, ${long(r.span)}. Shall we begin?`) : over ? say(`${r.text}, সময় শেষ। হয়েছে, নাকি আরও সময় লাগবে?`, `${r.text}: the time is over. Is it done, or do you need more?`) : r.kind === "timer" && !r.text ? say("সময় শেষ।", "The time is up.") : r.kind === "alarm" && !r.text ? say("সাইফ, সময় হয়ে গেছে।", "Saif, it is time.") : say(`সাইফ, মনে করিয়ে দিচ্ছি: ${r.text}।`, `Saif, a reminder: ${r.text}.`)), 1500);
   }
   function shut(then) {
     const was = big;
@@ -209,7 +215,7 @@
     if (!told?.rows) return;
     (rows = told.rows), (rev = told.rev), drawTags(), panel && toggle(true);
     window.jinn.plans?.fresh(rows, told.groups);
-    window.jinn.city?.lamps(rows.map((r) => (speaks(r), { id: r.id, group: r.group, short: name(r).length > 20 ? `${name(r).slice(0, 19)}…` : name(r), kind: r.kind, from: r.from || r.made || 0, part: r.part || 0, due: r.state === "rings", name: `${name(r)}${r.at ? `, ${r.kind === "timer" ? left(r) : hour(r)}` : ""}`, at: r.at || 0, color: HUE[r.kind] }))), (tongue = null);
+    window.jinn.city?.lamps(rows.map((r) => (speaks(r), { id: r.id, group: r.group, short: name(r).length > 20 ? `${name(r).slice(0, 19)}…` : name(r), kind: r.kind, from: r.from || r.made || 0, part: r.run ? 0 : r.part || 0, run: r.run || false, span: r.span || 0, due: r.state === "rings", name: `${name(r)}${r.at ? `, ${r.kind === "timer" ? left(r) : hour(r)}` : ""}`, at: r.at || 0, color: HUE[r.kind] }))), (tongue = null);
     const now = rows.find((r) => r.state === "rings");
     (big_ = now || null), now ? ring(now) : big && shut();
   }
@@ -217,14 +223,14 @@
   function second() {
     const now = Date.now() / 1000;
     fresh();
-    for (const r of rows) if (r.kind === "timer" && r.state !== "rings") { const at = tags?.querySelector(`[data-id="${r.id}"] small`); if (at) at.textContent = left(r); }
+    for (const r of rows) if ((r.kind === "timer" || r.run) && r.state !== "rings") { const at = tags?.querySelector(`[data-id="${r.id}"] small`); if (at) at.textContent = left(r); }
     if (rows.some((r) => r.state !== "rings" && r.at && r.at <= now) && now - beat > 1.5) (beat = now), post("rang", rows.find((r) => r.at && r.at <= now)); // due: the program marks it, and take() lets it ring
   }
   window.jinn.agenda = {
     give(tools) { (kit = tools), load(), setInterval(second, 500); },
     /** Jinn has set, finished or taken away something: it is shown as it happens. */
     did(what) { if (what.did === "front") what.to && ((spot = [{ left: 0.2, middle: 0.5, right: 0.8 }[what.to] ?? spot[0], spot[1]]), keep()), load().then(() => front(rows.find((r) => r.id === what.item?.id))); else if (what.did === "back") back(), toggle(false); else if (what.did === "set" && what.item) (coming = what.item.id), load().then(() => rise(what.item)); else if (what.did === "list") load().then(() => (kit.small() ? toggle(true) : kit.plans(what.group || ""))); else load(); },
-    take, jar: (r, size) => jar(r, size), name: (r) => (speaks(r), name(r)), under: (r) => (speaks(r), under(r)), hour: (r) => (speaks(r), hour(r)), short: (r) => (speaks(r), [name(r), r.at && (r.kind === "timer" ? left(r) : hour(r))].filter(Boolean).join(", ")),
+    take, jar: (r, size) => jar(r, size), name: (r) => (speaks(r), name(r)), under: (r) => (speaks(r), under(r)), hour: (r) => (speaks(r), hour(r)), short: (r) => (speaks(r), [name(r), r.at && (r.kind === "timer" || r.run ? left(r) : hour(r))].filter(Boolean).join(", ")),
     /** It was put somewhere by itself: where, in one line. */
     note: (r, where) => kit.note?.(kit.bn() ? `“${name(r)}” রাখলাম “${where}”-এ${r.at ? `, ${hour(r)}` : ""}।` : `“${name(r)}” is under “${where}”${r.at ? `, ${hour(r)}` : ""}.`),
     changed(now) { if (now !== undefined && now !== rev) load(); },

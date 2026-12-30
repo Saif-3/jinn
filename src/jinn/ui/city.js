@@ -526,13 +526,13 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
     lantern = { p, at: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) };
   }
   /** What of the time or of the work is left in the jar. */
-  const full = (l, now) => (l.kind === "task" && (l.part || !l.at) ? clamp((l.part || 0) / 100) : l.at && l.from ? clamp((l.at - now) / max(1, l.at - l.from)) : 1);
+  const full = (l, now) => (l.span && !l.run && !l.part ? 1 : l.kind === "task" && !l.run && (l.part || !l.at) ? clamp((l.part || 0) / 100) : l.at && l.from ? clamp((l.at - now) / max(1, l.at - l.from)) : 1);
   function drawLamps(dt) {
     if ((!lamps_.length && !rafts_.size && view !== "plans") || eye.show < 0.1) return;
     lantern || makeLantern();
     const back = Math.atan2(-stand[2] + eye.fz, -stand[0] + eye.fx), now = Date.now() / 1000, ease = (k) => (calm ? 1 : 1 - Math.exp(-dt * k)), W = innerWidth, H = innerHeight, unit_ = (p) => at(p[0], 0, p[1])[2] * 0.2888 * H;
     // Where they stand: in his plans every kind on its own raft; everywhere else all of them together on one, except what is near in time.
-    const plans = view === "plans", soon = (l) => !plans && (l.kind === "timer" || l.due || (l.at && l.at - now < 3600)), rx = ray.s[0], rz = ray.s[2], fl = hypot(ray.f[0], ray.f[2]) || 1, fx = ray.f[0] / fl, fz = ray.f[2] / fl, slots = new Map();
+    const plans = view === "plans", soon = (l) => !plans && (l.kind === "timer" || l.run || l.due || (l.at && l.at - now < 3600)), rx = ray.s[0], rz = ray.s[2], fl = hypot(ray.f[0], ray.f[2]) || 1, fx = ray.f[0] / fl, fz = ray.f[2] / fl, slots = new Map();
     const lay = (id, color, px, py, size, list, bright = 1) => { // one raft, and its lanterns in rows on it, the first in front
       const p = water(px * W, py * H); if (!p) return;
       const s_ = size / unit_(p), n = list.length, cols = n < 4 ? max(1, n) : Math.ceil(Math.sqrt(n * 1.7)), lines_ = max(1, Math.ceil(n / cols)), r = s_ * max(2.3, 1.55 * hypot(cols, lines_ * 1.12)), old = rafts_.get(id) || { x: p[0], z: p[1], r: r * 0.6, show: 0 };

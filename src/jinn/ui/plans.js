@@ -55,7 +55,8 @@
     li.append(h(".edit", null,
       r.kind === "timer" ? "" : h("label", null, h("span", null, say("নাম", "Name")), name),
       h("label", null, h("span", null, say("সময়", "Time")), when, r.at && r.kind !== "timer" && r.kind !== "alarm" ? h("button.link_", { type: "button", onclick: () => post({ do: "edit", id: r.id, when: "none" }).catch(trouble) }, say("সময় ছাড়া", "No time")) : ""),
-      r.kind === "task" ? h("label", null, h("span", null, say("কতটুকু হয়েছে", "How far")), slider(r)) : "",
+      r.kind === "task" ? h("label", null, h("span", null, say("কতক্ষণ", "How long")), h("span.far", null, ...[15, 30, 60, 120].map((m) => h("button.link_", { type: "button", onclick: () => post({ do: "begin", id: r.id, minutes: m }).catch(trouble) }, say(`${many(m)} মি.`, `${m} min`))), h("small", null, say("চাপলেই ঘড়ি চলবে", "the clock runs at once")))) : "",
+      r.kind === "task" && !r.run ? h("label", null, h("span", null, say("কতটুকু হয়েছে", "How far")), slider(r)) : "",
       h(".kinds", { role: "group", "aria-label": say("কোন ভাগে", "Which kind") }, ...groups.filter((g) => g.id !== "time" || r.group === "time").map((g) => { const b = h("button", { type: "button", "aria-pressed": String(g.id === r.group), "data-his": "", onclick: () => g.id !== r.group && sort(r, g.id) }, called(g.id)); b.style.setProperty("--hue", hue(g.id)); return b; }), fresh),
       h(".ways", null, pill("pri", say("রাখো", "Save"), save), pill("sec", say("মুছে ফেলো", "Delete"), () => post({ do: "removed", id: r.id }).catch(trouble)))));
     return li;
