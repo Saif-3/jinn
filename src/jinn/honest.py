@@ -193,13 +193,18 @@ _NO_ACT = re.compile(_nfc(r"(?:বুঝেছি|বুঝলাম|বুঝ�
 _LOOKED = re.compile(_nfc(r"(?i)খুঁজে পাইনি|খুঁজে পেলাম না|খুঁজে পাওয়া যায়নি|\bI (?:could not|couldn['’]?t|did not|didn['’]?t|cannot|can['’]?t) find\b"))
 
 
+_BARE = re.compile(_nfc(r"(?i)(?:all |it(?:'s| is) )?(?:done|typed|written|sent|opened|closed|clicked|pressed|moved|copied|saved|deleted|played|searching(?: in your browser)?|opening(?: it)?|typing(?: it)?)(?: now| for you| here)?[.!]?|(?:হয়ে গেছে|করেছি|করে দিয়েছি|করলাম|লিখেছি|লিখে দিয়েছি|খুলেছি|খুলে দিয়েছি|পাঠিয়েছি|সার্চ করছি|খুঁজছি)[।.!]?"))
+
+
 def idle(reply: str, work: list) -> bool:
     """It says that it did something, or is doing it, and in this answer nothing was done at all."""
     if any(results for _, _, results in work):
         return False
+    if _BARE.fullmatch(_nfc(reply).strip()):  # “Typed.”, and nothing had been typed (31 Dec 2026)
+        return True
     if _LOOKED.search(_nfc(reply)):  # “I could not find your CV”, and it had not looked
         return True
-    return any((_CLAIMS.search(part.strip()) or _I_DID.search(part.strip()) and not _NO_ACT.search(part)) and not _BEFORE.search(part) and not _ADMITS.search(part) for part in re.split(_nfc(r"(?<=[।.!?])\s+|\n+"), _nfc(reply)))
+    return any((_BARE.fullmatch(part.strip()) or _CLAIMS.search(part.strip()) or _I_DID.search(part.strip()) and not _NO_ACT.search(part)) and not _BEFORE.search(part) and not _ADMITS.search(part) for part in re.split(_nfc(r"(?<=[।.!?])\s+|\n+"), _nfc(reply)))
 
 
 # “n8n is not installed”, “Brave is already in front”, and it had not looked. How his computer stands now can only be known by looking.

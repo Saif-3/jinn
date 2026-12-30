@@ -678,6 +678,8 @@ def _of_one(low: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
             if do == "left" and (thing := re.search(_nfc(_THING), low)) and not _which(about, soft=False):
                 about = thing[0]  # “টাইমার” is a timer, not a “টাইমা”
             hit = _which(about, soft=bool(re.search(_THING, about)))
+            if do == "left":  # the one that is still to come, not the one that has just rung
+                hit.sort(key=lambda r: (not r["at"] or r["at"] <= time.time(), r["at"] or 0))
             if hit and not (do == "left" and not hit[0]["at"]):
                 return "agenda", {"do": do, "about": hit[0]["id"] if len(hit) == 1 or do == "left" else about}, ("", "")
     if (m := _SO_FAR.match(low)) and len(hit := _which(m["a"], soft=False)) == 1 and hit[0]["kind"] == "task" and len(rows):

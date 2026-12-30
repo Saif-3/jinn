@@ -48,6 +48,12 @@ _FOLDERS = {"Downloads": r"downloads?|ডাউনলোডস?", "Documents": r
 _IN = {folder: _R(rf"(?:what(?: is|'s| do i have) (?:in|inside)|list|show me what is in) (?:my |the )?(?:{name})(?: folder)?|(?:আমার )?(?:{name})(?:ে|এ|-এ)?(?: ?ফোল্ডারে?)? ?(?:কী কী|কি কি|কী|কি) (?:আছে|রাখা আছে)") for folder, name in _FOLDERS.items()}
 
 
+_LOOK_UP = _R(
+    r"(?:search|google|look up|find)(?: for)? (?P<a>.{2,90}?) (?:in|on|with|using) (?:my |the )?(?:browser|brave|chrome|firefox|google)"
+    r"|(?:ব্রাউজারে|গুগলে|ব্রেভে|browser ?e|google ?e) (?P<b>.{2,90}?) (?:লিখে )?(?:সার্চ|খোঁজ|search) ?(?:করো|দাও|koro|dao)?|(?:ব্রাউজারে|গুগলে) (?:সার্চ করো|খোঁজো) (?P<c>.{2,90})"
+)
+
+
 _RAIN = _R(r"(?:will it|is it going to|does it look like it will) rain(?: (?P<d1>today|tomorrow|tonight))?(?: (?:in|at) (?P<t1>[a-z][a-z ]{2,24}?))?(?: (?P<d2>today|tomorrow|tonight))?|(?:(?P<d3>আজকে?|কালকে?|আগামীকাল) )?(?:কি )?(?:(?P<t2>[\u0980-\u09ff]{2,20}?)(?:তে|য়|ে) )?(?P<d4>আজকে?|কালকে?|আগামীকাল)? ?(?:কি )?বৃষ্টি (?:হবে|নামবে|আসবে)(?: কি(?: ?না)?)?")
 
 
@@ -79,6 +85,8 @@ def match(text: str) -> Wish | None:
             return "open_website", {"url": url}, ("খুলেছি।", "It is open.")
     if _SHOT.fullmatch(said):
         return "take_screenshot", {}, ("স্ক্রিনশট নিয়েছি, Pictures-এ আছে।", "The screenshot is taken; it is in Pictures.")
+    if m := _LOOK_UP.fullmatch(said):
+        return "search_in_browser", {"query": (m["a"] or m["b"] or m["c"]).strip()}, ("ব্রাউজারে খুঁজে সামনে রেখেছি।", "The results are in front of you, in your browser.")
     if m := _MUSIC.fullmatch(said):
         return "play_video", {"what": (m["bn"] or m["en"]).strip()}, ("চালাচ্ছি।", "Playing it.")
     if m := _TERMINAL.fullmatch(said):

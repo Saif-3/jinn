@@ -793,7 +793,7 @@ class Brain:
         in_bangla = words.banglish(text) if len(text) < 400 else ""  # “ekta note likho …” is as much an order as in his own letters
         of_kind = extra.get("of_kind") or []
         force = force or deeds.wants_deed(text) or bool(in_bangla) and deeds.wants_deed(in_bangla) or bool(of_kind) and of_kind[0][0] >= 0.72 and not asks_back  # “Switched to the eighth tab”, and nothing had been done (30 Dec 2026)
-        wish = not was and not text_only and (force or honest.wants(text, picks) or bool(in_bangla) and honest.wants(in_bangla, None))
+        wish = not was and not text_only and (force or honest.wants(text, picks) or len(text) < 160 and bool(_TO_DO.search(_nfc(text))) and not _SAY_IT.search(_nfc(text)) or bool(in_bangla) and honest.wants(in_bangla, None))
         if asked_him := mentor.match(text):  # “হ্যাঁ” to “ওস্তাদকে জিজ্ঞেস করব?” belongs to that question
             quick = commands.Quick(*asked_him)
         elif lesson := words.taught(text):

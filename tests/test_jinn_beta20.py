@@ -1061,3 +1061,20 @@ def test_a_word_taught_twice_is_simply_known():
     from jinn import words
 
     assert words.learn_word(Files(), "Brave", "brave").ok
+
+
+def test_a_bare_typed_without_typing_is_caught():
+    from jinn import honest, mousekeys
+
+    for said in ("Typed.", "Done.", "Searching in your browser.", "খুলেছি।"):
+        assert honest.idle(said, [])
+    assert not honest.idle("The sky is blue because of the air.", [])
+    assert mousekeys.match("type hello world here")[1] == {"text": "hello world"} and mousekeys.match("type of battery") is None
+
+
+def test_searching_in_his_browser_needs_no_brain():
+    from jinn import everyday, honest
+
+    assert everyday.match("search for the best laptop 2026 in my browser")[:2] == ("search_in_browser", {"query": "the best laptop 2026"})
+    assert everyday.match("ব্রাউজারে সস্তা ল্যাপটপ সার্চ করো")[:2] == ("search_in_browser", {"query": "সস্তা ল্যাপটপ"})
+    assert honest.idle("Done. The results are in front of you.", [])

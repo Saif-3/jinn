@@ -414,7 +414,7 @@ _SHORTCUT_DO = [_R(r"(?:use|press|do|hit)(?: the)? (?:keyboard )?shortcut (?:for
 _TEACH = [_R(r"(?:remember|learn)[:,]? (?:that )?(?P<k>(?:ctrl|alt|shift|super|win)[\w+ /.,;]{2,20}?) (?:is|means|does) (?P<w>.{2,50}?)(?: in (?P<p>[\w .]{2,24}))?"), _R(r"(?P<p>[\w\u0980-\u09ff]{2,20})(?:-?এ|তে|ে) (?P<w>.{2,40}?)(?:-?(?:এর|র|ের|করার))? শর্টকাট(?: হলো| হচ্ছে)? (?P<k>(?:ctrl|alt|shift|super|win)[\w+ /.,;]{2,20}?)(?:,? (?:মনে রাখো|শিখে রাখো|শেখো))?")]
 _WHAT_HERE = _R(r"(?:what|which)(?: are the)? (?:buttons?|icons?|fields|options)(?: (?:are|is|do you see))?(?: there)? ?(?:here|on this (?:page|site|tab|window))|(?:এখানে|এই পেজে|এই সাইটে|এই ট্যাবে|এই অ্যাপে|এই উইন্ডোতে) (?:কী কী|কি কি|কোন কোন) (?:বাটন|আইকন|অপশন|বোতাম|ঘর)(?: আর \S+)? (?:আছে|দেখো|দেখা যায়)")
 _WAKE = _R(r"(?:wake|restart)(?: up)?(?: the| my)? (?:browser|brave|chrome)(?: so that .*| with names)?|(?:ব্রাউজার|ব্রেভ|ব্র্যাভ|ক্রোম)(?:টা)? (?:জাগাও|রিস্টার্ট করো|রিস্টার্ট দাও)")
-_TYPE = _R(r"(?:type|write)(?: this)?(?: here)[:,]? (?P<t>.{1,400})|(?:এখানে|এইখানে) (?:টাইপ করো|লেখো|লিখো)[:,]? (?P<t2>.{1,400})|(?:এখানে|এইখানে) (?P<t3>.{1,400}?) (?:টাইপ করো|লিখে দাও|লেখো|লিখো)")
+_TYPE = _R(r"(?:type|write)(?: this)?(?: here)[:,]? (?P<t>.{1,400})|type (?P<t9>.{1,300}?) (?:here|there|in (?:it|this (?:box|field|window)))|(?:এখানে|এইখানে) (?:টাইপ করো|লেখো|লিখো)[:,]? (?P<t2>.{1,400})|(?:এখানে|এইখানে) (?P<t3>.{1,400}?) (?:টাইপ করো|লিখে দাও|লেখো|লিখো)")
 
 
 def _of(m: re.Match, name: str) -> str:
