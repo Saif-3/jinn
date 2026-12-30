@@ -737,3 +737,12 @@ def test_a_program_to_keep_is_no_task_of_its_own():
     assert program.wanted(said) and not craft.wanted(said) and craft.wanted("count the words in my files with python")
     assert TOOLS["python_task"].schema()["function"]["parameters"]["required"] == ["task"]
     assert TOOLS["code_project"].schema()["function"]["parameters"]["required"] == ["task"]
+
+
+def test_every_recipe_can_be_told_without_a_brain():
+    for recipe in book.recipes():
+        bn, en = recipe.said
+        assert re.search(r"[\u0980-\u09ff]{3}", bn) and 60 < len(en) < 420 and "said:" not in recipe.text, recipe.name
+    assert "makeLantern" in book.say("বাতিগুলো কীভাবে বানিয়েছ", True) and "worked out" in book.say("how did you build the timer", False)
+    name, given, _ = book.match("কোডটা দেখাও")
+    assert name == "builders_book" and "```" in book.say(given["about"], True) and "agenda.py" in book.say(given["about"], True)

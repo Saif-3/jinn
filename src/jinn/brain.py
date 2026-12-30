@@ -521,7 +521,7 @@ _ASKED = re.compile(_nfc(r"(?i)\?|^\W*(?:what|when|which|where|who|whose|how|did
 
 
 _BOOK_NAME = re.compile(_nfc(r"(?i)\bmy ([\w -]{2,30}?) (?:book|textbook|pdf)\b|আমার ([\w\u0980-\u09ff ]{2,30}?) বই"))
-_TOLD_BY_A_BRAIN = {"builders_book", "my_log"}
+_TOLD_BY_A_BRAIN = {"my_log"}
 _WHO = re.compile(_nfc(r"(?i)\W*(?:(?:hey |hi |hello )?(?:who|what) are you|what(?:'s| is) your name|(?:আচ্ছা |হ্যালো |hello )?(?:তুমি|আপনি|তুই|tumi|apni) (?:কে|কেডা|ke)|(?:তোমার|আপনার|tomar) (?:নাম|nam) (?:কী|কি|ki))\W*"))
 _MADE_BY = re.compile(_nfc(r"(?i)\W*(?:who (?:made|created|built|developed|programmed) you|(?:তোমাকে|আপনাকে|tomake|তোমারে) (?:কে|ke) (?:বানিয়েছে|তৈরি করেছে|বানাইছে|banaise|baniyeche|toiri koreche)|(?:তোমার|আপনার) (?:মালিক|নির্মাতা|বস) কে)\W*"))
 _SAY_IT = re.compile(_nfc(r"(?i)^\W*(?:please |জিন,? |jinn,? )?(?:(?:tell|say|write|give|sing)(?: me)? (?:a|an|one|another|some)(?: \w+){0,2} (?:joke|poem|story|riddle|rhyme|fact|compliment|limerick)s?\b(?! (?:to|in|into|as) (?:a |the )?file)|(?:আমাকে )?(?:একটা|একটি|আরেকটা|ছোট)(?: [\u0980-\u09ff]+){0,2} (?:কৌতুক|জোকস?|কবিতা|গল্প|ধাঁধা|ছড়া)(?:টা)? (?:বলো|শোনাও|লেখো|দাও|শুনাও))[^\n]{0,60}$"))
@@ -858,7 +858,7 @@ class Brain:
                 if done and all(r.ok and not r.doubt for _, r in done):
                     self._later = asyncio.create_task(mentor.learned())
                 return await self._finish(session, text, mentor.say(result, done, language == "bn"), "local", "instant", used, work, offline, emit, started, extra)
-            if result.ok and call.name in _TOLD_BY_A_BRAIN and not half:
+            if result.ok and call.name in _TOLD_BY_A_BRAIN and online:
                 pass  # what stands in it has to be told in his language and to his question: “Done” is no answer to “how did you build it?”
             elif result.ok or result.title == "Not allowed" or (call.name == "python_task" and craft.told(result, False)):
                 if call.name == "find_pattern" and len(result.items) > 2:
@@ -877,6 +877,10 @@ class Brain:
                     reply = told
                 elif call.name == "read_code" and (told := mirror.say(result, language == "bn")):
                     reply = told
+                elif call.name == "builders_book":
+                    reply = book.say(call.arguments.get("about", ""), language == "bn")
+                elif call.name == "my_log":
+                    reply = await asyncio.to_thread(journal.JOURNAL.told_was, "today" if "today" in call.arguments.values() else text, language == "bn")
                 elif call.name == "paint_me":
                     reply = portrait.say(result, language == "bn")
                 elif call.name == "help_setup":
@@ -904,7 +908,7 @@ class Brain:
                 else:
                     reply = onscreen.after(call.name, result, language == "bn") or (quick.done[language != "bn"] if result.ok and quick.done[0] else commands.after(quick, result, language == "bn"))
                 return await self._finish(session, text, reply, "local", "instant", used, work, offline, emit, started, extra)
-            if result.ok and call.name in _TOLD_BY_A_BRAIN:
+            if result.ok and call.name in _TOLD_BY_A_BRAIN and online:
                 may_need_tools, offered = False, []
             elif result.title == "Not seen":  # it was tried and looked at: the truth at once, not a second try by a model
                 reply = ("চেষ্টা করেছি, কিন্তু পর্দায় সেটা দেখতে পাচ্ছি না। আরেকবার বলবেন?" if language == "bn" else "I tried, but I do not see it on your screen. Shall I try again?") if "opened" in result.text or "open inside" in result.text else ("বন্ধ করতে গিয়েছিলাম, কিন্তু এখনো খোলা দেখছি।" if language == "bn" else "I tried to close it, but I still see it.")

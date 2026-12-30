@@ -13,6 +13,7 @@ from __future__ import annotations
 import ast
 import functools
 import re
+import time
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +31,7 @@ class Recipe:
     words: re.Pattern
     where: tuple[tuple[str, tuple[str, ...]], ...]  # file, and the names in it
     text: str
+    said: tuple[str, str] = ("", "")  # how it is made, in a few spoken sentences: Bangla, English
 
 
 @functools.lru_cache(maxsize=2)
@@ -44,8 +46,9 @@ def _read(stamp: float) -> tuple[Recipe, ...]:
             file, _, names = one.strip().partition(":")
             if file:
                 places.append((file.strip(), tuple(n.strip() for n in names.split(",") if n.strip())))
-        text = re.sub(r"^(?:words|where): .+\n?", "", rest, flags=re.M).strip()
-        out.append(Recipe(name.strip(), re.compile(rf"(?i){words[1]}" if words else r"(?!)"), tuple(places), text))
+        told = re.search(r"^said: (.+?) \| (.+)$", rest, re.M)
+        text = re.sub(r"^(?:words|where|said): .+\n?", "", rest, flags=re.M).strip()
+        out.append(Recipe(name.strip(), re.compile(rf"(?i){words[1]}" if words else r"(?!)"), tuple(places), text, (told[1].strip(), told[2].strip()) if told else ("", "")))
     return tuple(out)
 
 
@@ -104,8 +107,14 @@ def page(wish: str, most: int = 2, code: int = 5000) -> str:
 _ASKS = re.compile(_nfc(r"(?i)^(?:(?:jinn|জিন|tell me|বলো) )*(?:how (?:do|did|would) you (?:build|make|made|create)|how (?:is|are|was|were) (?:your|the) .{2,60} (?:built|made)|(?:show|open) (?:me )?(?:your |the )?(?:builder'?s? book|recipes?)|(?:তোমার |তুমি )?.{2,60} (?:কীভাবে|কিভাবে) (?:বানিয়েছ|বানাইছ|বানাও|বানাবে|তৈরি (?:করেছ|করো|করবে))\S*|(?:নির্মাণ[- ]?খাতা|রেসিপি)(?:টা)? (?:দেখাও|খোলো|বলো))"))
 
 
+_CODE = re.compile(_nfc(r"(?i)(?:please |আচ্ছা |হ্যাঁ,? )?(?:(?:show|open|let me see)(?: me)? (?:the|its|that) code|(?:কোড|code)(?:টা|গুলো|ta)? ?(?:দেখাও|দেখি|dekhao|দাও))"))
+_LAST: dict = {"about": "", "at": -999.0}
+
+
 def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     line = " ".join(_nfc(text).strip(" .!?।").split())
+    if time.monotonic() - _LAST["at"] < 300 and _LAST["about"] and _CODE.fullmatch(line):
+        return "builders_book", {"about": f"code: {_LAST['about']}"}, ("", "")
     if _ASKS.search(line) and (find(line) or re.search(_nfc(r"(?i)book|recipe|খাতা|রেসিপি"), line)):
         return "builders_book", {"about": line}, ("", "")
     return None
@@ -122,3 +131,19 @@ async def builders_book(files: Files, about: str = "") -> Result:
 
 
 TOOLS["builders_book"] = Tool("builders_book", "Your own builder's book: how a part of you is made (timers, tasks, lanterns, views, glass, windows, quick sentences, tools, learning, the picture of him), how to make another one like it, and what went wrong before. Look here first when he wants something new built into you", {"about": "what is to be built or explained"}, builders_book, "Looking into my builder's book")
+
+
+def say(about: str, bengali: bool) -> str:
+    """How it is made, at once and without a brain: a small brain took a minute and a half to put a recipe into words."""
+    found = find(about, 1)
+    if about.startswith("code: ") and found:
+        for file, names in found[0].where:
+            for name in names:
+                if piece := lines(file, name, 34):
+                    where, _, code = piece.partition("\n")
+                    return (f"এই যে আসল কোড, {where} থেকে:" if bengali else f"Here is the real code, from {where}:") + f"\n\n```{'python' if file.endswith('.py') else 'js'}\n{code}\n```"
+    _LAST.update(about=about, at=time.monotonic())
+    if not found or not found[0].said[0]:
+        names = "; ".join(r.name for r in recipes())
+        return f"আমার বইয়ে আছে: {names}। কোনটা বলব?" if bengali else f"My book has: {names}. Which one shall I tell?"
+    return found[0].said[not bengali] + (" কোডটা দেখতে চাইলে বলুন “কোডটা দেখাও”।" if bengali else " Say “show me the code” to see it.")

@@ -943,7 +943,7 @@ async def agenda(files: Files, do: str = "list", about: str = "", when: str = ""
     every = bool(re.search(_nfc(r"(?i)\ball\b|\beverything\b|সব|\bshob\b|\bsob\b"), about))
     if len(rows) > 1 and not every:
         names = ", ".join(f"{r['text'] or r['kind']}" + (f" ({spoken(datetime.fromtimestamp(r['at']), False)})" if r["at"] else "") for r in rows[:6])
-        if do.startswith(("remove", "done", "later", "more")) and len({r["kind"] for r in rows}) == 1 and (ahead := next((r for r in rows if r["id"] == AGENDA.front), None) or next((r for r in sorted(rows, key=lambda r: -r.get("made", 0)) if do.startswith("remove") and time.time() - r.get("made", 0) < 150), None)):
+        if do.startswith(("remove", "done", "later", "more")) and len({r["kind"] for r in rows}) == 1 and (ahead := next((r for r in rows if r["id"] == AGENDA.front), None) or next((r for r in sorted(rows, key=lambda r: -r.get("made", 0)) if do.startswith("remove") and r["kind"] == "timer" and time.time() - r.get("made", 0) < 150), None)):
             rows = [ahead]  # the one that he has just had in front of him, or has just set
         words_bn = {"alarm": "অ্যালার্ম", "timer": "টাইমার", "reminder": "রিমাইন্ডার", "task": "কাজ"}
         bn = ", ".join(f"{r['text'] or words_bn.get(r['kind'], 'কাজ')}" + (f" ({spoken(datetime.fromtimestamp(r['at']), True)})" if r["at"] else "") for r in rows[:6])
