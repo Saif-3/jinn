@@ -7,8 +7,9 @@ import time
 import numpy as np
 import pytest
 
-from jinn import apprentice, honest, knowledge, verify, words
+from jinn import apprentice, brain, honest, knowledge, verify, words
 from jinn.tools import Result
+from test_jinn_brain import home, talk, text_of  # noqa: F401
 
 STEP = lambda tool, **w: {"tool": tool, "with": w, "ok": True}  # noqa: E731
 
@@ -107,3 +108,25 @@ def test_said_and_not_done():
 def test_bangla_in_a_neighbours_letters_comes_back():
     assert words.own_letters({"w": "ਡੈਸਕਟਪ; x"}, "ডেস্কটপ এবং x রাখো") == {"w": "ডেস্কটপ; x"}
     assert words.own_letters("डेस्कटॉप", "मुझे डेस्कटॉप") == "डेस्कटॉप" and words.bones("রিপোর্ট") == words.bones("report")
+
+
+
+def test_what_was_only_said_is_really_done(monkeypatch, tmp_path, home):  # noqa: F811
+    note = {"file": "Documents/Notes/2026-12-30 car.md", "content": "new tyres"}
+    _, events, _, _ = talk(monkeypatch, tmp_path, home, ["Done. The note is saved in Documents/Notes.", ("write_file", note), "The note is in Documents/Notes."], [], "write me a note that the car needs new tyres")
+    assert (home / note["file"]).read_text().strip() == "new tyres" and "Done. The note is saved in Documents/Notes." not in text_of(events)
+
+
+def test_and_when_it_still_only_says_so_he_is_told(monkeypatch, tmp_path, home):  # noqa: F811
+    _, events, _, _ = talk(monkeypatch, tmp_path, home, ["Done. The note is saved.", "Done. The note is saved."], [], "write me a note that the car needs new tyres")
+    assert "nothing was done just now" in text_of(events)
+
+
+def test_the_small_brain_only_fills_in_the_form(monkeypatch, tmp_path, home):  # noqa: F811
+    async def fill(text, name, model, extra):
+        extra["filled"] = True
+        return brain.Call(name, {"file": "Documents/Notes/car.md", "content": "new tyres"})
+
+    monkeypatch.setattr(brain, "_fill", fill)
+    models, events, _, _ = talk(monkeypatch, tmp_path, home, [], ["write_file"], "write me a note that the car needs new tyres", offline=True)
+    assert (home / "Documents/Notes/car.md").exists() and text_of(events).startswith("Done") and len(models.sent_local) == 1

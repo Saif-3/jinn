@@ -139,7 +139,7 @@ _SAYS = [
     ("installed", "ইনস্টল", r"ইনস্টল করেছি|ইনস্টল করে দিয়েছি|ইনস্টল হয়ে গে(?:ছে|লো)|\bI(?:['’]ve| have)?(?: just)? installed\b|\bhas been installed\b", {"install_program", "run_command", "run_in_terminal", "work_on_screen"}),
 ]
 _SAYS = [(en, bn, re.compile(_nfc(f"(?i){rule}")), tools) for en, bn, rule, tools in _SAYS]
-_OPENED = re.compile(_nfc(r"(?i)খুলেছি|খুলে (?:দিয়েছি|দিলাম|রেখেছি)|খোলা হয়েছে|\bI(?:['’]ve| have)?(?: just)? opened\b|^\W*(?:it|the \w+) (?:is|has been) (?:now )?open(?:ed)?\b"))
+_OPENED = re.compile(_nfc(r"(?i)খুলেছি|খুলছি|খুলে (?:দিয়েছি|দিচ্ছি|দিলাম|রেখেছি)|\bI(?:['’]m| am) opening\b|খোলা হয়েছে|\bI(?:['’]ve| have)?(?: just)? opened\b|^\W*(?:it|the \w+) (?:is|has been) (?:now )?open(?:ed)?\b"))
 _FINDS = {"find_files", "list_folder", "where_is", "recall", "is_open", "current_time", "system_status", "find_program", "search_memory", "my_log"}
 _BEFORE = re.compile(_nfc(r"(?i)আগে(?:র|ই)?|গত|তখন|earlier|before|already|last time|previously|yesterday|\bif\b|যদি|তাহলে"))
 

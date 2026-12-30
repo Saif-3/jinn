@@ -6,7 +6,7 @@
 - Told “remember it like this”, it says back in one sentence how it understood it, with another example, and asks whether that is right. His no weighs twice.
 - The lesson lies before every brain, also the one on this computer and Live, and the old wrong way without a brain is not taken for such work any more.
 - **Nothing is said to be done that was not.** Tried with his wishes in other words, the online brain said “the note is saved” without having called a tool, three times in nine, because it saw the same work done a minute before. That is caught before he hears it, and the tool is really called; if it is not, he is told.
-- The small brain here sometimes writes the name of the tool instead of calling it. Now it only has to fill in the fields.
+- The small brain here sometimes writes the name of the tool instead of calling it. Now it only has to fill in the fields. Notes “always there, with the date”, taught once: without internet 0 of 3 new ones were right before, 3 of 3 with the lesson.
 - Bangla that comes back in the letters of a neighbouring language is put back into Bangla.
 
 ## Beta 18, 30 December 2026

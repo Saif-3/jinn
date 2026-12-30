@@ -700,6 +700,7 @@ def _mentions(said: str) -> tuple[list[tuple[int, str, str]], str]:
 def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """“ডাউনলোডস বামে আর পিকচারস ডানে রাখো”, “arrange these three side by side”: understood here, without a brain."""
     said = " ".join(re.sub(r"[“”\"]+", " ", _nfc(text)).split())
+    said = re.sub(_nfc(r"(?i)পাশে পাশে|\bpashe pashe\b|\bshare the screen\b(?! with)|\bnext to each other\b"), "side by side", said)
     if len(said) > 220 or not said:
         return None
     plain = re.sub(r"[.!।:,;]+(?=\s|$)", " ", said)

@@ -1142,6 +1142,11 @@ class Brain:
             if online and not went_private and "way" not in extra and honest.open_failures(work) and sum(not r.ok or r.doubt for _, _, done in work for _, r in done) >= 2:
                 extra["way"] = await self._other_way(text, work, emit, language)
                 repeats = 0 if extra["way"] else repeats
+            if extra.get("filled") and not online and results and all(r.ok and not r.doubt and r.title for _, r in results):  # the program says it; the small brain asked “do you want something?” after it was done
+                shown = results[-1][1]
+                reply = f"{'হয়ে গেছে' if language == 'bn' else 'Done'}: {' '.join(shown.title.split())[:80]}" + (f", {' '.join(shown.items[0].split('|')[0].split())[:100]}" if shown.items else "")
+                await emit({"type": "delta", "text": reply})
+                break
             if repeats >= 2:  # it is going in circles: say what was really done
                 done = "; ".join(" ".join(x.title.split())[:70] + (f": {' '.join(', '.join(x.items[:2]).split())[:120]}" if x.items else "") for x in list(finished.values())[-6:]) or "-"
                 reply = f"{'এই পর্যন্ত করতে পেরেছি' if language == 'bn' else 'This is what I did'}: {done}"
@@ -1613,6 +1618,7 @@ async def _fill(text: str, name: str, model: str, extra: dict[str, Any]) -> Call
                 given = json.loads((await resp.json())["message"]["content"])
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, KeyError, TypeError):
         return None
+    extra["filled"] = True
     given = {k: v for k, v in given.items() if v not in ("", None, [])} if isinstance(given, dict) else {}
     return Call(name, given) if set(function["parameters"].get("required", [])) <= set(given) else None
 
