@@ -61,7 +61,7 @@ def _brains(monkeypatch, says, finds):
 
 def test_kept_only_where_both_brains_agree(monkeypatch):
     book = Book(_good("Mute my computer completely for the night", "set_volume", level="mute"))
-    kept = _brains(monkeypatch, {"same": ["raat er jonno shob awaz off", "make everything silent till morning", "কম্পিউটার একদম চুপ করিয়ে দাও"], "else": ["make a silent film"]},
+    kept = _brains(monkeypatch, {"latin": ["raat er jonno shob awaz off", "make everything silent till morning", "কম্পিউটার একদম চুপ করিয়ে দাও"], "else": ["make a silent film"]},
                    lambda t: {"tool": "set_volume", "with": {"level": "mute"}} if "silent till" in t or "চুপ" in t else {"tool": "", "with": {}})  # fmt: skip
     said = asyncio.run(rehearse.step(book))
     assert "2 new ways" in said and len(kept) == 2 and all(t == "set_volume" for _, t in kept)

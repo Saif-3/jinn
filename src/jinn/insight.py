@@ -118,6 +118,8 @@ def _fits(told_: Any) -> dict | None:
     given = told_.get("with") if isinstance(told_.get("with"), dict) else {}
     if not set(given) <= set(tool.params):
         return None
+    if tool.name in ("power", "trash_file", "forget", "install_program", "send_mail"):
+        return None  # “close Jinn completely” had become “restart the computer” (30 Dec 2026)
     if re.search(r"\b(?:pkill|killall|kill|rm|rmdir|reboot|shutdown|poweroff|taskkill|del)\b", str(given.get("command", ""))):
         return None  # nothing is learned that ends or deletes by force; there are gentler tools for it
     return {"tool": tool.name, "with": {k: str(v)[:160] for k, v in given.items() if v not in (None, "")}, "why": _one(told_.get("why", ""))[:300], "else": _one(told_.get("else", ""))[:200], "search": _one(told_.get("search", ""))[:90]}

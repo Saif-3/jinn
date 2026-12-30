@@ -55,7 +55,7 @@ def _save(name: str, what: Any) -> None:
 
 def his(days: float = 45, deeds: Any = None) -> list[dict[str, Any]]:
     """His wishes that ended well with one deed, each once: {asked, tool, with, times, hard}. The ones that had gone wrong before come first."""
-    from .deeds import DEEDS
+    from .deeds import _core, DEEDS
     from .tools import TOOLS
 
     found: dict[str, dict] = {}
@@ -64,6 +64,8 @@ def his(days: float = 45, deeds: Any = None) -> list[dict[str, Any]]:
         real = [s for s in steps if s.get("ok") and not s.get("doubt") and s["tool"] not in _LOOKS]
         if len(real) != 1 or real[0]["tool"] not in TOOLS or row.get("home") or not 5 < len(row["asked"]) < 150 or not guard.may_go(row["asked"]) or guard.clean(row["asked"]) != row["asked"]:
             continue
+        if any("optional" not in about for about in TOOLS[real[0]["tool"]].params.values()) and not real[0].get("with") or len(_core(row["asked"])) < 2:
+            continue  # “yes do it” and “to the first conversation” say nothing by themselves
         key = " ".join(re.findall(r"[\w\u0980-\u09ff]+", _nfc(row["asked"]).casefold()))
         one = found.setdefault(key, {"key": key, "asked": row["asked"], "times": 0, "hard": False})
         one |= {"tool": real[0]["tool"], "with": {k: v for k, v in (real[0].get("with") or {}).items() if v}, "times": one["times"] + 1, "hard": one["hard"] or not row.get("good") or bool(row.get("solves"))}
@@ -97,9 +99,9 @@ _SAY = """A man in Dhaka talks to the assistant on his own computer. Once he sai
 and what he wanted was: {tool}({given})   [{about}]
 
 Say exactly the same wish in eight other ways, as he would really say it aloud, short and careless, with the same names in it:
-three in Bangla letters (English words are normal in it), three in Bangla written with Latin letters (“downloads ta kholo to”), two in English.
+three in Bangla letters (“ডাউনলোডস ফোল্ডারটা খোলো তো”; names may be written in Bangla letters too), three in Bangla written with Latin letters (“downloads ta kholo to”), two in English.
 Then three sentences that sound alike but want something ELSE.
-Answer only with JSON: {{"same": ["...", 8 of them], "else": ["...", 3 of them]}}"""
+Answer only with JSON: {{"bangla": ["", "", ""], "latin": ["", "", ""], "english": ["", ""], "else": ["", "", ""]}}"""
 _FIND = """An assistant on a man's own computer works only through these tools:
 {tools}
 
@@ -133,7 +135,7 @@ async def step(deeds: Any = None) -> str:
     made = verify._json(said)
     if not isinstance(made, dict):
         return f"“{row['asked'][:50]}”: no sentences came"
-    same = [_nfc(" ".join(str(s).split())) for s in made.get("same", []) if isinstance(s, str) and 3 < len(s) < 140][:8]
+    same = [_nfc(" ".join(str(s).split())) for k in ("bangla", "latin", "english", "same") for s in (made.get(k) or []) if isinstance(s, str) and 3 < len(s) < 140][:9]
     other = [_nfc(" ".join(str(s).split())) for s in made.get("else", []) if isinstance(s, str) and 3 < len(s) < 140][:3]
     if not same:
         return f"“{row['asked'][:50]}”: no sentences came"
