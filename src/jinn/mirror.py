@@ -340,7 +340,9 @@ def _shown(root: Path, found: dict[str, Any], name: str, x: dict[str, Any] | Non
         own = {y["name"].split(".")[-1]: (n, y) for n, g in found["files"].items() if n == name or n in f["to"] for y in g["names"]}
         calls = [f"{c} ({Path(own[c][0]).name}:{own[c][1]['from']})" for c in x["calls"] if c in own and own[c][1] is not x][:14]
         head += (f"\nCalled from: {', '.join(f'{Path(n).name}:{y}' for n, y in callers)}" if callers else "") + (f"\nIt calls: {', '.join(calls)}" if calls else "")
-    elif f["names"]:
+    if not x and f["by"]:
+        head += f"\nUsed by: {', '.join(Path(n).name for n in f['by'][:14])}"
+    if not x and f["names"]:
         head += "\nIn it: " + "; ".join(f"{y['name']} ({y['from']}-{y['to']}) {y['about']}"[:170] for y in f["names"] if not y.get("inner"))[:2600]
     cut = body[:most].rsplit("\n", 1)[0] if len(body) > most else body
     return f"{head}\n{cut}" + (f"\n… cut here. Ask for one function by its name, or for lines {cut.count(chr(10)) + a + 1}-{b}" if cut != body else "")
