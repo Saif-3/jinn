@@ -281,3 +281,34 @@ def test_an_icon_is_known_again_by_its_look():
     x, y = controls.again(two, icon)
     assert abs(x - 626) < 3 and abs(y - 96) < 3
     assert controls.again(Image.new("RGB", (900, 600), "#202020"), icon) is None
+
+
+def test_a_browser_is_woken_without_losing_its_tabs(program, monkeypatch, tmp_path):
+    did, silent = [], [True]
+    starter = tmp_path / "brave"
+    starter.write_text('CONF_FILE="${XDG_CONFIG_HOME}/brave-flags.conf"\n')
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "conf"))
+    (tmp_path / "conf").mkdir()
+    (tmp_path / "conf/brave-flags.conf").write_text("--ozone-platform=wayland\n")
+    monkeypatch.setattr(mousekeys, "_program", lambda w: str(starter))
+    monkeypatch.setattr(mousekeys.place, "WINDOWS", False)
+
+    async def browser():
+        return program.window
+
+    async def windows():
+        return [] if did == ["end"] else [program.window]
+
+    real = controls.read
+
+    async def read(window=None, fresh=False):
+        return None if silent[0] else await real(window, fresh)
+
+    monkeypatch.setattr(tabs, "browser_window", browser), monkeypatch.setattr(mousekeys.DESKTOP, "windows", windows), monkeypatch.setattr(controls, "read", read)
+    monkeypatch.setattr(mousekeys.os, "kill", lambda pid, how: did.append("end"))
+    monkeypatch.setattr(mousekeys.machine, "launch", lambda *a: (did.append(a[1:]), silent.__setitem__(0, False)))
+    title, detail = asyncio.run(TOOLS["wake_browser"].confirm(Files()))
+    assert "half written" in detail and "brave-flags.conf" in detail
+    result = asyncio.run(mousekeys.wake_browser(Files()))
+    assert result.ok and "2 tabs" in result.text and "stays so" in result.text and did == ["end", ("--restore-last-session",)]
+    assert (tmp_path / "conf/brave-flags.conf").read_text() == f"--ozone-platform=wayland\n{controls.FLAG}\n"
