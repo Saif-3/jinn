@@ -50,7 +50,7 @@ STATE: dict[str, Any] = {"used": ([], 0.0), "tried": {}}
 def record(minutes: float = 40, now: float = 0) -> list[dict[str, Any]]:
     """The last piece of work, line by line: what he said, what was done, what became of it."""
     now = now or time.time()
-    rows = [{"time": r["time"], "he": r["asked"], "steps": r.get("steps", []), "good": r.get("good"), "class": r.get("class", ""), "his": r.get("his", ""), "home": r.get("home")} for r in DEEDS.rows(1) if now - r["time"] < minutes * 60]
+    rows = [{"time": r["time"], "he": r["asked"], "steps": r.get("steps", []), "good": r.get("good"), "class": r.get("class", ""), "his": r.get("his", ""), "home": r.get("home")} for r in DEEDS.rows(int((time.time() - now) / 86400) + 1) if -5 < now - r["time"] < minutes * 60]
     done = {" ".join(r["he"].split())[:80] for r in rows}
     rows += [{"time": e["time"], "he": e["he"], "steps": [], "good": None, "class": "", "his": "", "jinn": e.get("jinn", "")} for e in JOURNAL.events(minutes / 60 + (time.time() - now) / 3600) if e.get("kind") == "said" and e.get("he") and e["time"] <= now + 5 and " ".join(e["he"].split())[:80] not in done]
     rows.sort(key=lambda r: r["time"])
@@ -352,13 +352,47 @@ def counted(well: bool) -> None:
 # ── When it learns ────────────────────────────────────────────────────────
 
 
+def _marked() -> set[str]:
+    """The pieces of work that were looked at already, also before the last start: nobody is asked twice about the same one."""
+    try:
+        return set(json.loads(FILE.with_name("taught-seen.json").read_text("utf-8")))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def _mark(*marks: str) -> None:
+    STATE["tried"] |= dict.fromkeys(marks, time.time())
+    FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    FILE.with_name("taught-seen.json").write_text(json.dumps(sorted(_marked() | set(marks))[-900:]), "utf-8")
+
+
+def pieces(days: int = 10) -> list[list[dict[str, Any]]]:
+    """The last piece of work, and those of the days before that ended well after something had gone wrong; newest first, each once."""
+    seen = _marked() | set(STATE["tried"]) | {r.get("mark") for r in lessons()}
+    out, rows = [], sorted(DEEDS.rows(days), key=lambda r: r["time"])
+    for i in range(len(rows) - 1, -1, -1):
+        r = rows[i]
+        if str(r["time"]) in seen or r.get("good") is not True or time.time() - r["time"] < 60 or not any(p.get("good") is False and r["time"] - p["time"] < SPAN for p in rows[max(0, i - 8) : i]):
+            continue
+        after = [p["time"] for p in rows[i + 1 : i + 3] if p["time"] - r["time"] < 180]
+        piece = record(40, (after[-1] if after else r["time"]) + 4)
+        if (found := ripe(piece)) and str(piece[found[1]]["time"]) not in seen:
+            seen.add(str(piece[found[1]]["time"]))
+            out.append(piece)
+        if len(out) >= 3:
+            break
+    return out
+
+
 async def step() -> str:
-    """In the quiet: the last piece of work, once. And lessons that were never examined."""
-    rows = record(150)
-    if (found := ripe(rows)) and time.time() - rows[-1]["time"] > 60:
-        mark = f"{rows[found[1]]['time']}"
-        if mark not in STATE["tried"] and not any(r.get("mark") == mark for r in lessons()):
-            STATE["tried"][mark] = time.time()
+    """In the quiet: a piece of work that taught something, once. And lessons that were never examined."""
+    from . import verify
+
+    if verify.brains() and (some := pieces()):
+        rows = some[0]
+        if found := ripe(rows):
+            mark = f"{rows[found[1]]['time']}"
+            _mark(mark, *(str(r["time"]) for r in rows[: found[1]] if r["good"] is True))  # it was all before that brain, so none of it is asked again
             lesson = await make(rows)
             if lesson is None:
                 return "looked at the last piece of work: nothing general to learn"
@@ -401,7 +435,7 @@ async def from_his_word(fact: str) -> dict[str, Any] | None:
     if lesson is None:
         return None
     right = ripe(rows)
-    STATE["tried"][mark := f"{rows[right[1]]['time']}"] = time.time()  # type: ignore[index]
+    _mark(mark := f"{rows[right[1]]['time']}")  # type: ignore[index]
     lesson = await keep_(lesson | {"mark": mark, "his": guard.clean(fact)[:300]})
     JOURNAL.add("rule", what=f"Learned from being taught: {lesson['rule'][:300]}")
     return lesson

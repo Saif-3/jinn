@@ -1064,6 +1064,7 @@ class Brain:
                 continue
             if careful and not calls and (lies := honest.unfounded(said, work)):
                 extra["scolded"], nudge = True, honest.scold(lies, work)
+                force = online and wish  # it may still say that no tool fits
                 continue
             if (quiet or careful) and not hold and said.strip():
                 await emit({"type": "delta", "text": said})

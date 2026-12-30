@@ -167,7 +167,7 @@ def unfounded(reply: str, work: list, loose: bool = False) -> list[tuple[str, st
 _CLAIMS = re.compile(
     _nfc(
         r"(?i)(?:করে|দিয়ে|খুলে|লিখে|পাঠিয়ে|বানিয়ে|সরিয়ে|মুছে|চালিয়ে|রেখে|বসিয়ে|সাজিয়ে|বাড়িয়ে|কমিয়ে|থামিয়ে|নামিয়ে) ?(?:দিয়েছি|দিচ্ছি|দিলাম|ফেলেছি|ফেলছি|রেখেছি|রাখছি|রাখলাম)|(?:খুলেছি|খুলছি|খুললাম|বানিয়েছি|বানাচ্ছি|পাঠিয়েছি|পাঠাচ্ছি|লিখেছি|লিখছি|মুছেছি|মুছছি|সরিয়েছি|বসিয়েছি|বসাচ্ছি|সাজিয়েছি|সাজাচ্ছি|চালিয়েছি|চালাচ্ছি|খুঁজছি|সেভ করেছি|সেভ করলাম|পড়লাম|পড়েছি|দেখলাম|চেক করলাম|চেক করেছি)(?![\u0980-\u09ff])|(?:করা|বসানো|সাজানো|রাখা|লেখা|খোলা|বন্ধ করা|মোছা|পাঠানো|সরানো|চালানো|বানানো) (?:হল|হলো|হয়েছে)(?![\u0980-\u09ff])"
-        r"|(?:সেভ করা|রাখা|লেখা|খোলা|বসানো|সাজানো) (?:আছে|হয়ে গেছে)(?![\u0980-\u09ff])|^\W*done\b|\b(?:is|are|has been|have been) (?:now |just )?(?:saved|opened|open now|created|written|placed|moved|arranged|sent|deleted|closed|playing|set)\b"
+        r"|(?:সেভ করা|রাখা|লেখা|খোলা|বসানো|সাজানো) (?:আছে|হয়ে গেছে)(?![\u0980-\u09ff])|^\W*done\b|\b(?:is|are) now (?:side by side|on the (?:left|right)|in (?:place|front)|open|closed|on|off)\b|\b(?:is|are|has been|have been) (?:now |just )?(?:saved|opened|open now|created|written|placed|moved|arranged|sent|deleted|closed|playing|set)\b"
         r"|\bI(?:['’]ve| have|['’]m| am|['’]ll)?(?: just| now)? (?:open|sav|creat|writ|wrote|plac|put|mov|arrang|sen[dt]|delet|clos|play|start|search|look)\w*(?: (?:it|them|that|this|the|your|both|for|up)\b| ?[:.…])"
     ),
     re.M,

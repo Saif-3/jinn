@@ -22,6 +22,8 @@ EVENING = [
     row("Arrange the Downloads and Documents windows side by side.", [STEP("use_shortcut", what="window left"), STEP("use_shortcut", what="window right")], False, "শুধু ডকুমেন্টস দুই পাশে গেছে", 300),
     row("Downloads on the left and Documents on the right side.", [STEP("arrange_windows", windows="Downloads; Documents", places="left; right")], True, ago=200),
 ]
+OLD = 3 * 86400  # a piece of work from three days ago teaches too
+BOOK = [{**r, "asked": r["he"], "time": r["time"] - OLD} for r in EVENING]
 SAME = [{"said": f"put {a} and {b} side by side", "steps": [{"tool": "arrange_windows", "with": {"windows": f"{a}; {b}", "places": "left; right"}}]} for a, b in (("Kate", "Gimp"), ("Brave", "Edith"), ("Music", "Pictures"), ("VLC", "Konsole"))]
 MADE = {"kind": "two windows side by side", "rule": "When he wants windows side by side, call arrange_windows once with all names.", "rule_bn": "আপনি পাশাপাশি চাইলে আমি arrange_windows দিয়ে সাজাব", "why": "shortcuts move one window", "steps": [{"tool": "arrange_windows", "with": {"windows": "<names>", "places": "left; right"}}], "same": SAME, "unlike": ["sort the files"]}
 
@@ -62,19 +64,22 @@ def test_a_lesson_needs_a_mistake_and_then_a_success():
 
 def test_the_whole_kind_is_learned_and_not_the_example(monkeypatch):
     brains(monkeypatch)
-    monkeypatch.setattr(apprentice, "record", lambda *_: EVENING)
+    monkeypatch.setattr(apprentice.DEEDS, "rows", lambda days=60: BOOK)
+    monkeypatch.setattr(apprentice.JOURNAL, "events", lambda hours=0: [])
     said = asyncio.run(apprentice.step())
     assert "4 of 4" in said and "without it 0" in said
     found = asyncio.run(apprentice.like("have Telegram and Spotify side by side", {"arrange_windows"}))
     assert found and found[0][0] >= apprentice.SURE and "arrange_windows" in apprentice.told(found, False)[0]
     assert apprentice.goes_wrong(found, "use_shortcut") and not apprentice.goes_wrong(found, "arrange_windows")
     assert apprentice.told(asyncio.run(apprentice.like("what is the weather", {"weather"})), False) == []
-    assert asyncio.run(apprentice.step()) == ""  # one piece of work teaches once
+    apprentice.STATE["tried"] = {}
+    assert asyncio.run(apprentice.step()) == ""  # one piece of work teaches once, also after a new start
 
 
 def test_a_lesson_that_does_not_help_is_not_kept(monkeypatch):
     brains(monkeypatch, with_lesson=False)
-    monkeypatch.setattr(apprentice, "record", lambda *_: EVENING)
+    monkeypatch.setattr(apprentice.DEEDS, "rows", lambda days=60: BOOK)
+    monkeypatch.setattr(apprentice.JOURNAL, "events", lambda hours=0: [])
     assert "did not pass" in asyncio.run(apprentice.step()) and apprentice.lessons() == []
 
 
