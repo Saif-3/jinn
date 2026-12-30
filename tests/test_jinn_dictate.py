@@ -103,3 +103,11 @@ def test_what_goes_wrong_is_said():
     """)
     assert "Test mic" in found["idle"][-1] and "!The Bangla listening model is not installed yet" in found["said"] and found["value"] == "works again"
     assert found["silent"] and "pure silence" in found["silent"][0]
+
+
+def test_the_hum_of_a_fan_counts_for_little_and_a_voice_for_much():
+    found = _js("""
+      const tone = (hz) => { const how = J.makeLoudness(); let v = 0; for (let k = 0; k < 20; k++) v = how(Float32Array.from({ length: 512 }, (_, i) => 0.1 * Math.sin((2 * Math.PI * hz * (i + k * 512)) / 16000))); return v; };
+      console.log(JSON.stringify({ hum: tone(50), low: tone(120), voice: tone(700), high: tone(2500) }));
+    """)
+    assert found["hum"] < 0.005 and found["low"] < 0.02 and found["voice"] > 0.05 and found["high"] > 0.06

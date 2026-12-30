@@ -12,6 +12,18 @@
   "use strict";
   window.jinn = window.jinn || {};
 
+  /** How loud a piece of sound is in the range where a voice carries. The deep hum of a fan or a car, which goes up and
+      down like talk, counts for little: with it no pause was ever found (tried with a made-up fan on 30 Dec 2026). */
+  window.jinn.makeLoudness = (rate = 16000, edge = 280) => {
+    const a = Math.exp((-2 * Math.PI * edge) / rate);
+    let x1 = 0, y1 = 0, y2 = 0, z2 = 0;
+    return (chunk) => {
+      let sum = 0;
+      for (const x of chunk) { const y = a * (y1 + x - x1), z = a * (z2 + y - y2); (x1 = x), (y1 = y), (y2 = y), (z2 = z), (sum += z * z); }
+      return Math.sqrt(sum / chunk.length);
+    };
+  };
+
   /** Cuts a stream of sound into sentences by loudness alone. feed() gives "begin", "end" or nothing. rate: chunks in a second. */
   window.jinn.makeSentences = (rate, longest = 22) => {
     const n = (seconds) => Math.max(1, Math.round(seconds * rate)), recent = [];
@@ -28,7 +40,7 @@
       feed(chunk, loudness) {
         recent.push(loudness), recent.length > n(4) && recent.shift();
         // A little above the noise is enough: whether it is a voice at all is heard by the ears a moment later.
-        limit = Math.max(0.0026, Math.min(0.05, floor() * 1.7 + 0.0011));
+        limit = Math.max(0.0012, Math.min(0.05, floor() * 1.7 + 0.0008));
         if (!heard) {
           before.push(chunk), before.length > n(1) && before.shift();
           loud = loudness > limit ? loud + 1 : Math.max(0, loud - 0.5);
@@ -71,7 +83,7 @@
   window.jinn.makeDictation = ({ field, rate, open, listen, glimpse, level, changed, note, problem, fit }) => {
     let on = null;
     function start(tongue = "") {
-      const mine = { cut: window.jinn.makeSentences(rate), slip: window.jinn.makeSlip(field), line: [], reading: false, tongue, count: 0, zeros: 0, idle: 0, peeked: 0, words: 0, edited: false, told: "", sound: null };
+      const mine = { cut: window.jinn.makeSentences(rate), slip: window.jinn.makeSlip(field), line: [], reading: false, tongue, count: 0, zeros: 0, idle: 0, peeked: 0, words: 0, edited: false, told: "", sound: null, loudness: window.jinn.makeLoudness() };
       on = mine;
       mine.typed = () => { // he changes it himself: his hand is right, and what is being heard comes after it
         if (mine.slip.busy) return;
@@ -88,11 +100,9 @@
     const end_ = (mine) => (field.removeEventListener("input", mine.typed), mine.sound?.shut(), changed());
 
     function hear(mine, chunk) {
-      let sum = 0;
-      for (const x of chunk) sum += x * x;
-      const loudness = Math.sqrt(sum / chunk.length), was = mine.cut.hearing, step = mine.cut.feed(chunk, loudness);
+      const sum = chunk.some((x) => x !== 0), loudness = mine.loudness(chunk), was = mine.cut.hearing, step = mine.cut.feed(chunk, loudness);
       level(Math.min(1, Math.max(0, loudness / Math.max(0.012, mine.cut.limit * 5))), mine.cut.hearing);
-      mine.zeros = sum === 0 ? mine.zeros + 1 : 0, (mine.idle = mine.cut.hearing || mine.reading ? 0 : mine.idle + 1);
+      mine.zeros = sum ? 0 : mine.zeros + 1, (mine.idle = mine.cut.hearing || mine.reading ? 0 : mine.idle + 1);
       if (mine.zeros === Math.round(rate * 2)) problem(new Error(`“${mine.sound?.name || "The microphone"}” gives pure silence. It may be muted by a key or a switch, or by the system.`));
       if (mine.idle === Math.round(rate * 9) && !mine.words && !mine.told) (mine.told = "idle"), note(`I hear no voice yet. I am listening through “${mine.sound?.name || "the standard microphone"}”. Another one can be chosen in Settings, Voice.`);
       if (mine.idle === Math.round(rate * 75)) return void (note("Nobody spoke for a while, so I stopped listening."), end());
