@@ -217,6 +217,7 @@ def test_what_he_named_goes_to_it_at_once(home, monkeypatch):
     tool, values, _ = craft.match("Use python: read all csv files in Documents/Shop and add up the sales")
     assert tool == "python_task" and values["data"] == str(home.home / "Documents/Shop")
     assert craft.match("পাইথন দিয়ে Documents/Shop/january.csv ফাইলের বিক্রি যোগ করো")
+    assert craft.match("পাইথন দিয়ে Documents/Shop/january.csv-এর বিক্রি যোগ করো")[1]["data"].endswith("january.csv")
     assert craft.match("Use python to add up Documents/Shop/march.csv") is None  # not there: the brain has to look
     assert craft.match("Use python to add up my sales") is None
 
@@ -304,3 +305,15 @@ def test_it_really_runs_and_cannot_reach_out(home, monkeypatch, tmp_path):
     assert asyncio.run(craft.run(evil, "main", [shop / "january.csv"], {}, out)) == (True, "False False False")
     good, told = asyncio.run(craft.run("def main(i, o, x):\n    return 1 / 0\n", "main", [], {}, out))
     assert not good and "ZeroDivisionError" in told and "line 2" in told
+
+
+def test_the_order_by_size_is_worked_out_by_the_program(home):
+    from jinn.tools import list_folder
+
+    down = home.home / "Downloads"
+    down.mkdir()
+    for name, size in {"a photo.jpg": 900_000, "song.mp3": 3_000_000, "b.iso": 12_000_000}.items():
+        (down / name).write_bytes(bytes(size))
+    listed = list_folder(home, "Downloads")
+    assert "b.iso (11.4 MB), song.mp3 (2.9 MB), a photo.jpg (879 KB)" in listed.text
+    assert "the largest first" in listed.public and "song" not in listed.public

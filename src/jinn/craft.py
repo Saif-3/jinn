@@ -705,7 +705,10 @@ def named(text: str) -> str:
     said = re.findall(r"(?<![\w/:])(?:~/|/)?[\w.()-]+(?:/[\w.()-]+)+|(?<![\w/:])[\w()-]+\.(?:csv|tsv|txt|md|srt|vtt|json|jsonl|log|pdf|xml|html|jpe?g|png)\b", text)
     found = []
     for one in (x.rstrip(".,-") for x in said):
-        path = Path(one.replace("~", str(home), 1)) if one.startswith(("~", "/")) else home / one
+        for one in (one, re.sub(r"-?[\u0980-\u09ff]+$", "", one)):  # “khoroch.txt-এর”
+            path = Path(one.replace("~", str(home), 1)) if one.startswith(("~", "/")) else home / one
+            if path.exists():
+                break
         if not path.exists():
             return ""
         if str(path) not in found:

@@ -554,7 +554,20 @@ def list_folder(files: Files, folder: str = "home") -> Result:
         raise ToolError("That is a file, not a folder")
     entries = [p for p in path.iterdir() if not p.name.startswith(".") and not _SECRET_NAME.search(p.name)]
     entries.sort(key=lambda p: (not p.is_dir(), p.name.lower()))
-    return _listing(files, files.show(path), entries[:60], len(entries) > 60)
+    result = _listing(files, files.show(path), entries[:60], len(entries) > 60)
+    sized = []
+    for p in entries:
+        try:
+            if p.is_file():
+                sized.append((p.stat().st_size, p))
+        except OSError:
+            continue
+    if len(sized) > 2:  # a brain took 879 KB for more than 2.9 MB (30 Dec 2026), so the program says the order
+        order = "\nThe files by size, the largest first, worked out by the program: " + ", ".join(f"{name} ({_size(n)})" for n, name in sorted(sized, reverse=True)[:12])
+        result.text += order
+        if result.public is not None:
+            result.public += order if "." in result.public else ""
+    return result
 
 
 def pdf_words(path: Path) -> bytes:
