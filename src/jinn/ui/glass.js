@@ -106,12 +106,12 @@
     };
   }
   // ── The picture of the room, and what is made of it ───────────────────
-  function target(w, h, samples = 0) {
-    const f = gl.createFramebuffer(), t = samples ? gl.createRenderbuffer() : gl.createTexture(); let z = null;
+  function target(w, h, samples = null) {
+    const f = gl.createFramebuffer(), t = samples !== null ? gl.createRenderbuffer() : gl.createTexture(); let z = null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-    if (samples) gl.bindRenderbuffer(gl.RENDERBUFFER, t), gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA8, w, h), gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, t), gl.bindRenderbuffer(gl.RENDERBUFFER, z = gl.createRenderbuffer()), gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h), gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, z);
+    if (samples !== null) gl.bindRenderbuffer(gl.RENDERBUFFER, t), gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA8, w, h), gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, t), gl.bindRenderbuffer(gl.RENDERBUFFER, z = gl.createRenderbuffer()), gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h), gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, z);
     else { gl.bindTexture(gl.TEXTURE_2D, t), gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); }
-    return { f, t, w, h, drop() { gl.deleteFramebuffer(f), z && gl.deleteRenderbuffer(z), samples ? gl.deleteRenderbuffer(t) : gl.deleteTexture(t); } };
+    return { f, t, w, h, drop() { gl.deleteFramebuffer(f), z && gl.deleteRenderbuffer(z), samples !== null ? gl.deleteRenderbuffer(t) : gl.deleteTexture(t); } };
   }
   // ── Where it looks, and how awake it is ───────────────────────────────
   // Alive by what it does, not by moving all the time: it looks at him when he speaks, at the window it works in, at the question
@@ -143,7 +143,7 @@
     if (!K.on) return false;
     if (size[0] !== width || size[1] !== height) {
       for (const one of [wet, S, ...B]) one?.drop();
-      const many = Math.min(gl.getParameter(gl.MAX_SAMPLES), width * height > 1.7e6 ? 2 : 4);
+      const many = Math.min(gl.getParameter(gl.MAX_SAMPLES), (window.jinn.scene?.quality ?? 1) < 0.75 ? 0 : width * height > 1.7e6 || window.jinn.scene?.quality < 0.95 ? 2 : 4); // a weak card gets fewer points for each edge
       wet = target(width, height, many), S = target(width, height), B = [target(Math.ceil(width / 4), Math.ceil(height / 4)), target(Math.ceil(width / 4), Math.ceil(height / 4))], size = [width, height];
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("no picture to draw into");
     }

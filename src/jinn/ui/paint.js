@@ -156,7 +156,7 @@
     let one = said.get(key);
     if (!one) (one = { node: document.createElement("span") }), shelf.append(one.node), said.set(key, one);
     const { node } = one;
-    if (one.text !== text) node.textContent = one.text = text;
+    if (one.text !== text) (one.text = text), (node.textContent = /^(?:c|file|trip|way)/.test(key) ? text : window.jinn.tongue?.tr(text) ?? text); // names of his own things stay as they are
     const look = `${kind}|${size | 0}|${bold}|${color}|${align}`;
     if (one.look !== look) (one.look = look), (node.className = kind), (node.style.font = `${bold} ${size | 0}px var(--ui)`), (node.style.color = color), (one.shift = align === "center" ? "-50%" : align === "right" ? "-100%" : "0");
     node.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(${one.shift}, -50%)`;

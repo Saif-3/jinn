@@ -29,6 +29,7 @@
       return fallback; // private window
     }
   };
+  const remembered = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
   const remember = (key, value) => {
     try {
       localStorage.setItem(key, value);
@@ -1430,12 +1431,25 @@
     }
     /** Only while Jinn fills the screen. As the small bar everything he says means his desktop. */
     const TRAY = /^(?:(open|show|bring up)|(close|hide|shut))(?: me)?(?: the| your| all| my)*(?: view)? ?(?:tray|views|menu)$|^(?:ট্রে|মেনু|tray|menu)(?:টা)? ?(?:(খোলো|খুলো|দেখাও|open|kholo)|(বন্ধ|লুকাও|সরাও|close|bondho))(?: ?(?:করো|কর|koro))?$/;
+    /** “Bangla mode”, “show everything in English”, “northern lights”, “clearer glass”. */
+    function dress(said) {
+      const bn = /[\u0980-\u09ff]/.test(said), S = window.jinn;
+      const to = /^(?:(?:switch|change|set|turn|put|make|show)(?: the| your| my| everything| all)*(?: display| screen| page| interface| language| menu| mode)*(?: to| in| into)? )?(english|ইংলিশ|ইংরেজি|bangla|bengali|বাংলা)(?: (?:mode|মোড|মুড)(?:ে|ে যাও|টা)?)(?: ?(?:চালু|অন|on|করো|করে দাও|যাও|দাও|koro|e jao|jao))*$/.exec(said) || /^(?:switch|change|set|turn|put|make|show)(?: the| your| my| everything| all)*(?: display| screen| page| interface| language| menu)+(?: to| in| into) (english|bangla|bengali)$/.exec(said) || /^(?:ডিসপ্লে|স্ক্রিন|সব|সবকিছু|display|sob)(?:টা)? (ইংলিশে|ইংরেজিতে|বাংলায়|english e|banglay) ?(?:দেখাও|করো|করে দাও|রাখো|dekhao|koro)$/.exec(said);
+      if (to) { const want = /^(?:eng|ইং)/.test(to[1]) ? "en" : "bn"; if (want === S.tongue.now) return want === "bn" ? "ডিসপ্লে বাংলাতেই আছে।" : "The display is in English already."; return setTimeout(() => S.tongue.set(want), 1500), want === "bn" ? "ডিসপ্লে বাংলা করছি।" : "The display turns English."; }
+      const back = [["north", /northern lights|aurora|আকাশ আলো|আকাশের আলো|অরোরা/], ["silk", /silk(?: of light)?|liquid light|তরল আলো|সিল্ক/], ["", /(?:still|calm|quiet) water|শান্ত পানি/]].find(([, rule]) => rule.test(said));
+      if (back && said.split(" ").length < 8) return remember("jinn.back", back[0]), S.city?.back(back[0]), bn ? "বদলে দিয়েছি।" : "Changed.";
+      const glass = /^(?:make (?:the )?)?(?:glass )?(clear(?:er)?|frosted|normal)(?: glass)?$|^(?:গ্লাস|কাচ)(?:টা)? (?:আরও |একটু )?(পরিষ্কার|ঘোলা|ঠিক)(?: করো| করে দাও)?$/.exec(said);
+      if (glass && /glass|গ্লাস|কাচ/.test(said)) { const v = /clear|পরিষ্কার/.test(glass[0]) ? 0.55 : /frost|ঘোলা/.test(glass[0]) ? 1.6 : 1; return remember("jinn.glass", String(v)), S.glass?.set({ clear: v }), bn ? "বদলে দিয়েছি।" : "Changed."; }
+      return "";
+    }
     function obey(text) {
       if (small()) return "";
       const tray_ = TRAY.exec(text.normalize("NFC").toLowerCase().replace(/[.!?।,]+/g, " ").trim().replace(POLITE, ""));
       if (tray_) return tray.toggle(Boolean(tray_[1] || tray_[3])), "✓";
       const said = text.normalize("NFC").toLowerCase().replace(/[.!?।,]+/g, " ").replace(/\s+/g, " ").trim().replace(POLITE, "");
       if (said.length > 60) return "";
+      const looks = dress(said);
+      if (looks) return looks;
       return hear(text) || move(said) || press(said);
     }
     /** A throw up or down: a picture or file goes down to its name and comes back up, a list moves by a page. */
@@ -3051,6 +3065,18 @@
       }))),
       tip("Your voice becomes text on this laptop. The recording is never sent anywhere."),
     ],
+    look: () => {
+      const { tongue, city, glass } = window.jinn, back = remembered("jinn.back") || "";
+      return [
+        lab("Language of the display"),
+        choices("Language of the display", [["en", "English", "Everything on the screen in English", ""], ["bn", "বাংলা", "Bangla, with the English words that everybody uses", ""]], tongue.now, (value) => tongue.set(value)),
+        tip("Jinn always answers in the language you speak to it."),
+        lab("Behind everything"),
+        choices("Behind everything", [["", "Still water", "Night over the water, hardly moving", ""], ["silk", "Silk of light", "Soft bands of light over the water", ""], ["north", "Northern lights", "Light that stands in the sky", ""]], back, (value) => (remember("jinn.back", value), city?.back(value))),
+        lab("Glass"),
+        h(".ln", null, words("Glass", "How much is seen through it"), h("span.r", null, segments("Glass", [["0.55", "Clear"], ["1", "Normal"], ["1.6", "Frosted"]], remembered("jinn.glass") || "1", (value) => (remember("jinn.glass", value), glass?.set({ clear: Number(value) }))))),
+      ];
+    },
     ask: () => [
       choices("Ask before", [["matters", ASK.matters, "Sending, deleting, moving, commands, downloads, restarting.", "Suggested"], ["all", ASK.all, "Slower. Also before every click, every program and every page."]], settings.ask, (value) => setting("ask", value)),
       lab("Commands in the terminal"),
@@ -3165,7 +3191,7 @@
       opens("Workflows", "n8n on this laptop", () => open("http://127.0.0.1:5678/")),
     ],
   };
-  const TITLES = { main: "Settings", ready: "Is everything ready?", ai: "Your AI", voice: "Voice", ask: "Ask before", learned: "What Jinn learned", memory: "Memory", words: "Your words", models: "Models and set-up", body: "Screen and hands", laptop: "This laptop", say: "What you can say", about: "About" };
+  const TITLES = { look: "Language and look", main: "Settings", ready: "Is everything ready?", ai: "Your AI", voice: "Voice", ask: "Ask before", learned: "What Jinn learned", memory: "Memory", words: "Your words", models: "Models and set-up", body: "Screen and hands", laptop: "This laptop", say: "What you can say", about: "About" };
   /** A line that needs an answer from far away: the page opens at once, and the line fills itself when it is there. */
   function later(name, row) {
     const place = h(".ln", null, h(".", null, name, h("small", null, "Looking…")));
@@ -3173,24 +3199,25 @@
     return place;
   }
   // ── The settings in the large window: every page at the left, the open one at the right ──
+  // Seven pages that he may need, and the rest folded away under More.
   const NAV = [
-    ["", [["ready", "pulse"]]],
-    ["Jinn", [["ai", "mind"], ["voice", "speaker"], ["body", "hand"], ["ask", "shield"]]],
-    ["What it knows", [["memory", "heart"], ["learned", "spark"], ["words", "pen"]]],
-    ["Around it", [["models", "load"], ["laptop", "laptop"], ["say", "talk"], ["about", "info"]]],
+    ["", [["ready", "pulse"], ["look", "eye"], ["voice", "speaker"], ["ai", "mind"], ["body", "hand"], ["ask", "shield"], ["memory", "heart"]]],
+    ["More", [["learned", "spark"], ["words", "pen"], ["models", "load"], ["laptop", "laptop"], ["say", "talk"], ["about", "info"]]],
   ];
   // What he may look for, and where it stands: [page, what stands there, other words for it]
   const FIND = [
+    ["look", "Language of the display", "english bangla bengali বাংলা ইংরেজি ভাষা language"], ["look", "Behind everything", "background water sky wallpaper পেছনে পানি আকাশ"], ["look", "Glass", "clear frosted গ্লাস কাচ"],
     ["ready", "Microphone", "mic মাইক মাইক্রোফোন test permission allow"], ["ready", "Camera", "ক্যামেরা permission allow"], ["ai", "NVIDIA", "key চাবি online api brain ব্রেন"], ["ai", "Google Gemini", "key চাবি online"], ["ai", "Your Claude account", "ask claude"],
     ["voice", "Live: talk without waiting", "gemini fast quick দ্রুত লাইভ"], ["voice", "Speak answers", "mute silent চুপ আওয়াজ"], ["voice", "English voice", "grace ইংরেজি গলা ভয়েস"], ["voice", "Bangla voice", "nodi বাংলা গলা ভয়েস"], ["voice", "Microphone", "mic মাইক"], ["voice", "When you pause", "wait slow অপেক্ষা থামা"],
     ["body", "See my screen", "eyes চোখ স্ক্রিন"], ["body", "Good eyes and quick brains online", "privacy share google"], ["body", "Look along", "mistakes warn ভুল"], ["body", "Hand control", "gesture হাত ক্যামেরা camera"], ["body", "Your face", "face মুখ চেহারা"],
     ["ask", "Ask before", "permission confirm অনুমতি জিজ্ঞেস"], ["ask", "New files in Documents", "folder ফোল্ডার"], ["memory", "Memory", "forget remember মনে ভুলে"], ["learned", "What Jinn learned", "lessons শেখা"], ["words", "Your words", "name spelling শব্দ নাম"],
     ["models", "Models and set-up", "download install missing ডাউনলোড ollama gemma qwen"], ["laptop", "Battery", "ব্যাটারি memory processor"], ["laptop", "Web pages open", "browser brave ব্রাউজার"], ["laptop", "If the picture flickers", "flicker blink opengl ঝিলমিল"], ["laptop", "Copy a report", "error help problem সমস্যা"], ["laptop", "Songs and long videos play in", "youtube firefox গান ভিডিও"], ["say", "What you can say", "commands কমান্ড"], ["about", "About", "version licence"],
   ];
+  let moreOpen = false;
   function rail(now) {
     const search = h("input.find", { placeholder: "Find a setting", "aria-label": "Find a setting", dir: "auto", spellcheck: "false" }), list = h(".list");
     const line = (name, sign) => h("button.way", { "aria-current": name === now ? "page" : undefined, onclick: () => name === now && !search.value || go(name) }, icon(sign), h("span", null, TITLES[name]));
-    const all = () => list.replaceChildren(...NAV.flatMap(([title, ways]) => [title && h("p", null, title), ...ways.map(([name, sign]) => line(name, sign))].filter(Boolean)));
+    const all = () => list.replaceChildren(...NAV.flatMap(([title, ways]) => (title ? [h("details", ways.some(([name]) => name === now) || moreOpen ? { open: "", ontoggle: (event) => (moreOpen = event.target.open) } : { ontoggle: (event) => (moreOpen = event.target.open) }, h("summary", null, title), ...ways.map(([name, sign]) => line(name, sign)))] : ways.map(([name, sign]) => line(name, sign)))));
     const looking = () => FIND.filter(([page_, title, more]) => { const all_ = `${title} ${more} ${TITLES[page_]}`.normalize("NFC").toLowerCase(); return search.value.normalize("NFC").toLowerCase().trim().split(/\s+/).every((word) => all_.includes(word)); }).filter(([page_, title]) => title !== "If the picture flickers" || inWindow && navigator.userAgent.includes("Windows"));
     const to = async ([name, title]) => {
       await go(name);
@@ -4332,6 +4359,17 @@
     corner("lamp", "LU", "LU|The agent that works alone in the background, also at a set hour. Say “LU, …”", () => (rooms.lu.on ? rooms.lu.close() : rooms.lu.open()), "lu");
     corner("pulse", "Log", "Log|What was done, learned and went wrong. It writes itself", () => send("Open your log"), "log");
     corner("terminal", "Terminal", "Terminal|Type commands yourself", showTerminal, "terminal");
+    const waysIn = () => {
+      const { tongue } = window.jinn, kind = (en, bn) => tongue.of(en, bn), say = (text) => () => send(text);
+      return [
+        ...[["space", "Space", "map folders স্পেস ম্যাপ", () => look("space")], ["mind", "Mind", "brain memory মাইন্ড ব্রেইন", () => look("mind")], ["pen", "Edith", "code project work এডিথ কোড", () => rooms.coder.open()], ["globe", "Web", "browser internet ওয়েব ব্রাউজার", () => rooms.web.open()], ["report", "Report", "learned রিপোর্ট", () => showReport()], ["bench", "Bench", "3d model বেঞ্চ মডেল", () => look("bench")], ["lamp", "LU", "agent এজেন্ট", () => rooms.lu.open()], ["find", "Research", "রিসার্চ", say("Show my research")], ["branch", "Trees", "mind map ট্রি গাছ", say("Show my trees")], ["book", "Manual", "help ম্যানুয়াল সাহায্য", showManual], ["pulse", "Log", "লগ", say("Open your log")], ["terminal", "Terminal", "command টার্মিনাল", showTerminal], ["talk", "Conversation", "chat কথাবার্তা চ্যাট", () => converse(true)], ["folder", "Harbour", "dock windows ঘাট", () => inside.arrange("harbour")]].map(([sign, name, more, go_], i) => ({ sign, name, more, kind: kind("Room", "ঘর"), go: go_, first: i < 6 })),
+        ...FIND.map(([page_, title, more]) => ({ sign: "gear", name: title, more, kind: kind("Setting", "সেটিং"), go: () => go(page_) })),
+        ...(window.jinn.city?.tops || []).map((f) => ({ sign: "folder", name: f.name, his: true, more: "", kind: kind("Folder", "ফোল্ডার"), go: () => board.openFolder(f.name) })),
+        ...inside.open().map((o) => ({ sign: "small", name: o.name, his: true, more: "", kind: kind("Open now", "এখন খোলা"), go: () => inside.arrange("front", o.kind) })),
+        ...inside.kept.map((o) => ({ sign: "small", name: o.name, his: true, more: "", kind: kind("In the Harbour", "ঘাটে"), go: () => inside.up(o) })),
+      ];
+    };
+    window.jinn.palette = window.jinn.makePalette({ h, icon, small, sources: waysIn, ask: (text) => send(text) });
     $("terminal").querySelector("header").append(minus("terminal"), round("close", "Close", showTerminal));
     const search = h("input.find", { placeholder: "Search everything that was said", "aria-label": "Search the conversation", hidden: "" });
     search.oninput = () => find(search.value).catch(() => {});
@@ -4434,6 +4472,8 @@
       else if (stage.now) look(stage.now);
     });
     window.jinn.escape = (event) => {
+    if (window.jinn.palette?.on) return window.jinn.palette.close(), true;
+    if ($("harbour")) return inside.arrange("harbour closed"), true;
       if (small() || document.querySelector("[role=alertdialog], #ringing") || !$("agenda")?.hidden && $("agenda")) return false; // these have their own way
       if (panes.menu) return panes.closeMenu(), true;
       if (tray.open) return tray.toggle(false), true;
@@ -4603,6 +4643,7 @@
   scene.bare(); // its body are the rings now; the glass is gone
   setShape(inWindow ? recall("jinn.shape", "full") : "full");
   wakeMini();
+  { const back = remembered("jinn.back"), clear = Number(remembered("jinn.glass")) || 1; if (back) window.jinn.city?.back(back); if (clear !== 1) window.jinn.glass?.set({ clear }); }
   grow();
   document.body.insertBefore(lesson, $("board")), page.insertBefore(paper, $("corner"));
   survey();

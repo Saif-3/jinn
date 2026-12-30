@@ -3,10 +3,17 @@
 (() => {
   "use strict";
   window.jinn = window.jinn || {};
-  const HUES = { space: "#7cd8ff", mind: "#c3a6ff", bench: "#ffbf5e", web: "#6fb1ff", report: "#58d6a3", manual: "#ffd9a0", research: "#9fe0ff", trees: "#a7e79a", code: "#8fc7ff", log: "#ffb7a3", terminal: "#8df0c4" };
-  const HINTS = { space: "Your folders and windows", mind: "What Jinn knows", bench: "3D things, taken apart", web: "The internet, in here", report: "What it learned today", manual: "How to use everything", research: "Questions with sources", trees: "Ideas as branches", code: "Works on your projects", log: "What went right and wrong", terminal: "Your own commands" };
+  const HUES = { space: "#7cd8ff", mind: "#c3a6ff", bench: "#ffbf5e", web: "#6fb1ff", report: "#58d6a3", manual: "#ffd9a0", research: "#9fe0ff", trees: "#a7e79a", code: "#8fc7ff", lu: "#ffd27a", log: "#ffb7a3", terminal: "#8df0c4" };
+  const HINTS = { space: "Your folders and windows", mind: "What Jinn knows", bench: "3D things, taken apart", web: "The internet, in here", report: "What it learned today", manual: "How to use everything", research: "Questions with sources", trees: "Ideas as branches", code: "Works on your projects", lu: "Works alone in the background", log: "What went right and wrong", terminal: "Your own commands" };
   window.jinn.makeTray = ({ h, icon, still, small, changed }) => {
-    const grid = h(".tiles", { role: "menu" }), panel = h("section", { id: "views", role: "region", "aria-label": "All views", "aria-hidden": "true" }, grid);
+    // Six rooms, large. What belongs to the work lies behind Work, and what is needed now and then stands small below: every one of
+    // them is still opened by its own name, with a word or a press.
+    const ROOMS = ["space", "mind", "code", "web", "report", "bench"], WORK = ["code", "lu", "research"];
+    const grid = h(".tiles", { role: "menu" }), work = h(".tiles.work", { role: "menu", hidden: "" }), rest = h(".rest", null), back = h("button.back_", { onclick: () => inside(false) }, icon("back"), h("span", null, "Work"));
+    const panel = h("section", { id: "views", role: "region", "aria-label": "All views", "aria-hidden": "true" }, grid, work, rest);
+    work.append(back);
+    /** Into the work: Edith, LU and Research. Out of it again: all rooms. */
+    function inside(on) { (grid.hidden = on), (work.hidden = !on); (on ? work.children[1] : grid.firstElementChild)?.focus({ preventScroll: true }); }
     const emblem = h("i.bowl", { "aria-hidden": "true" });
     // Four panes, one of them the light of Jinn itself: what lies behind it are windows, and he is among them.
     emblem.innerHTML = '<svg viewBox="0 0 32 32"><rect class="pane_" x="5" y="5" width="9.5" height="9.5" rx="2.8"/><circle class="orb_" cx="22.2" cy="9.8" r="4.8"/><rect class="pane_" x="5" y="17.5" width="9.5" height="9.500" rx="2.8"/><rect class="pane_" x="17.500" y="17.5" width="9.500" height="9.5" rx="2.8"/></svg>';
@@ -19,15 +26,19 @@
       panel.classList.toggle("open", on), key.classList.toggle("open", on), document.body.classList.toggle("trayed", on);
       panel.setAttribute("aria-hidden", String(!on)), key.setAttribute("aria-expanded", String(on));
       panel.inert = !on, changed?.();
+      if (on) (grid.hidden = false), (work.hidden = true);
       if (on) (grid.querySelector("[aria-current=true]") || grid.firstElementChild)?.focus({ preventScroll: true });
       else if (panel.contains(document.activeElement)) key.focus({ preventScroll: true });
     }
     panel.inert = true;
     /** One view: its sign, its name, what it is for, and how it is opened. */
     function add(sign, word, title, onclick, target) {
-      const hint = HINTS[target] || title.split("|")[1] || title, node = h("button.tile_", { role: "menuitem", "aria-label": word, style: `--n:${grid.children.length};--hue:${HUES[target] || "#7cd8ff"}`, onclick: () => (onclick(), setTimeout(toggle, 90, false)) }, h("i.sign", null, icon(sign)), h("b", null, word), h("small", null, hint));
+      const hint = HINTS[target] || title.split("|")[1] || title, far = target && !ROOMS.includes(target) && !WORK.includes(target), node = far ? h("button.small_", { role: "menuitem", "aria-label": word, "data-tip": `${word}|${hint}`, style: `--hue:${HUES[target] || "#7cd8ff"}`, onclick: () => (onclick(), setTimeout(toggle, 90, false)) }, icon(sign), h("span", null, word)) : h("button.tile_", { role: "menuitem", "aria-label": word, style: `--n:${grid.children.length};--hue:${HUES[target] || "#7cd8ff"}`, onclick: () => (onclick(), setTimeout(toggle, 90, false)) }, h("i.sign", null, icon(sign)), h("b", null, word), h("small", null, hint));
       if (target) (node.dataset.for = target), (tiles[target] = { node, sign, word });
-      grid.append(node);
+      if (WORK.includes(target)) {
+        work.append(node);
+        if (target === "code") { const room = h("button.tile_", { role: "menuitem", "aria-label": "Work", "aria-haspopup": "true", style: `--n:${grid.children.length};--hue:${HUES.code}`, onclick: () => inside(true) }, h("i.sign", null, icon("pen")), h("b", null, "Work"), h("small", null, "Edith, LU, Research")); grid.append(room), (tiles[target].room = room); }
+      } else (far ? rest : grid).append(node);
     }
     // ── What comes out of the tray, and goes back into it ────────────────
     const middle = (node) => { const b = node.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
@@ -79,7 +90,7 @@
     addEventListener("keydown", (event) => {
       if (!open_) return;
       if (event.key === "Escape") return event.stopPropagation(), toggle(false);
-      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[event.key], all = [...grid.children], i = all.indexOf(document.activeElement);
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[event.key], all = [...(work.hidden ? grid : work).children, ...rest.children], i = all.indexOf(document.activeElement);
       if (step && i >= 0) event.preventDefault(), event.stopPropagation(), all[(i + step + all.length) % all.length].focus();
     }, { capture: true });
     return { key, panel, add, see, toggle, quiet, down, get open() { return open_; } };

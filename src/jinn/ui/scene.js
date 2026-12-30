@@ -578,7 +578,9 @@ void main() {
   let spin = 0;
   let flow = 0;
   let last = 0;
-  let quality = 1, turnNow = 0;
+  // How finely this computer can draw at sixty pictures. It is measured, and remembered, so that the next start begins right.
+  const FINE = "jinn.fine";
+  let quality = Math.min(1, Math.max(0.6, +(() => { try { return localStorage.getItem(FINE); } catch { return 1; } })() || 1)), turnNow = 0;
   let lastTouch = performance.now();
   for (const kind of ["pointermove", "pointerdown", "keydown"]) {
     document.addEventListener(kind, () => (lastTouch = performance.now()), { capture: true, passive: true });
@@ -606,7 +608,7 @@ void main() {
     // Water that only lies there needs no sixty pictures. The processor that is saved keeps the laptop
     // cool, and a cool laptop is what makes Jinn's voice and ears quick. A touch, a hand, a voice in the
     // microphone or any work brings all sixty back with the next picture.
-    const alone = at - lastTouch, rare = windows || scene.busy || grip.on || scene.hand > performance.now() ? 1 : state === "speak" ? 2 : quiet && alone > 180000 ? 3 : quiet && alone > 4000 ? 2 : 1;
+    const alone = at - lastTouch, rare = windows || scene.busy || grip.on || scene.hand > performance.now() ? 1 : quiet && alone > 180000 ? 3 : quiet && alone > 45000 ? 2 : 1; // whatever moves, moves with sixty pictures (his wish of 31 Dec 2026); only untouched water may rest
     if (rare > 1 && ++turnNow % rare) return void ((owed += dt), frames++);
     dt += owed, (owed = 0);
     if (!started || calm) {
@@ -810,10 +812,11 @@ void main() {
     // Sixty are wanted. When they are missed twice in a row the picture is drawn with fewer points; when
     // there is room again for a while, with more.
     slow = fps < 56 ? Math.max(1, slow + 1) : fps > 58 ? Math.min(0, slow - 1) : slow;
-    if (slow >= 2 && quality > 0.6) (quality = Math.max(0.6, quality - 0.1)), (slow = 0);
+    if (slow >= 2 && quality > 0.6) (quality = Math.max(0.6, quality - 0.1)), (slow = 0), keepFine();
     else if (!windows && slow <= -14 && quality < 1) // there every new size may be seen as a flash
-      (quality = Math.min(1, quality + 0.05)), (slow = -4);
+      (quality = Math.min(1, quality + 0.05)), (slow = -4), keepFine();
   }
+  const keepFine = () => { try { localStorage.setItem(FINE, quality.toFixed(2)); } catch { /* a private window */ } };
   canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
   canvas.addEventListener("webglcontextrestored", () => {
     try { sessionStorage.setItem(LOST, JSON.stringify([...lost, Date.now()])); } catch { /* then it only starts again */ }
