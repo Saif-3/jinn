@@ -51,6 +51,9 @@ MODEL = os.environ.get("JINN_MODEL", "gemma4:e2b")
 NVIDIA = os.environ.get("JINN_NVIDIA", "https://integrate.api.nvidia.com/v1")
 ONLINE_MODEL = os.environ.get("JINN_ONLINE_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b")
 ONLINE_RESERVE = os.environ.get("JINN_ONLINE_RESERVE", "nvidia/nemotron-3.5-lightning-30b-a3b")
+# The largest one, words only. It stands in for the usual one when that is taken away, and it writes real Bangla, which the small
+# reserve does not (“descanso” stood in a sentence for him who was sad, 31 Dec 2026). It begins after 1.4 s, the small one after 0.6.
+ONLINE_WRITER = os.environ.get("JINN_ONLINE_WRITER", "nvidia/nemotron-3-ultra-550b-a55b")
 KEY_FILE = place.KEYS / "agent.env"
 
 MAX_TURNS = 40
@@ -1780,6 +1783,7 @@ HEDGE = 0.9  # seconds; an online brain that has not begun by then gets a rival
 _BUSY = {"until": 0.0, "answered": ONLINE_MODEL}
 _FULL = (404, 410, 429, 500, 502, 503, 504)
 _GONE = {"until": 0.0, "asks": False}
+_AWAY = {"writer": 0.0}  # until when the writer is not asked, because it was not there either
 
 
 def gone(model: str, status: int) -> bool:
@@ -1787,7 +1791,13 @@ def gone(model: str, status: int) -> bool:
     laptop's brain took half a minute for each, while the smaller Nemotron stood there and answered in half a second)."""
     if model == ONLINE_MODEL and status in (404, 410):
         _GONE["until"] = time.monotonic() + 600
+    if model == ONLINE_WRITER and status in (404, 410):
+        _AWAY["writer"] = time.monotonic() + 600
     return status in (404, 410)
+
+
+def _writer() -> bool:
+    return bool(ONLINE_WRITER) and time.monotonic() > _AWAY["writer"]
 
 
 async def back_again(key: str) -> None:
@@ -1806,7 +1816,7 @@ async def back_again(key: str) -> None:
 
 def large() -> str:
     """The large online brain, or the one that stands in for it while it is not there."""
-    return ONLINE_RESERVE if _GONE["until"] else ONLINE_MODEL
+    return ONLINE_MODEL if not _GONE["until"] else ONLINE_WRITER if _writer() else ONLINE_RESERVE
 
 
 # The way to the online brains stays open between two questions. Every question opened a new one until 31 Dec 2026, and from
@@ -1852,8 +1862,13 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
             _GONE["asks"] = True
             _BESIDE.add(task := asyncio.get_running_loop().create_task(back_again(key)))
             task.add_done_callback(_BESIDE.discard)
-        order = [ONLINE_RESERVE] * 2
-        prefer = prefer or ("gemini" if re.search(r"[\u0980-\u09ff]{3}", str(next((m.get("content") for m in reversed(payload.get("messages", [])) if m.get("role") == "user"), ""))) else "")  # the smaller one writes broken Bangla
+        told = payload.get("messages", [])
+        bangla = "natural spoken Bengali, in Bengali script" in str(told[0].get("content") if told else "") or bool(re.search(r"[\u0980-\u09ff]{3}", str(next((m.get("content") for m in reversed(told) if m.get("role") == "user"), ""))))
+        if _writer():
+            order = [ONLINE_WRITER, ONLINE_RESERVE] if bangla or deep else [ONLINE_RESERVE, ONLINE_WRITER]
+        else:
+            order = [ONLINE_RESERVE] * 2
+            prefer = prefer or ("gemini" if bangla else "")  # the smaller one writes broken Bangla
     if large:
         order = [ONLINE_MODEL] * 3  # of these two only the large one can see; whoever asked has another way
     order = order if key else []
@@ -1886,7 +1901,7 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
                 if model in asked.values():  # the same server is still thinking about it
                     continue
                 asked[asyncio.create_task(ask(model))] = model
-            done, _ = await asyncio.wait(asked, timeout=None if not left or deep else HEDGE, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait(asked, timeout=None if not left or deep else 2.6 if set(asked.values()) == {ONLINE_WRITER} else HEDGE, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 model = asked.pop(task)
                 try:
@@ -1902,10 +1917,12 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
                 if model == ONLINE_MODEL:
                     _BUSY["until"] = time.monotonic() + 15
                     gone(model, resp.status)
+                elif model == ONLINE_WRITER:
+                    gone(model, resp.status)
                 if full is not None:
                     full.release()
                 full = resp
-            if done and left and left[0] in (ONLINE_MODEL, ONLINE_RESERVE) and not asked:
+            if done and left and left[0] in (ONLINE_MODEL, ONLINE_RESERVE) and model == left[0] and not asked:
                 await asyncio.sleep(0.4)  # the next knock at the same house
     finally:
         for task in asked:

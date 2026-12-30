@@ -653,6 +653,7 @@ def test_when_the_large_online_brain_is_taken_away_the_smaller_one_answers(monke
             monkeypatch.setattr(omni, "usable", lambda: False)
             monkeypatch.setitem(brain._BUSY, "until", 0.0)
             monkeypatch.setitem(brain._GONE, "until", 0.0)
+            monkeypatch.setitem(brain._AWAY, "writer", 9e12)
             for _ in range(2):
                 reply = await brain._knock(http, {"messages": []}, "k", False)
                 assert reply.status == 200 and (await reply.json())["who"] == brain.ONLINE_RESERVE
@@ -1001,3 +1002,33 @@ def test_an_arrangement_is_kept_and_comes_back(tmp_path, monkeypatch):
     assert setups.match("আমার সাজানোগুলো দেখাও")[1] == {"do": "list"}
     asyncio.run(setups.window_setup(files, "forget", "পড়া"))
     assert setups.rows() == {} and setups.match("পড়ার সাজানোটা আনো") is None
+
+
+def test_bangla_is_written_by_the_one_that_can(monkeypatch):
+    from aiohttp import ClientSession, web
+    from aiohttp.test_utils import TestServer
+
+    from jinn import brain, gemini, omni
+
+    asked, away = [], []
+
+    async def house(request):
+        asked.append((await request.json())["model"])
+        return web.json_response({}, status=404) if asked[-1] in away else web.json_response({"who": asked[-1]})
+
+    async def go():
+        app = web.Application()
+        app.router.add_post("/chat/completions", house)
+        async with TestServer(app) as far, ClientSession() as http:
+            monkeypatch.setattr(brain, "NVIDIA", str(far.make_url("/")).rstrip("/"))
+            monkeypatch.setattr(gemini, "usable", lambda: False), monkeypatch.setattr(omni, "usable", lambda: False)
+            monkeypatch.setitem(brain._GONE, "until", 9e12), monkeypatch.setitem(brain._AWAY, "writer", 0.0)
+            who = []
+            for said in ("আমার মন খারাপ", "why is the sky blue"):
+                who.append((await (await brain._knock(http, {"messages": [{"role": "user", "content": said}]}, "k", False)).json())["who"])
+            away.append(brain.ONLINE_WRITER)
+            who.append((await (await brain._knock(http, {"messages": [{"role": "user", "content": "আমার মন খারাপ"}]}, "k", False)).json())["who"])
+            return who
+
+    assert asyncio.run(go()) == [brain.ONLINE_WRITER, brain.ONLINE_RESERVE, brain.ONLINE_RESERVE]
+    assert not brain._writer()
