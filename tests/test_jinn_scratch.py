@@ -156,3 +156,17 @@ def test_an_idea_with_a_worthless_examination_is_dropped(monkeypatch):
 
         monkeypatch.setattr(verify, "_asked", answer)
         assert "worth nothing" in asyncio.run(scratch.idea()) and "x" not in scratch.parts()
+
+
+def test_proven_parts_and_lessons_go_to_the_other_computer(monkeypatch, tmp_path):
+    from jinn import carry
+
+    brains(monkeypatch, GOOD)
+    monkeypatch.setattr(scratch, "ROOT", tmp_path / "one/scratch")
+    asyncio.run(scratch.build("heap"))
+    (tmp_path / "one/learning").mkdir()
+    (tmp_path / "one/learning/taught.json").write_text(json.dumps([{"id": "a", "rule": "notes go into Notes", "steps": []}]), "utf-8")
+    carry.pack(tmp_path / "x.zip", data=tmp_path / "one")
+    came = carry.take(tmp_path / "x.zip", data=tmp_path / "two")
+    assert came["parts built from nothing"] == 1 and came["learning/taught.json"] == 1 and (tmp_path / "two/scratch/parts/part_heap.py").read_text("utf-8") == scratch.code_of("heap")
+    assert "parts built from nothing" not in carry.take(tmp_path / "x.zip", data=tmp_path / "two")

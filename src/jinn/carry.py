@@ -29,6 +29,7 @@ ROWS = {  # one thing in each line, and by what it is known again
     "knowledge/notes.jsonl": "id", "knowledge/ways.jsonl": "id", "knowledge/worked.jsonl": "id", "knowledge/train.jsonl": "", "knowledge/chooser.jsonl": "text", "knowledge/judged.jsonl": "text", "learning/lessons.jsonl": "id",
 }  # fmt: skip
 NAMED = ("patterns.json", "memory/days.json", "memory/daybook.json", "learning/reflex.json")  # a name, and what belongs to it
+LISTS = {"learning/taught.json": "id", "craft/lessons.json": "lesson"}  # what he taught, and what mistakes in programs taught
 TALKS = "learning/turns.jsonl"
 HERE = Path(__file__).resolve().parents[2] / "learned"  # beside the program, where the ZIP for Windows has it
 _SECRET = re.compile(r"nvapi-[\w-]{12,}|AIza[\w-]{20,}|\bsk-[\w-]{16,}|gh[pousr]_\w{20,}|\bhf_\w{20,}|-----BEGIN [A-Z ]*PRIVATE KEY")
@@ -80,6 +81,13 @@ def pack(target: Path, talks: bool = False, data: Path | None = None) -> dict[st
         put("knowledge/judge.json", json.dumps(cards, ensure_ascii=False), len(cards))
         facts = [f for f in _json(_read(data / "memory/facts.json"), []) if isinstance(f, dict) and not _SECRET.search(str(f.get("fact")))]
         put("memory/facts.json", json.dumps(facts, ensure_ascii=False), len(facts))
+        for name in LISTS:
+            rows = [r for r in _json(_read(data / name), []) if isinstance(r, dict) and not _SECRET.search(json.dumps(r, ensure_ascii=False))]
+            put(name, json.dumps(rows, ensure_ascii=False), len(rows))
+        proven = {i: r for i, r in _json(_read(data / "scratch/parts.json"), {}).items() if isinstance(r, dict) and r.get("proven") and re.fullmatch(r"\w+", i) and (data / f"scratch/parts/part_{i}.py").is_file()}
+        put("scratch/parts.json", json.dumps(proven, ensure_ascii=False), len(proven))
+        for i in proven:  # what it built from nothing, each examined
+            out.writestr(f"scratch/parts/part_{i}.py", _read(data / f"scratch/parts/part_{i}.py"))
         for tree in sorted((data / "trees").glob("*.json")) if (data / "trees").is_dir() else []:
             out.write(tree, f"trees/{tree.name}")
             count["trees"] = count.get("trees", 0) + 1
@@ -131,6 +139,25 @@ def take(source: Path, data: Path | None = None) -> dict[str, int]:
         if more := {k: v for k, v in new.items() if k not in old}:
             _save(data / name, json.dumps(old | more, ensure_ascii=False).encode())
             came[name] = len(more)
+    for name, by in LISTS.items():
+        new, old = [r for r in _json(text(name), []) if isinstance(r, dict) and r.get(by)], _json(_read(data / name), [])
+        have = {r.get(by) for r in old if isinstance(r, dict)}
+        if more := [r for r in new if r[by] not in have]:
+            _save(data / name, json.dumps(old + more, ensure_ascii=False).encode())
+            came[name] = len(more)
+    from . import craft
+    from .ground import PARTS
+
+    new, old = _json(text("scratch/parts.json"), {}), _json(_read(data / "scratch/parts.json"), {})
+    more = {}
+    for i, r in new.items():
+        code = text(f"scratch/parts/part_{i}.py")
+        if i in PARTS and isinstance(r, dict) and r.get("proven") and code and not (old.get(i) or {}).get("proven") and not (place.WINDOWS and craft.not_allowed(code)):  # Windows has no closed box
+            _save(data / f"scratch/parts/part_{i}.py", code.encode())
+            more[i] = r
+    if more:
+        _save(data / "scratch/parts.json", json.dumps(old | more, ensure_ascii=False).encode())
+        came["parts built from nothing"] = len(more)
     new, old = _json(text("knowledge/study.json"), {}), _json(_read(data / "knowledge/study.json"), {})
     if isinstance(new.get("read"), dict):
         first, second = (new, old) if len(new["read"]) >= len(old.get("read", {})) else (old, new)
