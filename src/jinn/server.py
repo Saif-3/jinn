@@ -846,6 +846,24 @@ async def _agenda(request: web.Request) -> web.Response:
             AGENDA.later(which, max(1.0, min(1440.0, float(body.get("minutes", 5)))))
         elif what == "more":
             AGENDA.more(which, max(1.0, min(1440.0, float(body.get("minutes", 5)))))
+        elif what == "edit":
+            try:
+                AGENDA.edit(which, text=str(body["text"]) if body.get("text") else None, when_=str(body["when"]) if body.get("when") else None, group=str(body.get("group", "")))
+            except ToolError as exc:
+                return _error(400, str(exc))
+        elif what == "add":
+            text, made = " ".join(str(body.get("text", "")).split()), None
+            if text:
+                found = agenda.when(text)
+                late = not found.at or found.at <= datetime.now()
+                made = AGENDA.add("task" if late else "reminder", text if late else agenda._bare(found.rest) or text, None if late else found.at, "" if late else found.repeat)
+                which = made["id"]
+                if body.get("group") and agenda.groups.of(made) != body["group"]:
+                    AGENDA.edit(which, group=str(body["group"]))
+        elif what == "drop":
+            rows = AGENDA.rows()
+            if agenda.groups.drop(which, rows):
+                AGENDA.save(rows)
         elif what == "part":
             AGENDA.change(which, part=max(0, min(100, int(body.get("part", 0)))))
         elif what == "timer":
@@ -853,7 +871,7 @@ async def _agenda(request: web.Request) -> web.Response:
             which = made["id"]
         else:
             return _error(400, "unknown")
-    return web.json_response({"id": which, "rows": [agenda.shown(r) for r in AGENDA.open()], "rev": AGENDA.rev}, headers=_NO_STORE)
+    return web.json_response({"id": which, "rows": [agenda.shown(r) for r in AGENDA.open()], "groups": agenda.groups.names(), "rev": AGENDA.rev}, headers=_NO_STORE)
 
 
 async def _bar(request: web.Request) -> web.Response:

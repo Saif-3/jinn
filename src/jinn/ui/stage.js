@@ -97,7 +97,7 @@
   function pose(name) {
     posed = name;
     if (!name && aside) return scene.stand("aside"), city?.look("room"); // he has put Jinn to the side
-    scene.stand(name);
+    scene.stand(name === "plans" ? "table" : name);
     city?.look(name || "room");
   }
 
@@ -207,7 +207,7 @@
     if (name === view) return;
     view = name;
     if (name === "mind") Object.assign(eye, { near: "", spin: 0, big: 0.7, x: 0, y: 0, his: -99 }), (eye.to.big = 1), (eye.to.tilt = 0.34), (talk = null), (waiting = []); // the camera comes closer
-    if (name === "mind" || name === "bench") pose(name);
+    if (name === "mind" || name === "bench" || name === "plans") pose(name);
     else pose(onCards ? "cards" : name === "space" ? "table" : "");
     shown = 0;
   }
@@ -580,7 +580,7 @@
     cards(on) {
       onCards = on;
       if (!on && city?.entered) city.enter(), city.go(); // out again: the layers close behind him
-      if (view !== "mind" && view !== "bench") pose(on ? "cards" : view === "space" || search ? "table" : steps.length && folding < 0 ? "work" : "");
+      if (view !== "mind" && view !== "bench" && view !== "plans") pose(on ? "cards" : view === "space" || search ? "table" : steps.length && folding < 0 ? "work" : "");
     },
     land: (data) => city?.build(data.folders),
     mind(data) {

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import unicodedata
 
 import pytest
 
@@ -166,6 +167,13 @@ def test_only_real_steps_are_kept_and_nothing_secret():
     assert [(s["do"], s["name"]) for s in steps] == [("press", "New Folder"), ("write", "Name"), ("press", "OK")]
 
 
+def test_what_a_program_does_by_itself_is_not_taken_for_his_press():
+    """As a real program told it on 31 December, when its second page was opened with the mouse."""
+    at = lambda do, name, role, by, t: {**raw(do, name, role), "by": by, "t": t}  # noqa: E731
+    steps = teach.clean([at("window", "Notes", "window", "activate", 10.0), at("press", "New note", "button", "focused", 10.1), at("press", "Dark theme", "switch", "focused", 12.0), at("press", "Options", "tab", "selected", 12.01), at("press", "Dark theme", "switch", "focused", 12.02), at("press", "Dark theme", "switch", "checked", 13.5)])
+    assert [s["name"] for s in steps] == ["Options", "Dark theme"]
+
+
 class Desk:
     """A small program on a desktop that is not there: pressing one thing brings the next."""
 
@@ -261,6 +269,7 @@ def lanterns(monkeypatch, tmp_path):
     from jinn import agenda
 
     monkeypatch.setattr(agenda.AGENDA, "_own", tmp_path / "agenda.json")
+    monkeypatch.setattr(agenda.groups, "FILE", tmp_path / "groups.json")
     agenda.AGENDA.add("timer", "", datetime.now() + timedelta(minutes=5))
     agenda.AGENDA.add("task", "ঘর গোছানো", None)
     agenda.AGENDA.add("task", "finish the report", None)
@@ -278,6 +287,30 @@ def test_a_lantern_by_voice(lanterns, said, do):
 @pytest.mark.parametrize("said", ["ক্রোম সামনে আনো", "bring chrome to the front", "how long is the film", "ব্যাটারি কত আছে"])
 def test_other_things_are_no_lantern(lanterns, said):
     assert lanterns.match(said) is None
+
+
+@pytest.mark.parametrize("text, group", [("রিপোর্ট শেষ করা", "work"), ("ঘর গোছানো", "home"), ("call Rafi", "people"), ("pay the electricity bill", "money"), ("ডাক্তারের কাছে যাওয়া", "health"), ("read chapter 4", "study"), ("আম্মুকে ফোন করা", "people"), ("kjhk", "other")])
+def test_every_kind_has_its_place(lanterns, text, group):
+    assert lanterns.groups.of({"kind": "task", "text": text}) == group
+    assert lanterns.groups.of({"kind": "timer", "text": text}) == "time"
+
+
+@pytest.mark.parametrize("said, do, when", [
+    ("ঘর গোছানো পড়াশোনায় রাখো", "sort", "পড়াশোনা"), ("ঘর গোছানো ইউটিউব ভাগে রাখো", "sort", "ইউটিউব"), ("put the report in study", "sort", "study"), ("ঘর গোছানো কাল সকাল ৯টায় করো", "time", "কাল সকাল 9টা"), ("move finish the report to tomorrow 5 pm", "time", "tomorrow 5 pm"),
+    ("rename finish the report to send the report", "name", "send the report"), ("show my work tasks", "open", None), ("আমার কাজগুলো দেখাও", "open", None),
+])
+def test_what_he_changes_by_voice(lanterns, said, do, when):
+    given = lanterns.match(said)[1]
+    assert given["do"] == do and given.get("when") == (unicodedata.normalize("NFC", when) if when else when)
+    assert asyncio.run(lanterns.agenda(Files(), **given)).ok
+
+
+def test_his_correction_is_learned(lanterns):
+    row = lanterns.AGENDA.add("task", "thumbnail for the space video", None)
+    assert lanterns.groups.of(row) == "work"
+    lanterns.AGENDA.edit(row["id"], group="YouTube")
+    assert lanterns.groups.of({"kind": "task", "text": "a new thumbnail"}) == "YouTube" and lanterns.groups.of({"kind": "task", "text": "finish the report"}) == "work"
+    assert lanterns.groups.drop("YouTube", rows := lanterns.AGENDA.rows()) and all(r.get("group") != "YouTube" for r in rows)
 
 
 def test_how_far_a_task_is_done_is_kept_and_shown(lanterns):

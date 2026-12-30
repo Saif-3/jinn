@@ -12,7 +12,8 @@ Marks: [x] built and looked at or tested, [~] partly, [ ] not begun. â€œProvenâ€
 - [x] Harbour: what was put down gathers there by kind; a tree by voice
 - [~] Timers, alarms, reminders and tasks as lanterns with coloured light that runs down or fills; the one he names comes to the front
 - [~] The light in the sky, back again, and it shows what Jinn does
-- [ ] Lanterns and their card can be moved by hand and by voice
+- [~] Lanterns and their card can be moved by hand and by voice
+- [~] Plans: every kind of task on its own raft, sorted by Jinn, corrected by him and learned; name, time, kind, share done, add and delete there; at home all of them together on one raft
 - [ ] Permission card and the pictures of work in the new look
 - [ ] Small checked state by state; no key of the bar lost
 - [ ] Logo in the final look
@@ -30,6 +31,7 @@ Marks: [x] built and looked at or tested, [~] partly, [ ] not begun. â€œProvenâ€
 ## Learning
 - [ ] What Live learns is known offline, proven
 - [ ] Proven successes become direct ways, so that offline becomes faster
+- [ ] Deep requests are taken apart step by step (what is known and from where, what it means, its form, what is forbidden, the check). First example: an abstract picture of his character, drawn by Jinn itself from what it truly knows, with the reason for every colour, better with his corrections, day by day
 - [ ] Notes are linked, and light runs between them, only for what truly worked
 - [ ] Progress day by day in Report and Mind, faults included
 - [ ] Claude shows the right way when he says yes, and Jinn keeps it
@@ -37,4 +39,5 @@ Marks: [x] built and looked at or tested, [~] partly, [ ] not begun. â€œProvenâ€
 ## Before it goes to him
 - [ ] Every row of the test sheet that says â€œto doâ€
 - [ ] 60 pictures a second while it speaks and listens; Windows
+- [ ] A full test of everything that Jinn can do, with a list of what failed and where, so that he can test that again himself
 - [ ] All tests, documents, version, test sheet with proof, laptop, Windows ZIP

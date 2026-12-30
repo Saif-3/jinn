@@ -73,6 +73,7 @@
     eye: "M2.8 12s3.3-6 9.2-6 9.2 6 9.2 6-3.3 6-9.2 6-9.2-6-9.2-6ZM12 14.600a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.200Z",
     eyeoff: "M4 4.5 20 19.500M9.7 6.300A9.6 9.6 0 0 1 12 6c5.9 0 9.2 6 9.2 6a16 16 0 0 1-2.7 3.300M6.2 8.200A16 16 0 0 0 2.8 12s3.3 6 9.2 6c1.5 0 2.8-.4 4-1M10.1 10.300a2.6 2.6 0 0 0 3.6 3.6",
     space: "M12 12m-2 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0M5 6.500a1.5 1.5 0 1 0 0-.1M19 6.500a1.5 1.5 0 1 0 0-.1M5 18.500a1.5 1.5 0 1 0 0-.1M19 18.500a1.5 1.5 0 1 0 0-.1M6.2 7.500l4.2 3.200M17.8 7.500l-4.2 3.200M6.2 17l4.2-3.500M17.8 17l-4.2-3.5",
+    plans: "M8 8h8v10H8ZM9.500 5.500h5V8h-5ZM5 20.500h14M8 13q2-1.500 4 0t4 0",
     mind: "M9 4.500a3 3 0 0 0-3 3 3.2 3.2 0 0 0-1.5 5.500A3.2 3.2 0 0 0 6.5 18a2.8 2.8 0 0 0 5.5.5V6.500a2.5 2.5 0 0 0-3-2ZM15 4.500a3 3 0 0 1 3 3 3.2 3.2 0 0 1 1.5 5.5 3.2 3.2 0 0 1-2 5 2.8 2.8 0 0 1-5.5.5M12 6.500a2.5 2.5 0 0 1 3-2M8.5 10.5 12 12.500M15.5 13.5 12 15.5",
     bench: "M12 3.5 19.5 7.5 12 11.5 4.5 7.500ZM4.5 12 12 16l7.5-4M4.5 16.3 12 20.300l7.5-4",
     home: "M4 11.5 12 5l8 6.500V19h-5.500v-5h-5v5H4Z",
@@ -1203,7 +1204,7 @@
     if (small()) tray.toggle(false), tray.quiet();
     const paper_ = (which) => !paper.hidden && paper.dataset.is === which && paper;
     $("near-talk")?.setAttribute("aria-pressed", String(page.classList.contains("talking")));
-    tray.see({ space: stage.now === "space", mind: stage.now === "mind", bench: stage.now === "bench", talk: page.classList.contains("talking") && $("talk"), report: paper_("report"), manual: paper_("manual"), terminal: !$("terminal").hidden && $("terminal"), web: rooms.web.on && document.getElementById("web") });
+    tray.see({ space: stage.now === "space", mind: stage.now === "mind", plans: stage.now === "plans", bench: stage.now === "bench", talk: page.classList.contains("talking") && $("talk"), report: paper_("report"), manual: paper_("manual"), terminal: !$("terminal").hidden && $("terminal"), web: rooms.web.on && document.getElementById("web") });
   }
   setInterval(() => (trayNow(), document.body.contains(inside.bar) && inside.show()), 160);
   let lifted = false; // a window moves
@@ -3463,7 +3464,7 @@
     comeBack();
     if (name === "home") return goHome();
     if (name === "tray") return tray.toggle(!close);
-    if (["space", "mind", "bench"].includes(name)) return close ? stage.now === name && look(name) : stage.now !== name ? look(name) : void inside.allDown([name]);
+    if (["space", "mind", "bench", "plans"].includes(name)) return close ? stage.now === name && look(name) : stage.now !== name ? look(name) : void inside.allDown([name]);
     if (name === "talk") return converse(!close);
     if (name === "terminal") return $("terminal").hidden === close ? undefined : showTerminal();
     if (PAPERS.includes(name)) return close ? void (paper.hidden = true) : ((paper.hidden = true), name === "manual" ? showManual() : showReport(-0.5));
@@ -3478,14 +3479,14 @@
   // ── Views of the room: his space, Jinn's mind, the workbench ──────────
   async function look(name, what) {
     if (small()) setShape("full");
-    const next = stage.now === name && !what ? "" : name;
+    const next = stage.now === name && what === undefined ? "" : name;
     if (next) inside.allDown([name]), board.clear(); // the windows wait in the dock: a view needs the whole room
     if (next === "mind") stage.mind(grown = await (await fetch("/api/growth")).json());
     if (stage.now === "bench" && next !== "bench") window.jinn.bench?.close();
     stage.view(next);
     page.dataset.view = next;
     board.space(next === "space");
-    showMind(next === "mind");
+    showMind(next === "mind"), window.jinn.plans?.show(next === "plans", typeof what === "string" ? what : "");
     if (next === "bench") {
       for (const file of window.jinn.bench ? [] : ["three.js", "bench.js"]) await new Promise((ok, no) => page.append(h("script", { src: `/ui/${file}`, onload: ok, onerror: no })));
       window.jinn.bench.open({ h, round, note, post, picture: () => rooms.sculpt.open(), ask: (text) => send(text) }, typeof what === "object" ? what : undefined);
@@ -4349,6 +4350,7 @@
       inWindow && aside("near-small", "small", "Small", "Small bar|Lies over your other programs", () => setShape("small"))));
     corner("space", "Space", "Your space|Folders and open windows. Say “show my space”", () => look("space"), "space");
     corner("mind", "Mind", "Jinn’s mind|What it knows, and who teaches whom. Say “show your mind”", () => look("mind"), "mind");
+    corner("plans", "Plans", "Your plans|Timers, alarms, reminders and tasks, each kind in its own place. Say “show my tasks”", () => look("plans"), "plans");
     corner("bench", "Bench", "Workbench|Any thing in 3D, taken apart with your hands. Say “draw a 3D car”", () => look("bench"), "bench");
     corner("globe", "Web", "The web|Inside Jinn. Say “open the web” or “search for …”", () => (rooms.web.on ? rooms.web.close() : rooms.web.open()), "web");
     corner("report", "Report", "What Jinn has learned|Day by day, with the marks of every exam", () => showReport(), "report"); // the page of today
@@ -4362,7 +4364,7 @@
     const waysIn = () => {
       const { tongue } = window.jinn, kind = (en, bn) => tongue.of(en, bn), say = (text) => () => send(text);
       return [
-        ...[["space", "Space", "map folders স্পেস ম্যাপ", () => look("space")], ["mind", "Mind", "brain memory মাইন্ড ব্রেইন", () => look("mind")], ["pen", "Edith", "code project work এডিথ কোড", () => rooms.coder.open()], ["globe", "Web", "browser internet ওয়েব ব্রাউজার", () => rooms.web.open()], ["report", "Report", "learned রিপোর্ট", () => showReport()], ["bench", "Bench", "3d model বেঞ্চ মডেল", () => look("bench")], ["lamp", "LU", "agent এজেন্ট", () => rooms.lu.open()], ["find", "Research", "রিসার্চ", say("Show my research")], ["branch", "Trees", "mind map ট্রি গাছ", say("Show my trees")], ["book", "Manual", "help ম্যানুয়াল সাহায্য", showManual], ["pulse", "Log", "লগ", say("Open your log")], ["terminal", "Terminal", "command টার্মিনাল", showTerminal], ["talk", "Conversation", "chat কথাবার্তা চ্যাট", () => converse(true)], ["folder", "Harbour", "dock windows ঘাট", () => inside.arrange("harbour")]].map(([sign, name, more, go_], i) => ({ sign, name, more, kind: kind("Room", "ঘর"), go: go_, first: i < 6 })),
+        ...[["space", "Space", "map folders স্পেস ম্যাপ", () => look("space")], ["plans", "Plans", "tasks reminders timers alarms to do পরিকল্পনা কাজ টাইমার অ্যালার্ম", () => look("plans")], ["mind", "Mind", "brain memory মাইন্ড ব্রেইন", () => look("mind")], ["pen", "Edith", "code project work এডিথ কোড", () => rooms.coder.open()], ["globe", "Web", "browser internet ওয়েব ব্রাউজার", () => rooms.web.open()], ["report", "Report", "learned রিপোর্ট", () => showReport()], ["bench", "Bench", "3d model বেঞ্চ মডেল", () => look("bench")], ["lamp", "LU", "agent এজেন্ট", () => rooms.lu.open()], ["find", "Research", "রিসার্চ", say("Show my research")], ["branch", "Trees", "mind map ট্রি গাছ", say("Show my trees")], ["book", "Manual", "help ম্যানুয়াল সাহায্য", showManual], ["pulse", "Log", "লগ", say("Open your log")], ["terminal", "Terminal", "command টার্মিনাল", showTerminal], ["talk", "Conversation", "chat কথাবার্তা চ্যাট", () => converse(true)], ["folder", "Harbour", "dock windows ঘাট", () => inside.arrange("harbour")]].map(([sign, name, more, go_], i) => ({ sign, name, more, kind: kind("Room", "ঘর"), go: go_, first: i < 6 })),
         ...FIND.map(([page_, title, more]) => ({ sign: "gear", name: title, more, kind: kind("Setting", "সেটিং"), go: () => go(page_) })),
         ...(window.jinn.city?.tops || []).map((f) => ({ sign: "folder", name: f.name, his: true, more: "", kind: kind("Folder", "ফোল্ডার"), go: () => board.openFolder(f.name) })),
         ...inside.open().map((o) => ({ sign: "small", name: o.name, his: true, more: "", kind: kind("Open now", "এখন খোলা"), go: () => inside.arrange("front", o.kind) })),
@@ -4482,6 +4484,7 @@
       if (dictation.on) return dictation.end(), true;
       if (run || talk || coach.on || rooms.sculpt.on) return false; // the page stops what is going on
       if (/INPUT|TEXTAREA/.test(event.target.tagName) && event.target !== field) return event.target.blur(), true;
+      if (window.jinn.plans?.back()) return true;
       if (!panes.front) return false;
       return inside.arrange("close", panes.front), note("Closed. Ctrl+Shift+T brings it back."), true;
     };
@@ -4637,7 +4640,7 @@
     bn: () => lastLanguage === "-bn", known: () => (person = { ...person, learned: true, on: true, who: "owner" }), say: speakAlone, ask: (text) => send(text),
   };
   page.insertBefore(inside.keys, $("corner")), page.insertBefore(inside.bar, $("corner")), (inside.bar.hidden = true);
-  rooms.give(tools), coach.give(tools), window.jinn.agenda.give(tools);
+  rooms.give(tools), coach.give(tools), window.jinn.agenda.give({ ...tools, note, plans: (group = "", id = "") => (stage.now === "plans" ? window.jinn.plans.open(group, id) : look("plans", group).then(() => id && window.jinn.plans.open(group, id))) }), window.jinn.plans.give({ ...tools, note });
   build();
   if (recall("jinn.panel", "")) page.classList.add("talking");
   scene.bare(); // its body are the rings now; the glass is gone

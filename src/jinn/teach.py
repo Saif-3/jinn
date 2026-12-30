@@ -65,6 +65,20 @@ def _secret(text: str) -> bool:
 def clean(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The steps that count: without what is only passed on the way, without Jinn's own window, and nothing out of a secret place."""
     out: list[dict[str, Any]] = []
+    window, told = 0.0, []
+    for r in sorted(rows, key=lambda r: float(r.get("t", 0))):
+        if r.get("do") == "window":
+            window = float(r.get("t", 0))
+            continue
+        r = {**r, "itself": 0 <= float(r.get("t", 0)) - window < 0.35 and r.get("do") == "press" and r.get("by") == "focused"}  # a window that opens puts the light on one of its things by itself
+        if told and r.get("role") == told[-1].get("role") == "tab" and r.get("by") and r["t"] - told[-1]["t"] < 0.25:
+            continue  # the one that was left tells of itself as well
+        while r.get("role") == "tab" and r.get("by") and told and told[-1].get("by") == "focused" and r["t"] - told[-1]["t"] < 0.25:
+            told.pop()  # a tab was pressed, and its page put the light on something: that was not him
+        if told and told[-1].get("role") == "tab" and r.get("by") == "focused" and r.get("role") != "tab" and r["t"] - told[-1]["t"] < 0.25:
+            continue
+        told.append(r)
+    rows = [r for i, r in enumerate(told) if not (r["itself"] and i + 1 < len(told) and told[i + 1].get("app") == r.get("app"))]
     for r in rows:
         app = str(r.get("app", ""))
         if r.get("do") not in ("press", "write") or re.search(r"(?i)^jinn|qtwebengine|plasmashell", app) or str(r.get("title", "")).startswith("Jinn"):
@@ -401,7 +415,8 @@ async def do_shown(files: Files, name: str, text: str = "", names: str = "") -> 
             again = " It went wrong twice in a row now: ask him to show it once more." if lesson.get("row", 0) <= -1 else ""
             raise ToolError(f"Stopped at step {n} of {len(lesson['steps'])}: {exc}. Done before it: {', '.join(done) or 'nothing'}.{again}") from None
         done.append(want or "the field")
-    _count(lesson["id"], not doubt)
+    if not doubt:  # what cannot be seen is counted neither as right nor as wrong
+        _count(lesson["id"], True)
     return Result(f"“{lesson['name']}” is done, all {len(done)} steps: {', '.join(done)}." + (f" Not certain: {doubt}. Say that." if doubt else ""), title=f"Done as shown: {lesson['name']}", items=done, doubt=bool(doubt))
 
 

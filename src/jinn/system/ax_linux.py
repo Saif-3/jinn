@@ -141,6 +141,12 @@ def main() -> dict:
         if wish["do"] == "write":
             thing.grab_focus()
             return {"done": bool(thing.set_text_contents(wish["text"]))}
+        if wish["role"] in ("tab", "item") and (over := thing.get_parent()):  # a tab or a line is chosen in what holds it
+            try:
+                if over.select_child(thing.get_index_in_parent()) and thing.get_state_set().contains(Atspi.StateType.SELECTED):
+                    return {"done": True, "how": "select"}
+            except Exception:  # noqa: BLE001, S110  (it offers no choosing: then its own way)
+                pass
         many = thing.get_n_actions()
         names = [(thing.get_action_name(k) or "").lower() for k in range(many)]
         chosen = next((k for word in ("press", "click", "activate", "jump", "select", "open", "check", "toggle", "do", "") for k, name in enumerate(names) if word in name), None)

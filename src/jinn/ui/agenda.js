@@ -65,7 +65,7 @@
     else if (!gone.classList.contains("going")) vanish(gone);
     (tongue = null), tags.append(...list);
     let rest = tags.querySelector(".more");
-    if (more > 0 && near.length) rest || (rest = h("button.more", { onclick: () => toggle() })), (rest.textContent = say(`আরও ${more.toLocaleString("bn-BD")}টা`, `${more} more`)), tags.append(rest);
+    if (more > 0 && near.length) rest || (rest = h("button.more", { onclick: () => (kit.small() ? toggle() : kit.plans()) })), (rest.textContent = say(`আরও ${more.toLocaleString("bn-BD")}টা`, `${more} more`)), tags.append(rest);
     else rest?.remove();
     tags.hidden = !tags.children.length;
   }
@@ -111,6 +111,7 @@
   const open_ = (x, y) => { const px = x * innerWidth, py = y * innerHeight; return !(window.jinn.glass?.shown || []).some((s) => !s.node.closest("#lampcard, #ringing, #tags") && px > s.r.left - 40 && px < s.r.right + 40 && py > s.r.top - 60 && py < s.r.bottom); };
   function front(r, seconds = 0) {
     if (!r || big) return;
+    if (window.jinn.plans?.on) return (coming = null), drawTags(), seconds || window.jinn.plans.open(r.group, r.id); // there it has its own place
     if (kit.small()) return (coming = null), drawTags();
     const { h, pill, round } = kit, [X, Y] = spot, H = 0.2;
     back(false), speaks(r);
@@ -197,15 +198,18 @@
   addEventListener("keydown", (event) => { if (event.key !== "Escape") return; if (big) event.stopPropagation(), event.preventDefault(), shut(() => post("later", big_ || {}, { minutes: 5 })); else if (panel) event.stopPropagation(), toggle(false); else if (card) event.stopPropagation(), back(); }, { capture: true });
   let big_ = null;
   addEventListener("click", (event) => { // a lantern on the water is pressed
-    if (big || event.target.closest?.("button, a, input, textarea, .pane, [role=dialog], [data-pane], #bar, #tags, #agenda, #lampcard")) return;
-    const l = window.jinn.city?.lampAt?.(event.clientX, event.clientY);
+    if (big || window.jinn.plans?.on || event.target.closest?.("button, a, input, textarea, .pane, [role=dialog], [data-pane], #bar, #tags, #agenda, #lampcard")) return;
+    if (document.body.dataset.dragged) return;
+    const l = window.jinn.city?.lampAt?.(event.clientX, event.clientY), home = window.jinn.city?.raftAt?.(event.clientX, event.clientY) === "@all";
+    if (home && l?.id !== card?.dataset.id) return void (l ? kit.plans(l.group, l.id) : kit.plans()); // the raft on which all of them stand
     l && !window.jinn.glass?.covers?.(event.clientX, event.clientY) && (l.id === card?.dataset.id ? (card.dataset.moved ? (card.dataset.moved = "") : back()) : front(rows.find((r) => r.id === l.id)));
   });
 
   function take(told) {
     if (!told?.rows) return;
     (rows = told.rows), (rev = told.rev), drawTags(), panel && toggle(true);
-    window.jinn.city?.lamps(rows.map((r) => (speaks(r), { id: r.id, kind: r.kind, from: r.from || r.made || 0, part: r.part || 0, due: r.state === "rings", name: `${name(r)}${r.at ? `, ${r.kind === "timer" ? left(r) : hour(r)}` : ""}`, at: r.at || 0, color: HUE[r.kind] }))), (tongue = null);
+    window.jinn.plans?.fresh(rows, told.groups);
+    window.jinn.city?.lamps(rows.map((r) => (speaks(r), { id: r.id, group: r.group, short: name(r).length > 20 ? `${name(r).slice(0, 19)}…` : name(r), kind: r.kind, from: r.from || r.made || 0, part: r.part || 0, due: r.state === "rings", name: `${name(r)}${r.at ? `, ${r.kind === "timer" ? left(r) : hour(r)}` : ""}`, at: r.at || 0, color: HUE[r.kind] }))), (tongue = null);
     const now = rows.find((r) => r.state === "rings");
     (big_ = now || null), now ? ring(now) : big && shut();
   }
@@ -219,7 +223,10 @@
   window.jinn.agenda = {
     give(tools) { (kit = tools), load(), setInterval(second, 500); },
     /** Jinn has set, finished or taken away something: it is shown as it happens. */
-    did(what) { if (what.did === "front") what.to && ((spot = [{ left: 0.2, middle: 0.5, right: 0.8 }[what.to] ?? spot[0], spot[1]]), keep()), load().then(() => front(rows.find((r) => r.id === what.item?.id))); else if (what.did === "back") back(), toggle(false); else if (what.did === "set" && what.item) (coming = what.item.id), load().then(() => rise(what.item)); else if (what.did === "list") load().then(() => toggle(true)); else load(); },
+    did(what) { if (what.did === "front") what.to && ((spot = [{ left: 0.2, middle: 0.5, right: 0.8 }[what.to] ?? spot[0], spot[1]]), keep()), load().then(() => front(rows.find((r) => r.id === what.item?.id))); else if (what.did === "back") back(), toggle(false); else if (what.did === "set" && what.item) (coming = what.item.id), load().then(() => rise(what.item)); else if (what.did === "list") load().then(() => (kit.small() ? toggle(true) : kit.plans(what.group || ""))); else load(); },
+    take, jar: (r, size) => jar(r, size), name: (r) => (speaks(r), name(r)), under: (r) => (speaks(r), under(r)), hour: (r) => (speaks(r), hour(r)), short: (r) => (speaks(r), [name(r), r.at && (r.kind === "timer" ? left(r) : hour(r))].filter(Boolean).join(", ")),
+    /** It was put somewhere by itself: where, in one line. */
+    note: (r, where) => kit.note?.(kit.bn() ? `“${name(r)}” রাখলাম “${where}”-এ${r.at ? `, ${hour(r)}` : ""}।` : `“${name(r)}” is under “${where}”${r.at ? `, ${hour(r)}` : ""}.`),
     changed(now) { if (now !== undefined && now !== rev) load(); },
     timer: (minutes) => kit.post("/api/agenda", { do: "timer", minutes }).then((x) => x.json()).then((told) => { const mine = told.rows.find((r) => r.id === told.id); (coming = told.id), take(told), mine && rise(mine); }).catch(() => {}),
     /** What is set for one day, for the calendar. */

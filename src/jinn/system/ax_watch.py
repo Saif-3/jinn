@@ -22,13 +22,23 @@ last: dict = {}
 
 
 def tell(event) -> None:  # noqa: ANN001
+    """What was chosen is looked at a moment later: a tab that is left tells of itself as well."""
+    if event.type.endswith("selected") and event.detail1:
+        kind, thing, when = event.type, event.source, time.time()
+        GLib.timeout_add(110, lambda: write(kind, thing, True, when) and False)
+    else:
+        write(event.type, event.source, event.detail1, time.time())
+
+
+def write(kind: str, thing, on, when: float) -> None:  # noqa: ANN001
     try:
-        kind, thing = event.type, event.source
-        if thing is None or not (event.detail1 or kind.startswith(("object:text-changed", "window:"))):
+        if thing is None or not (on or kind.startswith(("object:text-changed", "window:"))):
             return
         real = thing.get_role_name()
         if "password" in real:
             return
+        if kind.endswith("selected") and not thing.get_state_set().contains(Atspi.StateType.SELECTED):
+            return  # told of the tab that is left as well
         app = thing.get_application()
         frame = thing
         for _ in range(60):
@@ -50,7 +60,7 @@ def tell(event) -> None:  # noqa: ANN001
                 return
             box = thing.get_extents(Atspi.CoordType.WINDOW)
             row = {"do": "write" if typed else "press", "name": name, "role": role, "box": [box.x, box.y, box.width, box.height]}
-        row |= {"app": (app.get_name() if app else "") or "", "pid": app.get_process_id() if app else 0, "title": title[:160], "t": time.time()}
+        row |= {"by": kind.rsplit(":", 1)[-1], "app": (app.get_name() if app else "") or "", "pid": app.get_process_id() if app else 0, "title": title[:160], "t": when}
         same = (row["do"], row["name"], row["role"], row["pid"])
         if same == last.get("same") and row["t"] - last["t"] < (60 if row["do"] == "write" else 0.8):
             last["t"] = row["t"]

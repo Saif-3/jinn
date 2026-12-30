@@ -26,7 +26,7 @@ STATE: dict[str, Any] = {"at": 0.0, "open": [], "kept": [], "docked": [], "harbo
 # He means what lies outside Jinn's window: his own desktop and the programs on it.
 OUTSIDE = re.compile(_nfc(r"(?i)\b(?:desktop|task ?bar|touch ?bar|outside|behind (?:you|jinn)|other (?:windows?|programs?)|my (?:browser|brave|chrome|firefox|edge)|brave|chrome|firefox|whatsapp|gmail|whole (?:screen|display))\b|ডেস্কটপ|টাস্ক ?বার|বাইরে|পেছনে|পিছনে|পুরো স্ক্রি?ন"))
 _SAID = {"file": ("ফাইল", "the file"), "pictures": ("ছবিগুলো", "your pictures"), "web": ("ওয়েব পেজ", "the web page"), "folder": ("ফোল্ডার", "the folder"), "report": ("রিপোর্ট", "the report"), "terminal": ("টার্মিনাল", "the terminal"), "settings": ("সেটিংস", "the settings"),
-         "talk": ("কথাবার্তার প্যানেল", "the conversation"), "space": ("স্পেস", "the space"), "mind": ("মাইন্ড", "my mind"), "lesson": ("হাতের পাঠ", "the hand training with the camera"), "bench": ("ওয়ার্কবেঞ্চ", "the workbench"),
+         "talk": ("কথাবার্তার প্যানেল", "the conversation"), "space": ("স্পেস", "the space"), "mind": ("মাইন্ড", "my mind"), "plans": ("পরিকল্পনা", "your plans"), "lesson": ("হাতের পাঠ", "the hand training with the camera"), "bench": ("ওয়ার্কবেঞ্চ", "the workbench"),
          "code": ("Edith-এর কাজের ঘর", "Edith, the coding agent"), "scribe": ("কোড লেখার জানালা", "the code window"), "lu": ("LU", "LU"), "tree": ("ট্রি", "the tree")}  # fmt: skip
 
 
@@ -52,7 +52,7 @@ def _tells() -> bool:
 
 # ── Seen before it is said ────────────────────────────────────────────────
 
-_VISITS = {"space": "space", "mind": "mind", "bench": "bench", "talk": "talk", "terminal": "terminal", "report": "report", "manual": "report", "settings": "settings", "models": "settings", "voice": "settings", "words": "settings", "web": "web", "hands": "lesson"}
+_VISITS = {"space": "space", "plans": "plans", "mind": "mind", "bench": "bench", "talk": "talk", "terminal": "terminal", "report": "report", "manual": "report", "settings": "settings", "models": "settings", "voice": "settings", "words": "settings", "web": "web", "hands": "lesson"}
 
 
 def _wanted(show: dict) -> tuple[str, str, bool] | None:

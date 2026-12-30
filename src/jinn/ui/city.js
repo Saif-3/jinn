@@ -207,7 +207,7 @@
   }
   // ── The eye ───────────────────────────────────────────────────────────
   const VIEWS = { // how high it stands, how far away, where the middle of the city is on the screen, how strong it is
-    room: { up: 0.2, far: 4.6, low: 0.84, show: 0.62 }, work: { up: 0.34, far: 5.0, low: 0.84, show: 0.85 }, table: { up: 0.43, far: 5.0, low: 0.535, show: 1 }, cards: { up: 0.44, far: 5.2, low: 0.86, show: 0.7 }, mind: { up: 0.5, far: 4.4, low: 0.9, show: 0 }, bench: { up: 0.5, far: 4.4, low: 0.9, show: 0 },
+    room: { up: 0.2, far: 4.6, low: 0.84, show: 0.62 }, work: { up: 0.34, far: 5.0, low: 0.84, show: 0.85 }, table: { up: 0.43, far: 5.0, low: 0.535, show: 1 }, cards: { up: 0.44, far: 5.2, low: 0.86, show: 0.7 }, plans: { up: 0.31, far: 5.0, low: 0.6, show: 1 }, mind: { up: 0.5, far: 4.4, low: 0.9, show: 0 }, bench: { up: 0.5, far: 4.4, low: 0.9, show: 0 },
   };
   const eye = { fx: 0, fz: 0, up: 0.12, far: 5, low: 0.9, show: 0, turn: 0.5, turnTo: 0.5, spin: 0, near: 1, nearTo: 1, held: false, lift: 0, liftTo: 0, px: 0, pz: 0, toX: 0, toZ: 0, round: false, lock: false };
   // Jinn, while it works from below: where it is under the surface, and where it goes.
@@ -493,7 +493,8 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
       jar was full when it was set and runs empty as the hour comes; for a thing to do it fills as far as it is done. A day away it is a
       small one at the horizon, and it floats nearer as its hour does. The one that he asks for comes to the front and stays until he
       sends it back; the one that is due shines and rocks. Amber rings, blue reminds, green counts down, violet is to be done. */
-  let lamps_ = [], mouse = [-999, -999], lantern = null, front_ = null;
+  let lamps_ = [], mouse = [-999, -999], lantern = null, front_ = null, held_ = null, kinds_ = [], kind_ = "";
+  const rafts_ = new Map(); // where the rafts of his plans float now
   addEventListener("pointermove", (e) => (mouse = [e.clientX, e.clientY]), { passive: true });
   function makeLantern() {
     const names = ["uVP", "uEye", "uAt", "uSize", "uHue", "uIs", "uTime", "uPass"], p = g.program(`uniform mat4 uVP; uniform vec3 uEye; uniform vec4 uAt, uSize; uniform float uPass; out vec3 l; flat out vec3 n, e; out vec2 k;
@@ -527,29 +528,48 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
   /** What of the time or of the work is left in the jar. */
   const full = (l, now) => (l.kind === "task" && (l.part || !l.at) ? clamp((l.part || 0) / 100) : l.at && l.from ? clamp((l.at - now) / max(1, l.at - l.from)) : 1);
   function drawLamps(dt) {
-    if (!lamps_.length || eye.show < 0.1) return;
+    if ((!lamps_.length && !rafts_.size && view !== "plans") || eye.show < 0.1) return;
     lantern || makeLantern();
-    const back = Math.atan2(-stand[2] + eye.fz, -stand[0] + eye.fx), now = Date.now() / 1000, ease = (k) => (calm ? 1 : 1 - Math.exp(-dt * k)), up = [ray.u[0], ray.u[1], ray.u[2]];
+    const back = Math.atan2(-stand[2] + eye.fz, -stand[0] + eye.fx), now = Date.now() / 1000, ease = (k) => (calm ? 1 : 1 - Math.exp(-dt * k)), W = innerWidth, H = innerHeight, unit_ = (p) => at(p[0], 0, p[1])[2] * 0.2888 * H;
+    // Where they stand: in his plans every kind on its own raft; everywhere else all of them together on one, except what is near in time.
+    const plans = view === "plans", soon = (l) => !plans && (l.kind === "timer" || l.due || (l.at && l.at - now < 3600)), rx = ray.s[0], rz = ray.s[2], fl = hypot(ray.f[0], ray.f[2]) || 1, fx = ray.f[0] / fl, fz = ray.f[2] / fl, slots = new Map();
+    const lay = (id, color, px, py, size, list, bright = 1) => { // one raft, and its lanterns in rows on it, the first in front
+      const p = water(px * W, py * H); if (!p) return;
+      const s_ = size / unit_(p), n = list.length, cols = n < 4 ? max(1, n) : Math.ceil(Math.sqrt(n * 1.7)), lines_ = max(1, Math.ceil(n / cols)), r = s_ * max(2.3, 1.55 * hypot(cols, lines_ * 1.12)), old = rafts_.get(id) || { x: p[0], z: p[1], r: r * 0.6, show: 0 };
+      const k = ease(2.6); (old.x += (p[0] - old.x) * k), (old.z += (p[1] - old.z) * k), (old.r += (r - old.r) * k), (old.show += (bright - old.show) * ease(2.2)), Object.assign(old, { id, color, live: true }), rafts_.set(id, old);
+      list.forEach((l, i) => { const row = floor(i / cols), inRow = min(cols, n - row * cols), dx = (i % cols - (inRow - 1) / 2) * 2.75 * s_, dz = (row - (lines_ - 1) / 2) * 3.1 * s_; slots.set(l.id, { x: old.x + rx * dx + fx * dz, z: old.z + rz * dx + fz * dz, size: s_, bright, big: size, raft: id }); });
+    };
+    for (const r of rafts_.values()) r.live = false;
+    if (plans) {
+      const n = kinds_.length, chosen = kinds_.findIndex((k) => k.id === kind_), others = kinds_.filter((k) => k.id !== kind_), of = (k) => lamps_.filter((l) => l.group === k.id && !l.gone);
+      if (chosen >= 0) lay(kind_, kinds_[chosen].color, 0.31, 0.71, min(46, W * 0.03), of(kinds_[chosen])), others.forEach((k, i) => lay(k.id, k.color, others.length < 2 ? 0.31 : 0.07 + (0.5 * i) / (others.length - 1), 0.36, 9, of(k), 0.55));
+      else { const far_ = n > 4 ? Math.ceil(n / 2) : 0, near_ = n - far_, size = min(24, W * 0.0165); kinds_.forEach((k, i) => (i < near_ ? lay(k.id, k.color, near_ < 2 ? 0.5 : 0.17 + (0.66 * i) / (near_ - 1), far_ ? 0.72 : 0.62, size * 1.12, of(k)) : lay(k.id, k.color, far_ < 2 ? 0.5 : 0.13 + (0.74 * (i - near_)) / (far_ - 1), 0.43, size * 0.82, of(k)))); }
+    } else if (view !== "table") { const all = lamps_.filter((l) => !soon(l) && !l.gone && l.id !== front_?.id).sort((a, b) => (a.group || "").localeCompare(b.group || "")).slice(0, 18); all.length && lay("@all", "#5fb7e8", 0.175, 0.70, 11, all); }
+    for (const [id, r] of rafts_) if (!r.live && (r.show += (0 - r.show) * ease(3)) < 0.03) rafts_.delete(id);
     let side = 0;
-    const seen = lamps_.filter((l) => l.id === front_?.id || !entered).slice(0, 10);
+    const seen = lamps_.filter((l) => l.id === front_?.id || l.gone || slots.has(l.id) || (soon(l) && !entered)).slice(0, 40);
     for (const l of seen) {
-      const mine = l.id === front_?.id, hours = l.at ? max(0, (l.at - now) / 3600) : 20, i = side++, near = clamp(1 - hours / 1.5);
+      const mine = l.id === front_?.id, hours = l.at ? max(0, (l.at - now) / 3600) : 20, i = lamps_.indexOf(l), near = clamp(1 - hours / 1.5), slot = slots.get(l.id);
       let x, z, high;
-      const spot = mine && water(front_.x * innerWidth, front_.y * innerHeight);
-      if (spot) (x = spot[0]), (z = spot[1]), (high = front_.high * innerHeight);
-      else { const far = 2.5 + 8 * (1 - Math.exp(-hours / 5)), a = back + (i % 2 ? 1 : -1) * (0.30 + floor(i / 2) * 0.19); (x = eye.fx + cos(a) * far), (z = eye.fz + sin(a) * far), (high = 0); }
+      const spot = held_?.id === l.id ? water(held_.x, max(held_.y, H * 0.33)) : mine && water(front_.x * W, front_.y * H);
+      if (spot) (x = spot[0]), (z = spot[1]), (high = mine ? front_.high * H : 0);
+      else if (slot) ({ x, z } = slot);
+      else { const n = side++, far = 2.5 + 8 * (1 - Math.exp(-hours / 5)), a = back + (n % 2 ? -1 : 1) * (0.30 + floor(n / 2) * 0.19); (x = eye.fx + cos(a) * far), (z = eye.fz + sin(a) * far), (high = 0); }
       l.x ??= x * 1.3, l.z ??= z * 1.3, l.is ??= full(l, now), l.y ??= -0.5, l.wake ??= 0;
-      const k = ease(mine ? 2.6 : 1.7); (l.vx = x - l.x), (l.vz = z - l.z), (l.x += l.vx * k), (l.z += l.vz * k), (l.y += ((l.gone ? -1.2 : 0) - l.y) * ease(l.gone ? 1.6 : 2.2)); if (l.gone && l.y < -1) { lamps_ = lamps_.filter((o) => o !== l); continue; }
-      const want = high ? high / 2.9 / (l.unit || 200) : 0.066 + 0.03 * near;
+      if (slot && hypot(l.x - x, l.z - z) < l.size * 1.6) l.on = slot.raft; else if (!slot || l.on !== slot.raft) l.on = ""; // on its raft it goes with it, and is not left behind
+      const k = held_?.id === l.id || l.on ? ease(18) : ease(mine || plans ? 3.2 : 1.7); (l.vx = x - l.x), (l.vz = z - l.z), (l.x += l.vx * k), (l.z += l.vz * k), (l.y += ((l.gone ? -1.2 : 0) - l.y) * ease(l.gone ? 1.6 : 2.2)); if (l.gone && l.y < -1) { lamps_ = lamps_.filter((o) => o !== l); continue; }
+      const want = high ? high / 2.9 / (l.unit || 200) : slot ? slot.size : 0.066 + 0.03 * near;
       l.size = (l.size || 0.02) + (want - (l.size || 0.02)) * ease(2.8), (l.wake += ((l.due ? 1 : 0) - l.wake) * ease(3)), (l.is += (full(l, now) - l.is) * ease(l.kind === "timer" ? 6 : 2));
       l.turn = (l.turn ?? 0.5 + i) + (((mine ? Math.atan2(stand[0] - l.x, stand[2] - l.z) * -1 + 0.62 : 0.6 + i * 0.7 + 0.12 * sin(clock * 0.3 + i)) - (l.turn ?? 0.5 + i))) * ease(1.6);
       if (l.wake > 0.4 && clock - (l.rip || 0) > 0.85) (l.rip = clock), rips.push({ x: l.x, z: l.z, t: 0, k: 1.5 }), rips.length > 8 && rips.shift();
       l.p = at(l.x, l.size * 1.45, l.z), l.unit = l.p[2] * 0.2888 * innerHeight, l.off = hypot(l.x - stand[0], l.z - stand[2]);
     }
     gl.useProgram(lantern.p), gl.bindVertexArray(empty), gl.uniformMatrix4fv(lantern.at.uVP, false, vp), gl.uniform3fv(lantern.at.uEye, stand), gl.uniform1f(lantern.at.uTime, calm ? 0 : clock);
+    for (const q of rafts_.values()) gl.uniform4f(lantern.at.uAt, q.x, 0, q.z, 0), gl.uniform4f(lantern.at.uSize, q.r / 1.62, 1, 0, 0), gl.uniform4f(lantern.at.uHue, ...g.rgb(q.color), q.show * 0.8), gl.uniform4f(lantern.at.uIs, 0, 0.42 + 0.35 * (kind_ === q.id), 0, 1), gl.uniform1f(lantern.at.uPass, 0), gl.drawArrays(gl.TRIANGLES, 0, 36);
     const order = [...seen].sort((a, b) => b.off - a.off);
     for (const pass of [1, 0, 2]) for (const l of order) {
-      const u = lantern.at, i = lamps_.indexOf(l), y = l.size * (0.10 + 0.05 * sin(clock * 1.1 + i * 2.1)) + l.y * l.size * 3, rock = 0.035 * sin(clock * 0.9 + i) + l.wake * 0.10 * sin(clock * 7), show = eye.show > 0.5 ? 1 : eye.show * 2, mist = l.id === front_?.id ? 1 : clamp(1.25 - l.off * 0.055, 0.35, 1);
+      if (pass === 0 && slots.has(l.id) && l.id !== front_?.id) continue; // it stands on a raft already
+      const u = lantern.at, i = lamps_.indexOf(l), y = l.size * (0.10 + 0.05 * sin(clock * 1.1 + i * 2.1)) + l.y * l.size * 3, rock = 0.035 * sin(clock * 0.9 + i) + l.wake * 0.10 * sin(clock * 7), show = eye.show > 0.5 ? 1 : eye.show * 2, mist = l.id === front_?.id ? 1 : slots.get(l.id)?.bright ?? clamp(1.25 - l.off * 0.055, 0.35, 1);
       gl.uniform4f(u.uAt, l.x, y, l.z, l.turn), gl.uniform4f(u.uSize, l.size, 1.42, 0, rock), gl.uniform4f(u.uHue, ...g.rgb(l.color), show * clamp(1 + l.y * 1.1) * max(0.35, min(1, mist))), gl.uniform4f(u.uIs, l.is, 0.95 + 0.55 * l.wake * (0.6 + 0.4 * sin(clock * 5)), l.wake, i), gl.uniform1f(u.uPass, pass), gl.drawArrays(gl.TRIANGLES, 0, 36);
     }
     gl.useProgram(null);
@@ -557,11 +577,14 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
       if (!l.p[2] || l.id === front_?.id) continue;
       const h = l.size * l.unit * 1.5, over = hypot(mouse[0] - l.p[0], mouse[1] - l.p[1]) < max(26, h * 1.6);
       if (l.wake > 0.1) g.glow(l.p[0], l.p[1], h * 5, l.color, 0.5 * l.wake);
-      if (over) g.say(`file_lamp${l.id}`, l.name, l.p[0], l.p[1] - h - 22, { size: 14, bold: 600, kind: "glass", alpha: 1 });
+      const slot = slots.get(l.id);
+      if (slot?.big > 30 && !over) g.say(`file_lamp${l.id}`, l.short || l.name, l.p[0], l.p[1] - h - 20, { size: 13.5, bold: 600, alpha: 0.95 });
+      if (over && !held_) g.say(`file_lamp${l.id}`, l.name, l.p[0], l.p[1] - h - 22, { size: 14, bold: 600, kind: "glass", alpha: 1 });
     }
   }
+  const slotless = (l) => l.size * l.unit > 18;
   /** The lantern under the pointer. */
-  const lampAt = (px, py) => (eye.show > 0.3 ? lamps_.find((l) => !l.gone && l.p && l.p[2] && abs(px - l.p[0]) < max(20, l.size * l.unit * 1.4) && abs(py - l.p[1]) < max(24, l.size * l.unit * 1.7)) : null);
+  const lampAt = (px, py) => (eye.show > 0.3 ? lamps_.find((l) => !l.gone && l.p && l.p[2] && abs(px - l.p[0]) < max(slotless(l) ? 20 : 10, l.size * l.unit * 1.4) && abs(py - l.p[1]) < max(slotless(l) ? 24 : 12, l.size * l.unit * 1.7)) : null);
   const AURA = { idle: ["#2fa7a0", 0.62], wake: ["#8fd8ff", 1], listen: ["#9fdcff", 1], easy: ["#6f9bff", 0.9], normal: ["#8a86ff", 1], hard: ["#a45cff", 1.2], tool: ["#38d39a", 1.05], speak: ["#4fc3ff", 1], success: ["#4fe0b0", 1.1], error: ["#ff5a78", 1.05], ask: ["#ffb648", 1.1], off: ["#2fa7a0", 0.2] }, aura = [0.18, 0.65, 0.63, 0, 0];
   let auraOn = true;
   const net = { on: false, in: false, wait: 0 }, a_ = () => eye.show * grow[0];
@@ -714,6 +737,12 @@ const beam = () => { const u = use(door), p = gatePlace(); gl.uniform4f(u.uGate,
     lamps(list) { const old = new Map(lamps_.map((l) => [l.id, l])); lamps_ = list.map((l) => Object.assign(old.get(l.id) || {}, l, { gone: false })); for (const l of old.values()) if (l.p && !lamps_.includes(l)) (l.gone = true), touch(l.p[0], l.p[1] + l.size * l.unit, 1.6), lamps_.push(l); /* it sinks */ if (front_ && !lamps_.some((l) => l.id === front_.id && !l.gone)) front_ = null; },
     /** One of them comes to the front: where on the page it stands, and how high it is there. Without an id the front is empty again. */
     lampFront(id = "", x = 0.72, y = 0.78, high = 0.2) { front_ = id && lamps_.some((l) => l.id === id) ? { id, x, y, high } : null; return Boolean(front_) && eye.show > 0.3; },
+    /** His plans: the kinds, each with its colour, and the one that he has chosen. */
+    rafts(list, chosen = "") { (kinds_ = list), (kind_ = chosen); },
+    raftSpots: () => (vp ? [...rafts_.values()].filter((q) => q.id !== "@all").map((q) => { const p = at(q.x, 0, q.z), low = at(q.x - ray.f[0] * q.r, 0, q.z - ray.f[2] * q.r); return { id: q.id, x: p[0], y: p[1], high: abs(low[1] - p[1]), show: q.show * eye.show }; }) : []),
+    /** The raft under the pointer; “@all” is the one on which all of them stand together. */
+    raftAt(px, py, wide = 1.1) { const p = eye.show > 0.3 && vp && water(px, py); return (p && [...rafts_.values()].filter((q) => q.live && hypot(q.x - p[0], q.z - p[1]) < q.r * wide).sort((a, b) => hypot(a.x - p[0], a.z - p[1]) - hypot(b.x - p[0], b.z - p[1]))[0]?.id) || ""; },
+    lampHold(id = "", x = 0, y = 0) { held_ = id ? { id, x, y } : null; },
     lampAt, lampSpot: (id) => { const l = lamps_.find((x) => x.id === id); return l?.p?.[2] ? { x: l.p[0], y: l.p[1], half: l.size * l.unit * 1.45, is: l.is } : null; },
     /** What is over the water: "" the aura that shows what Jinn does, "still" nothing, "silk" light that flows, "north" the lights of the north. */
     back(kind = "") { (backTo[0] = kind === "silk" ? 1 : 0), (backTo[1] = kind === "north" ? 1 : 0), (auraOn = !kind); },
