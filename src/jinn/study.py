@@ -584,6 +584,10 @@ async def _for_him(record: dict) -> str:
         _busy[0] = "what you taught it last"
         if said := await apprentice.step():
             return said
+    from . import mentor
+
+    if said := await mentor.step():  # what the master advised to learn is examined here; he himself is not asked
+        return said
     if rehearse.due():
         _busy[0] = "an exam with your own wishes"
         if told := await rehearse.exam():
@@ -658,6 +662,12 @@ async def reading(record: dict) -> str:
     try:
         if steps % 4 and (said := await _for_him(record)):
             return said
+        if steps % 4 == 0:
+            from . import scratch
+
+            _busy[0] = "building something from nothing"
+            if said := await scratch.step():
+                return said
         if steps % 9 == 4:
             _busy[0] = "questions for you to judge"
             return f"judge: {await judge.step(Learning(), light=True)}"

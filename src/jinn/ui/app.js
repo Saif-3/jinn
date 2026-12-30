@@ -3042,6 +3042,7 @@
       })()),
       later("Google Gemini", geminiRow()),
       later("Claude as a friend", claudeRow()),
+      tip("When Jinn cannot do something with all it knows, it says so and asks whether it may ask its master, Claude. Your yes is one question of your Claude plan, at most 20 a day. What comes right is learned, so the next time it needs nobody. Or say “show the master your mistakes”."),
       lab("Helpers on this computer"),
       later("n8n and OmniRoute", helperRows()),
     ],

@@ -27,7 +27,7 @@ def _bare(about: str) -> str:
 
 async def _web(about: str) -> list[dict]:
     """From the whole web, read in the background with Obscura, the small browser he gave Jinn. Adult ones are left out by the search."""
-    from .reach import OBSCURA
+    from . import quiet
 
     address = f"https://www.bing.com/images/search?q={quote_plus(about)}&adlt=strict&qft=+filterui:imagesize-large"
     page = ""
@@ -37,17 +37,8 @@ async def _web(about: str) -> list[dict]:
                 page = await reply.text(errors="replace") if reply.status == 200 else ""
     except (aiohttp.ClientError, asyncio.TimeoutError):
         pass
-    if "murl" not in page and OBSCURA.is_file():
-        process = await asyncio.create_subprocess_exec(
-            str(OBSCURA), "fetch", address, "--dump", "html", "--quiet", "--timeout", "15",
-            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-        )  # fmt: skip
-        try:
-            data, _ = await asyncio.wait_for(process.communicate(), 22)
-        except asyncio.TimeoutError:
-            process.kill()
-            return []
-        page = data.decode("utf-8", "replace")
+    if "murl" not in page and quiet.there():
+        page = await quiet.fetch(address, "html")
     page = html.unescape(page)
     rows = []
     for url in dict.fromkeys(re.findall(r'"murl":"(https://[^"\\]+)"', page)):

@@ -37,7 +37,7 @@ from .memory import MEMORY
 from .tools import TOOLS, Files, Result, Tool, ToolError, _check_url, _size
 from .windows import DESKTOP
 
-OBSCURA = place.DATA / "tools/obscura/obscura"
+from .quiet import OBSCURA  # noqa: E402, F401  (the background browsers live there)
 SEARCH_KEY = place.CONFIG / "tavily.env"
 AGENT = {"User-Agent": "Jinn/0.1 (personal assistant; https://github.com/Saif-3/jinn)"}
 MAX_DOWNLOAD = 4 * 1024**3
@@ -170,7 +170,9 @@ def _search_key() -> str:
 async def read_page(files: Files, url: str) -> Result:
     """Read a public page in the background with Obscura."""
     url = _check_url(url)
-    if not OBSCURA.is_file():
+    from . import quiet
+
+    if not quiet.there():
         from . import research
 
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25), headers=AGENT) as http:
@@ -178,19 +180,8 @@ async def read_page(files: Files, url: str) -> Result:
         if len(text) < 40:
             raise ToolError("The page could not be read in the background. Open it as a website instead")
         return Result(f"{url}\n{DATA}\n{text[:7000]}", title=f"Read {urlsplit(url).hostname}", items=[f"{len(text):,} characters"])
-    process = await asyncio.create_subprocess_exec(
-        str(OBSCURA), "fetch", url, "--dump", "markdown", "--quiet", "--timeout", "20",
-        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-    )  # fmt: skip
-    try:
-        data, _ = await asyncio.wait_for(process.communicate(), 35)
-    except asyncio.TimeoutError:
-        process.kill()
-        raise ToolError("The page took too long") from None
-    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", data.decode("utf-8", "replace"))
-    text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r"\n\s*\n+", "\n", text).strip()
-    if process.returncode or len(text) < 40:
+    text = quiet.plain(await quiet.fetch(url))
+    if len(text) < 40:
         raise ToolError("The page could not be read in the background. Open it as a website instead")
     return Result(f"{url}\n{DATA}\n{text[:7000]}", title=f"Read {urlsplit(url).hostname}", items=[f"{len(text):,} characters"])
 

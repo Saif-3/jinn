@@ -101,15 +101,15 @@ async def logout() -> None:
     _KNOWN["at"] = 0.0
 
 
-async def ask(question: str) -> str:
+async def ask(question: str, system: str = "", seconds: float = 120) -> str:
     """One question, one short answer. No tools, no files, no settings, nothing kept."""
     if reason := guard.why(question):
         raise ValueError(f"There is {reason} in this question, so it is not sent to Claude")
     if not (await state())["signed"]:
         raise ValueError("Connect your Claude account first")
     code, said = await _run(
-        "-p", "--model", MODEL, "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--system-prompt", _SYSTEM, "--output-format", "json",
-        given=question, seconds=120,
+        "-p", "--model", MODEL, "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--system-prompt", system or _SYSTEM, "--output-format", "json",
+        given=question, seconds=seconds,
     )  # fmt: skip
     try:
         told = json.loads(said[said.index("{") :])

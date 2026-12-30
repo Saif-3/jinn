@@ -236,17 +236,20 @@ def not_allowed(code: str) -> str:
     return ""
 
 
-async def run(code: str, kind: str, inputs: list[Path], options: dict[str, Any], out: Path | None = None, seconds: float = SECONDS) -> tuple[bool, str]:
-    """check or main, in the closed box. (did it go well, what it said or what went wrong)"""
+async def run(code: str, kind: str, inputs: list[Path], options: dict[str, Any], out: Path | None = None, seconds: float = SECONDS, beside: dict[str, str] | None = None, trusted: bool = False) -> tuple[bool, str]:
+    """check or main, in the closed box. (did it go well, what it said or what went wrong)
+    beside: other modules that lie next to it. trusted: the caller has looked at it already (Windows has no box)."""
     work = Path(tempfile.mkdtemp(prefix="jinn-craft-"))
     made = out or work / "made"
     made.mkdir(parents=True, exist_ok=True)
     try:
         (work / "craft_main.py").write_text(code, "utf-8")
         (work / "run.py").write_text(_RUNNER, "utf-8")
+        for name, body in (beside or {}).items():
+            (work / Path(name).name).write_text(body, "utf-8")
         site = next((p for p in sys.path if p.endswith("site-packages") and Path(p).is_dir()), "")
         if place.WINDOWS:
-            if why := not_allowed(code):
+            if not trusted and (why := not_allowed(code)):
                 return False, f"Not run: {why}. Write it without that"
             copies = work / "in"
             copies.mkdir()
@@ -278,7 +281,7 @@ async def run(code: str, kind: str, inputs: list[Path], options: dict[str, Any],
                 stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, start_new_session=True,
             )  # fmt: skip
         try:
-            said, _ = await asyncio.wait_for(process.communicate(), 30 if kind == "check" else seconds)
+            said, _ = await asyncio.wait_for(process.communicate(), (75 if beside is not None else 30) if kind == "check" else seconds)
         except (asyncio.TimeoutError, asyncio.CancelledError) as gone:
             await asyncio.to_thread(machine.end_group, process.pid, True)
             await process.wait()
@@ -530,6 +533,9 @@ async def _make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any
         wish += "\n\nYou have made these tools before. When one of them does exactly this, answer ONLY with JSON: {\"use\": \"its name\", \"options\": {…}}\n" + "\n".join(f"- {r['name']}: {r['about']} Options: {json.dumps(r['options'], ensure_ascii=False)}" for r in old)
     private = _STAYS in data
     asked = plain(task)
+    from . import scratch
+
+    wish += await asyncio.to_thread(scratch.help_for, task, 4000)
     talk = [{"role": "system", "content": system}, {"role": "user", "content": wish}]
     name = about = error = ""
     tries, faults, before, ran = 0, [], {}, set()

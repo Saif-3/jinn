@@ -244,9 +244,13 @@ class Deeds:
 
     def examples(self) -> list[dict[str, Any]]:
         """Sentences with the right tool, for a later training. Only what was proved, and nothing private in it."""
-        out = []
+        from . import mentor
+
+        out, helped = [], mentor.touched()  # where Claude helped is no material for a training: its terms forbid that
         rows = self.rows(400)
         for row in rows:
+            if row["asked"][:300] in helped:
+                continue
             steps = row["steps"] if row.get("good") else (row.get("solved") or {}).get("steps") if row.get("solved") else None
             if not steps or any(not s["ok"] or s.get("doubt") for s in steps) or len(steps) > 4 or time.time() - row.get("time", 0) < 600:
                 continue

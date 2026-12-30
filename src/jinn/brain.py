@@ -36,7 +36,8 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, scratch, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import quiet as background  # noqa: E402
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -717,7 +718,9 @@ class Brain:
         of_kind = extra.get("of_kind") or []
         force = force or deeds.wants_deed(text) or bool(in_bangla) and deeds.wants_deed(in_bangla) or bool(of_kind) and of_kind[0][0] >= 0.72 and not asks_back  # “Switched to the eighth tab”, and nothing had been done (30 Dec 2026)
         wish = not was and (force or honest.wants(text, picks) or bool(in_bangla) and honest.wants(in_bangla, None))
-        if lesson := words.taught(text):
+        if asked_him := mentor.match(text):  # “হ্যাঁ” to “ওস্তাদকে জিজ্ঞেস করব?” belongs to that question
+            quick = commands.Quick(*asked_him)
+        elif lesson := words.taught(text):
             quick = commands.Quick("learn_word", {"said": lesson[0], "means": lesson[1]}, ("শিখে নিলাম। এখন থেকে ওটাই বুঝব।", "Learned. From now on I understand it that way."))
         elif commands.MEND.search(text) and not session.files.program:
             told = text if len(text) > 45 or not session.turns else f"{text} (This was just before: he said “{session.turns[-1].user[:300]}”, Jinn did {used_before(session.turns[-1])} and answered “{'(private)' if session.turns[-1].stays_here else session.turns[-1].reply[:300]}”)"
@@ -744,7 +747,7 @@ class Brain:
             quick = commands.Quick("bring_back", {"about": gone[0]}, ("", ""))
         if quick is None and (asked := agenda.match(text)):
             quick = commands.Quick(*asked)
-        if quick is None and (asked := craft.match(text) or (craft.match(in_bangla) if in_bangla else None) or patterns.match(text) or branches.match(text) or follow.match(text) or coder.match(text)):
+        if quick is None and (asked := background.match(text) or scratch.match(text) or (scratch.match(in_bangla) if in_bangla else None) or craft.match(text) or (craft.match(in_bangla) if in_bangla else None) or patterns.match(text) or branches.match(text) or follow.match(text) or coder.match(text)):
             quick = commands.Quick(*asked)
         if quick is None and (asked := onscreen.match(text, session.files) or (onscreen.match(in_bangla, session.files) if in_bangla else None)):
             quick = commands.Quick(*asked)
@@ -776,6 +779,19 @@ class Brain:
             result = await self._use(call, session.files, emit, ask, language == "bn")
             used.append(call.name)
             work.append(("", [call], [(call, result)]))
+            if call.name == "ask_master" and result.ok and result.title == "The master showed the way":
+                done: list[tuple[Call, Result]] = []
+                for one in mentor.take_steps():  # Jinn does it itself, with its own hands, and stops where it does not work
+                    call = Call(one["tool"], one["with"])
+                    done.append((call, await self._use(call, session.files, emit, ask, language == "bn")))
+                    used.append(call.name)
+                    if not done[-1][1].ok or done[-1][1].doubt:
+                        break
+                if done:
+                    work.append(("", [c for c, _ in done], done))
+                if done and all(r.ok and not r.doubt for _, r in done):
+                    self._later = asyncio.create_task(mentor.learned())
+                return await self._finish(session, text, mentor.say(result, done, language == "bn"), "local", "instant", used, work, offline, emit, started, extra)
             if result.ok or result.title == "Not allowed" or (call.name == "python_task" and craft.told(result, False)):
                 if call.name == "find_pattern" and len(result.items) > 2:
                     reply = patterns.spoken(result, language == "bn")
@@ -1224,6 +1240,8 @@ class Brain:
             more = "\n\n" + honest.report(way, bengali)
         if not more and extra.get("idle") and honest.idle(reply, work):  # told once that nothing had been done, and it still says so
             more = honest.nothing(bengali)
+        if stuck := await mentor.offer(text, work, extra.get("way"), bengali, (reply + more).rstrip().endswith("?")):
+            more += stuck
         if more and said:
             await emit({"type": "delta", "text": more})
         reply += more

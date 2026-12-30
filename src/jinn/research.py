@@ -179,7 +179,8 @@ def readable(page: str) -> tuple[str, str]:
 
 
 async def read(http: aiohttp.ClientSession, url: str) -> tuple[str, str]:
-    from .reach import OBSCURA, _public_host, read_page
+    from . import quiet
+    from .reach import _public_host, read_page
 
     try:
         await _public_host(url)
@@ -190,7 +191,7 @@ async def read(http: aiohttp.ClientSession, url: str) -> tuple[str, str]:
                     return text, date
     except (aiohttp.ClientError, asyncio.TimeoutError, UnicodeError, LookupError, ToolError, ValueError):
         pass
-    if OBSCURA.is_file():
+    if quiet.there():
         try:
             return (await read_page(Files(), url)).text.split("\n", 2)[-1], ""
         except (ToolError, OSError):

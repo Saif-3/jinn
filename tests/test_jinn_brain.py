@@ -124,7 +124,7 @@ def test_programs_are_not_opened_as_files(home, monkeypatch):
 
 
 def test_every_change_asks_first():
-    changing = {"click_on_page", "type_on_page", "click_on_screen", "use_keyboard", "use_mouse", "use_shortcut", "wake_browser", "download_file", "send_message", "run_workflow", "move_file", "rename_file", "create_folder", "write_file", "trash_file", "run_command", "edit_file", "window_control", "make_page", "write_program", "power", "change_own_design", "sort_folder", "download_picture", "install_repair", "install_program", "run_in_terminal", "own_setting", "close_front", "n8n", "code_project", "more_brains", "lu", "python_task"} | ({"run_code"} if os.name == "nt" else set())  # no closed box there
+    changing = {"click_on_page", "type_on_page", "click_on_screen", "use_keyboard", "use_mouse", "use_shortcut", "wake_browser", "download_file", "send_message", "run_workflow", "move_file", "rename_file", "create_folder", "write_file", "trash_file", "run_command", "edit_file", "window_control", "make_page", "write_program", "power", "change_own_design", "sort_folder", "download_picture", "install_repair", "install_program", "run_in_terminal", "own_setting", "close_front", "n8n", "code_project", "more_brains", "lu", "python_task", "build_from_scratch", "quiet_browser", "ask_master"} | ({"run_code"} if os.name == "nt" else set())  # no closed box there
     assert {name for name, tool in TOOLS.items() if tool.confirm} == changing
 
 

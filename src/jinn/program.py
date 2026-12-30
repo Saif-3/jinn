@@ -7,6 +7,7 @@ the mistake back, up to three times. What worked is kept as an example for the n
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import unicodedata
@@ -272,6 +273,10 @@ async def write_program(files: Any, request: str) -> Any:
     worked = Net("worked")
     near = [n for n in await worked.near(request, 1, 0.8) if n.get("ending") == ending]
     examples = f"\n\nA program of yours that worked for something similar:\n```\n{near[0]['code'][:1500]}\n```" if near else ""
+    if ending == ".py":  # what it has built and proven itself is better than what it writes in a hurry
+        from jinn import scratch
+
+        examples += await asyncio.to_thread(scratch.help_for, request)
     messages = [{"role": "system", "content": _ASK.format(rules=_rules(ending, request), examples=examples)}, {"role": "user", "content": request}]
     return await _until_it_works(files, path, ending, messages, request)
 

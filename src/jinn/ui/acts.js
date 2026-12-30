@@ -618,6 +618,29 @@
       for (let i = 0; i < 8; i++) { const a = i * 0.785 + (e ? 0 : t * 2.4); g.line([[14 + cos(a) * 13, sin(a) * 13], [14 + cos(a) * 21, sin(a) * 21]], ICE, 5, 0.9); }
       g.ring?.(14, 0, 13, ICE, 3), g.node(66, 0, 6 + 8 * smooth(span(c, 0.66, 0.9)), MINT), g.glow(66, 0, 26, MINT, 0.4 * smooth(span(c, 0.66, 0.9)));
     },
+    build_from_scratch(g, t, e) { // a small tower: each block comes down onto the ones that carry it, is weighed, and turns green
+      const at = [[-52, 34], [0, 34], [52, 34], [-26, 6], [26, 6], [0, -22]], c = e ? 7 : (t * 1.3) % 7.5;
+      at.forEach(([x, y], i) => { const s = smooth(span(c, i, i + 0.8)); if (s > 0) g.box(x - 22, y - 12 - (1 - s) * 34, 44, 22, 5, { fill: c > i + 1 ? MINT : SUN, stroke: SNOW, inside: 0.3 + 0.5 * s }); });
+      g.line([[-86, 50], [86, 50]], MIST, 3, 0.7), c > 6.4 && g.glow(0, -22, 40, MINT, 0.5);
+    },
+    built_from_nothing(g, t, e) { // a map of parts: the light goes from the roots up along the ways
+      const at = [[-70, 36], [-24, 40], [24, 40], [70, 36], [-46, 0], [0, 4], [46, 0], [-22, -34], [24, -34]], up = [[0, 4], [1, 4], [1, 5], [2, 5], [2, 6], [3, 6], [4, 7], [5, 7], [5, 8], [6, 8]], c = e ? 9 : (t * 2.4) % 10;
+      up.forEach(([a, b]) => g.line([at[a], at[b]], b < c ? MINT : MIST, 2.5, b < c ? 0.85 : 0.35));
+      at.forEach(([x, y], i) => g.node(x, y, i < c ? 8 : 5.5, i < c ? (i > 6 ? SUN : MINT) : MIST));
+    },
+    ask_master(g, t, e) { // a small light asks a large quiet one, and gets a clear line back
+      const c = e ? 1 : (t % 3) / 3, go = smooth(span(c, 0, 0.4)), back = smooth(span(c, 0.5, 0.9));
+      g.glow(52, -8, 46, SUN, 0.35 + 0.35 * back), g.node(52, -8, 20, SUN), g.node(-58, 14, 9 + 3 * back, back > 0.9 ? MINT : ICE);
+      g.line([[-46, 10], [-46 + 78 * go, 10 - 14 * go]], ICE, 3, 0.7 * (1 - back)), back > 0 && g.line([[32, -2], [32 - 78 * back, -2 + 14 * back]], SUN, 4, 0.95);
+    },
+    quiet_browser(g, t, e) { // a page that opens in the dark, with nobody watching
+      g.box(-50, -36, 100, 72, 8, { stroke: ICE, inside: 0.08 }), g.line([[-50, -22], [50, -22]], ICE, 2, 0.7);
+      for (let i = 0; i < 4; i++) { const w = smooth(span(e ? 1 : (t * 0.7) % 1.4, i * 0.2, i * 0.2 + 0.3)); g.line([[-38, -10 + i * 12], [-38 + (64 - i * 9) * w, -10 + i * 12]], i ? MIST : MINT, 4, 0.9 * w); }
+    },
+    page_tables(g, t, e) { // rows and columns light up cell by cell
+      const n = e ? 12 : floor((t * 6) % 15);
+      for (let i = 0; i < 12; i++) g.box(-54 + (i % 4) * 28, -30 + floor(i / 4) * 21, 25, 18, 3, { fill: i < n ? (i < 4 ? SUN : MINT) : MIST, stroke: MIST, inside: i < n ? 0.75 : 0.12 });
+    },
     own_tools(g, t, e) { // a shelf of small tools, each lights up in its turn
       for (let i = 0; i < 9; i++) { const x = -44 + (i % 3) * 44, y = -34 + floor(i / 3) * 34, on = e || floor(t * 4) % 9 >= i; g.node(x, y, on ? 10 : 7, on ? [ICE, MINT, SUN][i % 3] : MIST); g.line([[x - 14, y + 15], [x + 14, y + 15]], MIST, 2, 0.6); }
     },
