@@ -316,6 +316,12 @@ def _kinds(text: str) -> set[str]:
 def told(found: list[tuple[float, dict[str, Any]]], online: bool) -> list[str]:
     """What stands before the brain. A large one sees every lesson and takes the one that fits; the one on this computer only the nearest, when it is near."""
     some = found[:24] if online else [f for f in found if f[0] >= NEAR][:1]
+    if some and not online:  # written as a call, the small one copies it as text instead of calling (30 Dec 2026)
+        r = some[0][1]
+        near = r["same"][0]
+        STATE["used"] = ([r["id"]], time.time())
+        fixed = " and ".join(f"{k} “{v}”" for k, v in near["steps"][0]["with"].items())
+        return [f"[{r['kind']}] {r['rule']} When he said “{near['said']}”, the tool {near['steps'][0]['tool']} got {fixed}. Call the tool; do not write its name."]
     out = []
     for n, (_, r) in enumerate(some):
         line = f"[{r['kind']}] {r['rule']} The way: {_shown(r['steps'])}." + (f" Wrong was: {'; '.join(r['wrong'])}." if r.get("wrong") and n < 4 else "")

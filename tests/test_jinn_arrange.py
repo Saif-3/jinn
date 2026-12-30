@@ -152,6 +152,9 @@ async def test_what_did_not_move_is_said_and_never_called_done(monkeypatch):
 @ran
 async def test_a_window_that_needs_more_room_gets_it(monkeypatch):
     d = _desk(monkeypatch, D, P, "Studio — studio", least={"Studio — studio": 900})
+    result = await arrange.arrange_windows(Files(), "Downloads; Pictures", "Pictures বাঁ দিকে")  # a place that says itself whose it is
+    left = {w.title: w.x for w in d.rows}
+    assert result.ok and left[P] < left[D]
     result = await arrange.arrange_windows(Files(), "Downloads; Pictures; studio", layout="side by side")
     at = {w.title: (round(w.x), round(w.w)) for w in d.rows}
     assert result.ok and at["Studio — studio"] == (700, 900) and at[D] == (0, 350) and at[P] == (350, 350)

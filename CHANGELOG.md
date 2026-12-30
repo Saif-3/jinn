@@ -1,5 +1,14 @@
 # What changed
 
+## Beta 19, 30 December 2026
+
+- **Taught once, understood for the whole kind of work** (apprentice.py). When something went wrong, he explained, and then it went right, the log of that piece of work is made into one lesson: what kind of work it was, why the first way was wrong, the way that worked, with places left open for other names. Another brain that has not seen it has to do six new wishes with the lesson and without it; a lesson that does not help is not kept. Until now it kept “Downloads left, Documents right”: the example and not what it stood for.
+- Told “remember it like this”, it says back in one sentence how it understood it, with another example, and asks whether that is right. His no weighs twice.
+- The lesson lies before every brain, also the one on this computer and Live, and the old wrong way without a brain is not taken for such work any more.
+- **Nothing is said to be done that was not.** Tried with his wishes in other words, the online brain said “the note is saved” without having called a tool, three times in nine, because it saw the same work done a minute before. That is caught before he hears it, and the tool is really called; if it is not, he is told.
+- The small brain here sometimes writes the name of the tool instead of calling it. Now it only has to fill in the fields.
+- Bangla that comes back in the letters of a neighbouring language is put back into Bangla.
+
 ## Beta 18, 30 December 2026
 
 Made out of the log of the first ten minutes with Beta 17.

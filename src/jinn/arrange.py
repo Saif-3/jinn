@@ -351,7 +351,12 @@ def _path(files: Files, name: str) -> Any:
 
 async def arrange_windows(files: Files, windows: str = "", places: str = "", layout: str = "", where: str = "", how_many: str = "") -> Result:
     """Two or more windows, each in its own part of the room. They are opened when they are not open, laid, and measured."""
-    names, spots = _names(windows), [_spot(p) for p in _names(places)]
+    names, wanted = _names(windows), _names(places)
+    if any(n.casefold() in p.casefold() for n in names for p in wanted):  # “গিম্প বাঁ দিকে” as a place: it says itself whose it is
+        by = {n: next((p for p in wanted if n.casefold() in p.casefold()), "") for n in names}
+        rest = [p for p in wanted if p not in by.values()]
+        wanted = [by[n] or (rest.pop(0) if rest else "") for n in names]
+    spots = [_spot(p) for p in wanted]
     digits = re.search(r"\d+", how_many.translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")))
     count = int(digits[0]) if digits else 0
     way = _way(layout)

@@ -96,8 +96,10 @@ def test_he_hears_how_it_was_understood_and_his_no_weighs(monkeypatch):
 
 
 def test_said_and_not_done():
-    assert honest.idle("Done. The note is saved in Documents/Notes.", []) and honest.idle("দুটো পাশাপাশি বসিয়ে দিচ্ছি।", []) and honest.idle("আপনার CV খুঁজে পাইনি।", [])
+    assert honest.idle("Done. The note is saved in Documents/Notes.", []) and honest.idle("দুটো পাশাপাশি বসিয়ে দিচ্ছি।", []) and honest.idle("ভিএলসি ডান দিকে আর কেরাইট বাঁ দিকেই রাখলাম।", []) and not honest.idle("বুঝেছি। আমি আপনার সাথে আছি।", []) and honest.idle("আপনার CV খুঁজে পাইনি।", [])
     assert not honest.idle("আগে ফাইলটা সেভ করেছি।", []) and not honest.idle("Which one do you want me to open?", [])
+    found = [(None, "", [(type("Call", (), {"name": "find_files"})(), Result("Documents/cv.docx"))])]
+    assert honest.unfounded("খুলেছি।", found) == [("opened", "খোলা")] and honest.unfounded("cv.docx পেয়েছি।", found) == []
     assert not honest.idle("Done.", [(None, "", [(object(), Result("ok"))])])
     assert honest.wants("ekta note likho, kal chuti", None) and not honest.wants("তুমি কেমন আছো", None) and not honest.wants("hi", [("talk", 0.9)])
 

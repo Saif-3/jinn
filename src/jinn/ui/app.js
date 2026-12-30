@@ -14,7 +14,7 @@
   const sheet = $("sheet");
   const session = crypto.randomUUID();
   const inWindow = new URLSearchParams(location.search).has("window"); // Jinn's own window, not a browser tab
-  const VERSION = "Beta 18";
+  const VERSION = "Beta 19";
 
   let run = null; // the reply in progress
   let talk = null; // hands-free voice mode

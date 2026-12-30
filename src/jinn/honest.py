@@ -139,6 +139,8 @@ _SAYS = [
     ("installed", "ইনস্টল", r"ইনস্টল করেছি|ইনস্টল করে দিয়েছি|ইনস্টল হয়ে গে(?:ছে|লো)|\bI(?:['’]ve| have)?(?: just)? installed\b|\bhas been installed\b", {"install_program", "run_command", "run_in_terminal", "work_on_screen"}),
 ]
 _SAYS = [(en, bn, re.compile(_nfc(f"(?i){rule}")), tools) for en, bn, rule, tools in _SAYS]
+_OPENED = re.compile(_nfc(r"(?i)খুলেছি|খুলে (?:দিয়েছি|দিলাম|রেখেছি)|খোলা হয়েছে|\bI(?:['’]ve| have)?(?: just)? opened\b|^\W*(?:it|the \w+) (?:is|has been) (?:now )?open(?:ed)?\b"))
+_FINDS = {"find_files", "list_folder", "where_is", "recall", "is_open", "current_time", "system_status", "find_program", "search_memory", "my_log"}
 _BEFORE = re.compile(_nfc(r"(?i)আগে(?:র|ই)?|গত|তখন|earlier|before|already|last time|previously|yesterday|\bif\b|যদি|তাহলে"))
 
 
@@ -152,6 +154,8 @@ def unfounded(reply: str, work: list, loose: bool = False) -> list[tuple[str, st
     for part in re.split(_nfc(r"[।.!?\n]+|,|;| কিন্তু | তবে | but | though "), _nfc(reply)):
         if _BEFORE.search(part):
             continue
+        if _OPENED.search(part) and not tried - _FINDS and ("opened", "খোলা") not in out:
+            out.append(("opened", "খোলা"))  # it had only looked where the file is
         for en, bn, rule, tools in _SAYS:
             if rule.search(part) and not did & tools and not (loose and tried & tools) and (en, bn) not in out:
                 out.append((en, bn))
@@ -163,13 +167,15 @@ def unfounded(reply: str, work: list, loose: bool = False) -> list[tuple[str, st
 _CLAIMS = re.compile(
     _nfc(
         r"(?i)(?:করে|দিয়ে|খুলে|লিখে|পাঠিয়ে|বানিয়ে|সরিয়ে|মুছে|চালিয়ে|রেখে|বসিয়ে|সাজিয়ে|বাড়িয়ে|কমিয়ে|থামিয়ে|নামিয়ে) ?(?:দিয়েছি|দিচ্ছি|দিলাম|ফেলেছি|ফেলছি|রেখেছি|রাখছি|রাখলাম)|(?:খুলেছি|খুলছি|খুললাম|বানিয়েছি|বানাচ্ছি|পাঠিয়েছি|পাঠাচ্ছি|লিখেছি|লিখছি|মুছেছি|মুছছি|সরিয়েছি|বসিয়েছি|বসাচ্ছি|সাজিয়েছি|সাজাচ্ছি|চালিয়েছি|চালাচ্ছি|খুঁজছি|সেভ করেছি|সেভ করলাম|পড়লাম|পড়েছি|দেখলাম|চেক করলাম|চেক করেছি)(?![\u0980-\u09ff])|(?:করা|বসানো|সাজানো|রাখা|লেখা|খোলা|বন্ধ করা|মোছা|পাঠানো|সরানো|চালানো|বানানো) (?:হল|হলো|হয়েছে)(?![\u0980-\u09ff])"
-        r"|^\W*done\b|\b(?:is|are|has been|have been) (?:now |just )?(?:saved|opened|open now|created|written|placed|moved|arranged|sent|deleted|closed|playing|set)\b"
+        r"|(?:সেভ করা|রাখা|লেখা|খোলা|বসানো|সাজানো) (?:আছে|হয়ে গেছে)(?![\u0980-\u09ff])|^\W*done\b|\b(?:is|are|has been|have been) (?:now |just )?(?:saved|opened|open now|created|written|placed|moved|arranged|sent|deleted|closed|playing|set)\b"
         r"|\bI(?:['’]ve| have|['’]m| am|['’]ll)?(?: just| now)? (?:open|sav|creat|writ|wrote|plac|put|mov|arrang|sen[dt]|delet|clos|play|start|search|look)\w*(?: (?:it|them|that|this|the|your|both|for|up)\b| ?[:.…])"
     ),
     re.M,
 )
 
 
+_I_DID = re.compile(_nfc(r"[\u0980-\u09ff]+(?:লাম|েছি|চ্ছি|ছি)\W*$"))  # “… বাঁ দিকেই রাখলাম।”
+_NO_ACT = re.compile(_nfc(r"(?:বুঝেছি|বুঝলাম|বুঝছি|বুঝতে|জানতে|জেনেছি|শুনছি|শুনেছি|শুনলাম|আছি|পারছি|পেরেছি|পেয়েছি|পেলাম|পাচ্ছি|ভাবছি|ভেবেছি|চাইছি|চাচ্ছি|বলছি|বলেছি|বললাম|বলেছিলাম|ছিলাম|যাচ্ছি|হয়েছি|হলাম)\W*$"))
 _LOOKED = re.compile(_nfc(r"(?i)খুঁজে পাইনি|খুঁজে পেলাম না|খুঁজে পাওয়া যায়নি|\bI (?:could not|couldn['’]?t|did not|didn['’]?t|cannot|can['’]?t) find\b"))
 
 
@@ -179,7 +185,7 @@ def idle(reply: str, work: list) -> bool:
         return False
     if _LOOKED.search(_nfc(reply)):  # “I could not find your CV”, and it had not looked
         return True
-    return any(_CLAIMS.search(part.strip()) and not _BEFORE.search(part) and not _ADMITS.search(part) for part in re.split(_nfc(r"(?<=[।.!?])\s+|\n+"), _nfc(reply)))
+    return any((_CLAIMS.search(part.strip()) or _I_DID.search(part.strip()) and not _NO_ACT.search(part)) and not _BEFORE.search(part) and not _ADMITS.search(part) for part in re.split(_nfc(r"(?<=[।.!?])\s+|\n+"), _nfc(reply)))
 
 
 def nothing(bengali: bool) -> str:

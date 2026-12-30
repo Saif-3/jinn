@@ -80,8 +80,10 @@ def _knows() -> str:
     if not SETTINGS["share"]:
         return ""
     rows = [guard.clean(f) for f in MEMORY.known(True, 60)]
+    from .apprentice import lessons
     from .rehearse import his
 
+    rows += [f"[he taught this] {guard.clean(r['rule'])}" for r in lessons()[-8:]]
     often = [f"“{r['asked'][:70]}” ({r['times']}×)" for r in sorted(his(30), key=lambda r: -r["times"])[:10] if r["times"] > 1]
     return ("\n".join(f"- {r[:220]}" for r in rows if r)[-5200:] + (f"\n- What he asks for most: {', '.join(often)}" if often else "")).strip()
 

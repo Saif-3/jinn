@@ -976,7 +976,9 @@ class Brain:
                 else:
                     if held and not calls and not said and (only := _ONLY_A_TOOL.fullmatch(held)) and only[1] in TOOLS:
                         # It wrote the name of a tool instead of calling it. Nobody wants to hear "system_status".
-                        if nudge:
+                        if not online and (filled := await _fill(text, only[1], local_model, extra)):
+                            calls, held = [filled], ""
+                        elif nudge:
                             held = "এটা এখন করতে পারলাম না। একটু অন্যভাবে বলবেন?" if language == "bn" else "I could not do that just now. Could you say it another way?"
                             said += held
                             if not hold:
@@ -1049,10 +1051,16 @@ class Brain:
                 extra["scolded"] = True
                 nudge = f"What you just said is not true. The program's log of what YOU did, line by line:\n{extra['log']}\nAnswer his question once more from these lines: which of them he means, at what hour, what they did. If nothing in his words had asked for it, say that it was your own mistake. No excuse about other programs."
                 continue
-            if careful and not calls and not was and "idle" not in extra and wish and honest.idle(said, work):
+            if not online and not calls and (written := re.match(r"\W*([a-z]+_[a-z_]+)\(", said)) and written[1] in TOOLS and (filled := await _fill(text, written[1], local_model, extra)):
+                calls, said = [filled], ""  # it wrote the call as text
+            if careful and not calls and not was and "idle" not in extra and wish and (honest.idle(said, work) or not online and not work and not asks_back and "?" not in said and bool(of_kind) and of_kind[0][0] >= 0.55):
                 extra["idle"], nudge, may_need_tools, force = True, honest.STILL, True, True
+                known_tool = next((s["tool"] for score, r in of_kind[:1] if score >= 0.55 for s in r["steps"] if s["tool"] not in deeds._LOOKING), "") or (picks[0][0] if picks and picks[0][0] in TOOLS and picks[0][1] >= 0.35 else "")
+                if not online and known_tool and (filled := await _fill(text, known_tool, local_model, extra)):
+                    calls, said, nudge, force = [filled], "", "", False  # it knew what was wanted, only not how to call it
+            if careful and not calls and extra.get("idle") and nudge == honest.STILL:
                 if not online:
-                    offered = offered or list(BASIC_TOOLS)
+                    offered = [s["tool"] for score, r in (extra.get("of_kind") or [])[:1] if score >= apprentice.NEAR for s in r["steps"]] or offered or list(BASIC_TOOLS)
                 continue
             if careful and not calls and (lies := honest.unfounded(said, work)):
                 extra["scolded"], nudge = True, honest.scold(lies, work)
@@ -1145,6 +1153,9 @@ class Brain:
         else:
             raise BrainError("That needed too many steps, so I stopped. Please ask for a smaller part of it.")
 
+        if not reply.strip() and (last := [r for _, _, results in work for _, r in results]) and all(r.ok and not r.doubt for r in last):
+            reply = f"{'হয়ে গেছে' if language == 'bn' else 'Done'}: {' '.join((last[-1].title or last[-1].text).split())[:120]}"  # the work is done; that the small brain found no words is no failure
+            await emit({"type": "delta", "text": reply})
         if not reply.strip():
             raise BrainError("The model returned an empty reply")
         await self._finish(session, text, reply.strip(), "nvidia" if online else "local", (_BUSY["answered"] if online else local_model).split("/")[-1], used, work, offline, emit, started, extra, private=went_private, said=bool(reply))
@@ -1588,6 +1599,22 @@ async def _ollama(messages: list[dict[str, Any]], offered: list[str], model: str
         raise BrainError(f"Cannot reach Ollama: {exc}") from exc
     except (ValueError, KeyError) as exc:
         raise BrainError(f"Unreadable reply from Ollama: {exc}") from exc
+
+
+async def _fill(text: str, name: str, model: str, extra: dict[str, Any]) -> Call | None:
+    """The small brain knows which tool, and writes its name or “I have put it there” instead of calling it. Then it only fills in the
+    form: Ollama lets it write nothing but the fields of that tool. (30 Dec 2026: a note taught a minute before, and it said “saved”.)"""
+    function = TOOLS[name].schema()["function"]
+    taught = next((f"{r['rule']} For example: " + "; ".join(f"“{s['said']}” → {json.dumps(s['steps'][0]['with'], ensure_ascii=False)}" for s in r["same"][:3]) for _, r in extra.get("of_kind") or [] if any(s["tool"] == name for s in r["steps"])), "")
+    ask = f"He said: “{text}”\nThis is done with {name}: {function['description'][:500]}\n" + (f"He has taught how: {taught}\n" if taught else "") + f"Today is {time.strftime('%Y-%m-%d, %A')}. Fill in the fields for exactly what he said now, with his own names and words. A field that he says nothing about stays empty."
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60, sock_connect=5)) as http:
+            async with http.post(f"{OLLAMA}/api/chat", json={"model": model, "messages": [{"role": "user", "content": ask}], "format": function["parameters"], "stream": False, "think": False, "keep_alive": hardware.keep(), "options": how(model) | {"num_predict": 400, "temperature": 0}}) as resp:
+                given = json.loads((await resp.json())["message"]["content"])
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, KeyError, TypeError):
+        return None
+    given = {k: v for k, v in given.items() if v not in ("", None, [])} if isinstance(given, dict) else {}
+    return Call(name, given) if set(function["parameters"].get("required", [])) <= set(given) else None
 
 
 # The free server is often full for a moment. Measured on 28 Dec 2026: 5 of 12 plain questions were
