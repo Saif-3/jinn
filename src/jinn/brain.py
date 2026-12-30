@@ -788,7 +788,7 @@ class Brain:
             text_only = True
         else:
             text_only = False
-        nudge, force = "(He wants to hear it from you now. No tool is needed: say it yourself, short and good, in his language.)" if text_only and not online else "", bool(_ABOUT_FILES.search(text)) or bool(picks and picks[0][0] in TOOLS and picks[0][1] > (0.4 if len(picks) < 2 or picks[0][1] > 3 * picks[1][1] else 0.6) and picks[0][0] != "talk")  # force: it has to choose a tool now, or say that none fits
+        nudge, force = "(Say it now yourself, short and good.)" if text_only and not online else "", bool(_ABOUT_FILES.search(text)) or bool(picks and picks[0][0] in TOOLS and picks[0][1] > (0.4 if len(picks) < 2 or picks[0][1] > 3 * picks[1][1] else 0.6) and picks[0][0] != "talk")  # force: it has to choose a tool now, or say that none fits
 
         in_bangla = words.banglish(text) if len(text) < 400 else ""  # “ekta note likho …” is as much an order as in his own letters
         of_kind = extra.get("of_kind") or []
@@ -1025,6 +1025,9 @@ class Brain:
                     await emit({"type": "delta", "text": reply})
                     break
             messages = self._messages(session, text, work, online, spoken, language, extra)
+            if text_only and not online and not work:  # with the long instructions the small brain said “I do not have a tool for telling jokes” (31 Dec 2026)
+                he_said = [m for m in messages if m["role"] in ("user", "assistant")][-3:]
+                messages = [{"role": "system", "content": f"You are Jinn, a warm and witty friend. You tell jokes, stories, poems and riddles yourself, short and good. Answer only with it, {'in natural spoken Bengali, in Bengali script' if language == 'bn' else 'in English'}."}, *he_said]
             troubled = bool(work) and bool(honest.open_failures(work))
             if extra.get("way") and troubled:  # a step failed, and it is known by now why, and what else there is
                 messages.append({"role": "user", "content": honest.nudge(extra["way"], language == "bn")})
