@@ -303,7 +303,7 @@ void main() {
   // each time until 29 Dec 2026, and on a computer where that happens at once the whole window flickered.
   const LOST = "jinn.lost", lost = (() => { try { return JSON.parse(sessionStorage.getItem(LOST) || "[]").filter((t) => Date.now() - t < 600000); } catch { return []; } })();
   const still = lost.length > 2 || new URLSearchParams(location.search).has("still"), windows = navigator.userAgent.includes("Windows");
-  const gl = !still && canvas.getContext("webgl2", { alpha: false, antialias: true, depth: false, stencil: false, powerPreference: windows ? "default" : "high-performance" }); // two graphics chips: the one that shows the window also draws
+  const gl = !still && canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: windows ? "default" : "high-performance" }); // two graphics chips: the one that shows the window also draws
   const nothing = { calls() {}, active: false, fps: 0, turn() {}, zoom() {}, inside: () => false, size() {}, camera() {}, bare() {}, stand() {}, home() { return this.place(); }, place: () => ({ x: innerWidth / 2, y: innerHeight * 0.42, r: innerHeight * 0.3, left: 0, right: innerWidth, bottom: innerHeight - 90 }), state() {}, pulse() {}, rest() {}, learn() {}, recall() {}, mark() {}, free() {}, layers: [], levels: { voice: 0, mic: 0, bands: null } };
   window.jinn = Object.assign(window.jinn || {}, { scene: nothing, gl });
   if (!gl) return;
@@ -516,6 +516,7 @@ void main() {
     for (let i = 0; i < count * 3 && net.nodes; i++) net.lit[Math.floor(Math.random() * net.nodes)] = 1;
   };
   scene.mark = (name, on) => (marks[name] = on ? 1 : 0);
+  Object.defineProperty(scene, "asks", { get: () => Boolean(marks.ask) });
   scene.free = (on) => {
     if (on !== Boolean(marks.free) && !calm) wave = 0.001;
     marks.free = on ? 1 : 0;
@@ -702,6 +703,10 @@ void main() {
       canvas.height = height;
       gl.viewport(0, 0, width, height);
     }
+    const pane = window.jinn.glass;
+    let framed = false;
+    try { framed = Boolean(pane?.on && pane.begin(width, height)); } catch (error) { pane.fail(error); }
+    gl.viewport(0, 0, width, height);
     const use = (name) => {
       const { program, at: u } = programs[name];
       gl.useProgram(program);
@@ -782,6 +787,10 @@ void main() {
     if (window.jinn.paint) { // the rings, the steps, the mind: what is drawn with the pencil
       for (const layer of scene.layers) layer(dt);
       window.jinn.paint.flush(scale);
+    }
+    if (framed) { // the room is ready: now the panes of glass over it
+      const b = scene.ball(), under = melt.now > 0.5 && city?.show > 0.3 && city.jinnAt(); // when it swims, the light comes from there
+      try { pane.end(dt, width, height, { orb: under && under[2] ? [under[0], under[1], 40] : [b.x, b.y, b.r], seen: 1 - melt.now, voice: Math.min(1, amp * 1.6), ball: under && under[2] ? [under[0], under[1], 60] : [b.x, b.y, b.r], state, asks: Boolean(marks.ask) }); } catch (error) { pane.fail(error); }
     }
     count(at, quiet && !scene.busy);
   }

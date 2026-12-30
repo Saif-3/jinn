@@ -140,7 +140,8 @@
     }
     ticks(RINGS[3], 72, (i) => (inward ? 1 : -1) * (0.012 + bars[i] * 0.3), inward && loud > 0.03 ? SNOW : ICE, 2, 0.4 + loud * 0.6);
 
-    { const glow = r * (0.42 + loud * 0.34 + open * 0.08); g.glow(ox, oy, glow, about.asks ? SUN : { listen: SNOW, tool: MINT, hard: LILAC, error: ROSE }[state] || ICE, 0.75), g.dot(ox, oy, r * (0.022 + loud * 0.03), "#ffffff", 0.95); }
+    const look_ = window.jinn.glass?.on ? window.jinn.glass.eye : null; // the light in the middle goes where it looks
+    if (!look_) { const ex = ox, ey = oy, glow = r * (0.42 + loud * 0.34 + open * 0.08); g.glow(ex, ey, glow, about.asks ? SUN : { listen: SNOW, tool: MINT, hard: LILAC, error: ROSE }[state] || ICE, 0.75), g.dot(ex, ey, r * (0.022 + loud * 0.03), "#ffffff", 0.95); }
     const parts = look === "hard" ? 9 : 6;
     for (let i = 0; i < parts; i++) arc(RINGS[4], (i / parts) * TAU, ((i + 0.55) / parts) * TAU, state === "tool" ? MINT : state === "hard" ? LILAC : edge, 2, 0.25 + open * 0.55);
 

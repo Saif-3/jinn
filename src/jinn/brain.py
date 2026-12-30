@@ -10,6 +10,7 @@ model finishes that answer.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import os
 import re
@@ -605,6 +606,28 @@ class Preparing:
     name: str
 
 
+# A sign of life: something has really come from the model just now. The page shows by it whether the work goes on or stands still,
+# so it is sent only when there was something, never by the clock (31 Dec 2026).
+_BEAT: contextvars.ContextVar[Callable[[], Awaitable[None]] | None] = contextvars.ContextVar("beat", default=None)
+
+
+def _signs(emit: Emit) -> Callable[[], Awaitable[None]]:
+    last = 0.0
+
+    async def sign() -> None:
+        nonlocal last
+        if time.monotonic() - last > 0.7:
+            last = time.monotonic()
+            await emit({"type": "alive"})
+
+    return sign
+
+
+async def _alive() -> None:
+    if beat := _BEAT.get():
+        await beat()
+
+
 @dataclass
 class Turn:
     user: str
@@ -656,6 +679,7 @@ class Brain:
         other: the same words as a second listening model heard them.
         """
         local_model = local_model or best("reading" if _THINKS.search(text) else "tools")
+        _BEAT.set(_signs(emit))
         started = time.monotonic()
         text = words.mend(_nfc(text))  # his own words, and Bangla in Latin letters read as Bangla
         in_bangla = words.banglish(text)
@@ -1801,6 +1825,8 @@ async def _online(messages: list[dict[str, Any]], key: str, deep: bool, must_che
                         delta = choice.get("delta") or {}
                         if any(delta.get(k) for k in ("content", "reasoning_content", "tool_calls")):
                             useful = time.monotonic()
+                            if not delta.get("content"):
+                                await _alive()
                         if delta.get("reasoning_content") and not thinking:
                             thinking = True
                             yield None

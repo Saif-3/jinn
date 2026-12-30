@@ -18,6 +18,7 @@ import subprocess
 import threading
 import time
 import zipfile
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -123,7 +124,7 @@ def folders(home: Path | None = None) -> list[dict]:
         return _seen["folders"]
     root, found = home or Files().home, []
 
-    def look(place: Path) -> tuple[int, list[Path]]:
+    def look(place: Path, kinds: Counter[str]) -> tuple[int, list[Path]]:
         inside, count = [], 0
         try:
             with os.scandir(place) as entries:
@@ -135,13 +136,15 @@ def folders(home: Path | None = None) -> list[dict]:
                             inside.append(Path(entry.path))
                     else:
                         count += 1
+                        kinds[os.path.splitext(entry.name)[1].lower().lstrip(".")[:8] or "file"] += 1
         except OSError:
             pass
         return count, inside
 
-    for top in look(root)[1]:
-        count, inside = look(top)
-        found.append({"name": top.name, "files": count, "folders": [{"name": sub.name, "files": look(sub)[0]} for sub in sorted(inside)[:24]]})
+    for top in look(root, Counter())[1]:
+        kinds: Counter[str] = Counter()
+        count, inside = look(top, kinds)
+        found.append({"name": top.name, "files": count, "folders": [{"name": sub.name, "files": look(sub, kinds)[0]} for sub in sorted(inside)[:24]], "kinds": dict(kinds.most_common(24))})
     found.sort(key=lambda f: -(f["files"] + 3 * len(f["folders"])))
     found = sorted(found[:14], key=lambda f: f["name"].lower())
     if home is None:

@@ -168,46 +168,11 @@
   const { scene, stage, dial, city, forms, rooms, coach } = window.jinn;
 
   // ── The Orb in the bar: a small one that costs nothing while it rests ──
-  const MINI = { idle: ["#5fa8ff", 0.25], wake: ["#a9d4ff", 1], listen: ["#66e6f2", 0.5], easy: ["#7dbbff", 1], normal: ["#8fa6ff", 1.2], hard: ["#c08bff", 1], tool: ["#4fe0b0", 1.8], speak: ["#a6cbff", 0.6], success: ["#4fe0b0", 0.3], error: ["#ff9d78", 0.2] };
   const mini = $("mini").firstElementChild;
-  let miniFrame = 0;
-  let miniLevel = 0;
-  function drawMini(time) {
-    miniFrame = 0;
-    const state = page.dataset.orb || "idle";
-    const [color, speed] = MINI[state] || MINI.idle;
-    const pen = mini.getContext("2d");
-    const size = mini.width;
-    const half = size / 2;
-    const r = half * 0.8;
-    miniLevel += (Math.max(scene.levels.voice, scene.levels.mic) - miniLevel) * 0.3;
-    pen.clearRect(0, 0, size, size);
-    pen.globalAlpha = 1;
-    const glow = pen.createRadialGradient(half, half, 0, half, half, r);
-    glow.addColorStop(0, "#fff");
-    glow.addColorStop(Math.min(0.5, 0.16 + miniLevel * 0.3), color);
-    glow.addColorStop(1, "transparent");
-    pen.fillStyle = glow;
-    pen.beginPath();
-    pen.arc(half, half, r, 0, 7);
-    pen.fill();
-    pen.strokeStyle = color;
-    pen.lineCap = "round";
-    pen.lineWidth = size * 0.035;
-    pen.globalAlpha = 0.45;
-    pen.beginPath();
-    pen.arc(half, half, r, 0, 7);
-    pen.stroke();
-    pen.globalAlpha = 1;
-    for (const [turn, long] of [[1, 1.1], [-0.7, 0.7]]) {
-      const from = (time / 1000) * speed * 2 * turn;
-      pen.beginPath();
-      pen.arc(half, half, r * (turn > 0 ? 1 : 0.66), from, from + long);
-      pen.stroke();
-    }
-    if (state !== "idle" || miniLevel > 0.02) miniFrame = requestAnimationFrame(drawMini);
-  }
-  const wakeMini = () => (miniFrame ||= requestAnimationFrame(drawMini));
+  const wakeMini = window.jinn.eyeOn(mini, () => {
+    const eye = page.dataset.shape !== "small" && window.jinn.glass?.on && scene.active ? window.jinn.glass.eye : null; // the large one and the small one look the same way
+    return { state: scene.asks ? "ask" : page.dataset.orb || "idle", busy: Boolean(run && !run.answered && page.dataset.orb !== "speak" && !scene.asks), level: Math.max(scene.levels.voice, scene.levels.mic), look: eye && (page.dataset.orb || "idle") !== "idle" ? [eye.x, eye.y] : null };
+  });
 
   // ── The ridge that rises with the voice ───────────────────────────────
   const hash = (n) => {
@@ -2112,7 +2077,7 @@
     let answer = "";
     let finished = false;
     let problem = null;
-    current.since = performance.now();
+    current.since = performance.now(), wakeMini.beat();
     waiting.push(setInterval(() => run === current && !answer ? refresh() : 0, 500));
     if (spoken && current.speaker) {
       const say = (words) => run === current && !answer && !question && current.speaker?.filler(words[Number(bangla)][told % words[0].length]);
@@ -2128,6 +2093,8 @@
       const response = await post("/api/chat", { ...picture, text, session, model: chosen().id, spoken, half, here: inside.report(), bench: stage.now === "bench" && !small() ? window.jinn.bench?.about(text.length < 260 && ABOUT_IT.test(text)) : undefined }, current.abort.signal);
       if (!response.ok) throw await failure(response);
       for await (const event of events(response)) {
+        wakeMini.beat(); // something really came: the eye shows that the work goes on
+        if (event.type === "alive") continue;
         if (event.type === "delta" && !answer && goes) window.jinn.city?.online("in");
         if (event.type === "done" || event.type === "error" || event.type === "tool") home();
         if (event.type === "delta") {
@@ -4205,6 +4172,13 @@
     field.style.height = "26px";
     field.style.height = `${Math.min(field.scrollHeight, 132)}px`;
   }
+  /** What goes on, in words, for how long, and whether anything still comes. */
+  function told() {
+    const secs = run?.since && !run.answered ? Math.floor((performance.now() - run.since) / 1000) : 0, still = scene.asks || page.dataset.orb === "speak" ? 0 : Math.floor(wakeMini.quiet());
+    if (still >= 25) return `Nothing has come for ${still} s. Stop, or wait`;
+    if (still >= 8) return `Waiting: ${label.toLowerCase()}, ${secs} s`;
+    return label + (/[?.]$/.test(label) ? "" : "…") + (secs > 0 ? ` ${secs} s` : "");
+  }
   function refresh() {
     rooms.web.cover(Boolean(sheetKind) || tray.open || lifted); // a question or a page of the settings lies over the web for a moment
     const typed = Boolean(field.value.trim());
@@ -4217,11 +4191,11 @@
     if (small()) chat.hidden = !showing || (sheetKind && sheetKind !== "note");
     else if ($("found").hidden) chat.hidden = false;
     field.hidden = Boolean(talk);
-    field.placeholder = run ? label + (/[?.]$/.test(label) ? "" : "…") : !connected ? "Jinn is starting…" : "Ask Jinn…";
+    field.placeholder = run ? told() : !connected ? "Jinn is starting…" : "Ask Jinn…";
     $("wave").hidden = !talk;
     $("words").hidden = !talk || !(talk.words || run || !ready);
     const since = run && !run.answered && run.since ? (performance.now() - run.since) / 1000 : 0; // he sees that it works, and for how long
-    $("words").textContent = !ready ? "Allow the microphone…" : since > 0.9 ? `${label}… ${Math.floor(since)} s` : talk?.words || label;
+    $("words").textContent = !ready ? "Allow the microphone…" : since > 0.9 ? told() : talk?.words || label;
     $("words").classList.toggle("busy", since > 0.9);
     $("mark").hidden = !run || page.dataset.orb === "speak";
     $("clip").hidden = Boolean(run) || small() && Boolean(talk);
