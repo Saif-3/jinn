@@ -61,7 +61,7 @@ If the wish cannot be done with what is given (a second file is missing, it need
 Rules:
 - Python {python}, its standard library, and: {libraries}. Nothing else can be installed.
 - Look at the data as it really is (you see its beginning). Read text as UTF-8 with errors="replace", and expect empty lines, missing values, Bangla letters and digits, and file names with spaces.
-- Traps that really happened: \\w and \\b in re break Bangla words, because vowel signs are not letters for them; take the words of any text exactly so: words = re.findall(r"[\\w\\u0980-\\u09FF\\u200c\\u200d]+", unicodedata.normalize("NFC", text)). There is no \\p{…} in re. Bangla digits ০-৯ become numbers with int(). In his words দেড় is 1.5, আড়াই 2.5, সাড়ে তিন 3.5, পৌনে দুই 1.75. A file with an "ending" in the wish keeps its form: same encoding, same order.
+- Traps that really happened: \\w and \\b in re break Bangla words, because vowel signs are not letters for them; take the words of any text exactly so: words = re.findall(r"[\\w\\u0980-\\u09FF\\u200c\\u200d]+", unicodedata.normalize("NFC", text)). There is no \\p{…} in re. Bangla digits ০-৯ become numbers with int(). The wish is only for you: main never reads it and never looks for a number in the file; what he named stands in OPTIONS as a number. A file with an "ending" in the wish keeps its form: same encoding, same order.
 - The values that he named in the wish stand in OPTIONS exactly as he named them.
 - Never guess a value, never invent one. What cannot be read is counted and said in the answer.
 - Never change, move or delete anything in inputs. No input(), no windows, no plots on a screen; a picture is saved into out.
@@ -155,7 +155,7 @@ def _keep(name: str, about: str, code: str, task: str, options: dict[str, Any], 
         shutil.copyfile(folder / f"{name}.py", folder / f"{name}.before") if (folder / f"{name}.py").is_file() else None
         rows.remove(old)
     (folder / f"{name}.py").write_text(code, "utf-8")
-    words = sorted(_core(task))[:30]
+    words = _key(task)
     rows.append({"name": name, "about": about[:240], "tasks": [*(old or {}).get("tasks", [])[-7:], words], "options": options, "good": (old or {}).get("good", 0) + (not practised), "bad": 0, "practised": practised, "made": (old or {}).get("made", time.time()), "used": time.time()})
     if len(rows) > MOST:
         rows = sorted(rows, key=lambda r: (r["good"], r["used"]))[-MOST:]
@@ -169,7 +169,7 @@ def _count(name: str, well: bool, task: str = "") -> None:
         if r["name"] == name:
             r["good" if well else "bad"] += 1
             r["used"] = time.time()
-            if well and task and (words := sorted(_core(task))[:30]) and words not in r["tasks"]:
+            if well and task and (words := _key(task)) and words not in r["tasks"]:
                 r["tasks"] = [*r["tasks"][-7:], words]
     _save("tools.json", rows)
 
@@ -345,6 +345,26 @@ def parts(answer: str) -> tuple[str, str, str, str]:
     return tag("name"), tag("about"), code.strip() + "\n" if code.strip() else "", tag("lesson")
 
 
+def numbers(task: str) -> list[str]:
+    """What he named with a number, without the names of files."""
+    wish = re.sub(r"\S*[/\\.]\w*[A-Za-z]\w*\S*", " ", plain(task).translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")))
+    return re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.]*[A-Za-z])", re.sub(r"(?<=\d),(?=\d{3})", "", wish))
+
+
+def _unheard(task: str, figures: set[float]) -> str:
+    share = bool(re.search(_nfc(r"%|percent|শতাংশ|পারসেন্ট"), _nfc(task)))
+    return next((x for x in numbers(task) if float(x) not in (0, 1) and not {float(x), float(x) * 1000, float(x) * 60, *([float(x) / 100] if share else [])} & figures), "")
+
+
+def _figures_in(options: Any) -> set[float]:
+    return {float(x) for v in (options.values() if isinstance(options, dict) else []) if not isinstance(v, bool) for x in re.findall(r"\d+(?:\.\d+)?", str(v))}
+
+
+def _key(task: str) -> list[str]:
+    """The same wish: the same words and the same numbers. “800 wide” is not “1000 wide”."""
+    return sorted(_core(task))[:30] + ["#" + x for x in numbers(task)]
+
+
 def wrong_with(code: str, task: str = "") -> str:
     """What can be seen without running it."""
     try:
@@ -368,12 +388,11 @@ def wrong_with(code: str, task: str = "") -> str:
         key = n.args[0] if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get" and n.args and getattr(n.func.value, "id", "") == "options" else n.slice if isinstance(n, ast.Subscript) and getattr(n.value, "id", "") == "options" else None
         if isinstance(key, ast.Constant) and key.value not in known:
             return f"main asks for options[{key.value!r}], but OPTIONS does not hold it. Write it into OPTIONS at the top with the value that he named"
-    own = ast.Module([n for n in tree.body if n is not made["check"]], [])  # the made-up data of the check are not his
-    figures = {float(n.value) for n in ast.walk(own) if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool)} | {float(x) for n in ast.walk(own) if isinstance(n, ast.Constant) and isinstance(n.value, str) for x in re.findall(r"\d+(?:\.\d+)?", n.value)}
-    wish = re.sub(r"\S*[/\\.]\w*[A-Za-z]\w*\S*", " ", plain(task).translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")))
-    for x in re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.]*[A-Za-z])", re.sub(r"(?<=\d),(?=\d{3})", "", wish)):
-        if float(x) not in (0, 1) and not {float(x), float(x) * 1000, float(x) * 60, *([float(x) / 100] if re.search(_nfc(r"%|percent|শতাংশ|পারসেন্ট"), wish) else [])} & figures:
-            return f"his wish names {x}, and this number stands nowhere in the program"
+    figures = {float(x) for n in ast.walk(given) if isinstance(n, ast.Constant) and not isinstance(n.value, bool) for x in re.findall(r"\d+(?:\.\d+)?", str(n.value))} if given is not None else set()
+    if known and not any(isinstance(n, ast.Name) and n.id == "options" for n in ast.walk(made["main"])):
+        return "main never looks at options, so what he named has no effect"
+    if x := _unheard(task, figures):
+        return f"his wish names {x}, and it does not stand in OPTIONS. Put it there at the top, and let main take it from options"
     return ""
 
 
@@ -501,6 +520,8 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
                 told = json.loads(used[0])
                 tool = next(r for r in old if r["name"] == told.get("use"))
                 options = {k: v for k, v in (told.get("options") or {}).items() if k in tool["options"]}
+                if left_out := _unheard(task, _figures_in(tool["options"] | options)):
+                    raise ValueError(left_out)
                 await _say(f"My own tool {tool['name']}")
                 good, said = await run(code_of(tool["name"]), "main", inputs, options, out)
                 made = [p for p in out.rglob("*") if p.is_file()]
@@ -513,7 +534,7 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
                     p.unlink(missing_ok=True)
                 error = f"The tool {tool['name']} did not do it: {fault}"
             except (ValueError, StopIteration, AttributeError, TypeError):
-                error = "There is no such tool"
+                error = "There is no such tool, or it does not take what he named"
             old = []
             talk = [*talk[:1], {"role": "user", "content": wish.split("\n\nYou have made these tools")[0] + f"\n\n{error}. Write a new program."}]
             continue
@@ -621,7 +642,7 @@ async def python_task(files: Files, task: str, data: str = "") -> Result:
     private = any(_STAYS in beginning(p, files) for p in inputs)
     out = Path(tempfile.mkdtemp(prefix="jinn-made-"))
     try:
-        same = next((r for r in library() if r["good"] and sorted(_core(task))[:30] in r["tasks"]), None)
+        same = next((r for r in library() if r["good"] and _key(task) in r["tasks"]), None)
         done: dict[str, Any] = {}
         if same:  # the same wish again: no brain is needed
             await _say(f"My own tool {same['name']}")

@@ -216,7 +216,12 @@ def test_a_number_of_the_wish_has_to_stand_in_the_program():
     lazy = GOOD.replace('OPTIONS = {"column": "sales"}', "OPTIONS = {}")
     assert "OPTIONS does not hold it" in craft.wrong_with(lazy)
     assert "names 2.5" in craft.wrong_with(GOOD, "সব সাবটাইটেল আড়াই সেকেন্ড পিছিয়ে দাও") and "names 1000" in craft.wrong_with(GOOD, "make them 1,000 pixels wide")
-    assert craft.wrong_with(GOOD, "add up Documents/2026/january.csv and talk2.txt") == "" and craft.wrong_with(GOOD.replace("total = 0", "total = 0; ms = 2500"), "shift by 2.5 seconds") == ""
+    assert craft.wrong_with(GOOD, "add up Documents/2026/january.csv and talk2.txt") == ""
+    right = GOOD.replace('{"column": "sales"}', '{"column": "sales", "seconds": 2.5}')
+    assert craft.wrong_with(right, "shift by 2.5 seconds") == "" and craft.wrong_with(right, "আড়াই সেকেন্ড পিছিয়ে দাও") == ""
+    # The number stood in a list of words that nobody used, and everything was moved by one second.
+    assert "does not stand in OPTIONS" in craft.wrong_with(GOOD.replace("total = 0", "total = 0; words = {'x': 2.5}"), "shift by 2.5 seconds")
+    assert "never looks at options" in craft.wrong_with(right.replace('options["column"]', '"sales"').replace("options['column']", "'sales'"), "shift by 2.5 seconds")
 
 
 def test_when_only_the_sum_in_its_check_is_wrong_somebody_else_decides(home, monkeypatch):
@@ -475,3 +480,22 @@ def test_weather_and_volume_in_his_words():
     for words, level in {"ভলিউম অর্ধেক করো": "50", "set the volume to half": "50", "ভলিউম ফুল করে দাও": "100", "volume 30": "30"}.items():
         quick = commands.match(words)
         assert quick and (quick.tool, quick.values) == ("set_volume", {"level": level}), words
+
+
+def test_another_number_is_another_wish(home, monkeypatch):
+    wide = GOOD.replace('{"column": "sales"}', '{"column": "sales", "width": 1000}')
+    seen = brain(monkeypatch, said(wide, "resize"), said(GOOD.replace('{"column": "sales"}', '{"column": "sales", "width": 800}'), "resize"))
+    pretend(monkeypatch, *[(True, "ok"), (True, "3600")] * 2)
+    task(home, "make the january pictures 1000 pixels wide")
+    task(home, "make the january pictures 800 pixels wide")
+    assert len(seen) == 2  # the first program was not simply run again with 1000
+
+
+def test_its_own_tool_must_take_the_number_he_named(home, monkeypatch):
+    wide = GOOD.replace('{"column": "sales"}', '{"column": "sales", "width": 1000}')
+    seen = brain(monkeypatch, said(wide, "resize"), '{"use": "resize", "options": {}}', said(wide.replace("1000", "800"), "resize"), '{"use": "resize", "options": {"width": 640}}')
+    pretend(monkeypatch, *[(True, "ok"), (True, "3600")] * 2, (True, "3600"))
+    task(home, "make the january pictures 1000 pixels wide")
+    task(home, "make the january pictures 800 pixels wide")
+    assert "does not take what he named" in seen[2][-1]["content"]
+    assert "made earlier" in task(home, "make the january pictures 640 pixels wide").text
