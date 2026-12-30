@@ -690,6 +690,8 @@ class Brain:
                     reply = agenda.SAID[""][language != "bn"]
                 elif call.name == "python_task" and (told := craft.told(result, language == "bn")):
                     reply = told
+                elif call.name == "use_pattern" and result.items:
+                    reply = "\n".join(result.items[:12])
                 elif call.name in ("bring_back", "forget"):
                     reply = _said_ready(call, language == "bn", result)
                 elif call.name == "own_tools" and (told := craft.say(result, language == "bn")):

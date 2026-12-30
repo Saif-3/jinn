@@ -432,3 +432,14 @@ def test_every_quick_way_gives_its_tool_all_that_it_needs():
     assert hit >= 9
     with pytest.raises(ToolError):
         TOOLS["hand_control"].arguments({})
+
+
+def test_weather_and_volume_in_his_words():
+    from jinn import commands, weather
+
+    assert weather.wanted("আজকে আবহাওয়া কেমন ঢাকায়") == {"town": "ঢাকা", "day": "today"}
+    assert weather.wanted("কাল কি বৃষ্টি হবে") == {"town": "", "day": "tomorrow"}
+    assert weather.wanted("আবহাওয়া নিয়ে একটা রচনা লেখো") is None and weather.wanted("কাল আমার কী কী আছে") is None
+    for words, level in {"ভলিউম অর্ধেক করো": "50", "set the volume to half": "50", "ভলিউম ফুল করে দাও": "100", "volume 30": "30"}.items():
+        quick = commands.match(words)
+        assert quick and (quick.tool, quick.values) == ("set_volume", {"level": level}), words

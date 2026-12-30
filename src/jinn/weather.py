@@ -32,13 +32,28 @@ _ASKS = re.compile(
 _NOT_A_TOWN = {"the", "todays", "check", "bad", "good", "about", "আজকের", "আমার", "এখানের", "এখানকার", "বাইরে", "বাইরের", "আমাদের"}
 
 
+_SMALL_WORDS = {_nfc(w) for w in "আবহাওয়া আবহাওয়ার কেমন কী কি অবস্থা এখন আজ আজকে আজকের কাল কালকে কালকের আগামীকাল আগামীকালের বলো বলবে দেখাও জানাও থাকবে হবে একটু বৃষ্টি নামবে খবর জিন".split()}
+
+
+def _loose(said: str) -> dict[str, str] | None:
+    """The same words in another order: “আজকে আবহাওয়া কেমন ঢাকায়” was left to a brain that had no weather (30 Dec 2026)."""
+    row = re.findall(r"[\w\u0980-\u09ff]+", said)
+    if not 2 <= len(row) <= 7 or not (_nfc("আবহাওয়া") in said and _nfc("কেমন") in said or _nfc("বৃষ্টি") in said and re.search(_nfc("হবে|নামবে"), said)):
+        return None
+    left = [w for w in row if w not in _SMALL_WORDS]
+    if len(left) > 1:
+        return None
+    town = re.sub(_nfc(r"(?:য়|তে|ে)$"), "", left[0]) if left else ""
+    return {"town": town, "day": "tomorrow" if re.search(_nfc(r"(?<!\S)(?:কাল|আগামী)"), said) else "today"}
+
+
 def wanted(said: str) -> dict[str, str] | None:
     """The town and the day of a plain question about the weather. An empty town: where he is."""
     said = re.sub(r"\bajker\b|\bajke\b", "আজকের", said)
     said = re.sub(r"\babohaw?a(?:y[ao])?\b", "আবহাওয়া", said)
     said = re.sub(r"\bkemon\b", "কেমন", said)
     if not (found := _ASKS.fullmatch(_nfc(said))):
-        return None
+        return _loose(_nfc(said))
     town = (found["en"] or found["e2"] or found["bn"] or "").strip()
     day = "".join(found[f"day{n}"] or "" for n in range(1, 7))
     if town in _NOT_A_TOWN:
