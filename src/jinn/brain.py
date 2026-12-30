@@ -858,7 +858,7 @@ class Brain:
                 if done and all(r.ok and not r.doubt for _, r in done):
                     self._later = asyncio.create_task(mentor.learned())
                 return await self._finish(session, text, mentor.say(result, done, language == "bn"), "local", "instant", used, work, offline, emit, started, extra)
-            if result.ok and call.name in _TOLD_BY_A_BRAIN and online:
+            if to_tell := result.ok and (call.name in _TOLD_BY_A_BRAIN and online or call.name == "web_search" and not result.title.startswith("Headlines")):
                 pass  # what stands in it has to be told in his language and to his question: “Done” is no answer to “how did you build it?”
             elif result.ok or result.title == "Not allowed" or (call.name == "python_task" and craft.told(result, False)):
                 if call.name == "find_pattern" and len(result.items) > 2:
@@ -908,7 +908,7 @@ class Brain:
                 else:
                     reply = onscreen.after(call.name, result, language == "bn") or (quick.done[language != "bn"] if result.ok and quick.done[0] else commands.after(quick, result, language == "bn"))
                 return await self._finish(session, text, reply, "local", "instant", used, work, offline, emit, started, extra)
-            if result.ok and call.name in _TOLD_BY_A_BRAIN and online:
+            if to_tell:
                 may_need_tools, offered = False, []
             elif result.title == "Not seen":  # it was tried and looked at: the truth at once, not a second try by a model
                 reply = ("চেষ্টা করেছি, কিন্তু পর্দায় সেটা দেখতে পাচ্ছি না। আরেকবার বলবেন?" if language == "bn" else "I tried, but I do not see it on your screen. Shall I try again?") if "opened" in result.text or "open inside" in result.text else ("বন্ধ করতে গিয়েছিলাম, কিন্তু এখনো খোলা দেখছি।" if language == "bn" else "I tried to close it, but I still see it.")

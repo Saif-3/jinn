@@ -746,3 +746,13 @@ def test_every_recipe_can_be_told_without_a_brain():
     assert "makeLantern" in book.say("বাতিগুলো কীভাবে বানিয়েছ", True) and "worked out" in book.say("how did you build the timer", False)
     name, given, _ = book.match("কোডটা দেখাও")
     assert name == "builders_book" and "```" in book.say(given["about"], True) and "agenda.py" in book.say(given["about"], True)
+
+
+@pytest.mark.parametrize("said, query", [("আজকের খবর শোনাও", "খবর"), ("what is the latest news about Bangladesh cricket", "Bangladesh cricket news"), ("today's news", "news"), ("ক্রিকেটের খবর বলো", "ক্রিকেট খবর"), ("what's the news about your timer", None), ("আমার বোনের খবর কী", None)])
+def test_news_at_once(said, query):
+    from jinn import everyday
+
+    found = everyday.match(said)
+    assert (found is None) if query is None else found[:2] == ("web_search", {"query": unicodedata.normalize("NFC", query)})
+    told = everyday.say("web_search", Result("", title="Headlines", items=["Rain stops play · New Age, 31 Dec", "Bridge opens · Prothom Alo, 30 Dec"]), False, {})
+    assert "1. Rain stops play (New Age)." in told and "2. Bridge opens (Prothom Alo)." in told

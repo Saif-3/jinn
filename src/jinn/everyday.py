@@ -51,6 +51,9 @@ _IN = {folder: _R(rf"(?:what(?: is|'s| do i have) (?:in|inside)|list|show me wha
 _RAIN = _R(r"(?:will it|is it going to|does it look like it will) rain(?: (?P<d1>today|tomorrow|tonight))?(?: (?:in|at) (?P<t1>[a-z][a-z ]{2,24}?))?(?: (?P<d2>today|tomorrow|tonight))?|(?:(?P<d3>আজকে?|কালকে?|আগামীকাল) )?(?:কি )?(?:(?P<t2>[\u0980-\u09ff]{2,20}?)(?:তে|য়|ে) )?(?P<d4>আজকে?|কালকে?|আগামীকাল)? ?(?:কি )?বৃষ্টি (?:হবে|নামবে|আসবে)(?: কি(?: ?না)?)?")
 
 
+_NEWS = _R(r"(?:(?:what(?: is|'s| are)|tell me|show me|give me|read(?: me)?|any) )?(?:the )?(?:latest |today'?s? |newest |current |breaking )*(?:news|headlines)(?: (?:today|now))?(?: (?:about|on|of|from|in) (?:the )?(?P<a>[\w\u0980-\u09ff -]{2,50}?))?(?: today| now)?|(?:আজকের |আজকে |সর্বশেষ |নতুন |তাজা |এখনকার )*(?:খবর|সংবাদ)(?:গুলো|টা)? ?(?:কী|কি|বলো|শোনাও|দেখাও|পড়ো|পড়ে শোনাও|জানাও)?|(?P<b>[\w\u0980-\u09ff ]{2,40}?)(?:ের|র|এর)? (?:আজকের |সর্বশেষ |নতুন |তাজা )*(?:খবর|সংবাদ)(?:গুলো|টা)? ?(?:কী|কি|বলো|শোনাও|দেখাও|জানাও)")
+
+
 def _named(name: str) -> str:
     return _NAMES.get(_nfc(name.strip()), name.strip())
 
@@ -83,6 +86,11 @@ def match(text: str) -> Wish | None:
     if m := _RAIN.fullmatch(said):
         when = " ".join(m[g] or "" for g in ("d1", "d2", "d3", "d4"))
         return "weather", {k: v for k, v in (("town", (m["t1"] or m["t2"] or "").strip()), ("day", "tomorrow" if re.search(_nfc(r"(?i)tomorrow|কাল|kal"), when) else "today")) if v}, ("", "")
+    if m := _NEWS.fullmatch(said):
+        about = next((g.strip() for g in m.groupdict().values() if g), "")
+        if not re.search(_nfc(r"(?i)\b(?:it|this|that|my|me|you|your)\b|আমার|তোমার|এটা|ওটা"), about):
+            bengali = bool(re.search(r"[\u0980-\u09ff]", said))
+            return "web_search", {"query": f"{about} খবর".strip() if bengali else f"{about} news".strip()}, ("", "")
     for folder, rule in _IN.items():
         if rule.fullmatch(said):
             return "list_folder", {"folder": folder}, ("", "")
@@ -99,6 +107,10 @@ def say(tool: str, result: Result, bengali: bool, values: dict[str, str], asked:
             return f"{where} খালি।" if bengali else f"{where} is empty."
         some, more = ", ".join(names[:5]), f"{len(names) - 5}{'+' if 'There are more.' in result.text else ''}" if len(names) > 5 else ""
         return f"{where}-এ আছে: {some}{f', আর আরও {more}টা' if more else ''}।" if bengali else f"In {where}: {some}{f', and {more} more' if more else ''}."
+    if tool == "web_search" and result.title.startswith("Headlines"):
+        rows = [i.rsplit(" · ", 1) for i in result.items[:4] if " · " in i]
+        told = " ".join(f"{str(n).translate(str.maketrans('1234', '১২৩৪'))}. {title} ({paper.split(',')[0]})।" if bengali else f"{n}. {title} ({paper.split(',')[0]})." for n, (title, paper) in enumerate(rows, 1))
+        return f"সবচেয়ে নতুন খবর: {told} কোনটা নিয়ে বিস্তারিত বলব?" if bengali else f"The newest: {told} Which one shall I tell you more about?"
     if tool == "computer_info" and _KERNEL.fullmatch(" ".join(re.sub(r"[?!।.]+", " ", _nfc(asked)).split())):
         rows = dict(i.split(": ", 1) for i in result.items if ": " in i)
         return f"সিস্টেম {rows.get('System', '?')}, কার্নেল {rows.get('Kernel', '?')}।" if bengali else f"The system is {rows.get('System', '?')}, the kernel {rows.get('Kernel', '?')}."
