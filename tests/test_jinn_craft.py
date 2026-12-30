@@ -499,3 +499,8 @@ def test_its_own_tool_must_take_the_number_he_named(home, monkeypatch):
     task(home, "make the january pictures 800 pixels wide")
     assert "does not take what he named" in seen[2][-1]["content"]
     assert "made earlier" in task(home, "make the january pictures 640 pixels wide").text
+
+
+def test_a_forgotten_import_is_put_in():
+    done = craft._imports("def main(a, b, c):\n    return tempfile.mkdtemp() + str(Path('x')) + re.escape('y')\n")
+    assert done.startswith("import re\nimport tempfile\nfrom pathlib import Path\n") and craft._imports(GOOD) == GOOD

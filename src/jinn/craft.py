@@ -72,7 +72,7 @@ Rules:
 - Before an assert, write the calculation as a comment (# 2*10 + 1*5 = 25). Assert no wording, no order of words, no number of skipped lines that you have not counted line by line.
 - check() must be able to fail: it compares with results that you worked out yourself, never with what main has just given."""
 
-_JUDGE = """You examine whether a program did what a man asked for. You see his wish, the beginning of his data, the program, its answer and what it made. Trust nothing. Go through his wish part by part: every part that he asked for has to be visible in the answer or in the files that it made (their number too). Does the answer really answer the wish, is something of it left out, does the way of counting fit the data? The program really ran and its sums are right for what it reads: do not add up yourself. A number is wrong only when you can name the line of the program, or the line of his data, that makes it wrong. You see only the beginning of his data; the program saw all of it. Do not ask for more than he asked for, and do not judge the style, the wording, blank lines or additions that harm nothing: a fault is only what gives him a wrong, incomplete or unusable result.
+_JUDGE = """You examine whether a program did what a man asked for. You see his wish, the beginning of his data, the program, its answer and what it made. Trust nothing. Go through his wish part by part: every part that he asked for has to be visible in the answer or in the files that it made (their number too). Does the answer really answer the wish, is something of it left out, does the way of counting fit the data? The program really ran and its sums are right for what it reads: do not add up yourself. A number is wrong only when you can name the line of the program, or the line of his data, that makes it wrong. You see only the beginning of his data; the program saw all of it. Do not ask for more than he asked for, and do not judge the style, the wording, blank lines, ties that are named together, or additions that harm nothing: a fault is only what gives him a wrong, incomplete or unusable result.
 Answer only with JSON: {"fits": true or false, "fault": "the one thing that is wrong and what should come out instead, or empty"}"""
 
 _RUNNER = '''import json, pathlib, sys, traceback
@@ -401,6 +401,19 @@ async def _say(what: str) -> None:
         await tell(what)
 
 
+def _imports(code: str) -> str:
+    """A forgotten “import tempfile” cost a whole round of thinking."""
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError):
+        return code
+    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    known = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)} | {(a.asname or a.name).split(".")[0] for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names} | {a.arg for n in ast.walk(tree) if isinstance(n, ast.arguments) for a in n.args}
+    lack = sorted((used - known) & {"pathlib", "tempfile", "re", "json", "csv", "math", "datetime", "collections", "unicodedata", "shutil", "os", "io", "statistics", "itertools"})
+    lines = [f"import {x}" for x in lack] + (["from pathlib import Path"] if "Path" in used - known else [])
+    return "\n".join(lines) + "\n" + code if lines else code
+
+
 def _main_part(code: str) -> str:
     """Without its check: the made-up data in there were taken for his (30 Dec 2026)."""
     try:
@@ -546,6 +559,7 @@ async def make(task: str, inputs: list[Path], files: Files, out: Path, ask: Any 
         if not code and (need := re.search(r"(?s)<need>(.*?)</need>", answer)):
             raise ToolError(f"Something is missing: {' '.join(need[1].split())[:400]}")
         name, about = n or name, a or about
+        code = _imports(code)
         wrong = wrong_with(code, task.split("(A right answer contains")[0]) if code else "there is no program in your answer"
         good, said, where = False, wrong, "It was not run"
         if not wrong:
