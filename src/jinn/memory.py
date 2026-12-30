@@ -202,6 +202,16 @@ class Memory:
             json.dump(dict(sorted(rows.items())), out, ensure_ascii=False, indent=1)
         draft.replace(self.folder / "days.json")
 
+    @property
+    def book(self):  # noqa: ANN201
+        """The days as a map (daybook.py): made of the talks themselves, so nothing of a day is missing in it."""
+        from .daybook import Daybook
+
+        talks = DEFAULT_FOLDER / "turns.jsonl"
+        if getattr(self, "_book", None) is None or self._book.talks != talks or self._book.folder != self.folder:
+            self._book = Daybook(self.folder, talks)
+        return self._book
+
     def _meant(self, about: str) -> list[dict]:
         words, facts = _words(about), self.facts()
         return [f for f in facts if words and words <= _words(f["fact"])] or [f for f in facts if len(words & _words(f["fact"])) >= max(2, len(words) * 0.6)]
@@ -334,10 +344,19 @@ class Memory:
         """Matching facts, older versions, the archive and old answers: all of it, what an online model may see, and lines for the screen."""
         day = lambda t: time.strftime("%d %b %Y", time.localtime(t))  # noqa: E731
         found: list[tuple[float, str, bool]] = []
-        asked = _day_in(about)
+        from . import daybook
+
+        asked = daybook.days_in(about)
+        there_, hidden = set(self.book.days()), not SETTINGS["share"]
+        if whole := daybook.look_up(self.book, about, any_words=True, online=False):  # that day itself, from its first hour to its last
+            found.append((9.0, whole, hidden))
+        asked -= there_
+        for score, date, p in self.book.near(about, most=3):
+            when = time.strftime("%A, %d %b %Y", time.strptime(date, "%Y-%m-%d"))
+            found.append((score * 0.95, f"{when}, {daybook._hours(p)}, {p['talks']} talks about: {self.book.line(p)}" + (f" Left open: {p['open']}." if p.get("open") else ""), hidden or p["here"] and hidden))
         for date, d in self.days().items():
             near = len([w for w in _core(about) if _has({*d.get("words", []), *_words(d.get("line", ""))}, w)])
-            if d.get("line") and (date in asked or near >= 2):
+            if d.get("line") and date not in there_ and (date in asked or near >= 2):
                 found.append((3.0 if date in asked else 0.3 + 0.1 * near, f"{time.strftime('%A, %d %b %Y', time.strptime(date, '%Y-%m-%d'))}, the whole day ({d.get('talks', 0)} talks): {d['line']}", not SETTINGS["share"]))
         for score, f in self._ranked(self.facts(), about)[:8]:
             before = "".join(f" [before {day(v['until'])}: {v['fact']}]" for v in f.get("versions", [])[-3:])
@@ -355,7 +374,7 @@ class Memory:
             except ValueError:
                 continue
             turns.append({"fact": f"{turn['question']} {turn['answer']}", "time": turn["time"], "turn": turn, "source": "he said it"})
-        if asked:  # “what did we do yesterday?”: that day itself, not the words
+        if asked:  # a day of which only the talks are left
             there = [t for t in turns if time.strftime("%Y-%m-%d", time.localtime(t["time"])) in asked]
             step = max(1, len(there) // 7)
             found += [(2.0, f"{time.strftime('%d %b %Y, %H:%M', time.localtime(t['time']))}, Saif: {t['turn']['question'][:200]} / Jinn: {t['turn']['answer'][:160]}", bool(t["turn"].get("here")) or not SETTINGS["share"] and t["turn"]["brain"] != "nvidia") for t in there[::step][:7]]
@@ -446,7 +465,7 @@ class Memory:
         lost = [f["path"] for f in JOURNAL.files if not Path(f["path"]).exists()]
         return {
             "facts": len(rows), "versions": sum(len(f.get("versions", [])) for f in rows), "archive": len(self.archive()), "files": len(JOURNAL.files), "files_gone": len(lost),
-            "tried": len(tried), "found": hit, "missed": missed[:5], "copies": len(copies), "newest_copy": copies[-1].stem.removeprefix("memory-") if copies else "", "copy_good": good, "wrong": wrong, "notes": notes,
+            "book": self.book.check(), "tried": len(tried), "found": hit, "missed": missed[:5], "copies": len(copies), "newest_copy": copies[-1].stem.removeprefix("memory-") if copies else "", "copy_good": good, "wrong": wrong, "notes": notes,
         }  # fmt: skip
 
 

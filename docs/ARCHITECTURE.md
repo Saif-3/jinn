@@ -14,14 +14,14 @@
 |---|---|
 | Server, window, start | `server.py`, `desktop.py`, `start.py`, `web_room.py`, `doctor.py`, `health.py`, `carry.py` (what was learned, taken to another computer), `self.py` (what it knows of itself and this moment), `settings.py` |
 | Brains and their order | `brain.py`, `gemini.py`, `online.py`, `chooser.py` (own trained layer), `skills/` (one page of craft for each kind of work), `omni.py`, `goal.py` (a whole task: look, plan, do, examine), `branches.py`, `compare.py`, `brain_exam.py`, `agent_exam.py`, `claude_link.py`, `live.py` (talking with Gemini Live) |
-| Commands without a model | `commands.py`, `rooms.py`, `facts.py`, `words.py` (Bangla in Latin letters), `heard.py`, `direct.py`, `reflex.py`, `panes.py` (the windows inside Jinn), `onscreen.py` (what really stands on the screen), `weather.py`, `agenda.py` (alarms and things to do) |
+| Commands without a model | `commands.py`, `rooms.py`, `facts.py`, `words.py` (Bangla in Latin letters), `heard.py`, `direct.py`, `reflex.py`, `panes.py` (the windows inside Jinn), `bar.py` (the small Jinn), `onscreen.py` (what really stands on the screen), `weather.py`, `agenda.py` (alarms and things to do) |
 | What it can do | `tools.py` (list, files, safety), `desk.py`, `reach.py`, `browser.py`, `media.py`, `play.py`, `tidy.py`, `page.py`, `program.py`, `keep.py` (saving a file, whole or not at all), `craft.py` (its own programs in Python), `console.py`, `tabs.py`, `windows.py`, `installer.py`, `n8n.py`, `research.py`, `pictures.py`, `studio.py`, `space.py`, `try_page.py`, `looks.py`, `atwork.py` (work on the screen) |
 | Agents that work by themselves | `coder.py` (Edith, whole projects), `lu.py` (LU, in the background), `repair.py` (mends Jinn), `redesign.py` (its design), `mirror.py` (reads its own code and any other) |
 | Safety | `guard.py` (what never goes online), `notices.py` |
 | Bench | `things.py`, `library.py`, `sculpt.py`, `workbench.py` |
 | Ears and voices | `speech/`, `say.py` |
 | Eyes, hands, face | `eyes.py`, `watch.py`, `hands.py`, `hand_camera.py`, `face.py`, `sight.py`, `shown.py` |
-| Learning | `study.py`, `school.py`, `judge.py`, `knowledge.py`, `learning.py`, `memory.py`, `review.py`, `trainset.py`, `tunnel.py`, `journal.py` (its log), `deeds.py`, `insight.py`, `verify.py`, `tending.py`, `patterns.py`, `follow.py` |
+| Learning | `daybook.py` (every day as a map), `study.py`, `school.py`, `judge.py`, `knowledge.py`, `learning.py`, `memory.py`, `review.py`, `trainset.py`, `tunnel.py`, `journal.py` (its log), `deeds.py`, `insight.py`, `verify.py`, `tending.py`, `patterns.py`, `follow.py` |
 | Models to download | `store.py` |
 | Linux and Windows | `system/`: `place` (folders), `machine` (memory, heat, opening things), `win_desk`, `win_input`, `uinput`, `door` (server to window) |
 | Page | `ui/`: `panes.js` (windows side by side), `dock.js`, `tray.js`, `dictate.js` (writing with the voice), `terminal.js`, `coder.js`, `lu.js`, `tree.js`, `agenda.js`, `app.js` (bar, talk, settings), `scene.js` and `dial.js` (Orb), `city.js` (space), `stage.js` (mind), `bench.js`, `rooms.js` (pictures, web), `coach.js` (teacher), `acts.js` (one picture for each act), `paint.js` (draws on the graphics card) |

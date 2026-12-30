@@ -28,7 +28,7 @@ from .system import place
 ROWS = {  # one thing in each line, and by what it is known again
     "knowledge/notes.jsonl": "id", "knowledge/ways.jsonl": "id", "knowledge/worked.jsonl": "id", "knowledge/train.jsonl": "", "knowledge/chooser.jsonl": "text", "knowledge/judged.jsonl": "text", "learning/lessons.jsonl": "id",
 }  # fmt: skip
-NAMED = ("patterns.json", "memory/days.json", "learning/reflex.json")  # a name, and what belongs to it
+NAMED = ("patterns.json", "memory/days.json", "memory/daybook.json", "learning/reflex.json")  # a name, and what belongs to it
 TALKS = "learning/turns.jsonl"
 HERE = Path(__file__).resolve().parents[2] / "learned"  # beside the program, where the ZIP for Windows has it
 _SECRET = re.compile(r"nvapi-[\w-]{12,}|AIza[\w-]{20,}|\bsk-[\w-]{16,}|gh[pousr]_\w{20,}|\bhf_\w{20,}|-----BEGIN [A-Z ]*PRIVATE KEY")

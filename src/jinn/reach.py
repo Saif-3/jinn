@@ -978,6 +978,7 @@ def memory_check(files: Files) -> Result:
         f"Files whose place is known: {m['files'] - m['files_gone']} ({m['files_gone']} are no longer there)",
         f"Found again when asked for: {m['found']} of {m['tried']}" + (f"; missed: {'; '.join(m['missed'])}" if m["missed"] else ""),
         f"Copies: {m['copies']}, newest {m['newest_copy'] or 'none'}, readable: {m['copy_good'] or 'no'}",
+        f"The days: {m['book']['days']}, with {m['book']['talks']} talks; {m['book']['in_pieces']} of them stand in the diary's {m['book']['pieces']} pieces, {m['book']['read']} of these are summed up, {m['book']['threads']} threads tie the days together",
         *(m["wrong"] or ["Nothing is broken"]), *m["notes"],
     ]  # fmt: skip
     return Result("Memory check, measured just now:\n" + "\n".join(lines), title="Checked the memory", items=lines)
@@ -1008,6 +1009,6 @@ for tool in (
     Tool("forget", "Take something out of memory. It goes to the archive and can come back", {"about": "words of the thing", "forever": "yes, only when he wants it erased completely (optional)"}, forget, "Forgetting"),
     Tool("bring_back", "Bring something back into memory that was forgotten or archived", {"about": "words of the thing"}, bring_back, "Looking in the archive"),
     Tool("memory_check", "Check your own memory: how much there is, whether it can be found again, contradictions, what is out of date, and the copies", {}, memory_check, "Checking the memory"),
-    Tool("recall", "Look in memory and earlier conversations", {"about": "what it was about"}, recall, "Remembering"),
+    Tool("recall", "Look in memory, in the diary of all days and in every earlier conversation. For a day you get the whole of it, hour by hour: say yesterday, day before yesterday, last week, Saturday or 27 December", {"about": "what it was about, or which day, or both"}, recall, "Remembering"),
 ):  # fmt: skip
     TOOLS[tool.name] = tool

@@ -66,12 +66,19 @@ async def model(http: aiohttp.ClientSession) -> str:
     return STATE["model"]
 
 
+def _lately() -> str:
+    from .memory import MEMORY
+    from .settings import SETTINGS
+
+    return MEMORY.book.lately(700) if SETTINGS["share"] else ""
+
+
 def setup(name: str, handle: str = "", before: str = "") -> dict:
     return {
         "setup": {
             "model": f"models/{name}",
             "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": SETTINGS["live_voice"]}}}},
-            "systemInstruction": {"parts": [{"text": PROMPT + (f"\nWhat you both said last:\n{before}" if before else "")}]},
+            "systemInstruction": {"parts": [{"text": PROMPT + (f"\nWhat you two did on the last days, from the diary; more of it do_on_computer knows, for every day and hour:\n{days}" if (days := _lately()) else "") + (f"\nWhat you both said last:\n{before}" if before else "")}]},
             "tools": [{"functionDeclarations": [TOOL]}],
             "realtimeInputConfig": {"automaticActivityDetection": {"silenceDurationMs": 500, "prefixPaddingMs": 200}},
             "inputAudioTranscription": {},

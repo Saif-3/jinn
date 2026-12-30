@@ -424,8 +424,11 @@ def _tree_of_him(files: Files) -> Result:
     from .follow import FOLLOWER
     from .reflex import REFLEX
 
-    if days := MEMORY.days():
-        kids["Days"] = [{"name": f"{d}: {what['line'][:150]}", "children": []} for d, what in sorted(days.items(), reverse=True) if what.get("line")][:10]
+    book = MEMORY.book  # the days, what each was about, and the threads that go through several of them
+    if days := book.days():
+        kids["Days"] = [{"name": f"{d}: {days[d]} talks", "children": [{"name": f"{time.strftime('%H:%M', time.localtime(p['from']))} {book.line(p)[:150]}", "children": []} for p in book.pieces(d)[:30]]} for d in sorted(days, reverse=True)[:14]]
+    if threads := {s: d for s, d in book.subjects().items() if len(d) > 1}:
+        kids["Threads through the days"] = [{"name": f"{s}: {', '.join(x[5:] for x in d[-8:])}", "children": []} for s, d in list(threads.items())[:14]]
     if ways := sorted(REFLEX.rows.values(), key=lambda r: -r["good"])[:12]:
         kids["Learned from my own work"] = [{"name": f"“{r['said'][:60]}” → {TOOLS[r['tool']].label if r['tool'] in TOOLS else r['tool']}", "children": []} for r in ways if r["good"] > r["bad"]]
     FOLLOWER.load()

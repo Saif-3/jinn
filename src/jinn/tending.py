@@ -8,7 +8,8 @@ only when he said “remember”. So now, when he is away:
             word; without them it is thrown away. A second look asks whether it is really about him and lasts.
 2. branch   every fact gets its place in the tree, and other words by which he may ask for it, in Bangla and in English.
 3. tidy     what was only true for one day goes into the archive, and what stands there twice becomes one.
-4. days     each day gets two lines about what was talked and done, so that “what did we do yesterday?” has an answer.
+4. pieces   each day is cut into pieces by what they were about, and each gets a title, a line and its thread (daybook.py).
+   days     and the day itself two lines about what was talked and done, so that “what did we do yesterday?” has an answer.
 5. try      every fact is looked for by its other words. If less can be found than before, everything is put back.
 
 Nothing is deleted: the archive and a copy of every day keep it. In Settings, Memory, he sees each fact with where it is from.
@@ -131,6 +132,14 @@ class Keeper:
     def _file(self) -> Path:
         return self.memory.folder / "tending.json"
 
+    @property
+    def book(self):  # noqa: ANN201
+        from .daybook import Daybook
+
+        if getattr(self, "_book", None) is None:
+            self._book = Daybook(self.memory.folder, self.talks)
+        return self._book
+
     def state(self) -> dict[str, Any]:
         try:
             found = json.loads(self._file.read_text("utf-8"))
@@ -173,6 +182,8 @@ class Keeper:
         if now - self.weighed > 1800 and self.memory.unweighed():
             self.weighed = now  # the small model may not be there; then half an hour later again
             return "meaning"
+        if now - state.get("read_days", 0) > 45 and self.book.untold():
+            return "pieces"
         if self._day_without_line():
             return "days"
         if now - state.get("tidied", 0) > 20 * 3600 and self.memory.facts():
@@ -189,6 +200,9 @@ class Keeper:
             return await self.branch(ask)
         if what == "meaning":
             return f"{await self.memory.weigh()} facts can be found by their meaning"
+        if what == "pieces":
+            self._keep(read_days=int(time.time()))
+            return await self.book.read(ask, ask is _online)
         if what == "days":
             return await self.day(ask, online)
         if what == "tidy":

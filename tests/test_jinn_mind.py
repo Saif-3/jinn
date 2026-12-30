@@ -201,12 +201,12 @@ def test_the_days_have_a_line(tmp_path, monkeypatch):
         assert "website" in text
         return {"diary": "He worked on his website.", "words": ["ওয়েবসাইট", "site"]}
 
-    k._keep(read=time.time())
+    k._keep(read=time.time(), read_days=time.time())  # the pieces of the day come first, but not twice in a minute
     assert k.due() == "days"
     asyncio.run(k.day(ask))
     assert k.due() != "days"
     monkeypatch.setattr("jinn.memory.DEFAULT_FOLDER", tmp_path)
-    assert "worked on his website" in k.memory.search("গতকাল আমরা কী করেছি?")[0] and "website part" in k.memory.search("what did we do yesterday")[0]
+    assert "5 talks in 1 pieces" in k.memory.search("গতকাল আমরা কী করেছি?")[0] and "website part" in k.memory.search("what did we do yesterday")[0]
     assert _day_in("on 27 December") and _day_in("২৭ ডিসেম্বর") == _day_in("27 december") and not _day_in("play 3 songs") and not _day_in("১২ মিনিটের টাইমার")
 
 

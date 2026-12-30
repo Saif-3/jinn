@@ -36,7 +36,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, atwork, bar, brain_exam, branches, coder, commands, console, craft, deeds, desk, direct, follow, goal, hands, installer, journal, lu, mirror, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, follow, goal, hands, installer, journal, lu, mirror, n8n, notices, omni, onscreen, page, panes, patterns, play, program, research, review, space, studio, tabs, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -646,10 +646,13 @@ class Brain:
         if picks and picks[0][0] in TOOLS and picks[0][1] > 0.35:  # Jinn's own trained layer has read the wish
             offered, may_need_tools = narrowed(offered or [], picks), True
         only = demanded(text) & set(TOOLS) if online and not bench else set()
-        if len(text) < 400 and _OF_HIS.search(text) and _ASKED.search(text) and not only:
+        of_days = daybook.asks_day(text) if not only else set()
+        if of_days or len(text) < 400 and _OF_HIS.search(text) and _ASKED.search(text) and not only:
             await self.memory.think_of(text)
             known = (await asyncio.to_thread(self.memory.search, text))[1 if online else 0]
-            extra["known"] = known[:2600] or "(nothing at all)"
+            extra["known"] = known[: (8000 if online else 3600) if of_days else 2600] or "(nothing at all)"
+            if of_days:
+                extra["known"] += "\n(He asks about whole days. Tell all of it, in order and grouped by what it was about, with the hours; the large pieces first in weight, but leave none out: name the small ones in one closing sentence. Say what was left open. Nothing that does not stand above.)"
         finished: dict[str, Result] = {}  # calls that worked, so a confused model cannot do them twice
         if not online and offered is not None and (known_ways := REFLEX.like(text)):  # what did it before has to be within its reach
             offered, may_need_tools = list(dict.fromkeys([*(r["tool"] for r in known_ways), *offered])), True
@@ -1258,6 +1261,8 @@ class Brain:
             prompt = f"{LOCAL_PROMPT}\n{about_jinn(online=False)}{memory}{more}"
         if (online or len(text) > 12) and (log := journal.JOURNAL.told(text)):
             prompt += f"\n\nFrom your own log, kept by the program, true, and from every day, not only this talk. Your memory does not end with a talk: never say that you forget from one session to the next.\n{log}"
+        if (online or len(text) > 12) and (days := self.memory.book.lately(1100 if online else 420)):
+            prompt += f"\n\nWhat you two did lately, from your diary (every talk is kept; the whole of any day: recall with the day). Go on from there when he does, and never act as if you met him for the first time:\n{days}"
         prompt += where_he_is() + (follow.FOLLOWER.told() if not online or SETTINGS["share"] else "")
         if mine := words.rows():
             prompt += "\n\nWords of his own: " + "; ".join(f"“{r['said']}” means “{r['means']}”" for r in mine[-30:])
