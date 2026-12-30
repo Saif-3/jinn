@@ -312,7 +312,7 @@ def bencode(value) -> bytes
 def bdecode(data: bytes) -> value
 def make_torrent(name: str, data: bytes, piece: int) -> bytes
 def missing_pieces(torrent: bytes, have: bytes) -> list[int]
-bencode: whole numbers i5e, bytes 3:abc (a str is written as UTF-8), lists l…e, dictionaries d…e with the keys sorted as bytes. bdecode gives int, bytes, list and dict with bytes as keys; "i-0e", "i03e", keys out of order, something left over or a piece that is cut off raise ValueError.
+bencode: whole numbers i5e, bytes 3:abc (a str is written as UTF-8), lists l…e, dictionaries d…e with the keys (str or bytes) sorted as bytes. bdecode gives int, bytes, list and dict with bytes as keys; "i-0e", "i03e", keys out of order, something left over or a piece that is cut off raise ValueError.
 make_torrent gives the bencoded {"info": {"length", "name", "piece length", "pieces"}}, where pieces holds the 20 raw bytes of the sha1 of each piece one behind the other (the last piece may be shorter). missing_pieces: the numbers of the pieces that are wrong or not wholly there in `have`.
 ''',
 '''

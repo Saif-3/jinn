@@ -122,8 +122,9 @@ def brains(monkeypatch, *codes):
 
 
 def test_a_mistake_goes_back_and_is_learned_from(monkeypatch):
-    asked = brains(monkeypatch, "import heapq\nclass Heap: pass", BAD, GOOD)
+    asked = brains(monkeypatch, "import heapq\nclass Heap: pass", BAD, '"""A heap."""\nfrom __future__ import annotations\n' + GOOD)
     row = asyncio.run(scratch.build("heap"))
+    compile(scratch.code_of("heap"), "part_heap", "exec")
     assert row["proven"] and row["tries"] == 3 and scratch.proven() == {"heap"} and "class Heap" in scratch.code_of("heap")
     asked = [a for a in asked if "THE PART" in a]
     assert "It imports heapq" in asked[1] and "The examination says" in asked[2] and "Somebody else looked at it" in asked[2] and craft.lessons() == ["Compare both children before going down the tree of a heap."]

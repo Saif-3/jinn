@@ -196,6 +196,7 @@ def faulty(code: str, part: Part) -> str:
     except (SyntaxError, ValueError) as exc:
         return f"It cannot be read: line {getattr(exc, 'lineno', '?')}: {exc}"
     allowed = {f"part_{n}" for n in part.needs}
+    wanted = re.findall(r"^(?:def|class) (\w+)", part.spec, re.M)
     for node in ast.walk(tree):
         names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
         for n in names:
@@ -203,10 +204,9 @@ def faulty(code: str, part: Part) -> str:
                 return f"It imports {n}. That is not allowed here: write it yourself"
             if n.startswith("part_") and n not in allowed:
                 return f"There is no module {n} for this part"
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and (node.func.id in part.never or node.func.id in ("exec", "__import__", "input", "breakpoint")):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and (node.func.id in set(part.never) - set(wanted) or node.func.id in ("exec", "__import__", "input", "breakpoint")):
             return f"It calls {node.func.id}(). That is not allowed here: write it yourself"
     top = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
-    wanted = re.findall(r"^(?:def|class) (\w+)", part.spec, re.M)
     if missing := [w for w in wanted if w not in top]:
         return f"These are missing at the top level: {', '.join(missing)}"
     if place.WINDOWS and (why := craft.not_allowed(code)):
@@ -317,7 +317,7 @@ async def build(id: str, ask: list[Any] | None = None, tell: Any = None) -> dict
             if good:
                 row |= {"proven": True, "time": int(time.time()), "tries": len(faults) + 1, "by": by, "seconds": round(time.monotonic() - began), "lines": code.count("\n"), "hint": ""}
                 _file(id).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                _file(id).write_text(f'"""{part.name}. Written by {by} for Jinn and proven on {time.strftime("%Y-%m-%d")} at try {row["tries"]}."""\n\n{code}', "utf-8")
+                _file(id).write_text(f"# {part.name}. Written by {by} for Jinn and proven on {time.strftime('%Y-%m-%d')} at try {row['tries']}.\n{code}", "utf-8")
                 _save("parts.json", book() | {id: row})
                 if faults and (told := await _taught(part, faults, code, brains)):
                     craft._learn(told, faults[-1])
@@ -496,7 +496,7 @@ async def build_from_scratch(files: Files, what: str) -> Result:
     first = _JOIN.format(parts="\n".join(f"part_{i}.py: {parts()[i].name}\n{parts()[i].spec[:1300]}\n" for i in use), wish=guard.clean(what)[:300])
     for n in range(5):
         if say:
-            await say("Joining the parts into one program")
+            await say("Joining the parts into one program" + (f". Still wrong: {fault.splitlines()[0][:120]}" if main and fault else ""))
         said, _ = await verify._asked(brains[n // 2 % len(brains)], first + (f"\n\nThis was written:\n```python\n{main[:9000]}```\nIt failed:\n{fault[:1400]}\nWrite the whole file again." if main else ""), 5000)
         if not (new := _program(said)):
             continue
@@ -532,7 +532,7 @@ async def build_from_scratch(files: Files, what: str) -> Result:
     if shown[0]:
         files.program = room / "main.py"
     new = [i for i in missing if i in proven()]
-    text = f"Built in {files.show(room)}: {len(use)} parts ({names(use)}), {len(new)} of them new, each passed its examination. " + (f"main.py was started and works. It printed:\n{shown[1][:1200]}" if shown[0] and not fault else f"main.py still has a fault: {fault[:300]}. The parts are right, the program that joins them is not." if shown[0] else "The parts are right, but no main.py that joins them came. Say that.") + (f" These parts did NOT pass and are not in it: {names(stuck)}." if stuck else "")
+    text = f"Built in {files.show(room)}: {len(use)} parts ({names(use)}), {len(new)} of them new, each passed its examination. " + (f"main.py was started and works. It printed:\n{shown[1][:1200]}" if shown[0] and not fault else f"main.py still has a fault: {fault[:300]}. The parts are right, the program that joins them is not." if shown[0] else f"The parts are right, but the program that joins them did not come right in five tries ({fault.splitlines()[0][:200] if fault else 'no brain answered'}). Say that.") + (f" These parts did NOT pass and are not in it: {names(stuck)}." if stuck else "")
     return Result(text, title=f"{kind} from scratch" if shown[0] and not fault else f"{kind}: parts ready, not finished", items=[files.show(room), *(f"{parts()[i].name}|{'new' if i in new else 'known'}" for i in use)][:14], ok=bool(shown[0]) and not fault)
 
 
