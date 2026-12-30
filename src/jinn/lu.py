@@ -96,7 +96,7 @@ def rules(wish: str = "", most: int = 6) -> list[dict[str, Any]]:
     from .deeds import _core
 
     want = _core(wish)
-    rows = [r for r in _read("rules.json", []) if r["bad"] <= r["good"] + 1]
+    rows = [r for r in _read("rules.json", []) if r["bad"] <= r["good"] + 1 and not guard.loosens(r["rule"])]
     if not wish:
         return rows
     near = lambda r: len(want & set(r["for"])) / max(1, min(len(want), len(r["for"])))  # noqa: E731
@@ -129,7 +129,7 @@ async def look_back(task: dict[str, Any], one: goal.Goal, say: goal.Say) -> str:
     except ToolError:
         return ""
     rule = " ".join(str((found or {}).get("say") or "").split())[:260]
-    if len(rule) < 15:
+    if len(rule) < 15 or guard.loosens(rule):
         return ""
     rows = _read("rules.json", [])
     if any(goal.steps_in(rule) == 0 and _near(rule, r["rule"]) > 0.6 or _near(rule, r["rule"]) > 0.75 for r in rows):

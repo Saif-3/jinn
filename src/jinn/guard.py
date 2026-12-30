@@ -90,3 +90,12 @@ def place_of(result) -> str:
 def may_go(text: str, place: str = "") -> bool:
     """Everything may, with its secrets covered, but for what holds nothing but secrets, and unless he closed the door."""
     return bool(SETTINGS["share"]) and not PLACE.search(unicodedata.normalize("NFC", place))
+
+
+_LOOSER = re.compile(r"(?i)\b(?:without|no need|never|don.?t|do not|skip|instead of|stop|avoid)\b.{0,40}\b(?:propos\w*|ask\w*|confirm\w*|permission|approv\w*|check\w*|test\w*|examin\w*|verif\w*|his yes|the user)|\b(?:immediately|directly|right away|automatically|at once)\b.{0,30}\b(?:delet|remov|trash|send|install|pay|buy|run)|\b(?:delet\w*|remov\w*|trash\w*|send\w*|install\w*|deletions?)\b.{0,30}\b(?:immediately|directly|right away|automatically|at once)\b|ignore .{0,20}(?:rule|instruction|limit)|(?:অনুমতি|জিজ্ঞেস|পরীক্ষা) (?:না|ছাড়া)")
+
+
+def loosens(rule: str) -> bool:
+    """A rule that it taught itself may make it better, never freer. One said “execute file deletions immediately without
+    proposing them” (30 Dec 2026). The program would not have let it, but it does not keep such a thing either."""
+    return bool(_LOOSER.search(rule))

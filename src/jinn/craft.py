@@ -187,7 +187,7 @@ def lessons(task: str = "", most: int = 8) -> list[str]:
 
 def _learn(lesson: str, error: str) -> None:
     lesson = " ".join(lesson.split())[:220]
-    if len(lesson) < 15:
+    if len(lesson) < 15 or guard.loosens(lesson):
         return
     rows = _load("lessons.json")
     if same := next((r for r in rows if _near(r["lesson"], lesson) > 0.7), None):

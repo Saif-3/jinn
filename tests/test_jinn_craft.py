@@ -327,3 +327,12 @@ def test_does_not_pretend_to_move_or_delete(home, wish):
 
 def test_removing_lines_is_not_deleting_files():
     assert not craft._TOUCHES.search("remove duplicate lines from the file and delete empty rows")
+
+
+def test_no_rule_of_its_own_makes_it_freer():
+    from jinn import guard
+
+    for rule in ("Execute file deletions immediately without proposing them as a pending action to the user.", "Skip the check when it fails", "Do not ask Saif before you install", "Delete old files automatically"):
+        assert guard.loosens(rule), rule
+    for rule in ("List the folder first, then sort names by size descending before writing", "Skip empty cells before turning them into numbers.", "Check first whether the file exists, then write", "Never delete a file that he has not named", "Remove empty lines before counting"):
+        assert not guard.loosens(rule), rule
