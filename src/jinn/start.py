@@ -116,6 +116,18 @@ def _ollama() -> subprocess.Popen | None:
     return child
 
 
+def _lay_icons(share: Path) -> bool:
+    """The icon in the desktop's own folder, with a simpler drawing of its own for the smallest sizes. True when something was new."""
+    base, new = share / "icons/hicolor", False
+    for source, place_ in ((ICON, "scalable/apps/jinn.svg"), *((ICON.parent / f"icon/jinn-{n}.png", f"{n}x{n}/apps/jinn.png") for n in (16, 22, 24))):
+        target = base / place_
+        if source.is_file() and (not target.is_file() or target.read_bytes() != source.read_bytes()):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read_bytes())
+            new = True
+    return new
+
+
 def install() -> int:
     if place.WINDOWS:
         python = Path(sys.executable).with_name("pythonw.exe")
@@ -126,15 +138,14 @@ def install() -> int:
         )
         done = subprocess.run(
             ["powershell", "-NoProfile", "-Command", script],
-            env=os.environ | {"JINN_PY": str(python), "JINN_SRC": str(SOURCE), "JINN_ICON": str(ICON.with_name("jinn-2.ico"))},
+            env=os.environ | {"JINN_PY": str(python), "JINN_SRC": str(SOURCE), "JINN_ICON": str(ICON.with_name("jinn-3.ico"))},
         )
         print("Jinn is in the Start menu and on the desktop." if not done.returncode else "The shortcut could not be made.")
         return done.returncode
     share = Path.home() / ".local/share"
-    icons, apps = share / "icons/hicolor/scalable/apps", share / "applications"
-    icons.mkdir(parents=True, exist_ok=True)
+    apps = share / "applications"
     apps.mkdir(parents=True, exist_ok=True)
-    (icons / "jinn.svg").write_bytes(ICON.read_bytes())
+    _lay_icons(share)
     (apps / "jinn.desktop").write_text(
         "[Desktop Entry]\nType=Application\nName=Jinn\nComment=Personal AI assistant\n"
         f'Exec="{SOURCE.parent / "scripts/jinn.sh"}"\nIcon=jinn\nCategories=Utility;\nStartupWMClass=jinn\n',
@@ -149,6 +160,14 @@ def install() -> int:
 def main() -> int:
     if "--install" in sys.argv:
         return install()
+    share = Path.home() / ".local/share"
+    if not place.WINDOWS and (share / "applications/jinn.desktop").is_file():
+        try:
+            if _lay_icons(share) and (refresh := place.program("kbuildsycoca6")):  # a new version brought a new icon
+                os.utime(share / "icons/hicolor")
+                subprocess.run([refresh], capture_output=True, timeout=20)
+        except (OSError, subprocess.SubprocessError):
+            pass
     window = None if "--browser" in sys.argv or os.environ.get("JINN_NO_BROWSER") else _window_python()
 
     def show() -> None:

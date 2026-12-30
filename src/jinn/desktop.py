@@ -19,7 +19,7 @@ import time
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QBuffer, QRect, QRectF, QSettings, Qt, QTimer, QUrl
+from PySide6.QtCore import QBuffer, QRect, QRectF, QSettings, QSize, QTimer, QUrl, Qt
 from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QKeySequence, QPainter, QPainterPath, QPen, QRegion, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineSettings
@@ -512,7 +512,10 @@ def main() -> int:
     app = QApplication(sys.argv[:1])
     app.setApplicationName("Jinn")
     app.setDesktopFileName("jinn")
-    app.setWindowIcon(QIcon(str(ICON)))
+    face = QIcon(str(ICON))
+    for n in (16, 22, 24):  # drawn by itself for the smallest sizes, so that it stays clear there
+        face.addFile(str(ICON.parent / f"icon/jinn-{n}.png"), QSize(n, n))
+    app.setWindowIcon(face)
     if WINDOWS:  # its own place in the taskbar, not Python's
         import ctypes
 
