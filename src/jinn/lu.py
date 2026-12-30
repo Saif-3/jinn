@@ -529,6 +529,8 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     said = " ".join(_nfc(text).split())
     if re.fullmatch(_nfc(r"(?i)\W*(?:open|start|launch|run|install|খোলো|চালু করো)? ?(?:the )?(?:program |app )?(?:locally uncensored|লোকালি আনসেন্সর্ড)(?: (?:app|program))?(?: (?:খোলো|চালু করো|চালাও|ইনস্টল করো|ওপেন করো|kholo|chalu koro|open koro|calu koro))?\W*"), said):
         return "lu", {"do": "install program" if re.search(_nfc(r"(?i)install|ইনস্টল"), said) else "open program"}, ("", "")
+    if re.fullmatch(_nfc(rf"(?i)\W*(?:jinn,? |please )?(?:open|show|show me|bring up) (?:the )?{_NAME}(?:'?s?)(?: (?:room|page|window|tasks?))?\W*|\W*{_NAME}(?: ?(?:টা|ta|-?এর ঘর|er ghor))? ?(?:খোলো|খুলো|দেখাও|kholo|khulo|dekhao)\W*"), said):
+        return "lu", {"do": "list"}, ("", "")
     if not (m := re.match(_nfc(rf"(?i)\W*(?:hey |ok |jinn,? )?(?:(?:tell|ask|let|give) )?{_NAME}(?:কে|-কে| ke)?(?![\w\u0980-\u09ff])[\s,:]*(?:to |বলো |bolo )?(?P<x>.*)$"), said)):
         return None
     what = m["x"].strip(" .।!?")

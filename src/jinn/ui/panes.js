@@ -10,6 +10,11 @@
 (() => {
   "use strict";
   window.jinn = window.jinn || {};
+  // Escape has one meaning at a time: the uppermost thing goes, and nothing else. Every room used to listen for itself, so one
+  // press closed the tray and a window with it (30 Dec 2026). This listener is the first of all; the page says what is on top.
+  addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.isComposing && window.jinn.escape?.(event)) event.preventDefault(), event.stopImmediatePropagation();
+  }, { capture: true });
   const GAP = 12, LEAST = { w: 380, h: 250 }, EASE = "cubic-bezier(0.22, 0.9, 0.24, 1)";
   /** kind: the element, how much of the room it likes when others stand beside it, and its size when it stands alone. */
   const KINDS = {
@@ -204,6 +209,7 @@
       node.dataset.pane = kind;
       new MutationObserver(() => node.classList.contains("pane") && !node.querySelector(":scope > .edge") && dress(node, kind)).observe(node, { childList: true }); // some windows draw themselves anew
       node.addEventListener("pointerdown", (event) => take(kind, event), { capture: true });
+      node.addEventListener("contextmenu", (event) => { if (head(event) && open.has(kind)) event.preventDefault(), openMenu(kind, event.clientX, event.clientY); });
       node.addEventListener("dblclick", (event) => { if (head(event) && open.has(kind)) event.preventDefault(), event.stopPropagation(), large(kind); }, { capture: true });
     }
     const head = (event) => event.target.closest(".grip") || (event.target.closest("header") && !event.target.closest("button, input, a, label, [role=tab], .t-block") && !getSelection().toString());
@@ -333,10 +339,6 @@
       come.forEach((k) => up(k));
       look(), tile();
     }
-    addEventListener("keydown", (event) => { // Escape closes only the window in front, and not all that hear it
-      if (event.key !== "Escape" || small() || open.size < 2 || document.querySelector("[role=alertdialog], #sheet:not([hidden]), #views.open, #ringing, #agenda:not([hidden])") || /INPUT|TEXTAREA/.test(event.target.tagName)) return;
-      event.preventDefault(), event.stopImmediatePropagation(), shut(recent()[0].kind);
-    }, { capture: true });
     addEventListener("keydown", (event) => { // Ctrl+Alt+arrows: the window in front to that side
       const side = event.ctrlKey && event.altKey && { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "whole", ArrowDown: "down" }[event.key], one = recent()[0];
       if (!side || !one || small()) return;
@@ -358,8 +360,42 @@
       }
       return true;
     }
+    // ── The menu: every place with one press, for a hand that does not like to drag ──
+    const PLACES = [["left", "Left", "3px 20px 3px 3px"], ["right", "Right", "3px 3px 3px 20px"], ["top", "Top", "3px 3px 13px 3px"], ["bottom", "Bottom", "13px 3px 3px 3px"]];
+    let menu = null, rest = 0;
+    function closeMenu() { if (!menu) return; menu.remove(), (menu = null), removeEventListener("pointerdown", away, true), moving(false); }
+    const away = (event) => menu && !menu.contains(event.target) && closeMenu();
+    function openMenu(kind, x, y, focus) {
+      closeMenu();
+      if (!open.has(kind) || small()) return;
+      moving(true); // the web gives way to a picture of itself, so that the menu can lie over it
+      const press = (what) => () => (closeMenu(), act(what, kind));
+      menu = h("div", { id: "places_", role: "menu", "aria-label": "Where shall this window stand?" }, ...PLACES.map(([what, word, inside]) => h("button", { role: "menuitem", onclick: press(what) }, h("i", { style: `--in:${inside}`, "aria-hidden": "true" }), word)),
+        h("hr"), h("button.wide", { role: "menuitem", onclick: press(wholeOne === kind ? "small" : "large") }, wholeOne === kind ? "As before" : "Whole room"), h("button.wide", { role: "menuitem", onclick: press("tidy") }, "Tidy all"), h("button.wide", { role: "menuitem", onclick: press("down") }, "Put down"), h("button.wide", { role: "menuitem", onclick: () => (closeMenu(), shut(kind)) }, "Close"));
+      document.body.append(menu);
+      const { offsetWidth: w, offsetHeight: high } = menu;
+      Object.assign(menu.style, { left: `${clamp(x - w / 2, 8, innerWidth - w - 8)}px`, top: `${clamp(y, 8, innerHeight - high - 8)}px` });
+      menu.addEventListener("pointerleave", () => (rest = setTimeout(closeMenu, 420))), menu.addEventListener("pointerenter", () => clearTimeout(rest));
+      menu.addEventListener("keydown", (event) => {
+        const all = [...menu.querySelectorAll("button")], at = all.indexOf(document.activeElement), step = { ArrowRight: 1, ArrowDown: at < 4 ? 4 : 2, ArrowLeft: -1, ArrowUp: at < 6 ? -4 : -2 }[event.key];
+        if (event.key === "Escape") event.stopPropagation(), closeMenu(), open.get(kind)?.node.querySelector("header button")?.focus();
+        else if (step) event.preventDefault(), all[(at + step + all.length) % all.length].focus();
+      });
+      addEventListener("pointerdown", away, true);
+      if (focus) menu.querySelector("button").focus();
+    }
+    /** The key for the whole room opens the menu when the pointer rests on it, or with the arrow down. */
+    function key(button, kind) {
+      const at = () => { const b = button.getBoundingClientRect(); return [b.x + b.width / 2, b.bottom + 5]; };
+      let wait = 0;
+      button.addEventListener("pointerenter", (event) => event.pointerType === "mouse" && (wait = setTimeout(() => button.isConnected && openMenu(kind, ...at()), 620)));
+      button.addEventListener("pointerleave", () => (clearTimeout(wait), menu && (rest = setTimeout(closeMenu, 420))));
+      button.addEventListener("pointerdown", () => (clearTimeout(wait), closeMenu()));
+      button.addEventListener("keydown", (event) => event.key === "ArrowDown" && (event.preventDefault(), openMenu(kind, ...at(), true)));
+      return button;
+    }
     document.body.append(ghost);
     watch();
-    return { look, act, large, get list() { return recent().map(({ kind, box, free }) => ({ kind, box: { ...box }, free })); }, get room() { return room; }, get over() { return clash(); }, get front() { return recent()[0]?.kind || ""; }, get whole() { return wholeOne; }, get moving() { return Boolean(held?.moved); } };
+    return { look, act, large, key, get menu() { return Boolean(menu); }, closeMenu, get list() { return recent().map(({ kind, box, free }) => ({ kind, box: { ...box }, free })); }, get room() { return room; }, get over() { return clash(); }, get front() { return recent()[0]?.kind || ""; }, get whole() { return wholeOne; }, get moving() { return Boolean(held?.moved); } };
   };
 })();

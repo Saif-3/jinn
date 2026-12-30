@@ -121,7 +121,7 @@
   const TILES = ["web", "folder", "file", "pictures", "code", "lu", "tree", "report", "terminal"];
   function minus(kind, more) {
     const keys = document.createDocumentFragment();
-    if (TILES.includes(kind)) keys.append(round("whole", "Whole room|And back again. Two presses on its head do the same", () => panes.act(panes.whole === kind ? "small" : "large", kind), more));
+    if (TILES.includes(kind)) keys.append(panes.key(round("whole", "Whole room|And back again. Rest on it to choose another place", () => panes.act(panes.whole === kind ? "small" : "large", kind), more), kind));
     keys.append(round("minus", "Put it down|It waits in the dock at the left edge. Or say “minimize”", () => inside.put(kind), more));
     return keys;
   }
@@ -319,7 +319,7 @@
     if (!roomy && sheet.parentNode === page) bar.prepend(sheet);
     page.classList.toggle("roomy", roomy);
     sheet.replaceChildren(...nodes.filter(Boolean));
-    sheet.hidden = false;
+    sheet.hidden = false, sheet.setAttribute("role", "region"), sheet.setAttribute("aria-label", sheet.querySelector("[role=heading]")?.textContent || "Settings");
     sheet.scrollTop = 0;
     refresh();
   }
@@ -1220,7 +1220,8 @@
     h, note: (text) => note(text), small, still: matchMedia("(prefers-reduced-motion: reduce)").matches,
     area() { // the free room: beside the dock, the conversation and the plan of a task
       const { left, right, bottom } = scene.home(), plan = $("goal"), more = plan?.classList.contains("on") && !plan.hidden ? plan.offsetWidth + 24 : 0, x = left + (left ? 10 : 18) + more;
-      return { x, y: 18, w: Math.max(320, right - x - 18), h: Math.max(240, bottom - 32) };
+      const asks = sheetKind && sheetKind !== "note" && sheet.parentNode === bar ? bar.getBoundingClientRect().top - 10 : Infinity; // a question stands above the bar: the windows give way to it
+      return { x, y: 18, w: Math.max(320, right - x - 18), h: Math.max(240, Math.min(bottom - 14, asks) - 18) };
     },
     down: (kind) => inside.put(kind), up: (kind) => inside.arrange("front", kind), shut: (kind) => inside.arrange("close", kind),
     moving: (on) => { if (lifted === on) return; (lifted = on), rooms.web.on && refresh(); if (!on) rooms.web.frame(); },
@@ -1272,8 +1273,12 @@
     function closeSign(one) {
       if (one.state === "down") return void (kept.splice(kept.findIndex((k) => k.id === one.id), 1), show());
       const now = open().find((o) => o.kind === one.kind);
-      (now?.gone || now?.close)?.(), setTimeout(show, 30);
+      gone_(now), (now?.gone || now?.close)?.(), setTimeout(show, 30);
     }
+    /** A window that he closed by mistake comes back: Ctrl+Shift+T, or “bring it back”. */
+    const closed = [], gone_ = (one) => one?.back && one.kind !== "settings" && (closed.push({ name: one.name, back: one.back, at: performance.now() }), closed.length > 8 && closed.shift());
+    const reopen = () => { const one = closed.pop(); if (one) one.back(), setTimeout(show, 60); return one; };
+    addEventListener("keydown", (event) => { if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "t" && !small()) { event.preventDefault(); if (!reopen()) note("Nothing was closed that could come back."); } });
     const drop = (one) => { const i = kept.findIndex((k) => k === one || (k.kind === one.kind && k.name === one.name)); if (i >= 0) kept.splice(i, 1); };
     const CORNER = /(?:from|at|on|in)(?: the| my)? (?:(?:bottom|left|lower|down|corner|side|screen)[ -]?)+$|^নিচ(?:ের|ে)? ?(?:বাম|বাঁ)?(?: পাশের| দিকের)? /;
     function down(one) {
@@ -1291,7 +1296,7 @@
     }
     /** Everything that is open goes down, or is closed. Nothing that was put down is lost. */
     const allDown = (but = []) => { const list = open().filter((o) => o.kind !== "talk" && !but.includes(o.kind)); list.reverse().forEach((o) => (o.kind === "settings" ? o.close() : down(o))); return list.length; };
-    const allShut = () => { const list = open().filter((o) => o.kind !== "talk"); kept.splice(0); list.forEach((o) => (o.gone || o.close)()); setTimeout(show, 60); return list.length; };
+    const allShut = () => { const list = open().filter((o) => o.kind !== "talk"); list.forEach(gone_), kept.splice(0); list.forEach((o) => (o.gone || o.close)()); setTimeout(show, 60); return list.length; };
     /** What the server asks for (windows_inside): a side, the front, the whole room, down, closed, everything tidy. */
     function arrange(what, kind = "") {
       if (what === "all down") return allDown();
@@ -1307,7 +1312,7 @@
       if (waits && !now && what !== "close") up(waits);
       const one = now || waits;
       if (what === "down") return now && down(now);
-      if (what === "close") return now ? (now.gone || now.close)() : waits && closeSign({ id: waits.id, state: "down" });
+      if (what === "close") return now ? (gone_(now), (now.gone || now.close)()) : waits && closeSign({ id: waits.id, state: "down" });
       setTimeout(() => panes.act(what, one?.kind || kind), waits && !now ? 420 : 0);
     }
     const POLITE = /^(?:(?:ok(?:ay)?|jinn|jin|hey|please|now|just|stop|can you|could you|i said|i(?:'| a)?m asking you(?: to)?|i want you to|ওকে|আচ্ছা|জিন|এখন|প্লিজ)[, ]+)+/;
@@ -1326,6 +1331,7 @@
         const what = (back[1] || back[2] || back[3] || "").trim(), one = PLAIN.test(what) ? kept.at(-1) : kept.find((k) => what.split(" ").some((w) => w.length > 2 && k.name.toLowerCase().startsWith(w.replace(/s$/, ""))));
         if (one) return up(one), bn ? `${one.name} আবার খুলেছি।` : `${one.name} is back.`;
       }
+      if (back && closed.length && performance.now() - closed.at(-1).at < 120000 && PLAIN.test((back[1] || back[2] || back[3] || "").trim())) { const one = reopen(); return bn ? `${one.name} আবার খুলেছি।` : `${one.name} is open again.`; }
       const put = DOWN.exec(said), shut = !put && SHUT.exec(said), found = put || shut;
       if (!found) return "";
       const what = (found[1] ?? found[2] ?? "").trim().replace(CORNER, "").trim(), list = open();
@@ -1342,7 +1348,7 @@
       const one = list.find((o) => new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা|\\s|$)`.normalize("NFC")).test(what) || what && o.name.toLowerCase() === what) || (PLAIN.test(what) && list[0]);
       if (!one) return "";
       if (put) return down(one), bn ? `${one.name} সরিয়ে রেখেছি। বাঁ পাশের ডকে আছে, চাপলে আবার আসবে।` : `${one.name} is put down. It waits in the dock at the left.`;
-      return (one.gone || one.close)(), bn ? "বন্ধ করেছি।" : "Closed.";
+      return gone_(one), (one.gone || one.close)(), bn ? "বন্ধ করেছি।" : "Closed.";
     }
     /** Any button of Jinn's own window by the words on it. What removes something, and a yes to a question, needs his hand or its own words. */
     const HEAVY = /^(?:remove|forget|delete|allow|yes|disconnect|really|get all|download)/i;
@@ -1419,8 +1425,9 @@
     /** The key beside every "Close": puts it down to the bottom left, as it is. */
     const put = (kind) => { const one = open().find((o) => o.kind === kind); if (one) down(one); };
     const keys = h("div", { id: "viewkeys" }, round("minus", "Put it down|It waits in the dock at the left edge. Or say “minimize”", () => put(stage.now), "large"), round("close", "Close", () => stage.now && look(stage.now), "large"));
+    const PLACES_ = /\b(?:terminal|console|web|browser|manual|report|space|mind|bench|settings?|tray|calendar|conversation|edith|lu|trees?|desktop|taskbar)\b|টার্মিনাল|ব্রাউজার|ওয়েব|ম্যানুয়াল|রিপোর্ট|স্পেস|মাইন্ড|বেঞ্চ|সেটিংস|ট্রে|ক্যালেন্ডার|এডিথ|ইডিথ/;
     /** Whether a sentence speaks of a window and not of the files in the folder: “make the terminal large” opened the first file (30 Dec 2026). */
-    const means = (said) => /window|উইন্ডো|জানালা/.test(said) || (/^(?:সব|sob|shob|all|every)/.test(said) && ELSEWHERE.test(said) && /সরাও|সরি|বন্ধ|সাজা|sor|shor|bond|close|hide|saj|shaj/.test(said)) || [...open(), ...kept].some((o) => !["file", "folder", "pictures"].includes(o.kind) && new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা| ta|\\s|$)`.normalize("NFC")).test(said));
+    const means = (said) => /window|উইন্ডো|জানালা/.test(said) || (/^(?:সব|sob|shob|all|every)/.test(said) && ELSEWHERE.test(said) && /সরাও|সরি|বন্ধ|সাজা|sor|shor|bond|close|hide|saj|shaj/.test(said)) || PLACES_.test(said) || [...open(), ...kept].some((o) => !["file", "folder", "pictures"].includes(o.kind) && new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা| ta|\\s|$)`.normalize("NFC")).test(said));
     return { bar: dock.bar, means, show, arrange, allDown, hear: obey, open, kinds, put, keys, flick, report: all, shut, push };
   })();
   function ownWords(text, reply, current) {
@@ -1602,7 +1609,7 @@
   /** The computer itself: its system, and every disk and stick that is in it now. Pressing one opens it. */
   function machineBar(space) {
     let box = $("machine");
-    if (!box) document.body.insertBefore((box = h("div", { id: "machine", role: "group", "aria-label": "This computer" })), $("corner"));
+    if (!box) document.body.insertBefore((box = h("div", { id: "machine", role: "region", "aria-label": "This computer" })), $("corner"));
     const { computer, disks = [] } = space, size = (n) => (n > 9.95e11 ? `${(n / 1e12).toFixed(1)} TB` : `${Math.round(n / 1e9)} GB`);
     if (!computer) return;
     box.replaceChildren(h("div", null, h("b", null, computer.system), h("small", null, `${computer.processor.replace(/\((?:R|TM)\)|\d+th Gen |CPU.*$/g, "").replace(/\s+/g, " ").trim()}, ${computer.memory} GB${computer.graphics ? `, ${computer.graphics}` : ""}`)),
@@ -1610,7 +1617,7 @@
         h("span", { dir: "auto" }, d.name), h("small", null, `${size(d.free)} free`), h("i", null, h("i", { style: `width:${Math.round(100 - (100 * d.free) / d.size)}%` })))));
   }
   function compass() {
-    const eye = () => window.jinn.city?.eye || {}, box = h("div", { id: "compass", role: "group", "aria-label": "How you look at your space" });
+    const eye = () => window.jinn.city?.eye || {}, box = h("div", { id: "compass", role: "region", "aria-label": "How you look at your space" });
     const way = (path, name, tip, act, on) => { const node = h("button", { type: "button", "data-tip": tip, onclick: () => (act(), show()) }); node.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`; node.append(name); node.is = on; return node; };
     const all = [
       way("M4 12c0-2.200 3.600-4 8-4s8 1.800 8 4-3.600 4-8 4M12 16l3-2.600M12 16l3 2.400", "360°", "Turn round|Your space turns slowly all the way round. Or take the water with the mouse and turn it yourself", () => window.jinn.city.round(!eye().round), () => eye().round),
@@ -3907,11 +3914,11 @@
         for (const one of sorted) { const name = under(one); groups.has(name) || groups.set(name, []), groups.get(name).push(one); }
         const find = h("input", { type: "search", placeholder: "Find in this folder", "aria-label": "Find in this folder", oninput: () => { const word = find.value.trim().toLowerCase(); for (const one of items) one.node.hidden = Boolean(word) && !one.name.toLowerCase().includes(word); glass.querySelectorAll(".band").forEach((band) => (band.hidden = groups.get(band.dataset.of).every((one) => one.node.hidden))); } });
         let turn_ = 0;
-        const grid = h(".grid", { role: "list" }, ...[...groups].flatMap(([name, list]) => [h("h4.band", { "data-of": name }, h("span", { dir: "auto" }, name), h("small", null, list.length.toLocaleString("en"))), ...list.map((one) => (one.node = tile(one, turn_++)))]));
+        const grid = h(".grid", { role: "group", "aria-label": "What lies in this folder" }, ...[...groups].flatMap(([name, list]) => [h("h4.band", { "data-of": name }, h("span", { dir: "auto" }, name), h("small", null, list.length.toLocaleString("en"))), ...list.map((one) => (one.node = tile(one, turn_++)))]));
         const folders_ = items.filter((one) => one.kind === "folder").length, files_ = items.length - folders_, count_ = [folders_ && `${folders_.toLocaleString("en")} ${folders_ === 1 ? "folder" : "folders"}`, files_ && `${files_.toLocaleString("en")} ${files_ === 1 ? "file" : "files"}`].filter(Boolean).join(" and ");
         glass.replaceChildren(
-          h("nav.places", { "aria-label": "Places" }, h("button.place", { "aria-pressed": String(!path), onclick: () => open("home") }, icon("home"), h("span", null, "Home")),
-            ...places.map((p) => h("button.place", { "aria-pressed": String(steps[0] === p.name), onclick: () => open(p.name) }, sign(EMBLEM.find(([rule]) => rule.test(p.name))?.[1] || "folder", 30), h("span", { dir: "auto" }, p.name), h("small", null, p.files ? p.files.toLocaleString("en") : "")))),
+          h("nav.places", { "aria-label": "Places" }, h("button.place", { "aria-pressed": String(!path), "aria-label": "Home", onclick: () => open("home") }, icon("home"), h("span", null, "Home")),
+            ...places.map((p) => h("button.place", { "aria-pressed": String(steps[0] === p.name), "aria-label": `${p.name}${p.files ? `, ${p.files} files` : ""}`, onclick: () => open(p.name) }, sign(EMBLEM.find(([rule]) => rule.test(p.name))?.[1] || "folder", 30), h("span", { dir: "auto" }, p.name), h("small", null, p.files ? p.files.toLocaleString("en") : "")))),
           h(".inside", null,
             wholePath(told_full),
             h("header", null, round("back", "Back", goBack, "large"), h(".way", null, h("button", { onclick: () => open("home") }, "Home"), ...steps.map((step_, i) => h("button", { dir: "auto", "aria-current": i === steps.length - 1 ? "page" : undefined, onclick: () => i < steps.length - 1 && open(steps.slice(0, i + 1).join("/")) }, step_))),
@@ -3951,7 +3958,7 @@
       function tile(one, i) {
         const kind = forms.of(one.kind), look = h(".look", null, sign(one.kind, one.kind === "folder" ? 46 : 84));
         if (one.kind !== "folder") look.append(h("em", null, one.kind.slice(0, 5)));
-        const node = h(`button.tile${one.kind === "folder" ? ".fold" : ""}`, { role: "listitem", "data-kind": kind, "aria-label": one.name, style: `--i:${Math.min(i, 26)}`, onclick: () => (one.kind === "folder" ? open(whole(one)) : lens.open(one, files())) }, look, h("b", { dir: "auto" }, one.name), h("small", null, one.kind === "folder" ? "Folder" : `${one.size}, ${one.when}`));
+        const node = h(`button.tile${one.kind === "folder" ? ".fold" : ""}`, { "data-kind": kind, "aria-label": one.name, style: `--i:${Math.min(i, 26)}`, onclick: () => (one.kind === "folder" ? open(whole(one)) : lens.open(one, files())) }, look, h("b", { dir: "auto" }, one.name), h("small", null, one.kind === "folder" ? "Folder" : `${one.size}, ${one.when}`));
         if (one.face === "picture") (node.see = () => { const img = h("img", { alt: "", draggable: "false", decoding: "async" }); img.onload = () => (look.append(img), look.classList.add("real")); img.src = `/api/file?session=${session}&n=${one.n}`; }), looks.observe(node);
         return node;
       }
@@ -4314,6 +4321,18 @@
       else if (board.any) board.clear();
       else if (stage.now) look(stage.now);
     });
+    window.jinn.escape = (event) => {
+      if (small() || document.querySelector("[role=alertdialog], #ringing") || !$("agenda")?.hidden && $("agenda")) return false; // these have their own way
+      if (panes.menu) return panes.closeMenu(), true;
+      if (tray.open) return tray.toggle(false), true;
+      if (openCard) return openCard.answer(false), true;
+      if (sheetKind) return closeSheet(), true;
+      if (dictation.on) return dictation.end(), true;
+      if (run || talk || coach.on || rooms.sculpt.on) return false; // the page stops what is going on
+      if (/INPUT|TEXTAREA/.test(event.target.tagName) && event.target !== field) return event.target.blur(), true;
+      if (!panes.front) return false;
+      return inside.arrange("close", panes.front), note("Closed. Ctrl+Shift+T brings it back."), true;
+    };
     addEventListener("blur", () => small() && sheetKind === "settings" && closeSheet());
     buildTerminal();
     tips();

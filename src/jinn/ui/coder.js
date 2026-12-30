@@ -13,7 +13,7 @@
     line = h("input", { type: "text", dir: "auto", placeholder: "Tell the agent something…", "aria-label": "Tell the agent something", maxlength: "1500" });
     line.addEventListener("keydown", (event) => { event.stopPropagation(); if (event.key === "Enter" && line.value.trim()) act("say", { words: line.value.trim() }), (line.value = ""); else if (event.key === "Escape") line.blur(); });
     box = h("section.glass.room", { id: "coder", "aria-label": "Edith, the coding agent", tabindex: "-1", hidden: "" },
-      h("header", null, h(".who", null, title, about), h(".tools", null, foot, kit.minus("coder", "large"), round("close", "Close", close, "large"))),
+      h("header", null, h(".who", null, title, about), h(".tools", null, foot, kit.minus("code", "large"), round("close", "Close", close, "large"))),
       h(".both", null, h(".left", null, plan, steps, line), changes));
     document.body.insertBefore(box, document.getElementById("corner"));
     addEventListener("resize", () => box.hidden || lay());

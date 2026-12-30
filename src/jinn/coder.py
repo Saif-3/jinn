@@ -1154,6 +1154,8 @@ async def code_control(files: Files, do: str, words: str = "") -> Result:
         rest = f" These stay, because he changed them since: {', '.join(told['stay'])}." if told["stay"] else ""
         return Result(f"Taken back: {', '.join(told['back']) or 'nothing'}.{rest}", title="Taken back", items=told["back"][:8])
     if not work:
+        if re.search(r"status|show|open|see|^$", do) and not words:
+            return Result("Edith's room is open. She has nothing in hand now. He can say, for example: “Edith, find the mistake in my project shop”.", title="Edith", show={"code": True})
         raise ToolError("Edith has nothing in hand. Begin with code_project")
     if re.search(r"stop|cancel|halt", do):
         if STATE["task"] and not STATE["task"].done():
@@ -1234,7 +1236,7 @@ _SAYS = (
     (r"(?:edith |the )?(?:go on|continue|carry on|resume)(?: with)?(?: the)?(?: code| coding| work| edith)*|(?:এডিথ|ইডিথ|edith) ?(?:চালিয়ে যাও|কাজ চালিয়ে যাও|আবার শুরু করো|chaliye jao|abar shuru koro)|কোডের কাজ(?:টা)? চালিয়ে যাও", {"do": "continue"}, ("Edith আগের জায়গা থেকেই কাজটা ধরেছে।", "Edith goes on from where it stopped.")),
     (r"stop (?:the )?(?:coding(?: agent)?|coder|edith|work on the code)|(?:কোডের কাজ|কোডিং) (?:থামাও|বন্ধ করো)", {"do": "stop"}, ("কোডের কাজ থামিয়েছি। আসল ফাইলে কিছু বদলায়নি।", "Stopped. Nothing in your project has changed.")),
     (r"(?:do|carry out|start) (?:the |this |that )?plan|প্ল্যান(?:টা)? (?:করো|শুরু করো|চালাও)", {"do": "apply"}, ("প্ল্যান ধরে কাজ শুরু করেছি।", "I have begun with the plan.")),
-    (r"(?:show|open)(?: me)? (?:the |your )?(?:code|coding|edith)(?:'?s)?(?: room| agent| changes| work)?|(?:কোডের কাজ|কোড এজেন্ট|কোডিং এজেন্ট|এডিথ|ইডিথ)(?:কে)?(?:টা)? (?:দেখাও|খোলো)", {"do": "status"}, ("এই যে।", "Here it is.")),
+    (r"(?:show|open)(?: me)? (?:the |your )?(?:code|coding|edith)(?:'?s)?(?: room| agent| changes| work)?|(?:কোডের কাজ|কোড এজেন্ট|কোডিং এজেন্ট|এডিথ|ইডিথ)(?:কে)?(?:টা)? (?:দেখাও|খোলো)|(?:edith|idith)(?: ?(?:ta|ke|er ghor))? (?:kholo|khulo|dekhao|open koro)", {"do": "status"}, ("এই যে।", "Here it is.")),
 )  # fmt: skip
 
 

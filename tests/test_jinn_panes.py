@@ -109,7 +109,7 @@ def test_looking_at_the_windows_is_not_called_done():
 def test_no_two_windows_ever_share_a_place():
     """The sums of ui/panes.js, on three screens, with one to nine windows, hundreds of random moves."""
     code = f"""
-      global.window = global; global.document = {{ querySelector: () => null }};
+      global.window = global; global.addEventListener = () => {{}}; global.document = {{ querySelector: () => null }};
       require({json.dumps(str(UI / "panes.js"))});
       const M = window.jinn.paneMath, bad = [], none = [];
       let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);

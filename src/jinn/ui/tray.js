@@ -6,7 +6,7 @@
   const HUES = { space: "#7cd8ff", mind: "#c3a6ff", bench: "#ffbf5e", web: "#6fb1ff", report: "#58d6a3", manual: "#ffd9a0", research: "#9fe0ff", trees: "#a7e79a", code: "#8fc7ff", log: "#ffb7a3", terminal: "#8df0c4" };
   const HINTS = { space: "Your folders and windows", mind: "What Jinn knows", bench: "3D things, taken apart", web: "The internet, in here", report: "What it learned today", manual: "How to use everything", research: "Questions with sources", trees: "Ideas as branches", code: "Works on your projects", log: "What went right and wrong", terminal: "Your own commands" };
   window.jinn.makeTray = ({ h, icon, still, small, changed }) => {
-    const grid = h(".tiles", { role: "menu" }), panel = h("section", { id: "views", role: "group", "aria-label": "All views", "aria-hidden": "true" }, grid);
+    const grid = h(".tiles", { role: "menu" }), panel = h("section", { id: "views", role: "region", "aria-label": "All views", "aria-hidden": "true" }, grid);
     const emblem = h("i.bowl", { "aria-hidden": "true" });
     // Four panes, one of them the light of Jinn itself: what lies behind it are windows, and he is among them.
     emblem.innerHTML = '<svg viewBox="0 0 32 32"><rect class="pane_" x="5" y="5" width="9.5" height="9.5" rx="2.8"/><circle class="orb_" cx="22.2" cy="9.8" r="4.8"/><rect class="pane_" x="5" y="17.5" width="9.5" height="9.500" rx="2.8"/><rect class="pane_" x="17.500" y="17.5" width="9.500" height="9.5" rx="2.8"/></svg>';
@@ -19,7 +19,7 @@
       panel.classList.toggle("open", on), key.classList.toggle("open", on), document.body.classList.toggle("trayed", on);
       panel.setAttribute("aria-hidden", String(!on)), key.setAttribute("aria-expanded", String(on));
       panel.inert = !on, changed?.();
-      if (on) (grid.querySelector("[aria-pressed=true]") || grid.firstElementChild)?.focus({ preventScroll: true });
+      if (on) (grid.querySelector("[aria-current=true]") || grid.firstElementChild)?.focus({ preventScroll: true });
       else if (panel.contains(document.activeElement)) key.focus({ preventScroll: true });
     }
     panel.inert = true;
@@ -66,7 +66,7 @@
         if (!one) continue;
         if (on) last = target;
         if (was[target] === on) continue;
-        one.node.setAttribute("aria-pressed", String(on));
+        one.node.setAttribute("aria-current", String(on));
         if (settled && was[target] !== undefined && (on || target !== put_)) fly(target, on, there instanceof Element ? there : null); // what was put down runs into the dock instead
         was[target] = on;
       }

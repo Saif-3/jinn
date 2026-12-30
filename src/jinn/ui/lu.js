@@ -55,7 +55,7 @@
   }
   function open() {
     if (kit.small()) kit.setShape("full");
-    kit.closeSheet(), rooms.coder?.close();
+    kit.closeSheet();
     if (!box) make();
     const new_ = box.hidden;
     (box.hidden = false), lay(), stage.cards(true), (drawn = ""), draw(), look();
