@@ -312,3 +312,12 @@ def test_a_browser_is_woken_without_losing_its_tabs(program, monkeypatch, tmp_pa
     result = asyncio.run(mousekeys.wake_browser(Files()))
     assert result.ok and "2 tabs" in result.text and "stays so" in result.text and did == ["end", ("--restore-last-session",)]
     assert (tmp_path / "conf/brave-flags.conf").read_text() == f"--ozone-platform=wayland\n{controls.FLAG}\n"
+
+
+def test_a_key_is_told_without_a_program_in_front(monkeypatch):
+    async def nothing():
+        raise ToolError("No other window is open")
+
+    monkeypatch.setattr(mousekeys, "_here", nothing)
+    told_ = asyncio.run(mousekeys.use_shortcut(Files(), "নতুন ট্যাব", "tell"))
+    assert "ctrl+t" in told_.text and "browser" in told_.text

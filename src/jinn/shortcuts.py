@@ -104,6 +104,12 @@ def for_place(app: str, title: str = "", site: str = "") -> list[tuple[str, str,
     return out
 
 
+def everywhere() -> list[tuple[str, str, str]]:
+    """The whole book, when he asks for a key and no program for it stands in front."""
+    order = ["browser", *(n for n in BOOK if n not in ("browser", "every program", "desktop")), "desktop", "every program"]
+    return [(what, keys, name) for name in order for what, keys in BOOK[name][1].items() if keys]
+
+
 _NOISE = _nfc("shortcut shortcuts keyboard key keys with the a an my this that use using press please for of in on to do it now go open button bar box jinn শর্টকাট কিবোর্ড কী দিয়ে করো করে দাও এটা একটু চাপো টিপো প্রেস ইউজ diye koro kore dao eta ektu chapo press").split()
 
 
@@ -123,7 +129,7 @@ def find(rows: list[tuple[str, str, str]], what: str) -> tuple[str, str, str] | 
             if not have:
                 continue
             a, b = set(want.split()), set(have.split())
-            score = 1.0 if want == have else 0.9 if b and b <= a and len(a) <= len(b) + 2 else 0.8 if a and a <= b and len(b) <= len(a) + 1 else 0
+            score = 1.0 if want == have else 0.9 if len(b) > 1 and b <= a and len(a) <= len(b) + 2 else 0.8 if a and a <= b and len(b) <= len(a) + 1 else 0
             if score and score - n * 0.0005 > most:
                 best, most = row, score - n * 0.0005
     return best

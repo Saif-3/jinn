@@ -308,6 +308,9 @@ def _fact_in(text: str) -> str:
     return fact if fact != _nfc(text).strip(" ,।.!;:") and 2 <= len(fact.split()) <= 40 and "?" not in fact and not re.match(_nfc(r"(?i)(?:এটা|this|that|it)\b"), fact) else ""
 
 
+# “ওটা মুছে দাও”, and nothing is there that “ওটা” could mean: the brain once pressed the delete key for it (30 Dec 2026).
+_THAT = r"(?:ওটা|এটা|সেটা|ওইটা|এইটা|ঐটা|ota|eta|oita|eita|it|that|this|that one|this one|them|these|those|ওগুলো|এগুলো|সেগুলো)"
+_NAMELESS = re.compile(_nfc(rf"(?i)^\W*(?:(?:please|jinn|ok|okay|now|জিন|এখন|আচ্ছা|তাহলে|তো)[, ]+)*(?:{_THAT}(?:কে|ke)? ?(?P<bn>মুছে|মুছ|ডিলিট|ডিলেট|পাঠিয়ে|পাঠাও|সেন্ড|delete|muche|send|pathao|pathiye)(?: ?(?:দাও|দেন|করো|ফেলো|কর|dao|koro|felo))*|(?P<en>delete|remove|trash|send|erase) {_THAT})\W*$"))
 _PAST = re.compile(_nfc(r"(?i)\b(did|done|have you|has|earlier|before|previous(?:ly)?|last|repeat|again|what (?:were|was)|you (?:still )?remember)\b|করেছ|করলা|করলে|কী কর|কি কর|আগে|আবার বল|বলছ|বলেছ"))
 # "I opened it" without having called anything: the most annoying mistake of all.
 _CLAIM = re.compile(
@@ -702,6 +705,10 @@ class Brain:
         if quick is None and not bench and not demanded(text) and (known_way := REFLEX.match(text)) and known_way[0] in TOOLS:
             quick = commands.Quick(known_way[0], known_way[1], _READY.get(known_way[0], ("", "")))  # a brain has done exactly this before
             extra["reflex"] = True
+        if quick is None and (nameless := _NAMELESS.match(_nfc(text))) and not self._something_meant(session):
+            sends = bool(re.search(_nfc(r"(?i)send|পাঠ|সেন্ড|path"), nameless["bn"] or nameless["en"]))
+            reply = (("কী পাঠাব, আর কাকে?" if sends else "কোনটা মুছব? নামটা বলুন।") if language == "bn" else "What shall I send, and to whom?" if sends else "Which one shall I delete? Tell me its name.")
+            return await self._finish(session, text, reply, "local", "instant", [], [], offline, emit, started, extra)
         if quick is None and spoken and other and (heard := commands.match(other, BROWSER.on_shorts)) and heard.tool not in _BOTH_EARS:
             quick = heard  # one good ear is enough, but not for what ends or removes something
         if quick:
@@ -939,6 +946,10 @@ class Brain:
                 continue
             if online and not bench and any(call.name == "work_it_out" for call in calls):  # the brain itself found that this needs a plan
                 return await self._pursue(session, text, "", language, emit, ask, extra, work, used, started)
+            if extra.get("half") and calls and not nudge:  # half a sentence is no order, whatever the brain makes of it
+                nudge, calls, said = "(His sentence broke off, so do nothing with it on his computer. Ask him in one short, friendly sentence how it goes on.)", [], ""
+                offered = []
+                continue
             if claimed and not calls:
                 reply += said
                 if picks and picks[0][0] in TOOLS and picks[0][1] > 0.35 and not online:
@@ -1148,6 +1159,13 @@ class Brain:
                 "knew": len(extra.get("notes", [])),
             }
         )
+
+    @staticmethod
+    def _something_meant(session: Session) -> bool:
+        """Is there anything that “it” can mean: a thing he holds, one that lies open, or one from the last answers?"""
+        if session.files.held or any(w.get("kind") in ("file", "pictures", "folder", "web", "code") for w in onscreen.STATE["open"]):
+            return True
+        return any(result.ok and result.items for turn in session.turns[-2:] for _, _, done in turn.work for call, result in done if call.name not in ("use_shortcut", "read_code", "current_time", "calculate", "weather"))
 
     async def _other_way(self, text: str, work: list, emit: Emit, language: str) -> dict[str, Any]:
         """Why it failed, and what else there is: asked of two brains and the internet, once for an answer."""

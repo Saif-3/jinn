@@ -219,6 +219,8 @@ async def use_shortcut(files: Files, what: str, do: str = "press", keys: str = "
         lines = [f"{w.split('|')[0]}: {k}" for w, k, _ in near[:40]]
         return Result(f"Shortcuts in {program or site or (window.program if window else 'every program')}:\n" + "\n".join(lines), title="Shortcuts", items=lines[:24])
     found = shortcuts.find(rows, what)
+    if not found and do.startswith("tell"):
+        found = shortcuts.find(shortcuts.everywhere(), what)
     if not found:
         name = program or site or (window.program if window else "this program")
         found = (what, await shortcuts.look_up(name, what), f"{name}, found on the internet just now")

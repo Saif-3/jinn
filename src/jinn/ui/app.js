@@ -288,7 +288,7 @@
   window.jinn.anchor = (where) => ((side_ = where), ([page.dataset.across, page.dataset.edge] = where), (region = [0, 0, 0, 0]), requestAnimationFrame(tellRegion));
   // ── Only a dot of light ──
   let dot = recall("jinn.dot", "") === "1";
-  window.jinn.dot = (on) => (remember("jinn.dot", (dot = on) ? "1" : ""), (region = [0, 0, 0, 0]), refresh(), setTimeout(tellRegion, 260));
+  window.jinn.dot = (on) => (remember("jinn.dot", (dot = on) ? "1" : ""), on && !run && (showing = false), (region = [0, 0, 0, 0]), refresh(), setTimeout(tellRegion, 260));
   // It fades while nobody needs it, so that what lies under it can be seen through. The pointer or a word brings it back.
   let near_ = 0, lately_ = 0, faint = false;
   const fades = () => {

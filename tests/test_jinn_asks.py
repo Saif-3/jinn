@@ -55,3 +55,21 @@ def test_what_ends_something_needs_more_than_the_second_ear(monkeypatch, tmp_pat
     monkeypatch.setattr(brain.Brain, "_use", use)
     talk(monkeypatch, tmp_path, home, ["Do you mean the computer?"], [], "shoot town the lap up", spoken=True, other="shut down the laptop")
     assert "power" not in seen
+
+
+@pytest.mark.parametrize("said, asks", [("ওটা মুছে দাও", "কোনটা মুছব"), ("delete it", "Which one"), ("এটা পাঠিয়ে দাও", "কী পাঠাব")])
+def test_it_without_anything_that_it_could_mean(monkeypatch, tmp_path, home, said, asks):  # noqa: F811
+    monkeypatch.setitem(brain.onscreen.STATE, "open", [])
+    models, events, _, _ = talk(monkeypatch, tmp_path, home, [], [], said, spoken=True)
+    assert asks in text_of(events) and not models.sent_online
+
+
+def test_it_means_what_lies_open(monkeypatch, tmp_path, home):  # noqa: F811
+    monkeypatch.setitem(brain.onscreen.STATE, "open", [{"kind": "file", "name": "a.txt"}])
+    models, *_ = talk(monkeypatch, tmp_path, home, ["ok"], [], "delete it")
+    assert models.sent_online
+
+
+def test_half_a_sentence_does_nothing_whatever_the_brain_wants(monkeypatch, tmp_path, home):  # noqa: F811
+    models, events, _, _ = talk(monkeypatch, tmp_path, home, [("list_folder", {"folder": "Downloads"}), "ডাউনলোড ফোল্ডারের কী করব?"], [], "ডাউনলোড ফোল্ডারের", spoken=True, half=True)
+    assert text_of(events) == "ডাউনলোড ফোল্ডারের কী করব?" and not any(e["type"] == "tool" for e in events)
