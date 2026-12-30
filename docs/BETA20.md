@@ -43,6 +43,12 @@ Marks: [x] built and looked at or tested, [~] partly, [ ] not begun. “Proven�
 
 ## Before it goes to him
 - [ ] Every row of the test sheet that says “to do”
-- [ ] 60 pictures a second while it speaks and listens; Windows
-- [ ] A full test of everything that Jinn can do, with a list of what failed and where, so that he can test that again himself
+- [~] 60 pictures a second while it speaks and listens: 13 states on his laptop, 59 to 60; Windows not yet
+- [~] (test sheet rows 143 to 169, 31 Dec 2026 05:40) A full test of everything that Jinn can do, with a list of what failed and where, so that he can test that again himself
 - [ ] All tests, documents, version, test sheet with proof, laptop, Windows ZIP
+
+## Measured on his laptop, 31 December 2026, 04:40 to 05:35
+- 115 wishes online: 111 right; two need the page and work there; two (searching in the browser, typing here) were called done without being done, mended and tried again.
+- 111 of them offline: 108 right.
+- From his last word to the first sound, made voice, the real page: known wishes 5.8 s before, 1.1 to 1.9 s now; Bangla questions 7.7 to 8.3 s before, 4.7 to 7.7 s now. The large Bengali ear (2 to 3 s) is what is slow now.
+- Found on that way: an answer that was written and never heard when he spoke over the end of the one before; a timer of four hours out of “আমার মন খারাপ আজকে”; the card beside his work took the keyboard.
