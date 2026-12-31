@@ -539,5 +539,5 @@ def test_one_digit_more_is_a_change():
 
     one = Image.new("L", (640, 517), 30)
     two = one.copy()
-    ImageDraw.Draw(two).text((600, 90), "7", fill=230)
+    ImageDraw.Draw(two).text((600, 90), "7", fill=230, font_size=15)
     assert reach._differ(one, two) and not reach._differ(one, one.copy())
