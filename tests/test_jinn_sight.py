@@ -65,7 +65,7 @@ def screen(monkeypatch):
     async def wide():
         return 1000
 
-    async def read(only_front=False):
+    async def read(only_front=False, **_k):
         sight.SHOT.update(image=image, words=[("Work", 100, 700), ("Delete", 200, 700)], front=False, at=time.monotonic())
         return sight.SHOT["words"]
 

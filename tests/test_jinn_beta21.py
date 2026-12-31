@@ -159,7 +159,7 @@ def screen(monkeypatch, image):
     async def windows():
         return [Window]
 
-    async def words(only_front=False):
+    async def words(only_front=False, **_k):
         sight.SHOT.update(image=image, words=[("ওই মাইক বাটন নিয়ে কথা", 300.0, 60.0)], front=only_front, at=time.monotonic())
         reach._BOXES.clear()
         reach._BOXES[300.0, 60.0] = (200, 50, 200, 20)

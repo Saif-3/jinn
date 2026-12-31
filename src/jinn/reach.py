@@ -586,7 +586,7 @@ def _reader():
     return RapidOCR(params={"Global.log_level": "error", "Global.use_cls": False, "EngineConfig.onnxruntime.intra_op_num_threads": 2, **tiny})
 
 
-_LAST: dict[bool, tuple[bytes, list, dict]] = {}  # the last picture of each kind as a fingerprint, and what was read in it
+_LAST: dict[Any, tuple[bytes, list, dict]] = {}  # the last picture of each kind as a fingerprint, and what was read in it
 _reading = asyncio.Lock()
 _BOXES: dict[tuple[float, float], tuple[float, float, float, float]] = {}  # the last picture: where each piece of text lies
 
@@ -599,10 +599,11 @@ async def show_act(name: str, box: tuple[float, float, float, float] | None = No
     return await asyncio.to_thread(door.knock, {"what": "act", "name": name, "box": box, **about})
 
 
-async def read_screen(only_front: bool = False) -> list[tuple[str, float, float]]:
-    """The words on the screen, or in the window in front, and where their middle is. The picture is deleted at once."""
+async def read_screen(only_front: bool = False, inside: Any = None) -> list[tuple[str, float, float]]:
+    """The words on the screen, or in the window in front, and where their middle is. The picture is deleted at once.
+    inside: only the words in this window, with their places on the whole screen; that is read in half the time."""
     async with _reading:  # one picture at a time: his question and the eyes may ask together
-        return await _read(only_front)
+        return await (_read(only_front, inside) if inside is not None else _read(only_front))
 
 
 # On 31 Dec 2026 the desktop's own program for pictures hung twice and took 2.7 and then 10.7 GB; his laptop stood still for eighteen minutes.
@@ -640,8 +641,10 @@ async def _shoot(shot: Path, only_front: bool) -> None:
         await _picture(shot, False)
 
 
-async def _read(only_front: bool) -> list[tuple[str, float, float]]:
+async def _read(only_front: bool, inside: Any = None) -> list[tuple[str, float, float]]:
     global _screen
+    kind: Any = (inside.id, inside.x, inside.y) if inside is not None else only_front
+    left = top = 0
     folder = Path(tempfile.mkdtemp(prefix="jinn-", dir=place.run_folder()))
     try:
         shot = folder / "screen.png"
@@ -651,9 +654,14 @@ async def _read(only_front: bool) -> list[tuple[str, float, float]]:
         with Image.open(shot) as opened:
             if not only_front:
                 _screen = opened.size
-            image = opened.convert("RGB")
-            print_ = hashlib.blake2b(image.tobytes(), digest_size=16).digest()
-        if (last := _LAST.get(only_front)) and last[0] == print_:  # nothing has changed: no need to read it again
+            image = part = opened.convert("RGB")
+        if inside is not None:
+            k = await _scale()
+            left, top = max(0, round(inside.x * k)), max(0, round(inside.y * k))
+            part = image.crop((left, top, min(image.width, round((inside.x + inside.w) * k)), min(image.height, round((inside.y + inside.h) * k))))
+            part.save(shot, compress_level=1)
+        print_ = hashlib.blake2b(part.tobytes(), digest_size=16).digest()
+        if (last := _LAST.get(kind)) and last[0] == print_:  # nothing has changed: no need to read it again
             _BOXES.clear()
             _BOXES.update(last[2])
             sight.SHOT.update(image=image, words=last[1], front=only_front, at=time.monotonic())
@@ -665,10 +673,13 @@ async def _read(only_front: bool) -> list[tuple[str, float, float]]:
         shutil.rmtree(folder, ignore_errors=True)
     if found is None or found.boxes is None:
         return []
-    seen = [(text, float(box[:, 0].mean()), float(box[:, 1].mean())) for text, box in zip(found.txts, found.boxes)]
+    boxes = [box + [left, top] for box in found.boxes]
+    seen = [(text, float(box[:, 0].mean()), float(box[:, 1].mean())) for text, box in zip(found.txts, boxes)]
     _BOXES.clear()
-    _BOXES.update({(x, y): (float(box[:, 0].min()), float(box[:, 1].min()), float(box[:, 0].max() - box[:, 0].min()), float(box[:, 1].max() - box[:, 1].min())) for (_, x, y), box in zip(seen, found.boxes)})
-    _LAST[only_front] = (print_, seen, dict(_BOXES))
+    _BOXES.update({(x, y): (float(box[:, 0].min()), float(box[:, 1].min()), float(box[:, 0].max() - box[:, 0].min()), float(box[:, 1].max() - box[:, 1].min())) for (_, x, y), box in zip(seen, boxes)})
+    if len(_LAST) > 6:
+        _LAST.clear()
+    _LAST[kind] = (print_, seen, dict(_BOXES))
     sight.SHOT.update(image=image, words=seen, front=only_front, at=time.monotonic())
     return seen
 
@@ -846,7 +857,9 @@ async def _find(what: str) -> tuple[str, float, float]:
         _BOXES[x, y] = hit.box
         _HOW.update(by="name", control=hit, print=controls.print_of(told))
         return hit.name, x, y
-    words = await read_screen()
+    # First only the window he works in: the same word can stand in Jinn's own bar or in another window behind it, and it was pressed there (31 Dec 2026).
+    small = window is not None and _screen is not None and window.w * window.h < 0.8 * (await DESKTOP.wide()) ** 2 * _screen[1] / _screen[0]
+    words = await read_screen(inside=window) if window is not None else await read_screen()
     named, high, side = _part(what)
     signs = [] if not icons.wanted(named) else await _signs(named, window, high, side)
     if re.search(_SIGN, what) and (known := controls.BOOK.known(where, what)) and known.get("icon") and sight.SHOT.get("image") is not None and (spot := await asyncio.to_thread(controls.again, sight.SHOT["image"], known["icon"])):
@@ -856,7 +869,13 @@ async def _find(what: str) -> tuple[str, float, float]:
     if (one := icons.sure(signs)) and re.search(_SIGN, what):  # he speaks of a button that is a sign; the same word may stand in a text beside it
         return _as_sign(one, what)
     try:
-        found = within(find_on_screen(words, what), named)
+        try:
+            found = within(find_on_screen(words, what), named)
+        except ToolError:
+            if not small or icons.wanted(named) or re.search(_SIGN, what):
+                raise
+            words = await read_screen()  # it may stand outside: in the panel, or in another window
+            found = within(find_on_screen(words, what), named)
         _HOW["by"] = "words"
         return found
     except ToolError as exc:
