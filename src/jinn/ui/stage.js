@@ -534,7 +534,7 @@
     if (!city) return;
     const m = scene.melted(), is = document.body.dataset.orb || "idle", loud = Math.max(scene.levels.mic, scene.levels.voice), color = asking ? SUN : { listen: SNOW, hard: LILAC, error: RED }[is] || ICE;
     const works = steps.some((s) => s.over < 0) || search || flow?.busy || ["normal", "hard", "tool", "easy", "speak"].includes(is);
-    level += (loud - level) * Math.min(1, dt * (loud > level ? 22 : 7));
+    level += (loud - level) * Math.min(1, dt * (loud > level ? 22 : 7)), Number.isFinite(level) || (level = 0);
     city.alive(works ? 1 : clock - touched < 1.6 ? 0 : 0.25);
     city.jinn(clamp((m - 0.6) / 0.4) * (view === "mind" || view === "bench" ? 0 : posed ? 1 : 0.45), level, color);
     if (asking && m > 0.6) { const p = city.pool(), beat = (clock * 0.8) % 1, points = []; for (let n = 0; n <= 40; n++) points.push([p[0] + Math.cos((n / 40) * TAU) * (20 + beat * 120) * p[2], p[1] + Math.sin((n / 40) * TAU) * (8 + beat * 48) * p[2]]); g.line(points, SUN, 2.4, 1 - beat); }

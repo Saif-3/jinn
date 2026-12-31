@@ -215,9 +215,13 @@
   let live = 0.2, liveTo = 0.2, entered = 0, behind = [0, 0];
   function swim(dt) {
     let x = 0, z = 0;
-    if (J.to && where.has(J.to)) { const p = where.get(J.to), long = hypot(p.x, p.z), k = max(0.3, (long - 0.3 * p.s - 0.16) / long), t = clock * 1.1; (x = p.x * k + cos(t) * 0.05), (z = p.z * k + sin(t) * 0.05); }
+    if (J.to && where.has(J.to)) { const p = where.get(J.to), long = hypot(p.x, p.z) || 0.01, k = max(0.3, (long - 0.3 * (p.s || 0.3) - 0.16) / long), t = clock * 1.1; (x = p.x * k + cos(t) * 0.05), (z = p.z * k + sin(t) * 0.05); }
     else if (view === "plans" && ray) { const p = water(innerWidth * 0.5, innerHeight * 0.33); if (p) (x = p[0]), (z = p[1]); } // his rafts have the middle
     else if (live > 0.5) (x = cos(clock * 0.35) * 0.07), (z = sin(clock * 0.53) * 0.07);
+    if (!Number.isFinite(x + z)) x = z = 0;
+    // One number that is none spoils every light of the Space, for all of them come from Jinn: everything was black until the next start, after
+    // each work in a folder inside a folder, which has no size of its own (Saif's picture, 31 Dec 2026). So it comes back to the middle by itself.
+    if (!Number.isFinite(J.x + J.y + J.z + J.vx + J.vz + J.power + J.level)) Object.assign(J, { x: 0, y: 0.27, z: 0, vx: 0, vz: 0, power: 0, level: 0 });
     const pull = 3.4;
     J.vx += ((x - J.x) * pull * pull - 2 * pull * J.vx) * dt, J.vz += ((z - J.z) * pull * pull - 2 * pull * J.vz) * dt;
     J.x += J.vx * dt, J.z += J.vz * dt;

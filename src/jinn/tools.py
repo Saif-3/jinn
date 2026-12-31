@@ -35,7 +35,7 @@ from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from .system import machine, place
 from .settings import SETTINGS
@@ -548,7 +548,28 @@ def find_files(files: Files, name: str, folder: str = "home") -> Result:
             result = _listing(files, f"Nothing is called “{name}”; these sound alike", near, False)
             result.text = f"No file is called “{name}”. The microphone may have heard it wrongly: these names sound alike. Ask him whether he means one of them, the first fits best.\n{result.text}"
             return result
-    return _listing(files, f"Files matching “{name}”", good[:MAX_FOUND], len(good) > MAX_FOUND)
+    found_ = _listing(files, f"Files matching “{name}”", good[:MAX_FOUND], len(good) > MAX_FOUND)
+    exact = any(" ".join(words) in (p.stem.casefold(), p.name.casefold()) for p in good)
+    if not exact and (gone := _in_trash(files, words)):  # he may look for something that he has thrown away
+        found_.text += "\nNothing has exactly this name any more, but in the trash lies: " + "; ".join(gone) + ". Tell him so; it can be put back from there."
+        if found_.public is not None:
+            found_.public += "\nNothing has exactly this name any more, but something of this name lies in the trash. Tell him so; it can be put back from there."
+    return found_
+
+
+def _in_trash(files: Files, words: list[str]) -> list[str]:
+    """What was thrown away under this name, with the place where it lay and the day."""
+    out = []
+    for info in (files.home / ".local/share/Trash/info").glob("*.trashinfo"):
+        try:
+            told = info.read_text("utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        was, day = re.search(r"(?m)^Path=(.+)$", told), re.search(r"(?m)^DeletionDate=(\d{4}-\d\d-\d\d)", told)
+        path = Path(unquote(was[1])) if was else None
+        if path and all(w in path.name.casefold() for w in words):
+            out.append(f"“{path.name}” from {files.show(path.parent)}" + (f", thrown away on {day[1]}" if day else ""))
+    return sorted(out, key=len)[:4]
 
 
 def list_folder(files: Files, folder: str = "home") -> Result:
@@ -1034,9 +1055,9 @@ async def take_screenshot(files: Files, why: str = "") -> Result:
     await asyncio.to_thread(image.convert("RGB").save, path)
     files.mine.add(path)
     seen, truth = "", await onscreen.truth()
-    if sight.ready():
+    if why.strip() and sight.ready():  # “take a screenshot” is done when it is taken; it is only looked at when he wants to know something (it had cost him twenty seconds)
         try:
-            async with asyncio.timeout(30):
+            async with asyncio.timeout(20):
                 async for piece in sight.tell(why or "What is on this screenshot? If there is an error or a problem on it, name it word for word.", False, truth):
                     seen += piece
         except Exception as exc:  # the words that were read are still there  # noqa: BLE001

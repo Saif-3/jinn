@@ -258,6 +258,12 @@ async def where_windows(files: Files, windows: str = "") -> Result:
         found = [(n, _find_seen(n, seen)) for n in names]
         missing, seen = [n for n, s in found if s is None], [s for _, s in found if s]
     lines = tell(seen, False) if seen or not missing else ""
+    from . import rooms
+
+    views = {o["kind"] for o in onscreen.STATE["open"]} if INSIDE["small"] is False else set()
+    for n in [n for n in missing if rooms.place_of(n) in rooms.ROOMS]:  # Space, Mind and the others are no windows: they fill Jinn's own
+        missing.remove(n)
+        lines += f" {rooms.place_of(n).capitalize()} is a view of Jinn's own window, and it is {'open there now, over its whole width' if rooms.place_of(n) in views else 'not open now'}."
     if missing:
         lines += f" Not open anywhere: {', '.join(missing)}."
     return Result(f"Measured this moment{' inside Jinn' if here and not desk else ''}: {lines.strip()} These places are real; say nothing else about where they are.", title="Where they stand", items=[tell(seen, True) if seen or not missing else "", tell(seen, False) if seen or not missing else "", "; ".join(missing)])

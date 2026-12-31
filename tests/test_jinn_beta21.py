@@ -279,3 +279,40 @@ def test_a_picture_program_that_hangs_is_ended(monkeypatch, tmp_path):
         asyncio.run(reach._picture(tmp_path / "x.png", False))
     pid = int((tmp_path / "pid").read_text())
     assert not Path(f"/proc/{pid}").exists() and any("--data" in part for part in reach._LEASH)
+
+
+# ── What he found after the first repair ──────────────────────────────────
+
+
+def test_a_folder_inside_a_folder_does_not_turn_the_space_black():
+    """Such a folder has no size of its own. Jinn swam to it, its place became no number, and every light of the Space went out until the next start."""
+    text = (UI / "city.js").read_text("utf-8")
+    swim = text[text.index("function swim(dt)") : text.index("let upFor = 0")]
+    assert "p.s || 0.3" in swim and "Number.isFinite(J.x" in swim and not re.search(r"\* p\.s\b", swim)
+
+
+def test_what_lies_in_the_trash_is_told(tmp_path):
+    from jinn import tools
+
+    info = tmp_path / ".local/share/Trash/info"
+    info.mkdir(parents=True)
+    (info / "ABCD.trashinfo").write_text(f"[Trash Info]\nPath={tmp_path}/Downloads/ABCD\nDeletionDate=2026-12-28T16:10:34\n")
+    files = Files(tmp_path)
+    assert tools._in_trash(files, ["abcd"]) == ["“ABCD” from ~/Downloads, thrown away on 2026-12-28"]
+    assert "in the trash lies" in tools.find_files(files, "abcd").text
+    (tmp_path / "abcd.txt").write_text("x")
+    assert "in the trash" not in tools.find_files(files, "abcd").text
+
+
+def test_space_is_no_window_but_it_is_open(inside, monkeypatch, tmp_path):
+    from jinn import arrange
+
+    async def none():
+        return []
+
+    monkeypatch.setattr(arrange, "stands", none)
+    monkeypatch.setitem(onscreen.STATE, "windows", [])
+    monkeypatch.setitem(onscreen.STATE, "open", [{"kind": "space", "key": "space", "name": "Space", "place": "", "url": ""}])
+    said = asyncio.run(arrange.where_windows(Files(tmp_path), "space")).text
+    assert "open there now" in said and "Not open anywhere" not in said
+    assert "not open now" in asyncio.run(arrange.where_windows(Files(tmp_path), "mind")).text
