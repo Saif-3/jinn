@@ -2311,8 +2311,9 @@
       if (now.type === "ready") {
         (live.ready = true), (again = 0), run || setState("listen", "Live");
         const held = live.held.splice(0);
-        if (live.turn?.sent && held[0] !== "start") pour(live, "start"); // the new line does not know that he is in the middle of a sentence
-        held.forEach((chunk) => pour(live, chunk));
+        const half = live.turn?.sent && !held.some((one) => typeof one === "string"); // he is in the middle of a sentence, and the new line knows nothing of its beginning
+        if (held.length && held[0] !== "start" || half) pour(live, "start");
+        (half ? live.turn.heard : held).forEach((chunk) => pour(live, chunk));
       } else if (now.type === "mood") window.jinn.feel.set(now.name, now.strong);
       else if (now.type === "again") live.ready = false;
       else if (now.type === "end") over(now.why.replace(/[.?]$/, "")), (live.ended = true), line.close();
@@ -2472,6 +2473,7 @@
     const said = ((await words)?.heard || "").trim();
     if (turn.voiced !== at) return;
     if (DANGLING.test(said)) seconds = Math.max(seconds, 2.3); // “the file that is in…”: more is coming
+    else if (!COMPLETE.test(said) && HANGS.test(said.replace(/[\s.।,!…]+$/u, ""))) seconds = Math.max(seconds, 1.7); // “in my picture folder”, “the file’s”: seldom the last word
     else if (COMPLETE.test(said) || /[?？]$/.test(said)) seconds = Math.min(seconds, (m ?? 0) > 0.3 ? 0.65 : 0.95);
     turn.wait = frames(seconds), (turn.said = said);
   }
@@ -2971,6 +2973,7 @@
   const COMPLETE = word(
     "করো|করবা|করবে|করেন|করুন|করি|বলো|বলেন|বলুন|বলবা|দাও|দেন|দিও|দেখাও|খোলো|খুলো|বানাও|বানাবা|লেখো|লিখো|লিখবা|রাখো|রাখবা|চালাও|যাও|আছে|আছো|আছেন|নেই|নাই|নাও|চাই|হবে|হয়েছে|কী|কি|কেন|কত|কোথায়|কবে|কয়টা বাজে|পারো|পারবা|পারবে|দিবা|দিবে|দিবেন|দেবে|দেবেন|দিয়ো|দিয়েন|নিবা|নিও|নিয়ো|আনো|আনবা|যাবা|আসো|আসবা|শোনো|শোনাও|দেখো|দেখবা|পড়ো|পড়বা|খুলবা|পাঠাও|পাঠাবা|সাজাও|সরাও|কমাও|বাড়াও|থামো|জানাও|বুঝাও|খুঁজো|ঠিক আছে|ধন্যবাদ|please|thanks|thank you|now|okay|me",
   );
+  const HANGS = new RegExp("\\s\\S*(?:ের|ার|টার|কে|তে|য়|(?<![বছ])ে)$".normalize("NFC"), "u");
   let patience = Math.min(2, Math.max(1, Number(recall("jinn.patience2", "1")) || 1));
   function learnPatience(cutOff) {
     patience = cutOff ? Math.min(2, patience * 1.25) : Math.max(1, patience * 0.985);
