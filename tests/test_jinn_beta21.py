@@ -551,3 +551,9 @@ def test_the_thing_beside_it_is_not_the_thing():
     told = type("T", (), {"controls": rows, "place": "brave", "web": False})()
     assert controls.pick(told, "পার্সোনাল প্রোফাইলে") is None and controls.pick(told, "Personal") is None
     assert controls.pick(told, "more actions for Personal").name == "More actions for Personal"
+
+
+@pytest.mark.parametrize("said, left", [("Personal profile in Brave", "Personal profile"), ("the send button in the Claude app", "the send button"), ("Save on the screen", "Save"), ("Sign in", "Sign in"), ("Log in with Google", "Log in with Google"), ("Settings in Firefox", "Settings in Firefox")])
+def test_the_program_he_works_in_is_no_part_of_the_name(said, left):
+    window = type("W", (), {"program": "Claude" if "Claude" in said else "Brave", "app": "com.anthropic.Claude" if "Claude" in said else "brave-browser"})()
+    assert reach._without_place(said, window) == left

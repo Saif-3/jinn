@@ -843,6 +843,13 @@ def within(word: tuple[str, float, float], what: str) -> tuple[str, float, float
 _HOW: dict[str, Any] = {}  # how the last thing was found, so that it can be learned when the press did something
 
 
+def _without_place(what: str, window: Any) -> str:
+    """“Personal profile in Brave”: he works in Brave already, and nowhere stands “in Brave”."""
+    names = {"screen", "window", "browser", "app", "page", "program"} | {w for w in re.findall(r"[a-z]{3,}", f"{getattr(window, 'program', '')} {getattr(window, 'app', '')}".lower()) if w not in ("com", "org", "the", "desktop")}
+    said = re.sub(rf"(?i)\s+(?:in|on|inside|from|of|at)\s+(?:the\s+|my\s+|his\s+)?(?:{'|'.join(map(re.escape, sorted(names, key=len, reverse=True)))})(?:['’]s)?(?:\s+(?:app|window|browser|page|screen|program))?\s*$", "", what)
+    return said if len(said) > 1 else what
+
+
 async def _find(what: str) -> tuple[str, float, float]:
     """The surest way first: the program tells the name itself; the words on it; an icon that was learned; and only then
     how it looks: "the green picture", "the gear"."""
@@ -855,6 +862,7 @@ async def _find(what: str) -> tuple[str, float, float]:
         told = await controls.read(window) if window and (INSIDE["small"] is not False or window.front) else None
     except ToolError:
         pass
+    what = _without_place(what, window)
     where = told.place if told else ""
     if window and not where:
         where = next((t.site for t in await asyncio.to_thread(tabs.book, window) if t.front and t.site), window.app.lower()) if tabs.BROWSERS.search(window.app) else window.app.lower()
