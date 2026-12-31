@@ -557,3 +557,19 @@ def test_the_thing_beside_it_is_not_the_thing():
 def test_the_program_he_works_in_is_no_part_of_the_name(said, left):
     window = type("W", (), {"program": "Claude" if "Claude" in said else "Brave", "app": "com.anthropic.Claude" if "Claude" in said else "brave-browser"})()
     assert reach._without_place(said, window) == left
+
+
+def test_a_wish_with_dao_in_it_is_no_yes(tmp_path):
+    """“ওটার নাম টেস্ট করে দাও” while a question was open would have been a yes to that question."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("node"):
+        pytest.skip("no node")
+    app = (Path(live.__file__).parent / "ui/app.js").read_text("utf-8")
+    code = app[app.index("  const wordSet = ") : app.index("  async function askAloud(")]
+    cases = {"হ্যাঁ, করো।": True, "দাও": True, "না, থাক।": False, "ওটার নাম টেস্ট করে দাও": None, "ফাইলটার নাম বদলে টেস্ট দাও": None, "না, ওটার নাম টেস্ট দাও": False, "I'm giving you permission": True, "কয়টা বাজে এখন?": None}
+    code += "\nconst wordsOf = (t) => t.normalize('NFC').toLowerCase().match(/[\\p{L}\\p{M}\\p{N}]+/gu) || [];\nconsole.log(JSON.stringify(" + json.dumps(list(cases)) + ".map((t) => saidYes(wordsOf(t)))));"
+    (tmp_path / "v.js").write_text(code, "utf-8")
+    said = subprocess.run(["node", str(tmp_path / "v.js")], capture_output=True, text=True, check=True).stdout
+    assert json.loads(said) == list(cases.values())

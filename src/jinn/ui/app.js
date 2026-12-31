@@ -827,10 +827,17 @@
     if (REFUSES.test(rest) || rest.split(" ").some((word) => NO.has(word))) return false;
     return fine || ALLOWS.test(rest) || heard.some((word) => YES.has(word)) ? true : null;
   }
+  const CLEARLY = wordSet("হ্যাঁ হ্যা হাঁ হা জি জ্বি জ্বী ওকে ঠিক আচ্ছা অবশ্যই ইয়েস yes yeah yep yup ok okay sure allow");
+  const PERMITS = /অনুমতি|পার?মিশ[নয]|সম্মতি|রাজি|অ্যাল[াো]?উ|অ্যালাও|এলাউ|এলাও|আলাও|করতে পার|\b(?:permission|permit\w*|approv\w*|go ahead|you can|you may|allow\w*|agree\w*)\b/iu;
+  /** “ওটার নাম টেস্ট দাও” holds a “দাও” and is no yes: in a longer sentence the yes has to stand at its beginning. */
+  function saidYes(heard) {
+    const allow = verdict(heard);
+    return allow === true && heard.length > 4 && !heard.slice(0, 3).some((word) => CLEARLY.has(word)) && !PERMITS.test(heard.join(" ")) ? null : allow;
+  }
   async function askAloud(card, say, answer, always = false) {
     if (!talk || !say) return;
     const bangla = /[\u0980-\u09ff]/.test(say);
-    const open = (question = { card, answer, bangla, always, ready: false, unclear: 0 });
+    const open = (question = { card, answer, bangla, always, say, ready: false, unclear: 0 });
     if (!(talk.live?.ready && await talk.live.ask(`${say} ${bangla ? "করব?" : "Is that all right?"}`))) await run?.speaker?.say(`${say} ${bangla ? "করব?" : "Is that all right?"}`);
     if (question !== open || !talk) return;
     open.ready = true;
@@ -839,7 +846,7 @@
   }
   async function decide(heard, sound) {
     const open = question;
-    const allow = verdict(heard);
+    const allow = saidYes(heard);
     if (allow !== false && open.always && ALWAYS.test(heard.join(" ").normalize("NFC"))) return open.answer(true, true);
     if (allow !== null) return open.answer(allow);
     if (heard.length >= 5) {
@@ -2314,21 +2321,27 @@
       else if (now.type === "he") {
         live.own = null;
         live.his ||= { text: "", node: null };
-        live.his.text += now.text;
+        live.his.text += now.text, (live.said_ = (live.said_ || "") + now.text);
         live.his.node ? (live.his.node.querySelector(".said, p, div")?.replaceChildren(live.his.text.trim())) : (chat.querySelector(".hello")?.remove(), (live.his.node = addUser(live.his.text.trim())));
         caption.hear(live.his.text.trim());
         live.mute = stops(wordsOf(live.his.text)); // also what Jinn itself is saying or doing, and no "okay, I stop" after it
         if (live.mute) hush(), stop();
         if (/[\u0980-\u09ff]/.test(now.text)) lastLanguage = "-bn"; else if (/[a-z]{3}/i.test(now.text)) lastLanguage = "-en";
       } else if (now.type === "you") {
+        settle();
         if (live.mute) return;
         live.his = null;
         live.own ||= { text: "", reply: addReply() };
         live.own.text += now.text, live.own.reply.write(live.own.text), live.own.reply.tell("Live");
-      } else if (now.type === "over") (live.own = live.his = null), (live.mute = false), live.said?.();
+      } else if (now.type === "over") settle(), (live.own = live.his = null), (live.mute = false), live.said?.();
       else if (now.type === "wish") {
         live.asked.add(now.id);
         const words = live.his?.text || "";
+        if (question) {
+          const about = (mine.live || live).job, yes = settle();
+          if (yes !== null && (about && alike(about.wish, now.wish) || wordsOf(words).length < 7)) return void line.send(JSON.stringify({ do: "done", id: now.id, here: true })); // only his yes or no, which Google handed on as a wish
+          if (yes === null && question) await question.answer(false), stop(); // he wants something else now
+        }
         live.his = null;
         const now_ = mine.live || live, going = run && now_.job; // what is being done for his last wish
         let turn = null;
@@ -2356,6 +2369,17 @@
         if (talk === mine && mine.live?.ready) mine.live.line.send(JSON.stringify({ do: yes ? "later" : "after", turn, wish: now.wish }));
       } else if (now.type === "never mind") now.ids.forEach((id) => live.asked.delete(id) && live.left.set(id, true));
     };
+    /** His yes or no to an open question, out of the words that Google wrote down. true, false, or null: it was neither. */
+    function settle() {
+      const open = question, words = wordsOf(live.said_ || "");
+      live.said_ = "";
+      if (!open || !words.length) return null;
+      // While Jinn is still asking, only a word counts that is not in the question itself.
+      const mine_ = live.early ? words.filter((w) => !live.early.includes(w)) : words, allow = saidYes(mine_);
+      if (allow === null) return null;
+      open.answer(allow, allow && open.always && ALWAYS.test(mine_.join(" ")) || undefined);
+      return allow;
+    }
     /** A question before something serious, in the same voice as everything else. */
     live.ask = (say) => new Promise((go) => {
       if (!live.asked.delete(live.wish)) return go(false);
@@ -2366,7 +2390,7 @@
       setTimeout(() => live.said && ((live.said = null), go(true)), 7000);
     });
     function sing(pcm) {
-      if (question?.ready || !voiceOn || live.mute) return;
+      if (!voiceOn || live.mute) return;
       unlockSound();
       if (own()) run?.speaker?.stop(), (out.ends = 0); // Live answers him now: the other voice stops in the middle of its word
       const samples = Float32Array.from(pcm, (v) => v / 32768), buffer = out.ctx.createBuffer(1, samples.length, 24000), source = out.ctx.createBufferSource();
@@ -2429,6 +2453,7 @@
     if (talk !== mine || !now || now.turn !== turn || turn.sent || voice < 0.15 || turn.over && isOwn(mine)) return;
     turn.sent = true;
     now.hush(), (now.own = null);
+    now.said_ = "", now.early = question && !question.ready ? wordsOf(question.say) : null;
     pour(now, "start"), turn.heard.forEach((part) => pour(now, part));
     run || setState("listen", "Listening");
   }
@@ -2758,7 +2783,7 @@
     mine.peak = Math.max(0.004, mine.peak * 0.995, ...heardTones);
     mine.bands = heardTones.map((v) => Math.min(1, Math.sqrt(v / mine.peak)));
     // His answer to a yes/no question only counts after the question was asked.
-    if (question && !question.ready) {
+    if (question && !question.ready && !mine.live?.ready) {
       goOn();
       return dropTurn(mine);
     }
@@ -2780,7 +2805,7 @@
     const base = Math.max(mine.recent.length < frames(0.8) ? 0.024 : 0.0045, Math.min(0.045, floor * 1.75 + 0.0015)), over = Math.max(base, mine.learned > frames(1.5) ? Math.min(0.2, mine.echoes * played * 1.2) : Math.min(0.09, mine.echo * 1.7));
     // Until the line to Google stands what he says is kept and sent then, so that one brain and one voice answer.
     (mine.track ||= []).push([loudness, speaking ? playedNow() : 0]), mine.track.length > 64 && mine.track.shift();
-    if (mine.live && !question) {
+    if (mine.live && (!question || mine.live.ready)) { // also his yes or no: the large ear of this computer needed ten seconds for it, and what he said during the question was lost
       if (mine.turn) { // begun while a question was open, and that is answered: from here on Live hears him, with the beginning of this sentence
         const { heard, sure, stopped } = mine.turn;
         dropTurn(mine);
