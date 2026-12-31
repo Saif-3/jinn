@@ -614,3 +614,82 @@ def test_while_he_talks_nothing_is_studied(monkeypatch, tmp_path):
     study.LAST_USED[0] = time.monotonic() - study.QUIET - 5
     asyncio.run(study._for_him({}))
     assert done
+
+
+def test_a_line_that_breaks_forgets_nothing(tmp_path, monkeypatch):
+    """He told Live the name of his cat, Google broke the line, and ten seconds later Jinn said “you never told me” (31 Dec 2026)."""
+    from aiohttp import ClientSession, web
+    from aiohttp.test_utils import TestServer
+
+    from jinn import gemini, server
+    from jinn.learning import Learning
+    from jinn.settings import SETTINGS, Settings
+
+    laid = []
+
+    async def google(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        laid.append(json.dumps((await ws.receive_json())["setup"], ensure_ascii=False))
+        await ws.send_json({"setupComplete": {}})
+        if len(laid) == 1:
+            await ws.send_json({"sessionResumptionUpdate": {"newHandle": "old"}})
+            await ws.send_json({"serverContent": {"inputTranscription": {"text": "ওর নাম মিঠু, আর ও মাছ খায়।"}}})
+            await ws.close()  # before a word of an answer
+            return ws
+        async for _ in ws:
+            pass
+        return ws
+
+    async def go():
+        far = web.Application()
+        far.router.add_get("/live", google)
+        async with TestServer(far) as away, TestServer(server.create_app(learning=Learning(tmp_path / "learned"))) as house, ClientSession() as http:
+            monkeypatch.setattr(live, "URL", str(away.make_url("/live")).replace("http", "ws"))
+            monkeypatch.setattr(gemini, "key", lambda: "k")
+            monkeypatch.setitem(live.STATE, "model", "gemini-3.8-live")
+            monkeypatch.setitem(live.STATE, "handle", "")
+            monkeypatch.setattr(SETTINGS, "file", tmp_path / "settings.json")
+            Settings(tmp_path / "settings.json").set("live", True)
+            async with http.ws_connect(house.make_url("/api/live"), headers={"Origin": f"http://127.0.0.1:{house.port}"}) as page:
+                kinds = [(await page.receive_json(timeout=5))["type"] for _ in range(4)]
+                assert kinds == ["ready", "he", "again", "ready"]
+
+    asyncio.run(go())
+    assert "মিঠু" not in laid[0] and "মিঠু" in laid[1] and '"old"' in laid[1]
+
+
+def test_closed_twice_is_closed_and_jinn_says_what(monkeypatch):
+    from types import SimpleNamespace
+
+    from jinn import arrange, brain, desk
+    from jinn.windows import Window
+
+    calc = Window(**{**{f: 0 for f in Window.__dataclass_fields__}, "id": "1", "title": "KCalc", "app": "org.kde.kcalc", "front": True, "small": False})
+    assert arrange.choose("Calculator", [calc]) is calc and arrange.choose("ক্যালকুলেটর", [calc]) is calc
+    here = [calc]
+
+    class Fake:
+        async def windows(self):
+            return list(here)
+
+        async def do(self, action, window):
+            here.clear()
+
+        async def find(self, name):
+            raise desk.ToolError(f"No open window is called {name}")
+
+    async def nothing(*_a, **_k):
+        return False
+
+    monkeypatch.setattr(desk, "DESKTOP", Fake())
+    monkeypatch.setattr(desk, "show_act", nothing)
+    monkeypatch.setattr(desk, "_CLOSED", [])
+    monkeypatch.setattr(desk, "_inside", lambda *_: None)
+    first = asyncio.run(desk.window_control(None, "close", "Calculator"))
+    again = asyncio.run(desk.window_control(None, "close", "Calculator"))
+    said = [brain._said_ready(SimpleNamespace(name="window_control", arguments={}), True, r) for r in (first, again)]
+    assert "was closed" in first.text and "already" in again.text and again.ok
+    assert "বন্ধ করেছি" in said[0] and "আগেই" in said[1]
+    with pytest.raises(desk.ToolError):
+        asyncio.run(desk.window_control(None, "close", "Gimp"))

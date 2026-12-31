@@ -157,6 +157,8 @@ def folder_of(name: str) -> str:
 
 def choose(name: str, windows: list[Window]) -> Window | None:
     """The window that he means among those that are not taken yet. A folder is one of the file manager, not a page with that word."""
+    from .onscreen import _ALSO_CALLED
+
     said = re.sub(_nfc(r"(?i)^(?:the|my)\s+|\s+(?:window|windows|program|app|page|উইন্ডো|জানালা)(?:টা)?$"), "", _nfc(name).strip())
     folder = folder_of(said)
     want = re.sub(_nfc(r"(?i)\s*(?:folder|ফোল্ডার)(?:টা|টি)?$"), "", folder or said).casefold().split("/")[-1]
@@ -170,7 +172,7 @@ def choose(name: str, windows: list[Window]) -> Window | None:
     if want == "jinn":
         return next((w for w in reversed(windows) if w.app == "jinn"), None)
     others = [w for w in windows if w.app != "jinn"]
-    also = {"browser": ("brave", "firefox", "chrom", "edge", "opera"), "terminal": ("konsole", "terminal"), "file manager": ("dolphin", "explorer", "nautilus")}.get(want, (want,))
+    also = {"browser": ("brave", "firefox", "chrom", "edge", "opera"), "terminal": ("konsole", "terminal"), "file manager": ("dolphin", "explorer", "nautilus")}.get(want) or _ALSO_CALLED.get(want, (want,))
     squeeze = lambda t: re.sub(r"[\W_]+", "", _nfc(t).casefold())  # noqa: E731
     for test in (lambda w: any(squeeze(a) in squeeze(f"{w.program} {w.app}") for a in also), lambda w: len(squeeze(want)) > 2 and squeeze(want) in squeeze(w.title)):
         if hits := [w for w in others if test(w)]:

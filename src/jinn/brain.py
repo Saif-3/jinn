@@ -321,6 +321,12 @@ def _said_ready(call: Call, bengali: bool, result: Result | None = None) -> str:
         return arrange.say_where(result, bengali)
     if call.name == "window_control" and result and result.title == "Arranged":
         return arrange.say(result, bengali)
+    if call.name == "window_control" and result and len(result.items) == 1 and (what := result.items[0].split(":")[0].strip()):
+        # “Done.” alone told nobody what: Live did not know which window it had been, and asked for the same once more (31 Dec 2026).
+        for sign, bn, en in (("asks something", "{} বন্ধ হওয়ার আগে কিছু একটা জিজ্ঞেস করছে।", "{} asks something before it closes."), ("closed already", "{} আগেই বন্ধ করেছি।", "{} is closed already."), ("was closed", "{} বন্ধ করেছি।", "I closed {}."),
+                             ("is hidden", "{} নামিয়ে রেখেছি।", "{} is hidden."), ("in front of him", "{} সামনে এনেছি।", "{} is in front."), ("fills the screen", "{} বড় করেছি।", "{} fills the screen.")):
+            if sign in result.text:
+                return unicodedata.normalize("NFC", bn if bengali else en).format(what)
     if call.name == "windows_inside" and result and result.items:
         return panes.say(result, bengali)
     if call.name == "window_control" and result and result.title == "Open windows":
@@ -925,7 +931,7 @@ class Brain:
                     reply = setups.say(result, language == "bn")
                 elif call.name == "network_status":
                     reply = net.say(result, language == "bn")
-                elif call.name in ("arrange_windows", "where_windows") or call.name == "window_control" and result.title == "Arranged":
+                elif call.name in ("arrange_windows", "where_windows") or call.name == "window_control" and result.ok and result.title in ("Arranged", "Window"):
                     reply = _said_ready(call, language == "bn", result)
                 elif call.name == "is_open" and len(result.items) == 3:
                     reply = onscreen.say_open(result, language == "bn")

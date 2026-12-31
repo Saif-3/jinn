@@ -155,6 +155,9 @@ async def _every(how: str) -> Result:
     return Result(f"{len(mine)} windows are hidden in the taskbar. I looked.", title="Window", items=[w.program for w in mine])
 
 
+_CLOSED: list[tuple[Window, float]] = []  # what Jinn has closed lately
+
+
 async def window_control(files: Files, action: str, window: str = "") -> Result:
     wanted = action.strip().lower()
     if wanted == "list":
@@ -173,7 +176,12 @@ async def window_control(files: Files, action: str, window: str = "") -> Result:
     found = arrange.choose(window, windows) if window.strip() else None
     if found is None and (folder := arrange.folder_of(window)):
         raise ToolError(f"No window shows the folder {folder}. Open: {', '.join(arrange.named([w for w in windows if w.app != 'jinn'])) or 'none'}. Open it with open_folder, or lay out several with arrange_windows")
-    found = found or await DESKTOP.find(window)
+    try:
+        found = found or await DESKTOP.find(window)
+    except ToolError:
+        if _ACTIONS[wanted] == "close" and (gone := arrange.choose(window, [w for w, at in _CLOSED if time.monotonic() - at < 180])):  # asked for twice: it is as he wants it
+            return Result(f"“{arrange.label(gone)}” was closed already, a moment ago. Nothing is left to do.", title="Window", items=[f"{gone.program}: {gone.title[:80]}"])
+        raise
     if _ACTIONS[wanted] in ("left", "right"):
         await show_act("window_control", window=found, how=_ACTIONS[wanted], seconds=0.4)
         return await arrange.one_side(files, found, _ACTIONS[wanted])
@@ -196,6 +204,9 @@ async def window_control(files: Files, action: str, window: str = "") -> Result:
         raise ToolError(f"“{arrange.label(found)}” did not come to the front{f', {arrange.label(over)} is still there' if over else ''}")
     if _ACTIONS[wanted] == "minimise" and now and not now.small:
         raise ToolError(f"“{arrange.label(found)}” did not go down into the taskbar")
+    if _ACTIONS[wanted] == "close" and not now:
+        _CLOSED.append((found, time.monotonic()))
+        del _CLOSED[:-8]
     said = {"front": "is in front of him now", "minimise": "is hidden", "maximise": "fills the screen", "close": "was closed" if not now else "asks something before it closes", }
     return Result(f"The window “{found.title}” {said[_ACTIONS[wanted]]}.", f"The {found.program} window {said[_ACTIONS[wanted]]}.", "Window", [f"{found.program}: {found.title[:80]}"])
 

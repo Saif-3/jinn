@@ -2306,17 +2306,21 @@
     };
     line.onmessage = async ({ data }) => {
       if (talk !== mine) return line.close();
-      if (data instanceof ArrayBuffer) return sing(new Int16Array(data));
+      if (data instanceof ArrayBuffer) return (mine.waits = null), sing(new Int16Array(data));
       const now = JSON.parse(data);
+      if (now.type === "you" || now.type === "wish" || now.type === "over") mine.waits = null; // he is being answered
       if (now.type === "ready") {
         (live.ready = true), (again = 0), run || setState("listen", "Live");
         if (!mine.warm) (mine.warm = true), quickly(mine, Array.from({ length: frames(0.5) }, () => new Float32Array(FRAME)), "bn").catch(() => {}); // the small ear is slow the first time, and then his first sentence was cut at a breath
         const held = live.held.splice(0);
+        const lost = mine.waits; // his last sentence was still without an answer when the line broke: it is said again for him, else he would have to do it (31 Dec 2026)
+        mine.waits = null;
+        if (lost && performance.now() - lost.at < 25000) held[0] === "start" ? held.splice(1, 0, ...lost.heard) : held.unshift("start", ...lost.heard, "end");
         const half = live.turn?.sent && !held.some((one) => typeof one === "string"); // he is in the middle of a sentence, and the new line knows nothing of its beginning
         if (held.length && held[0] !== "start" || half) pour(live, "start");
         (half ? live.turn.heard : held).forEach((chunk) => pour(live, chunk));
       } else if (now.type === "mood") window.jinn.feel.set(now.name, now.strong);
-      else if (now.type === "again") live.ready = false;
+      else if (now.type === "again") (live.ready = false), live.asked.forEach((id) => live.left.set(id, true)), live.asked.clear(); // the new line does not know these calls
       else if (now.type === "end") over(now.why.replace(/[.?]$/, "")), (live.ended = true), line.close();
       else if (now.type === "hush") hush(), (live.own = null);
       else if (now.type === "amiss") live.own?.reply?.tell("Live only said so. Now it is really done"), (live.own = null);
@@ -2432,7 +2436,7 @@
       return;
     }
     turn.heard.push(chunk);
-    if (turn.heard.length > frames(turn.sent ? 8 : 4)) turn.heard.shift();
+    if (turn.heard.length > frames(turn.sent ? 24 : 4)) turn.heard.shift();
     if (loudness > (speaking ? limit : base * 0.7)) turn.voiced++, (turn.quiet = 0), (turn.melody = null), (turn.wait = frames(1.3));
     else turn.quiet++;
     if (!turn.sent) {
@@ -2442,7 +2446,7 @@
     }
     pour(live, chunk);
     if (turn.quiet === frames(0.3)) finished(mine, turn);
-    if (turn.quiet >= turn.wait) (live.turn = null), (mine.calm = performance.now()), pour(live, "end"), run || setState("easy", "Understanding");
+    if (turn.quiet >= turn.wait) (live.turn = null), (mine.waits = { heard: turn.heard, at: performance.now() }), (mine.calm = performance.now()), pour(live, "end"), run || setState("easy", "Understanding");
   }
   async function surely(mine, live, turn) {
     turn.asks = true;
@@ -2456,6 +2460,7 @@
     const now = mine.live; // the line may have been laid anew meanwhile, and takes the turn along
     if (talk !== mine || !now || now.turn !== turn || turn.sent || voice < 0.15) return;
     turn.sent = true;
+    if (now.ready) mine.waits = null;
     now.hush(), (now.own = null);
     now.said_ = "", now.early = question && !question.ready ? wordsOf(question.say) : null;
     pour(now, "start"), turn.heard.forEach((part) => pour(now, part));
@@ -2464,7 +2469,7 @@
   async function finished(mine, turn) {
     const at = turn.voiced, words = quickly(mine, turn.heard.slice(-frames(5)), lastLanguage === "-en" ? "en" : "bn").catch(() => null); // Google writes his words down only after the end, so the small ear tells the last one
     try {
-      const response = await fetch("/api/turn", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(turn.heard) });
+      const response = await fetch("/api/turn", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(turn.heard.slice(-frames(8))) });
       if (response.ok) turn.melody = (await response.json()).finished;
     } catch { /* the usual pause is used */ }
     if (turn.voiced !== at) return; // he goes on already
@@ -2502,7 +2507,7 @@
   function pour(live, part) {
     if (live.ready && live.line.readyState === 1) return live.line.send(typeof part === "string" ? JSON.stringify({ do: part }) : Int16Array.from(part, (v) => Math.max(-1, Math.min(1, v)) * 32767).buffer);
     live.held.push(typeof part === "string" ? part : part.slice()); // the line is being laid: nothing he says is lost
-    if (live.held.length > frames(25)) live.held.splice(live.held.findIndex((one) => typeof one !== "string"), 1);
+    if (live.held.length > frames(40)) live.held.splice(live.held.findIndex((one) => typeof one !== "string"), 1);
   }
   /** What the ears of this computer had caught, while they waited for a yes or a no, belongs to Live when it was something else. */
   function toLive(mine, sound) {

@@ -292,14 +292,12 @@ async def serve(request: web.Request, mind: Any) -> web.StreamResponse:
     page = web.WebSocketResponse(heartbeat=20, max_msg_size=2**20)
     await page.prepare(request)
     handle, tries = STATE["handle"] if time.monotonic() - STATE["at"] < LASTS else "", 0
-    turns = [t for t in learning.recent(24, 36) if t.get("brain") in ("nvidia", "gemini") or SETTINGS["share"] is True]
-    before = guard.clean("\n".join(f"He: {t['question'][:320]}\nYou: {t['answer'][:320]}" for t in turns))
     why, heard = "", Heard(mind.overheard)
     wished: dict[str, Any] = {}
     STATE["open"] += 1
     _he_is_here()
     try:
-        why = await _talk(page, learning, heard, wished, handle, tries, before)
+        why = await _talk(page, learning, heard, wished, handle, tries)
     finally:
         STATE["open"] -= 1
     heard.close()  # he switched it off in the middle of an answer
@@ -312,13 +310,20 @@ async def serve(request: web.Request, mind: Any) -> web.StreamResponse:
     return page
 
 
+def _before(learning: Any) -> str:
+    """What the two said last, up to this moment. It was read once, when the talk began: after Google had broken the line in the middle of
+    a talk, all that had been said in it was gone, and Jinn answered “you never told me” (31 Dec 2026)."""
+    turns = [t for t in learning.recent(24, 36) if t.get("brain") in ("nvidia", "gemini") or SETTINGS["share"] is True]
+    return guard.clean("\n".join(f"He: {t['question'][:320]}\nYou: {t['answer'][:320]}" for t in turns))
+
+
 def _he_is_here() -> None:
     from . import study
 
     study.LAST_USED[0] = time.monotonic()
 
 
-async def _talk(page: web.WebSocketResponse, learning: Any, heard: Heard, wished: dict[str, Any], handle: str, tries: int, before: str) -> str:
+async def _talk(page: web.WebSocketResponse, learning: Any, heard: Heard, wished: dict[str, Any], handle: str, tries: int) -> str:
     """The line to Google, laid anew whenever it breaks. Gives why it ended."""
     why = ""
     async with aiohttp.ClientSession() as http:
@@ -326,7 +331,7 @@ async def _talk(page: web.WebSocketResponse, learning: Any, heard: Heard, wished
             tries += 1
             try:
                 async with http.ws_connect(f"{URL}?key={gemini.key()}", heartbeat=25, max_msg_size=2**24, timeout=aiohttp.ClientWSTimeout(ws_close=2)) as google:
-                    await google.send_json(setup(await model(http), handle, "" if handle else before))
+                    await google.send_json(setup(await model(http), handle, _before(learning)))  # also with a handle, which can be older than his last sentence
                     begin, ready, leaving = asyncio.Event(), False, False
                     out = asyncio.create_task(_from_page(page, google, learning, begin, heard))
                     try:
@@ -365,7 +370,9 @@ async def _talk(page: web.WebSocketResponse, learning: Any, heard: Heard, wished
             except (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError, ValueError) as exc:
                 net.nudge()
                 why = type(exc).__name__  # the address holds the key, so only the kind of the mistake is told
+            heard.close()  # what was said up to here is kept now, so that the next line knows it
             if not page.closed and tries < TRIES:
+                print(f"Jinn: the line to Live broke and is laid again: {guard.clean(why)[:160] or 'no reason was given'}", flush=True)
                 await page.send_json({"type": "again"})
                 await asyncio.sleep(min(4, 0.3 * 2**tries) if tries else 0.05)
     return why
