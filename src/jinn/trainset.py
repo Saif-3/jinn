@@ -98,6 +98,10 @@ def write_out(say=print) -> int:
         pick.shuffle(offered)
         last = {"role": "assistant", "content": r["answer"]} if not r["tool"] else {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {"name": r["tool"], "arguments": r["values"]}}]}
         lessons.append({"messages": [{"role": "system", "content": brain.LOCAL_PROMPT}, {"role": "user", "content": r["said"]}, last], "tools": [TOOLS[n].schema() for n in offered]})
+    from . import solutions
+
+    for r in solutions.lessons():  # what others solved, so that the model itself knows it and not only the notebook
+        lessons.append({"messages": [{"role": "system", "content": brain.LOCAL_PROMPT}, {"role": "user", "content": r["said"]}, {"role": "assistant", "content": r["answer"]}], "tools": [TOOLS[n].schema() for n in pick.sample(names, 3)]})
     # Nothing private may leave with this file: paths of this laptop, addresses, numbers of phones.
     leak = re.compile(r"/home/\w+|[\w.]+@[\w.]+\.\w+|\+?880\d{8,}")
     clean = [x for x in lessons if not leak.search(json.dumps(x["messages"][1:], ensure_ascii=False))]
