@@ -383,3 +383,47 @@ def test_is_the_net_there(said, asks):
     from jinn import net
 
     assert bool(net.match(said)) is asks
+
+
+def test_enter_is_only_a_search_when_the_page_answers(monkeypatch):
+    """On YouTube the old page was read before the new results came, and he was told that it had been searched."""
+    from jinn import browser
+
+    one, seen = browser.BROWSER, []
+
+    def page(answers_after):
+        calls = {"n": 0}
+
+        async def run(code, *_a, **_k):
+            if code.startswith("location.href"):
+                calls["n"] += 1
+                return "new" if answers_after and calls["n"] > answers_after else "old"
+            return None
+
+        return run
+
+    async def nothing(*_a, **_k):
+        return None
+
+    async def look(*_a, **_k):
+        seen.append(1)
+        return "page"
+
+    for name in ("_spot", "_call", "key", "_settle", "_quiet"):
+        monkeypatch.setattr(one, name, nothing)
+    monkeypatch.setattr(one, "look", look)
+    monkeypatch.setattr(one, "item", lambda n: (0, {"kind": "field"}))
+    monkeypatch.setattr(one, "_loaded", asyncio.Event())
+    monkeypatch.setattr(browser.asyncio, "sleep", nothing)
+    monkeypatch.setattr(one, "run", page(3))
+    asyncio.run(one.type("1", "HOOR", True))
+    assert one.answered
+    monkeypatch.setattr(one, "run", page(0))
+    asyncio.run(one.type("1", "HOOR", True))
+    assert not one.answered
+
+
+@pytest.mark.parametrize("said", ["কনভারসেশন বন্ধ করো", "conversation বন্ধ করো", "close the conversation"])
+def test_the_conversation_is_closed_at_once(inside, said):
+    found = commands.match(said)
+    assert found and found.tool == "visit" and found.values["place"] == "close talk"

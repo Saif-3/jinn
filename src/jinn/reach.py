@@ -462,7 +462,12 @@ def _yes(word: str) -> bool:
 
 
 async def type_on_page(files: Files, element: str, text: str, enter: str = "no") -> Result:
-    return _page_result(await BROWSER.type(element, text, _yes(enter)), "Typed. Now at")
+    page = await BROWSER.type(element, text, _yes(enter))
+    if _yes(enter) and not BROWSER.answered:
+        result = _page_result(page, "The text stands in the field, but nothing on the page changed after Enter, so do NOT say that it was searched or sent. Press the search button beside it with click_on_page. Still at")
+        result.doubt = True
+        return result
+    return _page_result(page, "Typed. Now at")
 
 
 async def scroll_page(files: Files, direction: str = "down") -> Result:

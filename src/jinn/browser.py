@@ -360,6 +360,8 @@ class Browser:
         await self._quiet()
         return await self.look()
 
+    answered = True  # did the page do anything after the last Enter?
+
     async def type(self, number: str, text: str, enter: bool) -> Page:
         index, item = self.item(number)
         if item["kind"] == "password":
@@ -370,9 +372,23 @@ class Browser:
         await self.run(f"(()=>{{const e=window.__jinn[{index}];e.focus();e.select?e.select():getSelection().selectAllChildren(e)}})()")
         await self._call("Input.insertText", {"text": text})
         if enter:
+            state = "location.href+'|'+(document.body?document.body.innerText.length:0)"
             self._loaded.clear()
+            before = await self.run(state)
             await self.key("Enter", 13, "\r")
             await self._settle()
+            # YouTube and its like change the page without loading a new one, and take a second for it. Until 31 Dec 2026 the old page was
+            # read meanwhile, and he heard “I searched” over results of another search.
+            self.answered = False
+            for _ in range(16):
+                try:
+                    self.answered = await self.run(state) != before
+                    if self.answered:
+                        break
+                except ToolError:  # it is just being changed for another one
+                    if not self._tab:
+                        raise
+                await asyncio.sleep(0.25)
             await self._quiet()
         return await self.look()
 
