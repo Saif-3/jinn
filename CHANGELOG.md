@@ -1,5 +1,17 @@
 # What changed
 
+## Beta 24, 1 January 2027, before dawn
+
+“Let Jinn find out by itself how anything is installed and used. Give it a place like the one where I talk with you. And let it teach me, so that even a small child would understand.” And then: “plugins, MCP connections, all of it.”
+
+- **The learning room** (`tutor.py`, `ui/room.js`). Long talks in writing, each with a thread of its own: search, rename, pin, delete and bring back. Three ways of explaining, from very simple to in depth. Under each answer: simpler, one more example, I do it myself, ask me. A command goes into the terminal beside the talk with one press; he presses Enter himself. The everyday talk stays apart.
+- **A teacher.** What it is good for, a picture from daily life, the thing itself, an example, then his turn with exactly what he will see. `teach_me` makes a way of four to eight steps out of manuals and pages, a second brain looks for mistakes in it, and the steps stand beside the talk. A step is ticked when he did it; where a look can prove it, Jinn looks. What he asks to be done there is done to nine tenths, and one small safe step is left for him.
+- **It notices** what he can already, where he got stuck, and what made it clear to him. He sees these notes and deletes what he likes.
+- **Installing anything** (`howto.py`). When no shop, PyPI or npm has it: the maker's pages, the wiki of his system and forums are read, and steps are put together. A command that stands on none of the pages is not taken, nor one of another Linux, nor one that destroys. A script of the maker is fetched first, looked through and kept; exactly this file runs. He sees all steps and their pages before his one yes. What fails is looked up with its own error, and asked again.
+- **How anything is done** (`how_to`): manuals, articles and forums, with the pages as links, and what stands on none of them is said.
+- **Connections** (`mcp.py`): programs and services of others over the Model Context Protocol, both the older way and the one of July 2026. They start only after his yes to the exact command, never see Jinn's keys, may look by themselves, and ask each time before they change something.
+- **Plugins** (`addons.py`): pages of know-how in the open SKILL.md form from GitHub. Only pages are fetched, no programs; a page that tells an assistant to pass over its rules is left out.
+
 ## Beta 23, 1 January 2027
 
 “Although it is online the bad offline voice speaks. It opens a new WhatsApp tab though one is open. Things overlap.” And: “let it read the manual of any tool, install it, use it, and build it.” His log of the night showed the causes.

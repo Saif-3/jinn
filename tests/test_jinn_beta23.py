@@ -72,7 +72,7 @@ def test_a_script_out_of_the_internet_is_never_run(monkeypatch):
 
     monkeypatch.setattr(tooling, "_project", project)
     tooling.FOUND.clear()
-    with pytest.raises(ToolError, match="never do it by myself"):
+    with pytest.raises(ToolError, match="never do it blindly"):
         asyncio.run(tooling._way_in("https://github.com/good/agent"))
 
 

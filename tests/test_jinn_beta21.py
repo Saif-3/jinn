@@ -458,7 +458,7 @@ def test_he_says_himself_when_he_begins_and_ends(monkeypatch):
                 yield type("M", (), {"type": aiohttp.WSMsgType.TEXT, "data": json.dumps({"do": do})})
             yield type("M", (), {"type": aiohttp.WSMsgType.TEXT, "data": json.dumps({"do": "after", "turn": "t1", "wish": "click it"})})
 
-    learning = type("L", (), {"recent": lambda self, *a: [{"id": "t1", "answer": "Pressed Personal.", "brain": "local"}]})()
+    learning = type("L", (), {"recent": lambda self, *a: [{"id": "t1", "answer": "Pressed Personal.", "brain": "local"}], "turn": lambda self, id: next((t for t in self.recent() if t["id"] == id), None)})()
     asyncio.run(live._from_page(Page(), Google(), learning))
     assert [next(iter(x["realtimeInput"])) for x in sent] == ["activityStart", "activityEnd", "text"]
     assert "Pressed Personal" in sent[2]["realtimeInput"]["text"] and "click it" in sent[2]["realtimeInput"]["text"]

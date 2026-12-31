@@ -383,7 +383,7 @@ async def _way_in(what: str) -> dict[str, Any]:
     kind = next((k for k in ("pypi", "npm") if k in ways and same(k)), "") or next((k for k in ("pypi", "npm") if k in ways), "") or next((k for k in ("pypi", "npm") if p["repo"] and same(k) or not p["repo"] and p.get(k)), "")
     if not kind:
         said = ways.get("script") or ways.get("docker") or (f"cargo install {ways['cargo']}" if "cargo" in ways else "") or (f"go install {ways['go']}" if "go" in ways else "")
-        raise ToolError(f"“{what}” cannot be installed safely by me. " + (f"Its project ({p['repo']}) says: {said}. That runs whatever the other side sends; I never do it by myself. Tell him that, and that he can decide it in his own terminal" if said else "I found no package for it in PyPI or npm, and no way in its README"))
+        raise ToolError(f"“{what}” cannot be installed safely by me. " + (f"Its project ({p['repo']}) says: {said}. That runs whatever the other side sends; I never do it blindly. install_by_guide fetches it first, looks through it and shows him what it does" if said else "I found no package for it in PyPI or npm. install_by_guide looks up the maker's own way"))
     pack = p[kind]["name"] if same(kind) else ways.get(kind) or p[kind]["name"]
     row = p[kind] if p[kind].get("name", "").casefold() == pack.casefold() else (await _project(pack))[kind]
     if not row and any("pypi.org" in u or "npmjs" in u for u in _BROKE):

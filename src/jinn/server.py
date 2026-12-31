@@ -35,7 +35,7 @@ from aiohttp import web
 
 from jinn.system import door, hardware, machine, place, senses, speed
 from jinn.speech import ears, english_voice, piper_bn
-from jinn import brain, commands, facts, heard, media, notices, onscreen, play, redesign, repair, review, rooms, say, school, sculpt, shown, space, pictures, study, things, tidy  # noqa: F401  (pictures and tidy bring their tools)
+from jinn import brain, commands, facts, heard, media, notices, onscreen, play, redesign, repair, review, rooms, say, school, sculpt, shown, space, pictures, study, things, tidy, tutor, mcp  # noqa: F401  (pictures and tidy bring their tools)
 from jinn.knowledge import NOTES
 from jinn.brain import Brain
 from jinn.eyes import EYES
@@ -271,6 +271,8 @@ async def _chat(request: web.Request) -> web.StreamResponse:
 
     try:
         spoken = body.get("spoken") is True
+        if tutor.is_room(session) and body.get("level") in tutor.LEVELS:
+            await asyncio.to_thread(tutor.change, session[5:], "level", body["level"])
         onscreen.told(body.get("here"))
         study.LAST_USED[0] = time.monotonic()
         if FACE.who == "guest":  # not Saif: a kind talk, and nothing on his laptop
@@ -807,6 +809,46 @@ async def _history(request: web.Request) -> web.Response:
         return _error(400, "'before' must be a time")
     learning = request.app[_STATE].brain.learning
     return web.json_response(await asyncio.to_thread(learning.history, before, request.query.get("find", "")[:200]), headers=_NO_STORE)
+
+
+async def _addons(request: web.Request) -> web.Response:
+    """Plugins and connections, as he sees them: the list (GET); on, off, away, tried, or a key put in (POST)."""
+    from jinn import addons
+
+    if request.method == "POST":
+        try:
+            body = await _read_object(request)
+            await addons.change(str(body.get("do", "")), str(body.get("name", "")), body.get("value"))
+        except (ValueError, tools.ToolError) as exc:
+            return _error(400, str(exc))
+    return web.json_response(await asyncio.to_thread(addons.seen), headers=_NO_STORE)
+
+
+async def _room(request: web.Request) -> web.Response:
+    """The talks of the learning room: the list, or one of them (GET); its title, level, pin, or put away (POST)."""
+    try:
+        if request.method == "POST":
+            body = await _read_object(request)
+            id_, do = str(body.get("id", "")), str(body.get("do", ""))
+            if do in ("here", "main"):  # this talk is the open one now: what is said in Live belongs to it
+                request.app[_STATE].brain.session(f"room-{id_}" if do == "here" and tutor.is_room(f"room-{id_}") else _session_name({"session": id_}))
+                return web.json_response({"ok": True}, headers=_NO_STORE)
+            if do == "forget":
+                await asyncio.to_thread(tutor.forget, str(body.get("value") or ""))
+                return web.json_response({"notes": tutor.notes()}, headers=_NO_STORE)
+            if do == "undelete":
+                return web.json_response(tutor.seen(await asyncio.to_thread(tutor.bring_back, id_)), headers=_NO_STORE)
+            done = await asyncio.to_thread(tutor.change, id_, do, body.get("value"))
+            if "gone" in done:
+                request.app[_STATE].brain.sessions.pop(f"room-{id_}", None)
+                return web.json_response(done, headers=_NO_STORE)
+            return web.json_response(tutor.seen(done), headers=_NO_STORE)
+        if id_ := request.query.get("id", ""):
+            return web.json_response(tutor.seen(t) if tutor.is_room(f"room-{id_}") and (t := await asyncio.to_thread(tutor.get, id_)) else None, headers=_NO_STORE)
+        levels = [{"id": k, "en": v[0], "bn": v[1]} for k, v in tutor.LEVELS.items()]
+        return web.json_response({"rows": await asyncio.to_thread(tutor.rows, request.query.get("find", "")[:200]), "levels": levels, "notes": tutor.notes()}, headers=_NO_STORE)
+    except (ValueError, tools.ToolError) as exc:
+        return _error(400, str(exc))
 
 
 async def _learned(request: web.Request) -> web.Response:
@@ -1471,6 +1513,10 @@ def create_app(
     app.router.add_post("/api/chat", _chat)
     app.router.add_post("/api/confirm", _confirm)
     app.router.add_get("/api/history", _history)
+    app.router.add_get("/api/addons", _addons)
+    app.router.add_post("/api/addons", _addons)
+    app.router.add_get("/api/room", _room)
+    app.router.add_post("/api/room", _room)
     app.router.add_get("/api/learned", _learned)
     app.router.add_post("/api/learned", _learned)
     app.router.add_get("/api/settings", _settings)
@@ -1643,6 +1689,7 @@ def main() -> None:
     app.on_cleanup.append(_stop_measuring)
     app.on_startup.append(notices.start)
     app.on_cleanup.append(notices.stop)
+    app.on_cleanup.append(mcp.close_all)
     app.on_startup.append(_open_eyes)
     app.on_cleanup.append(_hands_off)
     print(f"Jinn: http://{HOST}:{PORT}", flush=True)

@@ -41,7 +41,7 @@ from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, q
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
 from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, everyday, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mood, setups, mousekeys, net, n8n, notices, omni, onscreen, page, panes, patterns, play, program, proof, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from . import book, portrait, profiles, sums, ready as first_start  # noqa: E402
-from . import graph, sounds, tidy, where as places, tooling, quiet as background  # noqa: E402
+from . import addons, graph, howto, mcp, sounds, tidy, tutor, where as places, tooling, quiet as background  # noqa: E402, F401  (howto brings its tools)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -142,6 +142,8 @@ Act
 - He shows you something with the mouse: watch_me. He names something that he has shown: do_shown. Something cannot be found by its name: mark_screen puts numbered boxes, and he says the number. The first set-up: help_setup. How a part of you is made, and before you build something new into yourself: builders_book. A picture of himself: paint_me.
 - A long or deep wish: take it apart first. What is the source, what is to be made, what does it have to say, what is forbidden, when is it good? Do each part, and check each at the end. What you do not know about him you say, you never invent it.
 - Installing: install_program with the name, or with what he wants to do; it asks him itself. Never with run_command, never a file from a website. An agent or a developer's tool that no shop has: install_from_manual with its GitHub link or name.
+- An ability you do not have (a service of his such as GitHub or Notion, a kind of work done better): find_addon looks for a connection (MCP) or a plugin; add it with connect or add_plugin after he chose; use_connection and use_skill use what is there. He puts keys in himself in the learning room under Plugins, never in the talk.
+- When no shop has it, or an installation failed: install_by_guide finds the maker's guide, the wiki and forums, shows him the steps and mends what goes wrong. How anything is done or used, and you do not know it for certain: how_to, and give him the pages. He wants to LEARN a subject or a tool himself: teach_me makes a lesson in the learning room.
 - A command line tool (nmap, curl, git, ffmpeg, npm, an agent …): use_tool, it goes by the manual and corrects itself. learn_tool reads a manual, rebuild_tool builds a small one of your own.
 - Your own source code is open to you, all of it, and so is any project of his: read_code. When he asks how you work, how you were built or why you did something, look there and explain from the real lines, never from what you believe about yourself.
 - A website, landing page or portfolio: make_page, and change_page to alter it. Work on a whole software project (a folder of code: add, mend, explain, plan, test): code_project, and code_control while it works. One new program, script, game or small web app: write_program, and change_program to alter it. Both are tried before he sees them.
@@ -254,7 +256,10 @@ _TOOLS_FOR = [
     (r"\b(move|rename|soraw|shorao)\b|সরাও|সরিয়ে|নাম বদল", ["find_files", "move_file", "rename_file"]),
     (r"\b(delete|remove|trash|muche)\b|মুছে|মোছ|ডিলিট", ["find_files", "trash_file"]),
     (r"\b(open|launch|start|apps?|applications?|kholo|khulo|khule)\b|অ্যাপ|খোলো|খুলে|খুলো|খোলেন|খুলুন|ওপেন", ["open_app", "open_folder", "open_file", "search_in_browser"]),
-    (r"\b(?:install|setup)\b|ইনস্টল|ইন্সটল|সফটওয়্যার", ["install_program", "find_program", "install_from_manual"]),
+    (r"\b(?:install|setup)\b|ইনস্টল|ইন্সটল|সফটওয়্যার", ["install_program", "find_program", "install_from_manual", "install_by_guide"]),
+    (r"\b(?:mcp|plug-?ins?|connectors?|connections?|skills?)\b|প্লাগ-?ইন|কানেক্টর|এমসিপি", ["find_addon", "connect", "use_connection", "add_plugin", "use_skill"]),
+    (r"\b(?:teach|learn|lesson)\b|শেখা|শিখ", ["teach_me", "lesson"]),
+    (r"\bhow (?:do|can|to)\b|কীভাবে|কিভাবে|\bkivabe\b", ["how_to"]),
     (r"\b(?:manual|man page|documentation|nmap|curl|dig|traceroute|tcpdump|ffmpeg|openssl|rsync|npm|npx|command line tool)\b|ম্যানুয়াল", ["learn_tool", "use_tool"]),
     (r"\b(run|execute|command|terminal|konsole|chalao)\b|কমান্ড|টার্মিনাল|কনসোল|চালাও|চালু কর", ["run_in_terminal", "run_command", "open_app"]),
     (r"\b(specs?|hardware|configuration|graphics|kernel)\b|কনফিগারেশন|স্পেসিফিকেশন|হার্ডওয়্যার", ["computer_info"]),
@@ -557,7 +562,7 @@ _ASKED = re.compile(_nfc(r"(?i)\?|^\W*(?:what|when|which|where|who|whose|how|did
 
 
 _BOOK_NAME = re.compile(_nfc(r"(?i)\bmy ([\w -]{2,30}?) (?:book|textbook|pdf)\b|আমার ([\w\u0980-\u09ff ]{2,30}?) বই"))
-_TOLD_BY_A_BRAIN = {"my_log"}
+_TOLD_BY_A_BRAIN = {"my_log", "teach_me", "how_to"}  # and the first step of a lesson is taught, not announced
 _WHO = re.compile(_nfc(r"(?i)\W*(?:(?:hey |hi |hello )?(?:who|what) are you|what(?:'s| is) your name|(?:আচ্ছা |হ্যালো |hello )?(?:তুমি|আপনি|তুই|tumi|apni) (?:কে|কেডা|ke)|(?:তোমার|আপনার|tomar) (?:নাম|nam) (?:কী|কি|ki))\W*"))
 _MADE_BY = re.compile(_nfc(r"(?i)\W*(?:who (?:made|created|built|developed|programmed) you|(?:তোমাকে|আপনাকে|tomake|তোমারে) (?:কে|ke) (?:বানিয়েছে|তৈরি করেছে|বানাইছে|banaise|baniyeche|toiri koreche)|(?:তোমার|আপনার) (?:মালিক|নির্মাতা|বস) কে)\W*"))
 _SAY_IT = re.compile(_nfc(r"(?i)^\W*(?:please |জিন,? |jinn,? )?(?:(?:tell|say|write|give|sing)(?: me)? (?:a|an|one|another|some)(?: \w+){0,2} (?:joke|poem|story|riddle|rhyme|fact|compliment|limerick)s?\b(?! (?:to|in|into|as) (?:a |the )?file)|(?:আমাকে )?(?:একটা|একটি|আরেকটা|ছোট)(?: [\u0980-\u09ff]+){0,2} (?:কৌতুক|জোকস?|কবিতা|গল্প|ধাঁধা|ছড়া)(?:টা)? (?:বলো|শোনাও|লেখো|দাও|শুনাও))[^\n]{0,60}$"))
@@ -696,6 +701,7 @@ class Session:
     files: Files = field(default_factory=Files)
     turns: list[Turn] = field(default_factory=list)
     language: str = ""  # what he settled on: "speak English from now on"
+    name: str = ""
 
 
 class Brain:
@@ -705,6 +711,8 @@ class Brain:
         self.sessions: OrderedDict[str, Session] = OrderedDict()
 
     def session(self, name: str) -> Session:
+        if name not in self.sessions and tutor.is_room(name):  # a talk of the learning room goes on where it was, also after weeks
+            self.sessions[name] = Session(turns=[Turn(t["he"], t["jinn"], bool(t.get("here")), offline=bool(t.get("here"))) for t in tutor.turns(name)[-MAX_TURNS:]], name=name)
         if name not in self.sessions:
             self.sessions[name] = Session(turns=[Turn(t["question"], t["answer"], bool(t.get("here")), offline=bool(t.get("here"))) for t in self.learning.recent(LAST_TURNS, 36)])
         session = self.sessions[name]
@@ -716,10 +724,14 @@ class Brain:
     def overheard(self, he: str, you: str) -> None:
         """What was said in Live without any work for Jinn. It is kept like every other talk, and the talk that is open
         knows of it at once, also after Live was switched off."""
+        room = ""
         for session in list(self.sessions.values())[-1:]:
             session.turns.append(Turn(he, you, False))
             del session.turns[:-MAX_TURNS]
+            room = session.name if tutor.is_room(session.name) else ""
         try:
+            if room:
+                return tutor.keep(room, he, you, [], 0, "r" + uuid.uuid4().hex[1:], False)
             journal.JOURNAL.turn(he, you, [], 0)
             self.learning.record(uuid.uuid4().hex, he, you, "gemini", [])
         except OSError as exc:
@@ -749,6 +761,7 @@ class Brain:
         text = words.mend(_nfc(text))  # his own words, and Bangla in Latin letters read as Bangla
         in_bangla = words.banglish(text)
         session = self.session(name)
+        tutor.NOW.set(name if tutor.is_room(name) else "")
         if settled := asked_language(text):
             session.language = settled
         language = reply_language(text, session.language)
@@ -766,6 +779,8 @@ class Brain:
         offered = ["find_files", "read_file"] if in_a_file else tools_for(text) if may_need_tools else []
         foreign = bool(_FOREIGN.search(text))
         extra = await self._extra(text, session, spoken, other, online)
+        if tutor.is_room(name):
+            extra["room"] = await asyncio.to_thread(tutor.told, name)
         if half:
             extra["half"] = True
         if bench:
@@ -831,6 +846,8 @@ class Brain:
         elif asked := book.match(text) or (book.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
         elif asked := first_start.match(text) or (first_start.match(in_bangla) if in_bangla else None):
+            quick = commands.Quick(*asked)
+        elif asked := tutor.match(text) or (tutor.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
         elif asked := sounds.match(text) or (sounds.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
@@ -1442,7 +1459,8 @@ class Brain:
             print(f"Jinn: what failed was not kept: {exc}", flush=True)
         if not said:
             await emit({"type": "delta", "text": reply})
-        turn = uuid.uuid4().hex
+        room = tutor.is_room(session.name)
+        turn = ("r" if room else "") + uuid.uuid4().hex[room:]  # “r”: said in the learning room, which has a list of its own
         # The record says what became of each step, so that looking back at it never claims what he had refused.
         ran = [call.name + ("" if result.ok else " (he said no, so it was not done)" if result.title == "Not allowed" else " (failed)") for _, _, results in work for call, result in results]
         self._learn_from(text, session.files, model, work)
@@ -1456,6 +1474,11 @@ class Brain:
                 await asyncio.to_thread(proof.worked, extra["note_ids"], turn)
             if extra.get("of_kind") and model != "instant" and work and all(result.ok for _, _, results in work for _, result in results):
                 await asyncio.to_thread(apprentice.counted, True)
+            if room:
+                await asyncio.to_thread(tutor.keep, session.name, text, reply, ran, time.monotonic() - started, turn, offline or private and not SETTINGS["share"])
+                for later in (tutor.name_it(session.name), tutor.notice(session.name)):
+                    _waking.add(task := asyncio.create_task(later))
+                    task.add_done_callback(_waking.discard)
         except OSError:
             turn = ""  # the answer is still good; only feedback on it is unavailable
         await emit(
@@ -1639,7 +1662,7 @@ class Brain:
         more = ""
         if extra.get("known"):
             more += f"\n\nLooked up for this question in your memory and in all earlier talks, just now (some of it may not belong to the question):\n{extra['known']}\nWhat he said, did, has or likes you know only from here and from this talk. If it is not there, say that he has not told you that yet. Never invent it."
-        if extra.get("skill"):
+        if extra.get("skill") and not (extra.get("room") and "eacher" in str(extra["agent"])):  # the room has its own, for reading and not for the ear
             more += f"\n\nFor this kind of work you are the {extra['agent']}:\n{extra['skill']}"
         if extra.get("notes"):
             more += "\n\nFrom your own study notes (use them only if they fit):\n- " + "\n- ".join(n[:600] for n in extra["notes"])
@@ -1657,6 +1680,10 @@ class Brain:
             more += f"\n\nHow he says it: {feels}"
         if extra.get("rule"):
             more += "\n\nHe is telling you how to do something from now on. Call remember with that rule in one clear sentence, then do it if there is something to do."
+        if extra.get("room"):
+            more += extra["room"]
+        if online:
+            more += addons.told(text) + mcp.told()
         if online:
             prompt = SYSTEM_PROMPT.format(
                 today=date.today().strftime("%A, %d %B %Y"), about=about_jinn(online=True), now=right_now(), memory=memory,

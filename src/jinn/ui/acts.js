@@ -1109,6 +1109,50 @@
       for (let i = 0; i < 4; i++) { const y = -24 + i * 14, on = clamp(c - i); g.line([[-58, y], [-34, y - 1]], MIST, 2, 0.7), g.line([[34, y], [34 + 32 * on, y]], MINT, 3, on), on > 0 && on < 1 && g.node(mix(-34, 34, on), y - 14 * sin(on * PI), 3.5, SUN); }
       g.box(26, -38, 48, 66, 7, { fill: MINT, stroke: MINT, wide: 1.8, alpha: 0.85, inside: 0.06 });
     },
+    how_to(g, t, e) { // many pages, and out of three of them one way is drawn
+      const c = e ? 1 : (t % 3) / 3;
+      for (let i = 0; i < 5; i++) { const x = -72 + i * 36, on = i % 2 === 0; g.box(x - 13, -56, 26, 34, 4, { fill: on ? SUN : MIST, stroke: on ? SUN : MIST, wide: 1.8, alpha: on ? 0.95 : 0.4, inside: 0.08 }), on && g.line([[x, -20], [mix(x, 0, span(c, 0.1, 0.5)), mix(-20, 14, span(c, 0.1, 0.5))]], SUN, 2.4, 0.8); }
+      g.line([[0, 14], [0, mix(14, 32, span(c, 0.5, 0.65))], [mix(0, 56, span(c, 0.65, 0.9)), 32]], MINT, 5, span(c, 0.5, 0.55)), g.node(56, 32, 7 * span(c, 0.88, 1), MINT), g.glow(0, 14, 30, SUN, 0.4);
+    },
+    install_by_guide(g, t, e) { // steps go up one by one, and at the top the thing stands
+      const c = e ? 4 : (t * 1.2) % 4.8;
+      for (let i = 0; i < 4; i++) { const on = clamp(c - i), x = -70 + i * 36, y = 40 - i * 22; g.line([[x, y], [x + 36 * on, y], ...(i < 3 && on >= 1 ? [[x + 36, y - 22]] : [])], on >= 1 ? MINT : ICE, 4, 0.3 + 0.7 * on), g.node(x + 18, y - 10, 4 * on, SUN); }
+      const last = clamp(c - 3.4); g.box(46, -62, 28, 28, 5, { fill: SUN, stroke: SUN, wide: 2.4, alpha: last, inside: 0.3 }), g.glow(60, -48, 44, SUN, 0.5 * last);
+    },
+    teach_me(g, t, e) { // lamps on a string are hung up, and the first is lit
+      const c = e ? 1 : smooth(span((t % 3.2) / 3.2, 0.05, 0.8)), at = (i) => [-72 + i * 29, -14 + sin((i / 5) * PI) * 34];
+      g.line(Array.from({ length: 26 }, (_, i) => at((i / 25) * 5 * c)), MIST, 2.2, 0.8);
+      for (let i = 0; i < 6; i++) { const [x, y] = at(i), on = clamp(c * 6 - i); g.line([[x, y], [x, y + 9]], MIST, 1.8, on), g.ring(x, y + 18, 9 * on, i ? ICE : SUN, 2.2, on), i || (g.node(x, y + 18, 6, SUN), g.glow(x, y + 18, 34, SUN, 0.7 * on)); }
+    },
+    lesson(g, t, e) { // the light goes on to the next lamp
+      const n = e ? 6 : floor((t * 0.9) % 6), k = e ? 1 : smooth(span((t * 0.9) % 1, 0.4, 1)), at = (i) => [-72 + i * 29, -14 + sin((i / 5) * PI) * 34];
+      g.line(Array.from({ length: 26 }, (_, i) => at((i / 25) * 5)), MIST, 2.2, 0.8);
+      for (let i = 0; i < 6; i++) { const [x, y] = at(i), on = i < n ? 1 : i === n ? k : 0; g.line([[x, y], [x, y + 9]], MIST, 1.8, 1), g.ring(x, y + 18, 9, on > 0.5 ? SUN : ICE, 2.2, 0.9), on > 0 && (g.node(x, y + 18, 6 * on, SUN), g.glow(x, y + 18, 32, SUN, 0.6 * on)); }
+    },
+    find_addon(g, t, e) { // sockets of many shapes, and a glass goes over them
+      const x = e ? 24 : -60 + ((t * 40) % 128);
+      for (let i = 0; i < 6; i++) { const a = -62 + i * 25, near = max(0, 1 - Math.abs(a - x) / 24); g.box(a - 9, -12, 18, 24, 5, { fill: near > 0.5 ? MINT : ICE, stroke: near > 0.5 ? MINT : ICE, wide: 2, alpha: 0.5 + near * 0.5, inside: 0.08 }), g.line([[a - 3.5, -4], [a - 3.5, 3]], MIST, 2, 0.8), g.line([[a + 3.5, -4], [a + 3.5, 3]], MIST, 2, 0.8); }
+      g.ring(x, 0, 28, SUN, 3.5, 1), g.line([[x + 20, 20], [x + 40, 40]], SUN, 6, 1);
+    },
+    connect(g, t, e) { // a plug goes into its socket, and light runs through the line
+      const c = e ? 1 : smooth(span((t % 2.6) / 2.6, 0.05, 0.5)), x = mix(-34, 0, c), run = e ? 1 : span((t % 2.6) / 2.6, 0.5, 0.95);
+      g.line([[-90, 0], [x - 26, 0]], ICE, 4, 0.9), g.box(x - 26, -16, 26, 32, 6, { fill: ICE, stroke: ICE, wide: 2.4, alpha: 1, inside: 0.12 }), g.line([[x, -7], [x + 12, -7]], SNOW, 3.5, 1), g.line([[x, 7], [x + 12, 7]], SNOW, 3.5, 1);
+      g.box(12, -22, 30, 44, 8, { fill: MINT, stroke: MINT, wide: 2.4, alpha: 1, inside: 0.1 }), g.line([[42, 0], [90, 0]], MINT, 4, 0.9), run > 0 && run < 1 && g.node(mix(-90, 90, run), 0, 6, SUN), g.glow(20, 0, 46, MINT, 0.4 * c);
+    },
+    use_connection(g, t, e) { // a wish goes out through the line, and an answer comes back
+      const c = e ? 1 : (t % 2) / 2, out = c < 0.5, x = out ? mix(-46, 46, c * 2) : mix(46, -46, c * 2 - 1);
+      g.ring(-64, 0, 17, ICE, 2.6, 1), g.box(46, -20, 38, 40, 8, { fill: MINT, stroke: MINT, wide: 2.4, alpha: 1, inside: 0.1 }), g.line([[-46, 0], [46, 0]], MIST, 2, 0.6), g.node(x, 0, 6, out ? SUN : MINT), g.glow(x, 0, 26, out ? SUN : MINT, 0.6);
+    },
+    add_plugin(g, t, e) { // a new leaf is put into the book
+      const c = e ? 1 : smooth(span((t % 2.4) / 2.4, 0.05, 0.75)), y = mix(-70, -8, c);
+      for (const side of [-1, 1]) g.line([[0, -20], [side * 52, -27], [side * 52, 44], [0, 52]], LILAC, 2.4, 0.95, true);
+      g.box(8, y - 12, 38, 46, 4, { fill: SUN, stroke: SUN, wide: 2, alpha: 1, inside: 0.16 }); for (let i = 0; i < 3; i++) g.line([[15, y + i * 10], [39 - i * 5, y + i * 10]], SUN, 2.2, 0.9); g.glow(27, y + 10, 36, SUN, 0.4 * c);
+    },
+    use_skill(g, t, e) { // the book opens at the right page, and a line of it is marked
+      const c = e ? 1 : (t % 2.2) / 2.2;
+      for (const side of [-1, 1]) { g.line([[0, -36], [side * 56, -43], [side * 56, 34], [0, 42]], LILAC, 2.6, 0.95, true); for (let i = 0; i < 4; i++) g.line([[side * 10, -22 + i * 15], [side * 46, -26 + i * 15]], MIST, 2, 0.6); }
+      g.line([[10, 8], [mix(10, 46, smooth(c)), mix(8, 4, smooth(c))]], SUN, 7, 0.75), g.glow(28, 6, 34, SUN, 0.4 * c);
+    },
     use_tool(g, t, e) { // a hand tool turns a bolt, by the mark on the page
       const c = e ? 1 : (t % 1.8) / 1.8, a = -0.9 + smooth(c) * 1.8;
       const six = (r, w) => Array.from({ length: 6 }, (_, i) => [cos(w + (i / 6) * TAU) * r, sin(w + (i / 6) * TAU) * r]);

@@ -1441,3 +1441,77 @@ body:has(#doing:not([hidden])) #hearth { opacity: 0; pointer-events: none; }
 /* ── 1 Jan 2027: glass holds still, and no words are seen through other words ── */
 [data-under] { visibility: hidden !important; }
 #prompt.more { -webkit-mask: linear-gradient(transparent, #000 14px); mask: linear-gradient(transparent, #000 14px); }
+
+/* ── The learning room ──────────────────────────────────────────────────
+   Paper at night: one quiet dark ground, his words on the cream slips he knows, and the lesson as a string of lamps that are lit one by one. */
+#room { position: fixed; inset: 0; z-index: 9; background: radial-gradient(120% 70% at 58% -8%, #14305a 0, #0a1a35 46%, #071227 100%); animation: fade 0.25s; }
+.lessoned:not(.noway) { --right: 312px; } .room:has(> #terminal:not([hidden])) { --right: 496px; }
+#room .side_ { position: absolute; inset: 0 auto 0 0; width: 284px; display: flex; flex-direction: column; gap: 4px; padding: 16px 12px 14px; background: #040c1c8c; box-shadow: inset -1px 0 0 #a9d2ff1c; }
+#room .side_ > button { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 0 12px; border-radius: 12px; color: #dbe8ff; font-size: 15.5px; font-weight: 560; text-align: left; transition: background var(--quick); }
+#room .side_ > button:hover { background: #a9d2ff17; } #room .side_ > .back_ { color: #a9bddb; font-weight: 480; }
+#room .side_ > .new_ { background: #ffe2a81a; color: #ffe9bf; } #room .side_ > .new_:hover { background: #ffe2a82b; }
+#room .find_ { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; padding: 0 12px; min-height: 40px; border-radius: 12px; background: #02091780; color: #9fb4d4; cursor: text; }
+#room .find_ input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 15px; color: #fff; } #room .find_:focus-within { box-shadow: inset 0 0 0 1.5px #7cd8ff80; }
+#room .talks_ { flex: 1; min-height: 0; overflow: hidden auto; margin: 0 -4px; padding: 0 4px; }
+#room .group { padding: 16px 12px 6px; color: #8fa6c9; font-size: 13.5px; } #room .none { padding: 18px 12px; color: #9fb4d4; font-size: 15px; }
+#room .talk_ { position: relative; display: flex; border-radius: 11px; } #room .talk_ > input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 0; border-radius: 11px; outline: 1.5px solid #7cd8ff; background: #020917; font-size: 15px; user-select: text; }
+#room .open_ { flex: 1; min-width: 0; display: grid; align-content: center; min-height: 40px; padding: 7px 12px; border-radius: 11px; text-align: left; font-size: 15.5px; color: #dbe6f8; }
+#room .open_ span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } #room .open_ small { color: #ffd98f; font-size: 13px; }
+#room .open_:hover, #room .talk_:focus-within .open_, #room .talk_:hover .open_ { background: #a9d2ff14; } #room .open_[aria-current="true"] { background: #a9d2ff24; color: #fff; font-weight: 560; }
+#room .talk_ .keys { position: absolute; right: 4px; top: 50%; translate: 0 -50%; display: flex; border-radius: 10px; background: #15294b; opacity: 0; pointer-events: none; transition: opacity var(--quick); } #room .talk_:is(:hover, :focus-within) .keys { opacity: 1; pointer-events: auto; }
+#room .keys .rnd { width: 32px; height: 32px; }
+#room .undo { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 12px; background: #132a4e; font-size: 15px; }
+#room .top_ { position: absolute; left: 284px; right: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; height: 64px; padding: 0 18px 0 28px; }
+#room .top_ h2 { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17.5px; font-weight: 600; color: #eaf2ff; }
+#room .top_ .seg button { min-height: 32px; padding: 0 13px; font-size: 14.5px; } #room .top_ .rnd { width: 38px; height: 38px; }
+.room #talk { z-index: 10; left: 284px; right: var(--right, 0px); top: 64px; bottom: 0; width: auto; max-width: none; border-radius: 0; opacity: 1; visibility: visible; transform: none; transition: none; background: none !important; box-shadow: none !important; }
+.room #talk > :is(header, .find, #found) { display: none; }
+.room #talk #chat { padding: 10px max(28px, calc(50% - 390px)) 168px; scroll-padding-bottom: 168px; mask-image: linear-gradient(#000 calc(100% - 128px), transparent calc(100% - 62px)); }
+.room.fresh #talk { visibility: hidden; }
+.room .message { margin-top: 26px; } .room .message:not(.you) .said { font-size: 17.5px; line-height: 1.72; color: #e8f0fd; }
+.room .message .said > * + * { margin-top: 13px; } .room .message .said li + li { margin-top: 7px; } .room .message .said :is(ol, ul) { padding-left: 26px; }
+.room .message .said :is(h2, h3, h4, h5) { margin-top: 26px; font-size: 21px; font-weight: 640; line-height: 1.3; color: #fff; } .room .message .said :is(h4, h5) { font-size: 18.5px; }
+.room .message.you .said { max-width: 78%; margin-left: auto; font-size: 17px; }
+.room .message .said blockquote { padding: 11px 16px; border-radius: 12px; background: #ffe2a814; color: #ffeecb; }
+.room .message .said blockquote + blockquote { margin-top: 0; padding-top: 0; border-radius: 0 0 12px 12px; }
+.room .message .said table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; white-space: normal; font-size: 16px; } .room .message .said :is(th, td) { padding: 9px 16px 9px 0; border-bottom: 1px solid #a9d2ff24; text-align: left; vertical-align: top; } .room .message .said th { color: #a9c8ea; font-weight: 560; }
+.room .message .code { position: relative; } .room .message .said pre { padding: 15px 96px 15px 18px; border-radius: 14px; font-size: 15px; line-height: 1.6; } .room .message .code .rnd { width: 34px; height: 34px; }
+.room .message .code .rnd + .rnd { right: 46px; }
+.room .message footer { margin-top: 10px; }
+.nexts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; } .nexts button { min-height: 38px; padding: 0 16px; border-radius: 19px; box-shadow: inset 0 0 0 1px #a9d2ff38; color: #cfe2ff; font-size: 15px; font-weight: 520; transition: background var(--quick); } .nexts button:hover { background: #a9d2ff1f; color: #fff; }
+.room #bar { left: calc(284px + (100vw - 284px - var(--right, 0px)) / 2); bottom: 26px; width: min(804px, calc(100vw - 284px - var(--right, 0px) - 48px)); max-width: none; transition: bottom 0.42s var(--ease), left var(--move) var(--ease); }
+html body.room:not(.small) #bar { background: linear-gradient(180deg, #16305a, #0f2345) !important; box-shadow: inset 0 0 0 1px #a9d2ff33, 0 18px 50px #00030a80 !important; border-radius: 30px; }
+.room .message .code .rnd { opacity: 1; } .room.fresh #room .top_ h2 { visibility: hidden; }
+.room #command { min-height: 60px; padding: 10px 12px; } .room #prompt { font-size: 17px; }
+.room.fresh #bar { bottom: 43vh; }
+#room .hello_ { position: absolute; left: 284px; right: 0; bottom: calc(43vh + 92px); display: grid; justify-items: center; gap: 8px; padding: 0 28px; text-align: center; }
+#room .hello_ h1 { font-size: 38px; font-weight: 620; line-height: 1.25; letter-spacing: -0.012em; color: #fff4dc; text-wrap: balance; } #room .hello_ p { max-width: 56ch; color: #b9cce8; font-size: 17px; line-height: 1.55; }
+#room .starts { position: absolute; top: calc(100% + 118px); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(804px, calc(100% - 56px)); }
+#room .starts button { display: flex; align-items: center; gap: 13px; min-height: 60px; padding: 10px 17px; border-radius: 15px; background: #a9d2ff0f; color: #d6e4fb; font-size: 15.5px; line-height: 1.4; text-align: left; transition: background var(--quick); } #room .starts button:hover { background: #a9d2ff21; color: #fff; } #room .starts svg.i { flex: none; width: 20px; height: 20px; color: #ffe2a8; }
+#room .way_ { position: absolute; right: 0; top: 64px; bottom: 0; width: 312px; overflow: hidden auto; padding: 14px 22px 26px 10px; } .noway #room .way_ { display: none; }
+#room .way_ h3 { font-size: 19px; font-weight: 640; line-height: 1.3; } #room .goal_ { margin-top: 7px; color: #b2c6e4; font-size: 15px; line-height: 1.5; }
+#room .way_ ol { position: relative; margin: 18px 0 4px; padding: 0; list-style: none; } #room .way_ ol::before { content: ""; position: absolute; left: 15px; top: 22px; bottom: 22px; width: 2px; border-radius: 1px; background: linear-gradient(#ffd98f calc(var(--done) * 100%), #a9d2ff2b 0); }
+#room .way_ li button { position: relative; display: flex; align-items: center; gap: 13px; width: 100%; min-height: 46px; padding: 5px 8px 5px 0; border-radius: 12px; text-align: left; font-size: 15.5px; line-height: 1.35; color: #a9bddb; } #room .way_ li button:hover span { color: #fff; }
+#room .way_ li i { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #10233f; box-shadow: inset 0 0 0 1.5px #a9d2ff40; font-style: normal; font-size: 14.5px; font-weight: 600; }
+#room .way_ li[data-is="done"] i { background: #ffd98f; color: #33230a; box-shadow: 0 0 16px #ffd98f55; } #room .way_ li[data-is="now"] i { box-shadow: inset 0 0 0 2.5px #ffd98f; color: #ffe9bf; } #room .way_ li[data-is="now"] button { color: #fff; font-weight: 600; } #room .way_ li[data-is="done"] button { color: #d6e4fb; }
+#room .way_ .count { margin: 10px 0 14px; color: #ffe2a8; font-size: 15px; } #room .way_ .two { display: flex; flex-wrap: wrap; gap: 8px; } #room .way_ details { margin-top: 18px; color: #a9bddb; font-size: 14.5px; } #room .way_ details a { display: block; padding: 4px 0; color: var(--ice); }
+.room :is(#caption, #corner, #side, #machine, #learns, #words3d, #dock, #doing, #compass, #hearth, #tags, #raftnames, #when, #yours, #talks, #viewkeys, #views) { display: none !important; }
+/* He tries it beside the talk: the terminal has its own place at the bottom right, and the steps of the lesson stand over it. */
+html .room > #terminal { z-index: 16; inset: auto 20px 26px auto !important; width: 456px !important; height: min(46vh, 520px) !important; transform: none !important; background: linear-gradient(170deg, #0f2445, #050f20 55%) !important; box-shadow: inset 0 0 0 1px #a9d2ff33 !important; }
+.room > #terminal header { cursor: default; } .room > #terminal::before, .room > #terminal header::before { display: none; } .room > #terminal header .rnd:not(:last-child), .room > #terminal > .size { display: none; }
+.room:has(> #terminal:not([hidden])) #room .way_ { width: 476px; bottom: calc(min(46vh, 520px) + 40px); }
+[data-shape="small"] #room { display: none; }
+@media (max-width: 1180px) { .room.lessoned { --right: 0px; } .room #room .way_ { display: none; } .room:has(> #terminal:not([hidden])) { --right: 0px; } }
+@media (max-height: 760px) { #room .hello_ h1 { font-size: 30px; } .room.fresh #bar { bottom: 47vh; } #room .hello_ { bottom: calc(47vh + 84px); } #room .starts { top: calc(100% + 102px); } #room .starts button { min-height: 50px; } }
+#room .side_ > .more_ { min-height: 40px; color: #b9cce8; font-size: 15px; font-weight: 500; } #room .side_ > .more_[aria-pressed="true"] { background: #a9d2ff24; color: #fff; }
+.sheeted :is(#bar, #talk) { visibility: hidden !important; }
+#room .sheet_ { position: absolute; inset: 0 0 0 284px; z-index: 3; overflow: hidden auto; padding: 34px max(28px, calc((100vw - 284px) / 2 - 410px)) 60px; background: #0a1a35; }
+#room .sheet_ > header { display: flex; align-items: flex-start; gap: 20px; } #room .sheet_ > header > div { flex: 1; } #room .sheet_ h1 { font-size: 30px; font-weight: 640; line-height: 1.25; color: #fff4dc; } #room .sheet_ > header p { margin-top: 6px; max-width: 62ch; color: #b9cce8; font-size: 16.5px; line-height: 1.55; } #room .sheet_ > header .rnd { width: 40px; height: 40px; }
+#room .sheet_ h2 { margin: 34px 0 6px; font-size: 20px; font-weight: 640; } #room .sheet_ .none { padding: 8px 0; }
+#room .seek { display: flex; align-items: center; gap: 12px; margin-top: 24px; padding: 7px 8px 7px 18px; border-radius: 26px; background: #02091780; box-shadow: inset 0 0 0 1px #a9d2ff2e; } #room .seek:focus-within { box-shadow: inset 0 0 0 1.5px #7cd8ffa0; } #room .seek input { flex: 1; min-width: 0; min-height: 38px; border: 0; outline: 0; background: none; font-size: 16.5px; }
+#room .sheet_ article { padding: 18px 0 20px; border-top: 1px solid #a9d2ff24; } #room .sheet_ h2 + article { border-top: 0; } #room .sheet_ article header { display: flex; align-items: center; gap: 10px; } #room .sheet_ article header > div { flex: 1; min-width: 0; } #room .sheet_ article h3 { font-size: 17.5px; font-weight: 620; overflow-wrap: anywhere; } #room .sheet_ article p { color: #c4d5ee; font-size: 15.5px; line-height: 1.5; } #room .sheet_ article > small { display: block; margin-top: 5px; color: #ffe2a8; font-size: 14.5px; } #room .sheet_ article[data-off="true"] :is(h3, p, small, code) { opacity: 0.55; }
+#room .sheet_ article code { display: block; margin-top: 8px; color: #93abcf; font: 13.5px/1.5 var(--mono); overflow-wrap: anywhere; user-select: text; } #room .sheet_ details { margin-top: 9px; font-size: 15px; color: #c4d5ee; } #room .sheet_ summary { cursor: pointer; } #room .sheet_ details li { margin: 6px 0; line-height: 1.45; } #room .sheet_ details b { color: #fff; font-weight: 580; }
+#views .tile_[data-for="learn"] { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; min-height: 72px; } #views .tile_[data-for="learn"] .sign { grid-row: 1 / 3; margin: 0; } #views .tile_[data-for="learn"] b { align-self: end; margin: 0; } #views .tile_[data-for="learn"] small { align-self: start; }
+#room .turn_ { display: grid; place-items: center; width: 52px; height: 40px; } #room .sure { background: var(--stop); color: #2a0d07; }
+#room .needs { display: grid; gap: 12px; margin: 14px 0 4px; padding: 16px 18px; border-radius: 14px; background: #ffe2a812; } #room .needs label { display: grid; gap: 4px; } #room .needs label small { color: #b9cce8; font-size: 14px; } #room .needs input { min-height: 42px; padding: 0 14px; border: 0; border-radius: 11px; outline: 0; background: #020917b0; box-shadow: inset 0 0 0 1px #a9d2ff33; font-size: 15.5px; user-select: text; } #room .needs input:focus { box-shadow: inset 0 0 0 1.5px #7cd8ff; } #room .needs .btn { justify-self: start; } #room .needs p { font-size: 14px !important; }
+#room .noted { padding: 0; list-style: none; } #room .noted li { display: flex; align-items: center; gap: 10px; min-height: 46px; border-bottom: 1px solid #a9d2ff1c; font-size: 16.5px; } #room .noted span { flex: 1; padding: 8px 0; }

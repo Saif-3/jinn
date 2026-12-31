@@ -13,6 +13,7 @@ import os
 import re
 import time
 import unicodedata
+from typing import Any
 from pathlib import Path
 
 from .system import place
@@ -83,10 +84,18 @@ class Learning:
     def recent(self, count: int = 16, hours: float = 36) -> list[dict]:
         """The last turns of the latest conversation, if it was not long ago."""
         try:
-            lines = (self.folder / "turns.jsonl").read_text("utf-8").splitlines()[-count:]
+            lines = (self.folder / "turns.jsonl").read_text("utf-8").splitlines()[-4 * count :]
         except FileNotFoundError:
             return []
-        return [t for t in map(json.loads, lines) if time.time() - t["time"] < hours * 3600]
+        return [t for t in [t for t in map(json.loads, lines) if not str(t.get("id", "")).startswith("r")][-count:] if time.time() - t["time"] < hours * 3600]
+
+    def turn(self, id: Any) -> dict | None:
+        """One turn by its id, wherever it was said, among the latest."""
+        try:
+            lines = (self.folder / "turns.jsonl").read_text("utf-8").splitlines()[-40:]
+        except FileNotFoundError:
+            return None
+        return next((t for t in map(json.loads, reversed(lines)) if id and t.get("id") == id), None)
 
     def history(self, before: float = 0, find: str = "", most: int = 14) -> dict:
         """Earlier turns, oldest first. With words to find: every turn that has them all."""
@@ -97,7 +106,7 @@ class Learning:
         if wanted := unicodedata.normalize("NFC", find).casefold().split():
             turns = [t for t in turns if all(w in unicodedata.normalize("NFC", f"{t['question']} {t['answer']}").casefold() for w in wanted)][-40:]
             return {"turns": turns, "more": False}
-        turns = [t for t in turns if not before or t["time"] < before]
+        turns = [t for t in turns if (not before or t["time"] < before) and not str(t.get("id", "")).startswith("r")]  # the learning room has its own list
         return {"turns": turns[-most:], "more": len(turns) > most}
 
     def record(self, turn: str, question: str, answer: str, brain: str, tools: list[str], here: bool = False) -> None:

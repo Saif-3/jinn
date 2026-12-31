@@ -278,7 +278,7 @@ async def _look_up(what: str) -> Package:
         raise ToolError("Cracked programs are not installed: they are the most common way in for viruses. Offer him the free program that does the same")
     rows = await find(what)
     if not rows:
-        raise ToolError(f"There is no program for “{what}” in the computer's shops. Do not fetch one from a website; tell him, and offer to look for another program that does the same")
+        raise ToolError(f"There is no program for “{what}” in the computer's shops. When it is an agent or a developer's tool: install_from_manual. Else install_by_guide, which looks up the maker's own way, the wiki and forums. Never fetch a file from a website yourself")
     p = await details(rows[0])
     if p.shop == "pacman" and _SYSTEM.search(p.id):
         raise ToolError(f"{p.id} is a part of the system itself. That is updated with the whole system, not alone")

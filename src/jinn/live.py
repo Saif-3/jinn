@@ -439,17 +439,17 @@ async def _from_page(page: web.WebSocketResponse, google: aiohttp.ClientWebSocke
                 reply = {"id": told.get("id"), "name": TOOL["name"], "response": {"result": f"Not done yet. The program needs his yes first. Ask him now, {'in Bangla, also when it is written in English here' if told.get('bangla') else 'in his language'}: {str(told.get('say', ''))[:300]}"}, "scheduling": "WHEN_IDLE"}
                 await google.send_json({"toolResponse": {"functionResponses": [reply]}})
             elif told.get("do") == "later":
-                turn = next((t for t in learning.recent(12, 1) if t.get("id") and t["id"] == told.get("turn")), None)
+                turn = learning.turn(told.get("turn"))
                 text, speak = answer(turn)
                 if speak:
                     await google.send_json({"realtimeInput": {"text": f"[program] He has answered. What came of it: {text}\nTell him that in one or two sentences."}})
             elif told.get("do") == "after":  # he spoke while it was being done, so Google had thrown the call away and knew nothing of its end
-                turn = next((t for t in learning.recent(12, 1) if t.get("id") and t["id"] == told.get("turn")), None)
+                turn = learning.turn(told.get("turn"))
                 text, speak = answer(turn)
                 if speak:
                     await google.send_json({"realtimeInput": {"text": f"[program] The wish “{guard.clean(str(told.get('wish', '')))[:300]}” went on while he spoke, and is over now. What came of it: {text}\nTell him that in one sentence, unless he has heard it already. Do not call for it again."}})
             elif told.get("do") == "done":
-                turn = next((t for t in learning.recent(12, 1) if t.get("id") and t["id"] == told.get("turn")), None)
+                turn = learning.turn(told.get("turn"))
                 text, speak = ("Done by the page itself; he sees it.", False) if told.get("here") is True else answer(turn)  # done by the page itself, such as putting a folder down
                 if heard and turn and told.get("here") is not True and honest.admits(str(turn.get("answer", ""))):
                     heard.failed = guard.clean(str(turn["answer"]))[:400]
