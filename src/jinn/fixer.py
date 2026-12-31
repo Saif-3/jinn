@@ -167,10 +167,21 @@ def signs(text: str) -> dict[str, Any]:
         "programs": list(dict.fromkeys(re.findall(r"(?:^|[\s:])([\w.+-]+): command not found|command not found: ([\w.+-]+)|'([\w.+-]+)' is not recognized", text)))[:3],
         "modules": list(dict.fromkeys(re.findall(r"No module named ['\"]?([\w]+)", text)))[:3],
         "packages": list(dict.fromkeys(re.findall(r"target not found: ([\w.+-]+)", text)))[:3],
-        "ports": list(dict.fromkeys(re.findall(r"(?i)(?:in use|EADDRINUSE|refused|listen\w*)[^\n]{0,60}?[: ](\d{2,5})\b|:(\d{2,5})\b[^\n]{0,40}(?:in use|refused)", text)))[:2],
+        "ports": ports_in(lines),
         "units": list(dict.fromkeys(re.findall(r"\b([\w@.-]+\.service)\b", text)))[:2],
         "denied": list(dict.fromkeys(re.findall(r"(?i)['\"]?((?:/|~/)[\w./@+-]+)['\"]?:? permission denied|permission denied:? ['\"]?((?:/|~/)[\w./@+-]+)", text)))[:2],
     }  # fmt: skip
+
+
+def ports_in(lines: list[str]) -> list[str]:
+    """The number of the port, and not a part of an address or the line of a program (“net:1937:16”)."""
+    out = []
+    for x in lines:
+        if re.search(r"(?i)in use|EADDRINUSE|refused|ECONNREFUSED|\bbind\b", x):
+            out += re.findall(r"(?<=:)(\d{2,5})(?![\d.:])", x) or re.findall(r"(?i)\bport:?\s+(\d{2,5})\b", x)
+        elif m := re.search(r"(?i)\bport:?\s+(\d{2,5})\b", x):
+            out.append(m[1])
+    return list(dict.fromkeys(p for p in out if 0 < int(p) < 65536))[:2]
 
 
 def bare(line: str) -> str:
@@ -265,7 +276,7 @@ def looks_for(s: dict[str, Any]) -> list[str]:
     for p in s["packages"]:
         out += [f"pacman -Ss {p}"]
     if not place.WINDOWS:
-        for p in flat(s["ports"]):
+        for p in s["ports"]:
             out.append(f"ss -ltnp sport = :{p}")
         for u in s["units"]:
             out += [f"systemctl status {u} --no-pager", f"journalctl -u {u} --no-pager -n 25"]
@@ -403,7 +414,7 @@ async def look(files: Files, text: str, emit: Any, root: str = "", session: str 
         return list(ran)
 
     ran = await _step(emit, "think_again", "Finding the cause", both(), lambda r: ("Looked at " + ", ".join(first) if first else "Thought it through", [p["title"] for p in pages[:3]]))
-    seen += ran + await asyncio.to_thread(who, ran)
+    seen += ran
     plan = verify._json(said) if said else None
     plan = plan if isinstance(plan, dict) else {}
     more = [c for c in (str(x).strip().strip("`") for x in (plan.get("look") or [])[:4]) if may_look(c) and c not in first]
@@ -419,6 +430,7 @@ async def look(files: Files, text: str, emit: Any, root: str = "", session: str 
 
     if more or also or not pages and plan.get("search"):
         await _step(emit, "run_in_terminal" if more else "read_file", "Looking closer", second(), lambda n: ("Looked at " + ", ".join(more) if more else "Looked closer", [p["title"] for p in pages[:3]]))
+    seen += await asyncio.to_thread(who, seen)
     return {"signs": s, "seen": seen, "pages": pages, "causes": [str(c)[:300] for c in (plan.get("causes") or [])[:3]], "before": before, "folder": folder}
 
 
@@ -469,6 +481,8 @@ def warning(told: str, bengali: bool) -> str:
     """The last look over the answer, done by the program: a command that could destroy something is never passed on without a word."""
     from .howto import _HARMS
 
+    if any(p == str(os.getpid()) for p in re.findall(r"\bkill\s+(?:-\S+\s+)*(\d+)", told)):
+        return f"\n\n**থামুন, `kill {os.getpid()}` চালাবেন না:** ওই প্রোগ্রামটা আমি নিজেই, জিন। ওটা বন্ধ করলে আমি বন্ধ হয়ে যাব। বরং আপনার প্রোগ্রামটাকে অন্য একটা পোর্ট দিন (যেমন 3000)।" if bengali else f"\n\n**Stop, do not run `kill {os.getpid()}`:** that program is me, Jinn. Give your own program another port instead (3000, for example)."
     risky = [line.strip() for block in re.findall(r"```[^\n]*\n(.*?)```", told, re.S) for line in block.splitlines() if _HARMS.search(line)]
     if not risky:
         return ""
