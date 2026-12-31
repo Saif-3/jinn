@@ -762,6 +762,8 @@ class Brain:
         in_bangla = words.banglish(text)
         session = self.session(name)
         tutor.NOW.set(name if tutor.is_room(name) else "")
+        if tutor.is_room(name) and gemini.usable() and not prefer:
+            prefer = "gemini"  # he reads long answers here, and it writes the better Bengali
         if settled := asked_language(text):
             session.language = settled
         language = reply_language(text, session.language)
@@ -1722,7 +1724,7 @@ class Brain:
             question += school.told(extra["ways"])
         if not work:
             question += hint(extra.get("picks") or []) + REFLEX.told(text) if not online else ""
-        messages.append({"role": "user", "content": question + _REPLY_IN[language]})
+        messages.append({"role": "user", "content": question + _REPLY_IN[language] + (tutor.LAST if extra.get("room") and online else "")})
         return messages + self._work(work, online)
 
     @staticmethod

@@ -173,6 +173,10 @@ You can do everything for him, and he wants to become able to do it himself.
 - A whole subject or tool that he wants to learn: teach_me makes a way of steps for it. While a lesson is open, follow it one step at a time and use lesson for going on."""
 
 
+LAST = """
+(You are in the learning room: a written answer in Markdown, not one to three sentences. For something to understand: ## headings only when it is long; what it is good for; one picture from daily life, carried through; the thing itself, exact, each new word explained where it first comes; one example with real values; then **Your turn** (in his language) with ONE small thing to type or press and exactly what he will see; at the end one question that shows whether he has understood it. An everyday idea you explain from what you know, without any tool. Names and technical words stay in Latin letters.)"""
+
+
 # ── What he knows already, and where he gets stuck ────────────────────────
 
 _NOTED = """You keep the notes of a teacher about one pupil. Out of this piece of a talk write only what the talk itself shows.
@@ -465,13 +469,13 @@ async def review(files: Files, do: str = "next") -> Result:
 
 # ── What comes next for him ───────────────────────────────────────────────
 
-_NEXT = """Saif learns by himself with his assistant Jinn. Suggest the four things that would help HIM most to learn next.
+_NEXT = """Saif learns by himself with his assistant Jinn. Suggest the four things that would help HIM most to LEARN next: a skill or an idea that he wants to understand and do with his own hands. These are no orders to Jinn, and no repairs of Jinn.
 What he can already: {can}
 Where he got stuck: {stuck}
 Lessons until now: {lessons}
 What he asked Jinn to do lately (the things of his daily work): {lately}
 Rules: each a step that follows from what stands above, not general advice. One of them goes back to something he was stuck in, when there is such a thing. One of them teaches him to do by himself what he keeps asking Jinn for. Nothing private in it (no names of people, no messages, no money).
-Write each as he would say it to Jinn, in {language}, at most eleven words. Answer only with JSON: {{"next": ["…", "…", "…", "…"]}}"""
+Each names its subject and begins or ends with learning: “Teach me how …”, “Explain … with an example”, “আমাকে … শেখাও”, “… জিনিসটা কী, বুঝিয়ে দাও”. In {language}, at most eleven words. Answer only with JSON: {{"next": ["…", "…", "…", "…"]}}"""
 
 
 _LOOKED = [-1e9]
@@ -505,7 +509,7 @@ async def look_ahead(bengali: bool = True) -> None:
     lessons = [f"{p['topic']} ({p['done']} of {p['of']})" for r in rows() if (p := r["lesson"])]
     said, _ = await verify._asked(them[-1], _NEXT.format(can="; ".join(n["say"] for n in known if n["kind"] == "can")[-900:] or "nothing noted yet", stuck="; ".join(n["say"] for n in known if n["kind"] == "stuck")[-900:] or "nothing noted yet", lessons="; ".join(lessons[:20]) or "none yet", lately=" | ".join(dict.fromkeys(lately)) or "nothing yet", language="everyday Bengali of Dhaka in Bengali script, with names and technical words in Latin letters" if bengali else "plain English"), 500)
     found = verify._json(said)
-    if isinstance(found, dict) and len(new_ := [" ".join(str(x).split())[:120] for x in found.get("next") or [] if len(str(x)) > 6]) >= 3:
+    if isinstance(found, dict) and len(new_ := [" ".join(str(x).split())[:120] for x in found.get("next") or [] if len(str(x)) > 6 and re.search(_nfc(r"(?i)teach|explain|learn|how |what is|understand|শেখ|শিখ|বোঝ|বুঝ|কীভাবে|কী\b"), _nfc(str(x)))]) >= 3:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(json.dumps({"next": new_[:4], "time": time.time(), "notes": len(known)}, ensure_ascii=False), "utf-8")
 

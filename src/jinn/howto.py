@@ -511,7 +511,7 @@ async def how_to(files: Files, question: str) -> Result:
         raise ToolError("Looking it up needs the internet and a brain there, and he has switched that off")
     pages = await gather(question, [question, f"{question} documentation", f"{question} forum solved"], 6)
     if not pages:
-        raise ToolError("I found no page about it. Say so, and answer from what you know only when you say that it is not looked up")
+        raise ToolError("No page about it was found just now")
     told = await tooling._asked(_USE.format(question=guard.clean(question)[:400], system=SYSTEM, pages=guard.clean(_shown(pages, question, 30_000))), 2600)
     good, unproven = [], []
     for c in told.get("commands") or []:
@@ -525,7 +525,7 @@ async def how_to(files: Files, question: str) -> Result:
 
 for _tool in (
     Tool("install_by_guide", "Install ANYTHING that no shop, PyPI or npm has (or when install_program and install_from_manual failed): finds the maker's own guide, the wiki of his system and forums, puts the steps together, shows them, runs them in the terminal in front of him, checks each, looks up errors and mends them", {"what": "its name, or the link to its page"}, install_by_guide, "Finding out how it is installed", _question),
-    Tool("how_to", "How something is done, set up, repaired or used (a program, a device, a website, an agent): looks in manuals, articles and forums right now, and gives the way with its pages. For every “how do I …” whose answer you do not know for certain", {"question": "the question in English, complete, with the names in it"}, how_to, "Looking up how it is done"),
+    Tool("how_to", "How something is done, set up, repaired or used (a program, a device, a website, an agent): looks in manuals, articles and forums right now, and gives the way with its pages. For a “how do I …” with commands, versions or menus that you do not know for certain. Not for explaining what something is", {"question": "the question in English, complete, with the names in it"}, how_to, "Looking up how it is done"),
 ):  # fmt: skip
     TOOLS[_tool.name] = _tool
 
