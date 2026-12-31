@@ -485,7 +485,7 @@ async def mark_screen(files: Files, press: str = "", what: str = "", signs: Any 
     elif not rows and what:  # he looks for a button that is only a sign: everything of that size, and no words between it
         await read_screen()
         k = await reach._scale()
-        found = await asyncio.to_thread(icons.forms, sight.SHOT["image"], list(reach._BOXES.values())) if sight.SHOT.get("image") is not None else []
+        found = await asyncio.to_thread(icons.forms, sight.SHOT["image"], icons.letters(sight.SHOT["words"], reach._BOXES)) if sight.SHOT.get("image") is not None else []
         apart: list[tuple[float, float, float, float]] = []
         for x, y, w, h, _ in sorted(found, key=lambda f: -f[2] * f[3]):
             if min(w, h) >= 6 and max(w, h) >= 12 and window.x * k <= x <= (window.x + window.w) * k and window.y * k <= y <= (window.y + window.h) * k and all(abs(x + w / 2 - a - c / 2) > 20 or abs(y + h / 2 - b - d / 2) > 20 for a, b, c, d in apart):

@@ -878,7 +878,7 @@ async def _signs(named: str, window: Any, high: str, side: str) -> list[icons.Si
     if box and (high or side):
         x, y, w, h = box
         box = (x + (w / 2 if side == "right" else 0), y + (h / 2 if high == "bottom" else 0), w / 2 if side else w, h / 2 if high else h)
-    return await asyncio.to_thread(icons.find, image, named, list(_BOXES.values()), box)
+    return await asyncio.to_thread(icons.find, image, named, icons.letters(sight.SHOT.get("words") or [], _BOXES), box)
 
 
 def _as_sign(one: icons.Sign, what: str) -> tuple[str, float, float]:

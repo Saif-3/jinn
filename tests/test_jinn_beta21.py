@@ -250,3 +250,9 @@ def test_live_may_not_answer_that_out_of_its_head(he, you):
 
 def test_live_knows_the_hour_it_began():
     assert time.strftime("%H:") in live.setup("x")["setup"]["systemInstruction"]["parts"][0]["text"].splitlines()[-1]
+
+
+def test_a_sign_that_the_reader_took_for_a_letter_is_still_a_sign():
+    """In the Claude app the microphone was read as one letter, and so it was left out."""
+    words, boxes = [("Q", 10.0, 10.0), ("+ /", 60.0, 10.0), ("Reply to Claude", 200.0, 10.0)], {(10.0, 10.0): (2, 2, 16, 16), (60.0, 10.0): (50, 2, 20, 16), (200.0, 10.0): (120, 2, 160, 16)}
+    assert icons.letters(words, boxes) == [(120, 2, 160, 16)]

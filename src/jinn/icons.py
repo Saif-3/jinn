@@ -90,18 +90,24 @@ def _one_size(piece: Any) -> Any:
 def _alike(ink: Any, far: Any, wide: float, name: str) -> float:
     """How well a form is this sign: every point of the one has to lie near the other, both ways."""
     best = 0.0
-    for drawn, drawn_far, drawn_wide in _drawings()[name]:
+    for nth, (drawn, drawn_far, drawn_wide) in enumerate(_drawings()[name]):
         ratio = max(wide, drawn_wide) / max(0.02, min(wide, drawn_wide))
         if ratio > 1.75:
             continue
         a, b = drawn_far[ink], far[drawn]
         miss = (a.mean() + b.mean()) / 2 + 0.25 * ((a > 3).mean() + (b > 3).mean()) * 6
-        best = max(best, max(0.0, 1 - miss / 4.6) * (1 - 0.12 * (ratio - 1)))
+        best = max(best, max(0.0, 1 - miss / 4.6) * (1 - 0.12 * (ratio - 1)) * (1 - 0.025 * nth))  # the usual form first: an arrow to the right can mean “send”, one upwards beside a field does
     return best
 
 
+def letters(words: list[tuple[str, float, float]], boxes: dict) -> list[tuple[float, float, float, float]]:
+    """Where words stand, out of what the reader of words found. It takes a microphone for a “Q” and a plus for a “+”, so what has fewer
+    than three letters is no word here (seen in the Claude app, 31 Dec 2026)."""
+    return [boxes[x, y] for text, x, y in words if (x, y) in boxes and sum(c.isalnum() for c in text) > 2]
+
+
 def forms(image: Any, words: list[tuple[float, float, float, float]] = ()) -> list[tuple[int, int, int, int, Any]]:
-    """Every small form on the picture that could be a sign: its box and its ink. Letters are left out."""
+    """Every small form on the picture that could be a sign: its box and its ink. Letters are left out; a sign at the end of a line is not."""
     import cv2
     import numpy as np
 
@@ -123,7 +129,7 @@ def forms(image: Any, words: list[tuple[float, float, float, float]] = ()) -> li
             key = (x // 4, y // 4, w // 4, h // 4)
             if top < 34 or key in taken:
                 continue
-            if any(wx - 3 < x + w / 2 < wx + ww + 3 and wy - 3 < y + h / 2 < wy + wh + 3 for wx, wy, ww, wh in words):
+            if any(wx + min(wh, ww / 3) < x + w / 2 < wx + ww - min(wh, ww / 3) and wy - 3 < y + h / 2 < wy + wh + 3 for wx, wy, ww, wh in words):
                 continue
             taken.add(key)
             out.append((int(x), int(y), int(w), int(h), np.clip(piece / top, 0, 1)))
@@ -159,7 +165,9 @@ def find(image: Any, what: str, words: list[tuple[float, float, float, float]] =
         if ink.sum() < 24:
             continue
         far, wide = _far(ink), w / max(1, h)
-        fit, name = max((_alike(ink, far, wide, n) * (1 - 0.02 * i), n) for i, n in enumerate(names))
+        fit, name = max((_alike(ink, far, wide, n) * (1 - 0.06 * i), n) for i, n in enumerate(names))
+        beside = any(wx - 3 < x + w / 2 < wx + ww + 3 and wy - 3 < y + h / 2 < wy + wh + 3 for wx, wy, ww, wh in words)
+        fit -= 0.08 * (max(w, h) < 12) + 0.06 * beside  # a tiny one, or one that may be a letter, has to be clearer
         if fit < 0.55:
             continue
         other = max(_alike(ink, far, wide, n) for n in every)
