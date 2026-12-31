@@ -99,7 +99,7 @@ def did_lately(minutes: float = 20, most: int = 12) -> str:
     return "\n".join(f"{time.strftime('%H:%M', time.localtime(e['time']))} {e['tool']}{' FAILED' if e['kind'] == 'fail' else ''}: {guard.clean(str(e.get('what') or e.get('why') or ''))[:150]}" for e in rows[-most:])
 
 
-_OWN = "জিন|সাইফ|ওস্তাদ|স্পেস|মাইন্ড|বেঞ্চ|প্ল্যানস|ভিউজ|ওয়েব|এডিথ|লাইভ|Jinn|Saif|Brave|Firefox|Dolphin|KCalc|Konsole|Kate|WhatsApp|YouTube|Gmail|Claude|Edith|DeshiCode|EndeavourOS"
+_OWN = "জিন|সাইফ|ওস্তাদ|স্পেস|মাইন্ড|বেঞ্চ|প্ল্যানস|ভিউজ|ওয়েব|এডিথ|লাইভ|Jinn|Saif|Brave|Firefox|Dolphin|KCalc|Konsole|Kate|WhatsApp|YouTube|Gmail|Claude|Edith|DeshiCode|EndeavourOS|ছোট হও|বড় হও|স্মল মোড|মিনিমাইজ|ডাউনলোডস|প্রোফাইল"
 
 
 def names() -> list[str]:

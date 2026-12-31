@@ -2334,12 +2334,13 @@
         if (live.mute) hush(), stop();
         if (/[\u0980-\u09ff]/.test(now.text)) lastLanguage = "-bn"; else if (/[a-z]{3}/i.test(now.text)) lastLanguage = "-en";
       } else if (now.type === "you") {
-        settle();
+        live.added = `${live.added || ""}${live.said_ || ""}`;
+        if (settle() !== null) live.added = "";
         if (live.mute) return;
         live.his = null;
         live.own ||= { text: "", reply: addReply() };
         live.own.text += now.text, live.own.reply.write(live.own.text), live.own.reply.tell("Live");
-      } else if (now.type === "over") settle(), (live.own = live.his = null), (live.mute = false), live.said?.();
+      } else if (now.type === "over") added(), (live.own = live.his = null), (live.mute = false), live.said?.();
       else if (now.type === "wish") {
         live.asked.add(now.id);
         const words = live.his?.text || "";
@@ -2348,7 +2349,7 @@
           if (yes !== null && (about && alike(about.wish, now.wish) || wordsOf(words).length < 7)) return void line.send(JSON.stringify({ do: "done", id: now.id, here: true })); // only his yes or no, which Google handed on as a wish
           if (yes === null && question) await question.answer(false), stop(); // he wants something else now
         }
-        live.his = null;
+        live.his = null, (live.added = "");
         const now_ = mine.live || live, going = run && now_.job; // what is being done for his last wish
         let turn = null;
         if (going && alike(going.wish, now.wish)) turn = await going.done; // the same once more: it goes on, and both hear what came of it
@@ -2385,6 +2386,14 @@
       if (allow === null) return null;
       open.answer(allow, allow && open.always && ALWAYS.test(mine_.join(" ")) || undefined);
       return allow;
+    }
+    /** “Make a file”, and while Jinn asks for his yes: “its name is test”. Live had heard the name and asked for the right one, but the program still
+        waited with the old wish, and his yes would have made the wrong file (31 Dec 2026). So Live hands on the whole wish anew. */
+    function added() {
+      const more = `${live.added || ""}${live.said_ || ""}`.trim();
+      live.added = "";
+      if (settle() !== null || !question || wordsOf(more).length < 2 || live.mute || line.readyState !== 1) return;
+      line.send(JSON.stringify({ do: "text", text: `[program] The program still waits for his yes to exactly this: “${question.say}”. Meanwhile he said: “${more.slice(0, 300)}”. If that changes or adds to his wish, call do_on_computer now with the whole wish as it is now, without a word before. If it was only a remark, stay silent.` }));
     }
     /** A question before something serious, in the same voice as everything else. */
     live.ask = (say) => new Promise((go) => {
