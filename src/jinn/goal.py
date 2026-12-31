@@ -236,24 +236,39 @@ Your tools:
 {tools}"""
 
 _EXAMINER = """You examine whether a task was really finished. You did not do the work, and you trust nobody's word: only the record of tool calls and their results counts. Take the wish apart into its single demands, the small ones too. For each: "proved" when a result shows it, "missing" when it was not done or a result speaks against it, "unproved" when it is only claimed. That he was asked and said no counts as proved. What is only “noted as a proposal” has not happened: it counts as proved when the answer says that it waits for his yes, and an answer that calls it done is false. That something is not there or not possible counts as proved when the results show that it was really looked for and the answer tells him so; whatever depended on it (its date, a file with that date) is then proved too, and nothing may be made up in its place. What was written, counted or told has to be right and whole as well: compare it with the results that it was taken from, and call it missing when something of them that belongs there was left out or is wrong. The order in which the steps were made is no demand, and a file that came into being on the way need not be read. Do not add demands that he did not make, and do not ask for more proof than such a thing can have: a tool that says that it opened a window has shown it.
-Answer with ONE JSON object: {"demands": [{"demand": "...", "state": "proved|missing|unproved", "why": "at most 15 words"}], "false": "a sentence in the answer that the record does not support, or empty"}"""
+Answer with ONE JSON object: {"demands": [{"demand": "...", "state": "proved|missing|unproved", "by": [the numbers in brackets of the results that show it], "why": "at most 15 words"}], "false": "a sentence in the answer that the record does not support, or empty"}"""
 
 
 def _tools(names: list[str], few: bool = False) -> str:
     return "\n".join(f"- {t.name}({', '.join(f'{k}: {v[:60] if few else v}' for k, v in t.params.items())}): {t.description[:110] if few else t.description}" for t in (TOOLS[n] for n in names if n in TOOLS))
 
 
+def _numbers(by: Any) -> set[int]:
+    return {int(n) for n in re.findall(r"\d+", json.dumps(by))}
+
+
 async def examine(goal: Goal, answer: str, say: Say) -> list[str]:
     """What is still missing, judged by somebody who sees only the record. An examiner who cannot be understood proves nothing."""
     asked = f"His wish: “{goal.wish}”" + "".join(f"\nLater he said: “{x}”" for x in goal.heard) + f"\n\nThe record:\n{goal.record(8, 16000)}\n\nThe answer that he is to get:\n{answer}"
-    for _ in range(2):
+    there = {int(r["n"]) for r in goal.log}
+    unread = again = 0
+    while unread < 2:
         told = _json(await say([{"role": "system", "content": _EXAMINER}, {"role": "user", "content": asked}], False, "examiner"))
         if told and isinstance(told.get("demands"), list) and told["demands"]:
             rows = [d for d in told["demands"] if isinstance(d, dict) and d.get("demand")]
+            # “Proved” is only a word until it says by what. The program looks whether that result exists (31 Dec 2026, after NVIDIA's NOCA).
+            bare = [d for d in rows if d.get("state") == "proved" and not (_numbers(d.get("by")) & there)]
+            if bare and not again:
+                again = 1
+                asked += "\n\nYou called these proved without a number of a result that stands in the record: " + "; ".join(_one(d["demand"])[:80] for d in bare[:6]) + ". Give “by” for each, or call it unproved. Answer with the whole object again."
+                continue
+            for d in bare:
+                d.update(state="unproved", why="no result in the record shows it")
             goal.exams.append(rows)
             out = [f"{d['demand']}: {d.get('why', '')}" for d in rows if d.get("state") in ("missing", "unproved")]
             wrong = _one(told.get("false") or "")
             return out + ([f"This sentence of the answer is not supported: {wrong}"] if len(wrong) > 8 and wrong.lower() not in ("none", "empty") else [])
+        unread += 1
     goal.exams.append([])
     return ["The examiner could not be understood. Look once more with a tool whether everything is there."]
 

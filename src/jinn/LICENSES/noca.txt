@@ -1,0 +1,8 @@
+NVIDIA-Labs Open Computer Agent (NOCA), https://github.com/NVIDIA/NOCA, read at commit 3e901c0
+Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+
+No file and no line of NOCA is in Jinn. These thoughts of it were written anew here:
+- a control is pressed through the accessibility interface of its program, and only while it is still the same control (controls.press, system/ax_linux.py);
+- what came of a press or of writing is read back from the program;
+- a step whose end is unknown is looked after, not repeated (honest.Once);
+- a demand counts as proved only with the number of a result that shows it (goal.examine).

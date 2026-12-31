@@ -801,6 +801,11 @@ def find_on_screen(words: list[tuple[str, float, float]], what: str) -> tuple[st
         near = [n for n in names if SequenceMatcher(None, n[0], wanted).ratio() > 0.78 or len(tokens) > 1 and all(t in n[0] for t in tokens)]
     if near:
         return max(near, key=lambda n: SequenceMatcher(None, n[0], wanted).ratio())[1:]
+    from .words import alike
+
+    heard = [(like, n) for n in names if (like := alike(wanted, n[0]))]  # said in Bangla, written there in English
+    if heard:
+        return max(heard, key=lambda x: (x[0], -len(x[1][0])))[1][1:]
     raise ToolError(f"“{what}” is not written anywhere on the screen now")
 
 
@@ -1024,6 +1029,8 @@ async def _press_at(what: str, name: str, x: float, y: float, button: str = "lef
             hands().post(OSEvent("sleep", ms=45))
 
     by_name = _HOW.get("by") == "name"
+    if by_name and not right and not twice and (said := await _press_direct(what, name)):
+        return said
     before = sight.SHOT.get("image") if sight.SHOT and not sight.SHOT.get("front") and not by_name else None
     from . import bar
 
@@ -1043,6 +1050,35 @@ async def _press_at(what: str, name: str, x: float, y: float, button: str = "lef
     if unchanged:
         return Result(f"Clicked “{name}”, but nothing on the screen changed after it, so it probably did nothing. Look at the screen and try it another way, or tell him so honestly.", title=f"Clicked {what}, but nothing changed", doubt=True)
     return Result(f"Clicked “{what}”" + (f" (its name there is “{name}”)" if by_name and _plain(name) != _plain(what) else "") + ("." if by_name or before is not None else ". Whether it did something could not be checked."), title=f"Clicked {what}")
+
+
+_DIRECT = {"button", "link", "tab", "switch", "menu", "item"}
+
+
+async def _press_direct(what: str, name: str) -> Result | None:
+    """Asks the program to press it. Nothing: it does not go this way, and nothing has happened, so the mouse may do it."""
+    from . import controls
+
+    told, control = _HOW.get("told"), _HOW.get("control")
+    if place.WINDOWS or not told or not control or control.role not in _DIRECT or not getattr(control, "way", None):
+        return None
+    await show_act("click_on_screen", _BOXES.get(control.middle) or control.box, seconds=1.2)
+    found = await controls.press(told, control)
+    if not found.get("done") and not found.get("unsure"):
+        return None
+    try:
+        answered = await _answered()
+    except ToolError:
+        answered = None
+    called = f"“{what}”" + (f" (its name there is “{name}”)" if _plain(name) != _plain(what) else "")
+    if answered is False and not found.get("unsure") and "on" not in found and not risky(name):
+        return None  # it was taken, but not one thing in the window is different: some pages listen only to a real mouse
+    await asyncio.to_thread(_learned, name, answered is not False)
+    if "on" in found:
+        return Result(f"Pressed {called}. It is {'ON' if found['on'] else 'OFF'} now; the program says so itself.", title=f"Pressed {name}", items=[name, "on" if found["on"] else "off"])
+    if answered:
+        return Result(f"Pressed {called}. The program answered: something in its window changed.", title=f"Pressed {name}", items=[name])
+    return Result(f"{called} was pressed, but the program does not tell what came of it. Do NOT press it again. Look first (look_at_screen) whether it has happened.", title=f"Pressed {name}, look what came of it", items=[name], doubt=True)
 
 
 async def _by_key(what: str) -> Result | None:

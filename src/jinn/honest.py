@@ -266,6 +266,35 @@ def caught_days(days: int = 14) -> dict[str, dict[str, int]]:
         return {}
 
 
+class Once:
+    """What must not happen twice. When a message broke off in the middle, nobody knows whether it went out; a second one is worse than
+    a look. (The thought is from NVIDIA's NOCA: a step whose end is not known is looked after, never simply repeated.)"""
+
+    SENDS, LONG = {"send_message"}, 900
+
+    def __init__(self) -> None:
+        self.open: dict[str, float] = {}
+
+    @staticmethod
+    def _key(name: str, given: Any) -> str:
+        given = given if isinstance(given, dict) else {}
+        return json.dumps([name, *(" ".join(str(given.get(k, "")).casefold().split()) for k in ("app", "to", "text"))], ensure_ascii=False)
+
+    def before(self, name: str, given: Any) -> str:
+        if name not in self.SENDS or time.monotonic() - self.open.get(self._key(name, given), -1e9) > self.LONG:
+            return ""
+        return "The same message was tried a moment ago and broke off, so it may have gone out already. Nothing was sent now. Look first (look_at_screen or look_at_page) whether it stands there. If it does, tell him that it was sent. Only if it is really not there, send it."
+
+    def after(self, name: str, given: Any, ok: bool, looks: bool) -> None:
+        if name in self.SENDS:
+            self.open.pop(self._key(name, given), None) if ok else self.open.update({self._key(name, given): time.monotonic()})
+        elif looks and ok:
+            self.open.clear()  # it was looked at: now the brain knows
+
+
+ONCE = Once()
+
+
 def nothing(bengali: bool) -> str:
     return "\n\nএকটা কথা ঠিক করে বলি: এইবার আসলে কিছুই করা হয়নি। আরেকবার বলুন, করে দেখাচ্ছি।" if bengali else "\n\nTo be exact: nothing was done just now. Tell me once more and I will do it."
 

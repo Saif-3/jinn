@@ -1,11 +1,13 @@
 """Beta 21: what Saif found when he used Beta 20 himself, on the morning of 31 December 2026."""
 
 import asyncio
+import json
 import re
 import time
 import unicodedata
 from pathlib import Path
 
+import aiohttp
 import pytest
 
 from jinn import commands, icons, live, mentor, mousekeys, onscreen, reach, rooms, sight, teach
@@ -427,3 +429,102 @@ def test_enter_is_only_a_search_when_the_page_answers(monkeypatch):
 def test_the_conversation_is_closed_at_once(inside, said):
     found = commands.match(said)
     assert found and found.tool == "visit" and found.values["place"] == "close talk"
+
+
+# ── Beta 22: the talk holds, and a press is a press ───────────────────────
+
+
+def test_he_says_himself_when_he_begins_and_ends(monkeypatch):
+    """A pause of 0.9 s ended his turn; Google answered half sentences with “হ্যাঁ?” (31 Dec 2026)."""
+    said = live.setup("gemini-3.8-live")["setup"]
+    assert said["realtimeInputConfig"]["automaticActivityDetection"] == {"disabled": True}
+    assert "জিন" in said["inputAudioTranscription"]["customVocabulary"] and len(said["inputAudioTranscription"]["customVocabulary"]) <= 100
+
+    sent = []
+
+    class Google:
+        async def send_json(self, x):
+            sent.append(x)
+
+        async def close(self):
+            pass
+
+    class Page:
+        def __aiter__(self):
+            return self.rows()
+
+        async def rows(self):
+            for do in ("start", "end"):
+                yield type("M", (), {"type": aiohttp.WSMsgType.TEXT, "data": json.dumps({"do": do})})
+            yield type("M", (), {"type": aiohttp.WSMsgType.TEXT, "data": json.dumps({"do": "after", "turn": "t1", "wish": "click it"})})
+
+    learning = type("L", (), {"recent": lambda self, *a: [{"id": "t1", "answer": "Pressed Personal.", "brain": "local"}]})()
+    asyncio.run(live._from_page(Page(), Google(), learning))
+    assert [next(iter(x["realtimeInput"])) for x in sent] == ["activityStart", "activityEnd", "text"]
+    assert "Pressed Personal" in sent[2]["realtimeInput"]["text"] and "click it" in sent[2]["realtimeInput"]["text"]
+
+
+@pytest.mark.parametrize("his, there, same", [("পার্সোনাল প্রোফাইলে", "Personal", True), ("সাবস্ক্রাইব", "Subscribe", True), ("নেক্সট", "Next", True), ("ক্যান্সেল", "Cancel", True), ("সাইন ইন", "Sign in", True), ("ফাইল", "Profile", False), ("গান", "main", False), ("ফন্ট", "Find", False), ("save", "Save", False)])
+def test_a_name_said_in_bangla_stands_there_in_english(his, there, same):
+    from jinn import words
+
+    assert (words.alike(his, there) >= 0.68) is same
+
+
+def test_his_word_finds_the_profile():
+    from jinn import controls, reach
+
+    assert reach.find_on_screen([("main", 50, 10), ("Personal", 10, 10), ("Who's using Brave?", 9, 9)], "পার্সোনাল প্রোফাইল")[0] == "Personal"
+    C = controls.Control
+    assert controls.rank([C("main", "button", 0, 0, 9, 9), C("Personal", "button", 0, 0, 9, 9)], "পার্সোনাল প্রোফাইলে")[0][1].name == "Personal"
+
+
+@pytest.mark.parametrize("found, answered, says", [({"done": True}, True, "answered"), ({"done": True, "on": True}, True, "is ON"), ({"unsure": True}, False, "Do NOT press it again"), ({"error": "moved"}, True, None), ({"done": True}, False, None)])
+def test_the_program_presses_it_itself(monkeypatch, found, answered, says):
+    from jinn import controls, reach
+
+    button = controls.Control("Personal", "switch" if "on" in found else "button", 0, 0, 9, 9, way=[1, 2])
+
+    async def press(*_a):
+        return found
+
+    async def answer():
+        return answered
+
+    async def nothing(*_a, **_k):
+        return False
+
+    monkeypatch.setattr(reach.place, "WINDOWS", False)
+    monkeypatch.setattr(reach, "_HOW", {"by": "name", "told": object(), "control": button, "where": "x", "what": "Personal"})
+    monkeypatch.setattr(controls, "press", press)
+    monkeypatch.setattr(reach, "_answered", answer)
+    monkeypatch.setattr(reach, "show_act", nothing)
+    monkeypatch.setattr(reach, "_learned", lambda *_a: None)
+    said = asyncio.run(reach._press_direct("Personal", "Personal"))
+    assert said is None if says is None else says in said.text
+
+
+def test_a_message_whose_end_is_unknown_is_not_sent_twice():
+    from jinn.honest import Once
+
+    once, letter = Once(), {"app": "whatsapp", "to": "Rahim", "text": "I come at five"}
+    assert not once.before("send_message", letter)
+    once.after("send_message", letter, False, False)
+    assert "may have gone out" in once.before("send_message", letter) and not once.before("send_message", {**letter, "to": "Karim"})
+    once.after("look_at_screen", {}, True, True)
+    assert not once.before("send_message", letter)
+
+
+def test_proved_needs_the_number_of_a_result(tmp_path):
+    from jinn import goal
+    from jinn.tools import Result
+
+    one = goal.Goal("open the note", folder=tmp_path)
+    one.keep("open_file", {}, Result("opened"))
+    asked = []
+
+    async def say(messages, *_a):
+        asked.append(messages[-1]["content"])
+        return json.dumps({"demands": [{"demand": "open the note", "state": "proved", "why": "it says so"}]})
+
+    assert "no result in the record" in asyncio.run(goal.examine(one, "Done", say))[0] and len(asked) == 2 and "without a number" in asked[1]

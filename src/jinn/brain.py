@@ -1501,7 +1501,11 @@ class Brain:
             if lesson := await apprentice.from_his_word(f"{files.asked} / {fact}"):
                 await emit({"type": "result", "id": call.id, "ok": True, "title": "Learned a way of working", "items": [lesson["rule"]]})
                 return Result(f"Learned as a way of working for the whole kind, instead of the one example: {lesson['rule']} Say to him in one or two sentences how you understood it and ask whether that is right.", title="Learned a way", items=[apprentice.say(lesson, True), apprentice.say(lesson, False)])
+        if wait := honest.ONCE.before(call.name, call.arguments):
+            return Result(wait, ok=False, title="Looking first whether it went out")
         result = await self._run(call, files, emit, ask, bengali)
+        if not result.text.startswith("He said no"):
+            honest.ONCE.after(call.name, call.arguments, result.ok, call.name in ("look_at_screen", "look_at_page", "read_page"))
         try:
             await asyncio.to_thread(journal.JOURNAL.step, call.name, call.arguments if isinstance(call.arguments, dict) else {}, result, files)
         except (OSError, ValueError) as exc:

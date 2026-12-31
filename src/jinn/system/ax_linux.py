@@ -133,14 +133,22 @@ def main() -> dict:
     for frame in found[:3]:
         thing = go(frame, wish["way"])
         if thing is None or (thing.get_name() or thing.get_description() or "").strip()[:160] != wish["name"]:
-            thing = next((x for x, way, states in walk(frame) if (t := told(x, way, states)) and t["name"] == wish["name"] and t["role"] == wish["role"]), None)
+            same = [(x, t) for x, way, states in walk(frame) if (t := told(x, way, states)) and t["name"] == wish["name"] and t["role"] == wish["role"]]
+            if len(same) > 1:  # it moved, and there are several of that name: the wrong one is worse than none
+                return {"error": "moved"}
+            thing = same[0][0] if same else None
         if thing is None:
             continue
         if wish["do"] == "focus":
             return {"done": bool(thing.grab_focus())}
         if wish["do"] == "write":
             thing.grab_focus()
-            return {"done": bool(thing.set_text_contents(wish["text"]))}
+            took = bool(thing.set_text_contents(wish["text"]))
+            try:
+                stands = thing.get_text(0, thing.get_character_count())
+            except Exception:  # noqa: BLE001
+                return {"done": took}
+            return {"done": took and stands.strip() == wish["text"].strip(), "stands": stands[:300]}  # what really stands there counts, not that it was taken
         if wish["role"] in ("tab", "item") and (over := thing.get_parent()):  # a tab or a line is chosen in what holds it
             try:
                 if over.select_child(thing.get_index_in_parent()) and thing.get_state_set().contains(Atspi.StateType.SELECTED):
@@ -152,7 +160,19 @@ def main() -> dict:
         chosen = next((k for word in ("press", "click", "activate", "jump", "select", "open", "check", "toggle", "do", "") for k, name in enumerate(names) if word in name), None)
         if chosen is None:
             return {"error": "it cannot be pressed this way"}
-        return {"done": bool(thing.do_action(chosen)), "how": names[chosen]}
+        try:
+            took = bool(thing.do_action(chosen))
+        except Exception:  # noqa: BLE001  (a menu or a question that opens keeps the program busy: pressed it is, but nobody says what came of it)
+            return {"done": False, "unsure": True, "how": names[chosen]}
+        after = {}
+        if took and wish["role"] == "switch":
+            time.sleep(0.15)
+            try:
+                states = thing.get_state_set()
+                after = {"on": states.contains(Atspi.StateType.CHECKED) or states.contains(Atspi.StateType.PRESSED) or states.contains(Atspi.StateType.SELECTED)}
+            except Exception:  # noqa: BLE001, S110  (it is gone after the press, and that is an answer too)
+                pass
+        return {"done": took, "how": names[chosen], **after}
     return {"error": "gone"}
 
 

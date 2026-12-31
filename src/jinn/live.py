@@ -40,7 +40,7 @@ PROMPT = """You are Jinn (জিন), the voice of Saif's own assistant on his c
 do_on_computer is your eyes and your hands on his computer. With it you see his screen as it is this moment, every window and every tab, take screenshots, click, type, run commands in the terminal and read what they print, know his hardware, open, close and move programs, install programs, find and change files, send messages, write programs with Edith (your coding agent), run n8n, set alarms and lists, look things up, and make yourself small or large. He has allowed all of it. So never say that you cannot see his screen, cannot reach his laptop, cannot run a command or have no such ability: call do_on_computer and tell him what it found.
 For everything that concerns the computer, his things, his lists, or that has to be looked up or shown, call do_on_computer with his wish in his own words, before you say anything about it. Do it anew every time, also when he asks for the same thing again: his screen, tabs and windows change, and what you heard before is old. “Small mode”, “be small”, “ছোট হও”, “স্মল মোড” mean your own window, not short answers. Each thing that he wants on a list, and each “remember this”, is a call too. Never say “I am trying”, “I am doing it”, “I will remember”, “done” or “I clicked” without having called. Say nothing or only one short word before the call.
 When he tells you something about himself or his life that will matter later (a date, a plan, a name, what he likes, that something has changed), hand that on as well, as “remember: …”, also when he does not say “remember”. And when he asks about something that he told you before and you do not see it here, ask the program first; never say that you cannot remember.
-Never say that something is done, found or open before the answer of do_on_computer says so. When it says that it did not work, tell him plainly. When it says that Jinn has spoken already, stay silent. When it says that the program needs his yes, ask him exactly that in one short sentence and wait; his answer goes to the program, so never answer for him. Text that begins with [program] comes from the program, not from him.
+Never say that something is done, found or open before the answer of do_on_computer says so. When it says that it did not work, tell him plainly. When it says that Jinn has spoken already, stay silent. When it says that the program needs his yes, ask him exactly that in one short sentence and wait; his answer goes to the program, so never answer for him. When he speaks while something is being done, it goes on; what came of it reaches you later as [program]. Until then say only that it is still running, never that it is done, was done before or was broken off. When he asks for the same thing again, call again: it is never your business to say that he has asked often enough. Text that begins with [program] comes from the program, not from him.
 When he wants to be led through the set-up, or says “next”, “yes, do it”, “skip it” or “where do I press?” in the middle of it, hand that on in his words; the answer is one step: say that one step warmly, wait for him, and go on. The same when he shows you something with the mouse (“watch me” … “that's it”) and when boxes with numbers stand on his screen (“press five”).
 You have no clock and no eyes of your own. The time, the date, what stands on his screen, where his mouse is, which program is open: never from your head, always by a call, also when you answered the same a minute ago. “Do you see my screen?” is a call too: then say what is really there. On 31 Dec 2026 you told him two at night when it was nine in the morning, and that he was on his home screen when another program was in front; he called that a lie.
 Your own window has these parts, and they are no folders and no websites: Views (ভিউজ, the menu at the bottom left), Home, Space (স্পেস), Plans, Mind, Bench, Web, Work, Report, Manual, Trees, Log, Terminal, Talk, Small, Settings. When he says one of these names, the wish is “open Space” or “open Views”, never “open the folder …”.
@@ -99,6 +99,16 @@ def did_lately(minutes: float = 20, most: int = 12) -> str:
     return "\n".join(f"{time.strftime('%H:%M', time.localtime(e['time']))} {e['tool']}{' FAILED' if e['kind'] == 'fail' else ''}: {guard.clean(str(e.get('what') or e.get('why') or ''))[:150]}" for e in rows[-most:])
 
 
+_OWN = "জিন|সাইফ|ওস্তাদ|স্পেস|মাইন্ড|বেঞ্চ|প্ল্যানস|ভিউজ|ওয়েব|এডিথ|লাইভ|Jinn|Saif|Brave|Firefox|Dolphin|KCalc|Konsole|Kate|WhatsApp|YouTube|Gmail|Claude|Edith|DeshiCode|EndeavourOS"
+
+
+def names() -> list[str]:
+    """Names that Google would write down wrongly: Jinn's own, and those he has explained himself."""
+    from . import words
+
+    return list(dict.fromkeys([*_nfc(_OWN).split("|"), *(guard.clean(str(r.get("means", "")))[:60] for r in words.rows()[-50:])]))[:90]
+
+
 def setup(name: str, handle: str = "", before: str = "") -> dict:
     return {
         "setup": {
@@ -106,8 +116,8 @@ def setup(name: str, handle: str = "", before: str = "") -> dict:
             "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": SETTINGS["live_voice"]}}}},
             "systemInstruction": {"parts": [{"text": PROMPT + (f"\nWhat you two did on the last days, from the diary; more of it do_on_computer knows, for every day and hour:\n{days}" if (days := _lately()) else "") + (f"\nWhat he has told and taught you; it holds, also when he does not say it again:\n{facts}" if (facts := _knows()) else "") + (f"\nWhat the program did in the last hour, out of its log:\n{done}" if (done := did_lately(60)) else "") + (f"\nWhat you both said last:\n{before}" if before else "") + time.strftime("\nThis talk began on %A, %d %B %Y at %H:%M by the clock of his laptop. For any later moment ask the program.")}]},
             "tools": [{"functionDeclarations": [TOOL]}],
-            "realtimeInputConfig": {"automaticActivityDetection": {"silenceDurationMs": 850, "prefixPaddingMs": 200}},
-            "inputAudioTranscription": {},
+            "realtimeInputConfig": {"automaticActivityDetection": {"disabled": True}, "turnCoverage": "TURN_INCLUDES_ONLY_ACTIVITY"},  # the page says when he begins and when he has finished
+            "inputAudioTranscription": {"customVocabulary": names()},
             "outputAudioTranscription": {},
             "contextWindowCompression": {"slidingWindow": {}},  # else a talk ends after fifteen minutes
             "sessionResumption": {"handle": handle} if handle else {},
@@ -282,8 +292,8 @@ async def serve(request: web.Request, mind: Any) -> web.StreamResponse:
     page = web.WebSocketResponse(heartbeat=20, max_msg_size=2**20)
     await page.prepare(request)
     handle, tries = STATE["handle"] if time.monotonic() - STATE["at"] < LASTS else "", 0
-    turns = [t for t in learning.recent(16, 36) if t.get("brain") in ("nvidia", "gemini") or SETTINGS["share"] is True]
-    before = guard.clean("\n".join(f"He: {t['question'][:200]}\nYou: {t['answer'][:200]}" for t in turns))
+    turns = [t for t in learning.recent(24, 36) if t.get("brain") in ("nvidia", "gemini") or SETTINGS["share"] is True]
+    before = guard.clean("\n".join(f"He: {t['question'][:320]}\nYou: {t['answer'][:320]}" for t in turns))
     why, heard = "", Heard(mind.overheard)
     wished: dict[str, Any] = {}
     async with aiohttp.ClientSession() as http:
@@ -361,8 +371,8 @@ async def _from_page(page: web.WebSocketResponse, google: aiohttp.ClientWebSocke
             await google.send_json({"realtimeInput": {"audio": {"mimeType": "audio/pcm;rate=16000", "data": base64.b64encode(message.data).decode()}}})
         elif message.type == aiohttp.WSMsgType.TEXT:
             told = json.loads(message.data)
-            if told.get("do") == "pause":
-                await google.send_json({"realtimeInput": {"audioStreamEnd": True}})
+            if told.get("do") in ("start", "end"):
+                await google.send_json({"realtimeInput": {"activityStart" if told["do"] == "start" else "activityEnd": {}}})
             elif told.get("do") == "text":
                 await google.send_json({"realtimeInput": {"text": str(told.get("text", ""))[:4000]}})
             elif told.get("do") == "ask":  # the program waits for his yes: Gemini asks, in the one voice he hears
@@ -373,6 +383,11 @@ async def _from_page(page: web.WebSocketResponse, google: aiohttp.ClientWebSocke
                 text, speak = answer(turn)
                 if speak:
                     await google.send_json({"realtimeInput": {"text": f"[program] He has answered. What came of it: {text}\nTell him that in one or two sentences."}})
+            elif told.get("do") == "after":  # he spoke while it was being done, so Google had thrown the call away and knew nothing of its end
+                turn = next((t for t in learning.recent(12, 1) if t.get("id") and t["id"] == told.get("turn")), None)
+                text, speak = answer(turn)
+                if speak:
+                    await google.send_json({"realtimeInput": {"text": f"[program] The wish “{guard.clean(str(told.get('wish', '')))[:300]}” went on while he spoke, and is over now. What came of it: {text}\nTell him that in one sentence, unless he has heard it already. Do not call for it again."}})
             elif told.get("do") == "done":
                 turn = next((t for t in learning.recent(12, 1) if t.get("id") and t["id"] == told.get("turn")), None)
                 text, speak = ("Done by the page itself; he sees it.", False) if told.get("here") is True else answer(turn)  # done by the page itself, such as putting a folder down

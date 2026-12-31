@@ -14,6 +14,7 @@ import re
 import time
 import unicodedata
 from typing import Any
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from .learning import DEFAULT_FOLDER
@@ -69,6 +70,39 @@ def bones(word: str) -> str:
     text = latin(word) if re.search(r"[\u0980-\u09ff]", word) else word
     text = text.casefold().replace("chr", "kr").replace("ng", "n").replace("ph", "f").replace("ck", "k").replace("sh", "s").replace("ch", "s")
     return re.sub(r"[aeiouyhw]", "", text.translate(str.maketrans("czqvj", "kskbs"))) or text
+
+
+_TAILS = re.compile(_nfc(r"(?:টাতে|টায়|টাকে|টার|গুলো|টা|টি|তে|কে|ের|এর|য়)$"))
+_KIND = re.compile(_nfc(r"^(?:প্রোফাইল|অ্যাকাউন্ট|বাটন|বোতাম|আইকন|ট্যাব|মেনু|লিংক|লিঙ্ক|অপশন)(?:ে|টা|টায়|টাতে|টি|ের)?$"))
+
+
+def _heard(word: str) -> str:
+    """How a word sounds, in its consonants: নেক্সট and next, ক্যান্সেল and cancel."""
+    if re.search(r"[\u0980-\u09ff]", word):
+        word = latin(_nfc(word).replace(_nfc("অ্যা"), _nfc("আ")).replace(_nfc("্য"), ""))
+    word = word.casefold()
+    for wrong, right in ((r"x", "ks"), (r"c(?=[eiy])", "s"), (r"ght", "t"), (r"gn(?=$|e?d$|s$)", "n"), (r"^kn", "n"), (r"ph", "f"), (r"ck", "k"), (r"sh|ch", "s"), (r"th", "t"), (r"bh|v", "b"), (r"ng", "n"), (r"[cq]", "k"), (r"z|j", "s"), (r"(?<=[bdgkpt])h", "")):
+        word = re.sub(wrong, right, word)
+    return re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiouyhw]", "", word)) or word
+
+
+def alike(his: str, there: str) -> float:
+    """“পার্সোনাল” and “Personal”, “সাবস্ক্রাইব” and “Subscribe”: a name said in Bangla that stands on the screen in English. 0 to 1.
+    Only for words in Bangla letters against words in Latin ones; the consonants have to be the same, one by one."""
+    if re.search(r"[A-Za-z]", his) or re.search(r"[\u0980-\u09ff]", there):
+        return 0.0
+    theirs, all_ = re.findall(r"[a-z]+", there.casefold()), re.findall(r"[\u0980-\u09ff]+", _nfc(his))
+    best = 0.0
+    for words_ in (all_, [w for w in all_ if not _KIND.match(w)]):  # “the personal profile”: there stands only “Personal”
+        said, have = [_heard(_TAILS.sub("", w) or w) for w in words_], [_heard(w) for w in theirs]
+        if not said or not have:
+            continue
+        if said == have:
+            close = SequenceMatcher(None, latin("".join(words_)), "".join(theirs)).ratio()
+            best = max(best, 0.95 if len("".join(said)) > 2 else 0.68 + 0.2 * close if len("".join(said)) == 2 and close > 0.5 else 0)
+        elif max(map(len, said)) > 2 and len(have) < len(said) + 5 and all(any(s == h or len(s) > 3 and len(h) > 3 and (s in h or h in s) and abs(len(s) - len(h)) < 2 for h in have) for s in said):
+            best = max(best, 0.86 - max(0, min(0.12, 0.03 * (len(have) - len(said)))))
+    return best
 
 
 def banglish(text: str) -> str:

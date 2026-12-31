@@ -10,7 +10,7 @@ import pytest
 from jinn import goal, lu, play, server  # noqa: F401
 from jinn.tools import TOOLS, Files, Result
 
-PROVED = {"demands": [{"demand": "all", "state": "proved", "why": "seen"}]}
+PROVED = {"demands": [{"demand": "all", "state": "proved", "by": [1], "why": "seen"}]}
 
 
 @pytest.fixture(autouse=True)

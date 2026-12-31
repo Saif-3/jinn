@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import guard
+from . import guard, words
 from .system import place
 from .tools import ToolError
 from .windows import DESKTOP, Window
@@ -225,6 +225,17 @@ async def act(told: Told, control: Control, do: str = "press", text: str = "") -
     return bool(found.get("done"))
 
 
+async def press(told: Told, control: Control) -> dict[str, Any]:
+    """The program itself presses it. No mouse moves, so nothing that lies over it and no hand of his can turn it aside.
+
+    Learned from NVIDIA's NOCA (Apache-2.0, see LICENSES/noca.txt); the thoughts are theirs, the lines are not:
+    a thing is pressed only when it is still the same one, a press whose end is not known is not made a second time, and
+    what came of it is read from the program. “done”: it was taken. “unsure”: it may have happened. Neither: nothing was pressed."""
+    found = await _ask(_wish(told.window, "press", way=control.way, name=control.name, role=control.role, text=""), 14 if place.WINDOWS else 6)
+    _LAST.clear()
+    return {**found, "unsure": True} if found.get("error") == "slow" else found
+
+
 # ── Finding what he means ─────────────────────────────────────────────────
 
 # Words that stand in the names of many things: “Translate options” is no menu, “Scroll down to learn more” neither (30 Dec 2026).
@@ -280,6 +291,8 @@ def rank(controls: list[Control], what: str) -> list[tuple[float, Control]]:
             score = 0.78
         elif len(bare) > 4 and SequenceMatcher(None, name[: len(bare) + 6], bare).ratio() > 0.84:
             score = 0.7
+        elif sounds := words.alike(bare, name):  # “পার্সোনাল” stands there as “Personal”
+            score = sounds
         for n, concept in enumerate(means):
             for m, called in enumerate(_CONCEPTS[concept][0]):
                 have = plain(called)

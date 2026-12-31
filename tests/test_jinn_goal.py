@@ -15,7 +15,7 @@ def own_folder(tmp_path, monkeypatch):
     monkeypatch.setitem(goal.STATE, "goal", None)
 
 
-PROVED = {"demands": [{"demand": "all", "state": "proved", "why": "seen"}], "false": ""}
+PROVED = {"demands": [{"demand": "all", "state": "proved", "by": [1], "why": "seen"}], "false": ""}
 
 
 def run(wish, answers, results=None, language="en", old=None):

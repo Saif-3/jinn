@@ -837,7 +837,7 @@
     sound("ask");
     setState("listen", "Yes or no?");
   }
-  async function decide(heard) {
+  async function decide(heard, sound) {
     const open = question;
     const allow = verdict(heard);
     if (allow !== false && open.always && ALWAYS.test(heard.join(" ").normalize("NFC"))) return open.answer(true, true);
@@ -845,7 +845,9 @@
     if (heard.length >= 5) {
       // Not an answer but something else he wants, for example another name: leave this and do that.
       const said = heard.join(" ");
+      const live = talk?.live;
       await open.answer(false);
+      if (live && talk?.live && toLive(talk, sound)) return;
       stop();
       return send(said, true);
     }
@@ -2272,7 +2274,7 @@
   // The page only carries sound: what he says goes out while he talks, what comes back is played at once.
   // A question of Jinn before something serious is still heard by the ears of this computer.
   function goLive(mine, again = 0) {
-    const line = new WebSocket(`ws://${location.host}/api/live`), live = { line, ready: false, his: null, own: null, asked: new Set(), tail: 0, open: false, held: mine.live?.held || [] };
+    const line = new WebSocket(`ws://${location.host}/api/live`), live = { line, ready: false, his: null, own: null, asked: new Set(), left: mine.live?.left || new Map(), turn: mine.live?.turn || null, job: mine.live?.job || null, held: mine.live?.held || [] };
     line.binaryType = "arraybuffer";
     mine.live = live;
     const hush = () => { lips.playing.splice(0).forEach((s) => { s.onended = null; try { s.stop(); } catch { /* over already */ } }), (lips.ends = 0), (voiceLevels = null), music.room(false); };
@@ -2283,7 +2285,8 @@
       const held = live.held.splice(0);
       mine.live = null; // the ears of this computer go on, with what he said meanwhile
       mine.back = true, $("netline") || note(`${why}. Jinn listens and speaks on this computer. Live comes back by itself.`, true), setState("listen", "Listening");
-      held.forEach((chunk) => talk === mine && hearFrame(mine, chunk));
+      live.turn = null;
+      held.forEach((chunk) => chunk instanceof Float32Array && talk === mine && hearFrame(mine, chunk));
     };
     // A line that breaks is laid again without a word; what he says meanwhile is kept and sent then. The other voice
     // takes over only when Google stays away (29 Dec 2026: "in Live it suddenly talks with the offline voice").
@@ -2301,8 +2304,8 @@
       if (now.type === "ready") {
         (live.ready = true), (again = 0), run || setState("listen", "Live");
         const held = live.held.splice(0);
+        if (live.turn?.sent && held[0] !== "start") pour(live, "start"); // the new line does not know that he is in the middle of a sentence
         held.forEach((chunk) => pour(live, chunk));
-        if (held.length && live.tail <= 0) line.send(JSON.stringify({ do: "pause" }));
       } else if (now.type === "mood") window.jinn.feel.set(now.name, now.strong);
       else if (now.type === "again") live.ready = false;
       else if (now.type === "end") over(now.why.replace(/[.?]$/, "")), (live.ended = true), line.close();
@@ -2324,16 +2327,34 @@
         live.own.text += now.text, live.own.reply.write(live.own.text), live.own.reply.tell("Live");
       } else if (now.type === "over") (live.own = live.his = null), (live.mute = false), live.said?.();
       else if (now.type === "wish") {
-        live.asked.add(now.id), (live.his = null);
-        if (run) stop();
-        if (inside.hear(now.wish)) return void line.send(JSON.stringify({ do: "done", id: now.id, here: true }));
-        live.wish = now.id;
-        const turn = await send(now.wish, true, true).catch(() => null);
-        const to = mine.live?.ready ? mine.live.line : line; // the line may have been laid anew meanwhile
-        if (to.readyState !== 1) return;
-        if (live.asked.delete(now.id) && to === line) line.send(JSON.stringify({ do: "done", id: now.id, turn }));
-        else if (live.later === now.id || to !== line) (live.later = null), to.send(JSON.stringify({ do: "later", turn }));
-      } else if (now.type === "never mind") now.ids.forEach((id) => live.asked.delete(id));
+        live.asked.add(now.id);
+        const words = live.his?.text || "";
+        live.his = null;
+        const now_ = mine.live || live, going = run && now_.job; // what is being done for his last wish
+        let turn = null;
+        if (going && alike(going.wish, now.wish)) turn = await going.done; // the same once more: it goes on, and both hear what came of it
+        else {
+          // Every new sentence used to break off what was being done: he said “click it” and then “well?”, and the click was gone (31 Dec 2026).
+          if (going && !INSTEAD.test(`${words} ${now.wish}`)) await Promise.race([going.done, new Promise((go) => setTimeout(go, 20000))]);
+          if (talk !== mine) return;
+          if (run) stop();
+          if (inside.hear(now.wish)) return void (line.readyState === 1 && line.send(JSON.stringify({ do: "done", id: now.id, here: true })));
+          live.wish = now.id;
+          const job = { wish: now.wish, done: send(now.wish, true, true).catch(() => null) };
+          (mine.live || live).job = job;
+          turn = await job.done;
+          for (const one of [mine.live, live]) if (one?.job === job) one.job = null;
+        }
+        const here = mine.live || live, to = here.ready ? here.line : line; // the line may have been laid anew meanwhile
+        if (talk !== mine) return;
+        if (live.asked.delete(now.id) && to === line && to.readyState === 1) return line.send(JSON.stringify({ do: "done", id: now.id, turn }));
+        const yes = live.later === now.id, left = here.left.delete(now.id);
+        if (yes) live.later = null;
+        if (!yes && !left && to === line) return;
+        // Google throws a call away when he speaks during it. The work went on all the same, so what came of it is told as soon as both are quiet.
+        for (let n = 0; n < 60 && (mine.live?.turn || lips.playing.length); n++) await new Promise((go) => setTimeout(go, 300));
+        if (talk === mine && mine.live?.ready) mine.live.line.send(JSON.stringify({ do: yes ? "later" : "after", turn, wish: now.wish }));
+      } else if (now.type === "never mind") now.ids.forEach((id) => live.asked.delete(id) && live.left.set(id, true));
     };
     /** A question before something serious, in the same voice as everything else. */
     live.ask = (say) => new Promise((go) => {
@@ -2361,24 +2382,95 @@
       source.onended = () => { lips.playing.splice(lips.playing.indexOf(source), 1); if (voiceLevels === levels) voiceLevels = null; if (!lips.playing.length) music.room(false), run || setState("listen", "Live"); };
     }
   }
-  /** One piece of sound for Live: only while somebody talks, with a little before and after it. */
-  function liveFrame(mine, chunk, loudness, limit, echo) {
-    const live = mine.live; // without earphones Jinn hears itself, so he has to be louder than that
-    mine.loud = loudness > limit ? mine.loud + 1 : Math.max(0, mine.loud - 1);
-    mine.before.push(chunk);
-    if (mine.before.length > frames(0.4)) mine.before.shift();
-    const give = (part) => pour(live, part);
-    if (loudness > limit && mine.loud >= (echo ? 4 : 2)) live.tail = frames(0.9);
-    if (live.tail > 0) {
-      if (!live.open) (live.open = true), mine.before.slice(0, -1).forEach(give), run || setState("listen", "Listening");
-      give(chunk), live.tail--;
-      if (!live.tail) (live.open = false), live.ready && live.line.send(JSON.stringify({ do: "pause" }));
-    }
+  const INSTEAD = /(?:^|[\s,।])(?:না|নাহ|থামো|থাম|বাদ|বাতিল|ভুল|বরং|no|not that|stop|instead|cancel|wrong|leave it|forget it)(?=[\s,।.!]|$)/iu;
+  /** Two wishes that mean the same: he asks again because nothing has come yet. */
+  function alike(a, b) {
+    const one = new Set(wordsOf(a)), two = new Set(wordsOf(b)), both = [...one].filter((w) => two.has(w)).length;
+    return both > 0 && both / Math.max(one.size, two.size) >= 0.7;
   }
+  /** One piece of sound for Live. Google is told when he begins and when he has finished; it is not left to guess it from a pause.
+      Until 31 Dec 2026 every silence of 0.9 seconds ended his turn: “in the Downloads folder…”, a breath, and Jinn answered the half of it.
+      Now the same three things decide as without Live: his last word, the melody of his voice, and the length of the pause. And before Google
+      hears that somebody speaks, it is certain that somebody does: a knock used to break off Jinn's sentence and the work it was doing. */
+  function liveFrame(mine, chunk, loudness, limit, base, speaking) {
+    const live = mine.live;
+    let turn = live.turn;
+    if (!turn) {
+      mine.before.push(chunk);
+      if (mine.before.length > frames(0.6)) mine.before.shift();
+      mine.loud = loudness > limit ? mine.loud + 1 : Math.max(0, mine.loud - 1);
+      if (mine.loud < (speaking ? 4 : 2) || speaking && isOwn(mine)) return;
+      live.turn = { heard: mine.before.splice(0), voiced: mine.loud, quiet: 0, checks: 0, sent: false, asks: false, melody: null, wait: frames(1.3), over: speaking };
+      mine.loud = 0;
+      return;
+    }
+    turn.heard.push(chunk);
+    if (turn.heard.length > frames(turn.sent ? 8 : 4)) turn.heard.shift();
+    if (loudness > (speaking ? limit : base * 0.7)) turn.voiced++, (turn.quiet = 0), (turn.melody = null), (turn.wait = frames(1.3));
+    else turn.quiet++;
+    if (!turn.sent) {
+      if (++turn.checks % 3 === 0 && !turn.asks) surely(mine, live, turn);
+      if (turn.quiet > frames(0.9) && !turn.asks) live.turn = null; // a knock, a cough, a chair
+      return;
+    }
+    pour(live, chunk);
+    if (turn.quiet === frames(0.3)) finished(live, turn);
+    if (turn.quiet >= turn.wait) (live.turn = null), pour(live, "end"), run || setState("easy", "Understanding");
+  }
+  async function surely(mine, live, turn) {
+    turn.asks = true;
+    let voice = 1; // when the check itself does not work he is heard rather than not
+    try {
+      const response = await fetch("/api/voice", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(turn.heard.slice(-frames(2))) });
+      if (response.ok) voice = (await response.json()).voice;
+    } catch { /* see above */ }
+    turn.asks = false;
+    const now = mine.live; // the line may have been laid anew meanwhile, and takes the turn along
+    if (talk !== mine || !now || now.turn !== turn || turn.sent || voice < 0.15 || turn.over && isOwn(mine)) return;
+    turn.sent = true;
+    now.hush(), (now.own = null);
+    pour(now, "start"), turn.heard.forEach((part) => pour(now, part));
+    run || setState("listen", "Listening");
+  }
+  async function finished(live, turn) {
+    const at = turn.voiced;
+    try {
+      const response = await fetch("/api/turn", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(turn.heard) });
+      if (response.ok) turn.melody = (await response.json()).finished;
+    } catch { /* the usual pause is used */ }
+    if (turn.voiced !== at) return; // he goes on already
+    const m = turn.melody, said = (talk?.live?.his?.text || "").trim();
+    let seconds = m === null ? 1.3 : m > 0.8 ? 0.6 : m > 0.45 ? 1 : 1.9;
+    if (said && DANGLING.test(said)) seconds = Math.max(seconds, 2.4); // “the file that is in…”: more is coming
+    turn.wait = frames(seconds * Math.min(1.4, patience));
+  }
+  /** Is what the microphone hears only Jinn's own voice out of the loudspeaker? Then both go up and down together, a little apart. */
+  function isOwn(mine) {
+    const heard = mine.track || [], n = 22;
+    if (heard.length < n + 6) return false;
+    const last = heard.slice(-n).map((one) => one[0]);
+    let best = 0;
+    for (let late = 0; late <= Math.min(20, heard.length - n); late++) best = Math.max(best, inStep(last, heard.slice(-n - late, heard.length - late).map((one) => one[1])));
+    return best > 0.82;
+  }
+  function inStep(a, b) {
+    const n = a.length, x = a.reduce((s, v) => s + v, 0) / n, y = b.reduce((s, v) => s + v, 0) / n;
+    let xy = 0, xx = 0, yy = 0;
+    for (let i = 0; i < n; i++) (xy += (a[i] - x) * (b[i] - y)), (xx += (a[i] - x) ** 2), (yy += (b[i] - y) ** 2);
+    return xx && yy ? xy / Math.sqrt(xx * yy) : 0;
+  }
+  /** Sound, or the word that he begins or ends. */
   function pour(live, part) {
-    if (live.ready && live.line.readyState === 1) return live.line.send(Int16Array.from(part, (v) => Math.max(-1, Math.min(1, v)) * 32767).buffer);
-    live.held.push(part.slice()); // the line is being laid: nothing he says is lost
-    if (live.held.length > frames(20)) live.held.shift();
+    if (live.ready && live.line.readyState === 1) return live.line.send(typeof part === "string" ? JSON.stringify({ do: part }) : Int16Array.from(part, (v) => Math.max(-1, Math.min(1, v)) * 32767).buffer);
+    live.held.push(typeof part === "string" ? part : part.slice()); // the line is being laid: nothing he says is lost
+    if (live.held.length > frames(25)) live.held.splice(live.held.findIndex((one) => typeof one !== "string"), 1);
+  }
+  /** What the ears of this computer had caught, while they waited for a yes or a no, belongs to Live when it was something else. */
+  function toLive(mine, sound) {
+    const live = mine.live;
+    if (!live || !sound?.length) return false;
+    pour(live, "start"), sound.forEach((part) => pour(live, part)), pour(live, "end");
+    return true;
   }
 
   function stop() {
@@ -2617,6 +2709,10 @@
     refresh();
   }
 
+  /** How loud Jinn itself is at this very moment. */
+  function playedNow() {
+    return voiceLevels && out.ctx ? voiceLevels.loud[Math.floor((out.ctx.currentTime - voiceLevels.start) / (voiceLevels.long / voiceLevels.loud.length || 1))] || 0 : 0;
+  }
   /** How loud Jinn itself was in the last third of a second: an echo comes a little late. */
   function playing() {
     if (!voiceLevels || !out.ctx) return 0;
@@ -2679,7 +2775,15 @@
     // is heard by the server a moment later (isVoice), so a noise that gets through here says nothing.
     const base = Math.max(mine.recent.length < frames(0.8) ? 0.024 : 0.0045, Math.min(0.045, floor * 1.75 + 0.0015)), over = Math.max(base, mine.learned > frames(1.5) ? Math.min(0.2, mine.echoes * played * 1.2) : Math.min(0.09, mine.echo * 1.7));
     // Until the line to Google stands what he says is kept and sent then, so that one brain and one voice answer.
-    if (mine.live && !question && !mine.turn) return liveFrame(mine, chunk, loudness, speaking || lips.playing.length ? over : base, speaking);
+    (mine.track ||= []).push([loudness, speaking ? playedNow() : 0]), mine.track.length > 64 && mine.track.shift();
+    if (mine.live && !question) {
+      if (mine.turn) { // begun while a question was open, and that is answered: from here on Live hears him, with the beginning of this sentence
+        const { heard, sure, stopped } = mine.turn;
+        dropTurn(mine);
+        if (sure && !stopped && heard.length) mine.live.turn = { heard, voiced: 1, quiet: 0, checks: 0, sent: false, asks: false, melody: null, wait: frames(1.3), over: false };
+      }
+      return liveFrame(mine, chunk, loudness, speaking || lips.playing.length ? over : base, base, speaking);
+    }
     let turn = mine.turn;
     const limit = turn ? base * 0.7 : speaking ? over : base;
     // One hit on a key can be louder than a vowel. Until speech has begun its peak is cut down.
@@ -2965,7 +3069,8 @@
         text = text.normalize("NFC").slice(places[from].index, to < places.length ? places[to].index : undefined).trim(), (heard = wordsOf(text));
       }
     }
-    if (question) return heard.length && question.ready ? decide(heard) : undefined;
+    if (question) return heard.length && question.ready ? decide(heard, turn.tail) : undefined;
+    if (mine.live) return void (sure && !echo && toLive(mine, turn.tail)); // the question was answered meanwhile. These ears wrote nonsense, and it became a wish of his (31 Dec 2026)
     // Music from the loudspeakers is in the microphone too, so then he starts with "Jinn".
     if (music.loud && !/^(?:(?:hey|hi|ok|okay|হেই|ওকে|এই|শোনো|আচ্ছা) )?(?:jinn|jin|gene|jean|gin|জিন|জ্বিন|জীন)(?: |$)/u.test(heard.join(" ")) && !stops(heard)) {
       return run ? undefined : rest();
