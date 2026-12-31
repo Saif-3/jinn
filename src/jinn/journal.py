@@ -92,7 +92,7 @@ class Journal:
         said = " | ".join(dict.fromkeys([*(old["said"].split(" | ") if old and old["said"] else []), " ".join(asked.split())[:160]]))[-500:]
         made = did in ("made", "downloaded", "changed", "unpacked", "copied")
         self.files = [f for f in self.files if f["path"] != str(path)]
-        self.files.append({"path": str(path), "did": did if made or not old else old["did"], "time": int(time.time()), "said": said.strip(" |"), "folder": path.is_dir()})
+        self.files.append({"path": str(path), "did": did if made or not old else old["did"], "time": int(time.time()), "done": int(time.time()) if made or not old else old.get("done", old["time"]), "said": said.strip(" |"), "folder": path.is_dir()})
         self.files = self.files[-MOST_FILES:]
         self._write("files.json", json.dumps(self.files, ensure_ascii=False, indent=0))
 

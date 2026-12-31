@@ -402,6 +402,7 @@ async def look(files: Files, text: str, emit: Any, root: str = "", session: str 
         seen.append(f"[this message stood on his computer before, on {time.strftime('%d %B %Y', time.localtime(known.get('time', 0)))}: “{known['shown']}”. He said that THIS helped then; see whether it is the same cause again]\n{known['helped']}" + ("\n[what did not help then]\n" + "\n".join(known["not"]) if known.get("not") else ""))
     known_by = await asyncio.to_thread(solutions.find, f"{s['key']} {' '.join(s['lines'][-3:])}")
     if known_by:
+        await _step(emit, "recall", "In my notebook of solutions", asyncio.sleep(0), lambda _: ("Others had this and solved it", [f"{r['about']}: {r['sign'][:90]}" for r in known_by]))
         seen.append("[your own notebook of solutions: what helped others with such a message. It is no proof that the same is wrong here; compare it with what you see]\n" + solutions.told(known_by))
     pages: list[dict[str, Any]] = []
     first = looks_for(s)

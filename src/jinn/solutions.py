@@ -218,6 +218,10 @@ async def write_down(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     if new:
         rows = {r["id"]: r for r in load()}
         for x in new:
+            same = next((r for r in rows.values() if r["url"] == x["url"] and r["id"] != x["id"] and len(_words(r["sign"]) & _words(x["sign"])) >= 0.6 * max(1, min(len(_words(r["sign"])), len(_words(x["sign"]))))), None)
+            if same:  # the same page read again: one entry, with the forms of both
+                same["also"] = list(dict.fromkeys([*same.get("also", []), x["sign"], *x["also"]]))[:7]
+                continue
             rows[x["id"]] = x | {"by": by} | {k: rows[x["id"]][k] for k in ("good", "bad") if k in rows.get(x["id"], {})}
         save(list(rows.values()))
     return new

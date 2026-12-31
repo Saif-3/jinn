@@ -69,7 +69,7 @@ def made(most: int = 60) -> list[dict[str, Any]]:
     for f in reversed(JOURNAL.files):
         p = Path(f["path"])
         if p.exists() and not guard.PLACE.search(str(p)):
-            out.append({"path": str(p), "name": p.name, "folder": str(p.parent).replace(str(home), "~"), "did": f.get("did", ""), "time": f["time"], "dir": bool(f.get("folder"))})
+            out.append({"path": str(p), "name": p.name, "folder": str(p.parent).replace(str(home), "~"), "did": f.get("did", ""), "time": f.get("done", f["time"]), "dir": bool(f.get("folder"))})
         if len(out) >= most:
             break
     return out
