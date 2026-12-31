@@ -37,6 +37,11 @@
     ];
     const hello = h(".hello_", null, h("h1", null, of("What do you want to understand today?", "আজ কী বুঝতে চাও?")), h("p", null, of("Ask anything, small or large. I explain it with examples, and then you do it yourself.", "ছোট-বড় যা খুশি জিজ্ঞেস করো। উদাহরণ দিয়ে বোঝাব, তারপর তুমি নিজে করবে।")),
       h(".starts", null, ...START.map(([sign, text]) => h("button", { onclick: () => send(text) }, icon(sign), h("span", null, text)))));
+    /** What would help him next, out of what he can, where he got stuck and what he works on; and what is due to be repeated. */
+    function offer({ next, due }) {
+      const sign = ["learn", "spark", "terminal", "mind"], cards = next.length >= 3 ? next.map((text, i) => [sign[i], text]) : START;
+      hello.querySelector(".starts").replaceChildren(...(due ? [h("button.due", { onclick: () => send(of("Quiz me on what I learned", "আমাকে ঝালাই করাও")) }, icon("refresh"), h("span", null, of(`${due} small ${due === 1 ? "question" : "questions"} so that it stays in your head`, `ভুলে যাওয়ার আগে ঝালাই: ${num(due)}টা ছোট প্রশ্ন`)))] : []), ...cards.slice(0, 4).map(([s, text]) => h("button", { onclick: () => send(text) }, icon(s), h("span", { dir: "auto", "data-his": "" }, text))));
+    }
     const node = h("section", { id: "room", "aria-label": of("Learning room", "শেখার ঘর"), hidden: "" }, rail, top, hello, way, more);
     page.insertBefore(node, document.getElementById("talk"));
 
@@ -92,8 +97,8 @@
 
     // ── The list ──────────────────────────────────────────────────────────
     async function load() {
-      const told = await fetch(`/api/room?find=${encodeURIComponent(find.value.trim())}`).then((r) => r.json()).catch(() => null);
-      if (told?.rows) (rows = told.rows), draw();
+      const told = await fetch(`/api/room?lang=${window.jinn.tongue?.now || "en"}&find=${encodeURIComponent(find.value.trim())}`).then((r) => r.json()).catch(() => null);
+      if (told?.rows) (rows = told.rows), draw(), told.next && offer(told);
     }
     const act = async (id_, what, value) => {
       const response = await post("/api/room", { id: id_, do: what, value }).catch(() => null), said = await response?.json().catch(() => null);

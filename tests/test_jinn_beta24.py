@@ -128,9 +128,41 @@ def test_teach_me_is_understood_at_once(said, topic):
     assert tutor.match(said)[:2] == ("teach_me", {"topic": topic})
 
 
-@pytest.mark.parametrize("said", ["teach me this", "আমাকে হাতের সাইন শেখাও", "teach me your voice", "git push koro", "what did you learn"])
+@pytest.mark.parametrize("said", ["teach me your voice", "আমাকে হাতের সাইন শেখাও", "teach me a word", "git push koro", "what did you learn"])
 def test_what_is_no_lesson(said):
     assert tutor.match(said) is None
+
+
+def test_what_he_learned_is_asked_again():
+    import time
+
+    t = tutor.new(ID, "git")
+    now = int(time.time())
+    t["lesson"] = {"topic": "git", "goal": "g", "steps": [_step(1, done=now - 2 * 86400), _step(2, done=now), _step(3)], "at": 2, "pages": []}
+    tutor.save(t)
+    assert [d["step"] for d in tutor.due()] == [0]
+    first = asyncio.run(tutor.review(Files(), "next"))
+    assert "do NOT give the answer" in first.text
+    asyncio.run(tutor.review(Files(), "right"))
+    assert not tutor.due() and [d["step"] for d in tutor.due(now + 2 * 86400)] == [1]  # the first one only after three days now
+    assert [d["step"] for d in tutor.due(now + 4 * 86400)] == [0, 1]
+    with pytest.raises(ToolError):
+        asyncio.run(tutor.review(Files(), "right"))
+
+
+@pytest.mark.parametrize("said", ["এইমাত্র যা করলে সেটা শেখাও", "এটা কীভাবে করলে আমাকে শেখাও", "teach me how you did that", "কীভাবে করলে শেখাও"])
+def test_what_was_just_done_becomes_a_lesson(said):
+    assert tutor.match(said)[:2] == ("teach_me", {"topic": "what was just done"})
+
+
+def test_the_record_for_such_a_lesson_is_the_log(monkeypatch, tmp_path):
+    from jinn import journal
+
+    log = journal.Journal(tmp_path / "log")
+    log.add("said", he="make the video small", jinn="done", seconds=1, tools=["use_tool"])
+    log.add("did", tool="use_tool", asked="make the video small", what="ffmpeg -i a.mp4 -crf 28 b.mp4")
+    monkeypatch.setattr(journal, "JOURNAL", log)
+    assert "ffmpeg -i a.mp4" in tutor.just_done() and "make the video small" in tutor.just_done()
 
 
 def test_the_room_opens_by_its_name():

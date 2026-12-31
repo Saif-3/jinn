@@ -143,7 +143,7 @@ Act
 - A long or deep wish: take it apart first. What is the source, what is to be made, what does it have to say, what is forbidden, when is it good? Do each part, and check each at the end. What you do not know about him you say, you never invent it.
 - Installing: install_program with the name, or with what he wants to do; it asks him itself. Never with run_command, never a file from a website. An agent or a developer's tool that no shop has: install_from_manual with its GitHub link or name.
 - An ability you do not have (a service of his such as GitHub or Notion, a kind of work done better): find_addon looks for a connection (MCP) or a plugin; add it with connect or add_plugin after he chose; use_connection and use_skill use what is there. He puts keys in himself in the learning room under Plugins, never in the talk.
-- When no shop has it, or an installation failed: install_by_guide finds the maker's guide, the wiki and forums, shows him the steps and mends what goes wrong. How anything is done or used, and you do not know it for certain: how_to, and give him the pages. He wants to LEARN a subject or a tool himself: teach_me makes a lesson in the learning room.
+- When no shop has it, or an installation failed: install_by_guide finds the maker's guide, the wiki and forums, shows him the steps and mends what goes wrong. How anything is done or used, and you do not know it for certain: how_to, and give him the pages. He wants to LEARN a subject or a tool himself: teach_me makes a lesson in the learning room; after something you did for him, topic “what was just done” makes a lesson out of exactly that. Repeating what he learned: review.
 - A command line tool (nmap, curl, git, ffmpeg, npm, an agent …): use_tool, it goes by the manual and corrects itself. learn_tool reads a manual, rebuild_tool builds a small one of your own.
 - Your own source code is open to you, all of it, and so is any project of his: read_code. When he asks how you work, how you were built or why you did something, look there and explain from the real lines, never from what you believe about yourself.
 - A website, landing page or portfolio: make_page, and change_page to alter it. Work on a whole software project (a folder of code: add, mend, explain, plan, test): code_project, and code_control while it works. One new program, script, game or small web app: write_program, and change_program to alter it. Both are tried before he sees them.
@@ -258,7 +258,7 @@ _TOOLS_FOR = [
     (r"\b(open|launch|start|apps?|applications?|kholo|khulo|khule)\b|অ্যাপ|খোলো|খুলে|খুলো|খোলেন|খুলুন|ওপেন", ["open_app", "open_folder", "open_file", "search_in_browser"]),
     (r"\b(?:install|setup)\b|ইনস্টল|ইন্সটল|সফটওয়্যার", ["install_program", "find_program", "install_from_manual", "install_by_guide"]),
     (r"\b(?:mcp|plug-?ins?|connectors?|connections?|skills?)\b|প্লাগ-?ইন|কানেক্টর|এমসিপি", ["find_addon", "connect", "use_connection", "add_plugin", "use_skill"]),
-    (r"\b(?:teach|learn|lesson)\b|শেখা|শিখ", ["teach_me", "lesson"]),
+    (r"\b(?:teach|learn|lesson)\b|শেখা|শিখ", ["teach_me", "lesson", "review"]),
     (r"\bhow (?:do|can|to)\b|কীভাবে|কিভাবে|\bkivabe\b", ["how_to"]),
     (r"\b(?:manual|man page|documentation|nmap|curl|dig|traceroute|tcpdump|ffmpeg|openssl|rsync|npm|npx|command line tool)\b|ম্যানুয়াল", ["learn_tool", "use_tool"]),
     (r"\b(run|execute|command|terminal|konsole|chalao)\b|কমান্ড|টার্মিনাল|কনসোল|চালাও|চালু কর", ["run_in_terminal", "run_command", "open_app"]),
@@ -562,7 +562,7 @@ _ASKED = re.compile(_nfc(r"(?i)\?|^\W*(?:what|when|which|where|who|whose|how|did
 
 
 _BOOK_NAME = re.compile(_nfc(r"(?i)\bmy ([\w -]{2,30}?) (?:book|textbook|pdf)\b|আমার ([\w\u0980-\u09ff ]{2,30}?) বই"))
-_TOLD_BY_A_BRAIN = {"my_log", "teach_me", "how_to"}  # and the first step of a lesson is taught, not announced
+_TOLD_BY_A_BRAIN = {"my_log", "teach_me", "how_to", "lesson", "review"}  # and the first step of a lesson is taught, not announced
 _WHO = re.compile(_nfc(r"(?i)\W*(?:(?:hey |hi |hello )?(?:who|what) are you|what(?:'s| is) your name|(?:আচ্ছা |হ্যালো |hello )?(?:তুমি|আপনি|তুই|tumi|apni) (?:কে|কেডা|ke)|(?:তোমার|আপনার|tomar) (?:নাম|nam) (?:কী|কি|ki))\W*"))
 _MADE_BY = re.compile(_nfc(r"(?i)\W*(?:who (?:made|created|built|developed|programmed) you|(?:তোমাকে|আপনাকে|tomake|তোমারে) (?:কে|ke) (?:বানিয়েছে|তৈরি করেছে|বানাইছে|banaise|baniyeche|toiri koreche)|(?:তোমার|আপনার) (?:মালিক|নির্মাতা|বস) কে)\W*"))
 _SAY_IT = re.compile(_nfc(r"(?i)^\W*(?:please |জিন,? |jinn,? )?(?:(?:tell|say|write|give|sing)(?: me)? (?:a|an|one|another|some)(?: \w+){0,2} (?:joke|poem|story|riddle|rhyme|fact|compliment|limerick)s?\b(?! (?:to|in|into|as) (?:a |the )?file)|(?:আমাকে )?(?:একটা|একটি|আরেকটা|ছোট)(?: [\u0980-\u09ff]+){0,2} (?:কৌতুক|জোকস?|কবিতা|গল্প|ধাঁধা|ছড়া)(?:টা)? (?:বলো|শোনাও|লেখো|দাও|শুনাও))[^\n]{0,60}$"))
@@ -1123,7 +1123,7 @@ class Brain:
                 first = only if only and not used and not nudge else set()
                 if not first and (not picks or picks[0][0] == "talk") and not (work or nudge or force or wish or in_a_file or bench or used or "all_tools" in extra or _TO_DO.search(_nfc(text))):
                     likely = tools_for(text)
-                    first, few = {*_FOR_TALK, *(("teach_me", "lesson", "how_to", "web_search") if extra.get("room") else ()), *(n for n, _ in picks), *(likely if len(likely) < 40 else ())}, True
+                    first, few = {*_FOR_TALK, *(("teach_me", "lesson", "review", "how_to", "web_search") if extra.get("room") else ()), *(n for n, _ in picks), *(likely if len(likely) < 40 else ())}, True
                 else:
                     few = False
                 stream = _nvidia(messages, key, deep and not first or deep and few, bool(first) and not few or force or in_a_file and used in ([], ["find_files"]), prefer=prefer, sure=bool(first) and not few or in_a_file and not used, **({"only": first} if first else {}), **({"few": True} if few else {}))

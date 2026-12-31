@@ -845,8 +845,11 @@ async def _room(request: web.Request) -> web.Response:
             return web.json_response(tutor.seen(done), headers=_NO_STORE)
         if id_ := request.query.get("id", ""):
             return web.json_response(tutor.seen(t) if tutor.is_room(f"room-{id_}") and (t := await asyncio.to_thread(tutor.get, id_)) else None, headers=_NO_STORE)
+        if not request.query.get("find"):
+            brain._waking.add(ahead := asyncio.create_task(tutor.look_ahead(request.query.get("lang") != "en")))  # ready the next time he comes in
+            ahead.add_done_callback(brain._waking.discard)
         levels = [{"id": k, "en": v[0], "bn": v[1]} for k, v in tutor.LEVELS.items()]
-        return web.json_response({"rows": await asyncio.to_thread(tutor.rows, request.query.get("find", "")[:200]), "levels": levels, "notes": tutor.notes()}, headers=_NO_STORE)
+        return web.json_response({"rows": await asyncio.to_thread(tutor.rows, request.query.get("find", "")[:200]), "levels": levels, "notes": tutor.notes(), "due": len(await asyncio.to_thread(tutor.due)), "next": tutor.ahead()}, headers=_NO_STORE)
     except (ValueError, tools.ToolError) as exc:
         return _error(400, str(exc))
 

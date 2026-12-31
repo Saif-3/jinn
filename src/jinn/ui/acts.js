@@ -1129,6 +1129,11 @@
       g.line(Array.from({ length: 26 }, (_, i) => at((i / 25) * 5)), MIST, 2.2, 0.8);
       for (let i = 0; i < 6; i++) { const [x, y] = at(i), on = i < n ? 1 : i === n ? k : 0; g.line([[x, y], [x, y + 9]], MIST, 1.8, 1), g.ring(x, y + 18, 9, on > 0.5 ? SUN : ICE, 2.2, 0.9), on > 0 && (g.node(x, y + 18, 6 * on, SUN), g.glow(x, y + 18, 32, SUN, 0.6 * on)); }
     },
+    review(g, t, e) { // the same lamp is lit again, each time after a longer while, and stays bright longer
+      const c = e ? 1 : (t % 4) / 4, x = -80 + c * 160, marks = [-80, -52, -8, 62];
+      g.line([[-80, 40], [80, 40]], MIST, 2, 0.6), g.line(Array.from({ length: 60 }, (_, i) => { const a = -80 + i * 2.7, k = marks.filter((m) => m <= a).length; return [a, 34 - 70 * Math.exp(-(a - (marks[k - 1] ?? -80)) / (14 * k * k))]; }).filter(([a]) => a <= x), SUN, 3, 1);
+      marks.forEach((m) => m <= x && (g.node(m, 40, 5, MINT), g.glow(m, 40, 20, MINT, 0.5)));
+    },
     find_addon(g, t, e) { // sockets of many shapes, and a glass goes over them
       const x = e ? 24 : -60 + ((t * 40) % 128);
       for (let i = 0; i < 6; i++) { const a = -62 + i * 25, near = max(0, 1 - Math.abs(a - x) / 24); g.box(a - 9, -12, 18, 24, 5, { fill: near > 0.5 ? MINT : ICE, stroke: near > 0.5 ? MINT : ICE, wide: 2, alpha: 0.5 + near * 0.5, inside: 0.08 }), g.line([[a - 3.5, -4], [a - 3.5, 3]], MIST, 2, 0.8), g.line([[a + 3.5, -4], [a + 3.5, 3]], MIST, 2, 0.8); }
