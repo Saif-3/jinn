@@ -693,3 +693,20 @@ def test_closed_twice_is_closed_and_jinn_says_what(monkeypatch):
     assert "বন্ধ করেছি" in said[0] and "আগেই" in said[1]
     with pytest.raises(desk.ToolError):
         asyncio.run(desk.window_control(None, "close", "Gimp"))
+
+
+def test_how_long_a_pause_may_be(tmp_path):
+    """Between two halves of a sentence he may breathe; after a whole one he does not wait."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("node"):
+        pytest.skip("no node")
+    app = (Path(live.__file__).parent / "ui/app.js").read_text("utf-8")
+    code = app[app.index("  const word = (list) =>") : app.index("  let patience = ")] + app[app.index("  function pauseFor(") : app.index("  // Is it only Jinn's own voice")]
+    long = ["আমি কালকে", "ডাউনলোড ফোল্ডারটা", "আমার ছবির ফোল্ডারের মধ্যে", "ওই ফাইলটার", "তারপর", "I want to go to"]
+    short = ["আর সে কী খায়?", "কত হয়", "ডাউনলোড ফোল্ডারটা খুলে দাও", "ওর নাম কী ছিল", "তোমার কোনটা", "আমি সিলেট যেতে চাই", "open the folder please"]
+    code += "\nconsole.log(JSON.stringify([" + json.dumps(long) + ".map((t) => pauseFor(t.normalize('NFC'), 0.9)), " + json.dumps(short) + ".map((t) => pauseFor(t.normalize('NFC'), 0.2))]));"
+    (tmp_path / "p.js").write_text(code, "utf-8")
+    slow, quick = json.loads(subprocess.run(["node", str(tmp_path / "p.js")], capture_output=True, text=True, check=True).stdout)
+    assert min(slow) >= 2.3 and max(quick) <= 0.95

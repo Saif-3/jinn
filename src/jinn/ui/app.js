@@ -2474,14 +2474,18 @@
     } catch { /* the usual pause is used */ }
     if (turn.voiced !== at) return; // he goes on already
     const m = turn.melody;
-    let seconds = m === null ? 1.3 : m > 0.8 ? 0.6 : m > 0.45 ? 1 : 1.8;
-    turn.wait = frames(Math.max(seconds, 1.8)); // not before the last word is known: “in the folder” can sound as if it were all
+    turn.wait = frames(1.8); // not before the last word is known: “in the folder” can sound as if it were all
     const said = ((await words)?.heard || "").trim();
     if (turn.voiced !== at) return;
-    if (DANGLING.test(said)) seconds = Math.max(seconds, 2.3); // “the file that is in…”: more is coming
-    else if (!COMPLETE.test(said) && HANGS.test(said.replace(/[\s.।,!…]+$/u, ""))) seconds = Math.max(seconds, 1.7); // “in my picture folder”, “the file’s”: seldom the last word
-    else if (COMPLETE.test(said) || /[?？]$/.test(said)) seconds = Math.min(seconds, (m ?? 0) > 0.3 ? 0.65 : 0.95);
-    turn.wait = frames(seconds), (turn.said = said);
+    turn.wait = frames(pauseFor(said, m)), (turn.said = said);
+  }
+  /** How many seconds of silence end his turn, out of his last word and the melody of his voice. */
+  function pauseFor(said, m) {
+    const usual = m === null ? 1.3 : m > 0.8 ? 0.6 : m > 0.45 ? 1 : 1.8;
+    if (DANGLING.test(said)) return Math.max(usual, 2.7); // “the file that is in…”: more is coming
+    if (COMPLETE.test(said) || /[?？]$/.test(said)) return Math.min(usual, (m ?? 0) > 0.3 ? 0.65 : 0.95);
+    // “in my picture folder”, “the Downloads folder”, “tomorrow I”: nobody ends there. “আমি কালকে…”, a breath, “সিলেট যেতে চাই” was cut after 1.7 seconds and Sylhet was lost (31 Dec 2026).
+    return HANGS.test(said.replace(/[\s.।,!…]+$/u, "")) ? Math.max(usual, 2.3) : usual;
   }
   // Is it only Jinn's own voice, out of the loudspeaker and back into the microphone? It is known what is played at each moment, so the two
   // are laid over each other: an echo is the same wave a little later, his voice is another one. How loud it is does not matter then.
@@ -2977,9 +2981,9 @@
     "আর|এবং|কিন্তু|তারপর|তারপরে|এরপর|যে|যেন|যদি|মানে|তো|ধরো|যেমন|একটা|একটি|নামে|মধ্যে|ভিতরে|থেকে|জন্য|সাথে|দিয়ে|করে|হলে|আমার|তোমার|সেই|এই|ওই|আমি|তুমি|and|but|or|then|so|because|if|that|the|a|an|to|of|in|on|with|for|from|my|your|is|are|i|like|um|uh|called|named",
   );
   const COMPLETE = word(
-    "করো|করবা|করবে|করেন|করুন|করি|বলো|বলেন|বলুন|বলবা|দাও|দেন|দিও|দেখাও|খোলো|খুলো|বানাও|বানাবা|লেখো|লিখো|লিখবা|রাখো|রাখবা|চালাও|যাও|আছে|আছো|আছেন|নেই|নাই|নাও|চাই|হবে|হয়েছে|কী|কি|কেন|কত|কোথায়|কবে|কয়টা বাজে|পারো|পারবা|পারবে|দিবা|দিবে|দিবেন|দেবে|দেবেন|দিয়ো|দিয়েন|নিবা|নিও|নিয়ো|আনো|আনবা|যাবা|আসো|আসবা|শোনো|শোনাও|দেখো|দেখবা|পড়ো|পড়বা|খুলবা|পাঠাও|পাঠাবা|সাজাও|সরাও|কমাও|বাড়াও|থামো|জানাও|বুঝাও|খুঁজো|ঠিক আছে|ধন্যবাদ|please|thanks|thank you|now|okay|me",
+    "করো|করবা|করবে|করেন|করুন|করি|বলো|বলেন|বলুন|বলবা|দাও|দেন|দিও|দেখাও|খোলো|খুলো|বানাও|বানাবা|লেখো|লিখো|লিখবা|রাখো|রাখবা|চালাও|যাও|আছে|আছো|আছেন|নেই|নাই|নাও|চাই|হবে|হয়েছে|কী|কি|কেন|কত|কোথায়|কবে|কয়টা বাজে|পারো|পারবা|পারবে|দিবা|দিবে|দিবেন|দেবে|দেবেন|দিয়ো|দিয়েন|নিবা|নিও|নিয়ো|আনো|আনবা|যাবা|আসো|আসবা|শোনো|শোনাও|দেখো|দেখবা|পড়ো|পড়বা|খুলবা|পাঠাও|পাঠাবা|সাজাও|সরাও|কমাও|বাড়াও|থামো|জানাও|বুঝাও|খুঁজো|ঠিক আছে|ধন্যবাদ|হয়|যায়|খায়|দেয়|নেয়|চায়|পায়|লাগে|লাগবে|ছিল|ছিলো|ছিলাম|গেছে|গেছি|হলো|পারি|জানি|জানো|জানেন|কেমন|কোনটা|কোনটি|কার|কাকে|কীভাবে|কিভাবে|কয়টা|কতটা|কতক্ষণ|কেন না|না|নয়|দরকার|কত তারিখ|নাকি|please|thanks|thank you|now|okay|me",
   );
-  const HANGS = new RegExp("\\s\\S*(?:ের|ার|টার|কে|তে|য়|(?<![বছ])ে)$".normalize("NFC"), "u");
+  const HANGS = new RegExp("\\s\\S*(?:ের|ার|টার|টা|টি|গুলো|গুলা|কে|তে|য়|(?<![বছ])ে)$".normalize("NFC"), "u");
   let patience = Math.min(2, Math.max(1, Number(recall("jinn.patience2", "1")) || 1));
   function learnPatience(cutOff) {
     patience = cutOff ? Math.min(2, patience * 1.25) : Math.max(1, patience * 0.985);
