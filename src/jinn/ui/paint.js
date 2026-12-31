@@ -150,14 +150,15 @@
   // Words: a pool of page elements, moved but not laid out again.
   const said = new Map();
   let shelf = null, turn = 0;
-  g.say = (key, text, x, y, { size = 14, alpha = 1, bold = 500, color = "#fff", align = "center", kind = "" } = {}) => {
+  g.say = (key, text, x, y, { size = 14, alpha = 1, bold = 500, color = "#fff", align = "center", kind = "", note = "" } = {}) => {
     const wide = size * 0.27 * String(text).length, mid = align === "center" ? x : align === "right" ? x - wide : x + wide;
     if (alpha <= 0.02 || window.jinn.glass?.covers(mid, y, wide, size * 0.6)) return;
     if (!shelf) (shelf = document.createElement("div")), (shelf.id = "words3d"), shelf.setAttribute("aria-hidden", "true"), document.body.insertBefore(shelf, document.getElementById("board") || null);
     let one = said.get(key);
     if (!one) (one = { node: document.createElement("span") }), shelf.append(one.node), said.set(key, one);
     const { node } = one;
-    if (one.text !== text) (one.text = text), (node.textContent = /^(?:c|file|trip|way)/.test(key) ? text : window.jinn.tongue?.tr(text) ?? text); // names of his own things stay as they are
+    if (one.text !== text) (one.text = text), (one.note = ""), (node.textContent = /^(?:c|file|trip|way)/.test(key) ? text : window.jinn.tongue?.tr(text) ?? text); // names of his own things stay as they are
+    if ((one.note || "") !== note) { one.note = note; node.querySelector("small")?.remove(); if (note) { const small = document.createElement("small"); (small.textContent = window.jinn.tongue?.tr(note) ?? note), node.append(small); } }
     const look = `${kind}|${size | 0}|${bold}|${color}|${align}`;
     if (one.look !== look) (one.look = look), (node.className = kind), (node.style.font = `${bold} ${size | 0}px var(--ui)`), (node.style.color = color), (one.shift = align === "center" ? "-50%" : align === "right" ? "-100%" : "0");
     node.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(${one.shift}, -50%)`;

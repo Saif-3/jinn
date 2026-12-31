@@ -147,6 +147,7 @@
   const places = new Float32Array(MOST * 4), opens = new Float32Array(MOST * 2);
   const large = (files) => 0.94 + 0.032 * Math.log2(1 + files); // half as wide as it stands there
   /** folders: [{ name, files, folders: [{ name, files }] }] */
+  let edge = 2.06;
   function build(folders) {
     where.clear();
     tops = folders.slice(0, MOST - 2).sort((a, b) => a.name.localeCompare(b.name));
@@ -154,9 +155,10 @@
     // there tomorrow; then they push each other away until there is water between all of them.
     const seed = (name, k) => { let h = 2166136261 ^ k; for (const c of name) h = Math.imul(h ^ c.codePointAt(0), 16777619); return ((h >>> 0) % 9973) / 9973; };
     const spots = tops.map((f, i) => { const a = ((i + 0.5 + (seed(f.name, 1) - 0.5) * 0.7) / tops.length) * TAU, far = 1.12 + 0.86 * ((i * 0.618 + seed(f.name, 2) * 0.35) % 1); return [cos(a) * far, sin(a) * far]; });
-    for (let round = 0; round < 160; round++) spots.forEach((p, i) => {
-      for (let j = 0; j < spots.length; j++) if (j !== i) { const q = spots[j], dx = p[0] - q[0], dz = p[1] - q[1], d = hypot(dx, dz) || 0.01, need = 1.14; if (d < need) (p[0] += (dx / d) * (need - d) * 0.3), (p[1] += (dz / d) * (need - d) * 0.3); }
-      const far = hypot(...p) || 0.01, k = far < 1.08 ? 1.08 / far : far > 2.06 ? 2.06 / far : 1; // room in the middle for Jinn, and nothing over the edge
+    edge = max(2.06, min(2.75, Math.sqrt(1.17 + tops.length * 0.38))); // fourteen folders do not fit on the water of eight: names stood on other folders' things (1 Jan 2027)
+    for (let round = 0; round < 260; round++) spots.forEach((p, i) => {
+      for (let j = 0; j < spots.length; j++) if (j !== i) { const q = spots[j], dx = p[0] - q[0], dz = p[1] - q[1], d = hypot(dx, dz) || 0.01, need = 1.18; if (d < need) (p[0] += (dx / d) * (need - d) * 0.3), (p[1] += (dz / d) * (need - d) * 0.3); }
+      const far = hypot(...p) || 0.01, k = far < 1.08 ? 1.08 / far : far > edge ? edge / far : 1; // room in the middle for Jinn, and nothing over the edge
       (p[0] *= k), (p[1] *= k);
     });
     tops.forEach((f, i) => {
@@ -402,7 +404,7 @@
   // ── The gate to the internet ──────────────────────────────────────────
   // A lighthouse of glass at the edge. It is dark as long as nothing passes; its light says which way it goes.
   let gateOpen = 0, gateTo = 0, gateColor = CYAN, netUp = 0, netDown = 0; // light that goes out, and light that comes in
-const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 }); // far back at the left, where it covers nothing
+const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * max(2.62, edge + 0.42), z: sin(-3.0) * max(2.62, edge + 0.42) }); // far back at the left, where it covers nothing
   const gateAt = () => { const p = gatePlace(); return at(p.x, RAFT + 0.45, p.z); };
   function drawGate(dt) {
     gateOpen += (gateTo - gateOpen) * (1 - Math.exp(-dt * 5)), (gateTo = max(0, gateTo - dt * 1.6));
@@ -649,7 +651,7 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
     if (!wire) programs();
     if (dirty && tops.length) make();
     const to = VIEWS[view], ease = calm ? 1 : 1 - Math.exp(-dt * 2.6);
-    for (const key of ["up", "far", "low", "show"]) eye[key] += (to[key] - eye[key]) * ease;
+    for (const key of ["up", "far", "low", "show"]) eye[key] += (to[key] * (key === "far" && view === "table" ? (edge / 2.06) ** 0.62 : key === "low" && view === "table" ? 1 - 0.3 * (edge / 2.06 - 1) : 1) - eye[key]) * ease;
     if (!eye.held && !calm && !eye.lock) (eye.turnTo += dt * ((eye.round && view === "table" ? 0.24 : 0.03 * live) + eye.spin)), (eye.spin *= Math.exp(-dt * 1.8));
     eye.lift += (eye.liftTo - eye.lift) * (calm ? 1 : 1 - Math.exp(-dt * 9 * (0.16 + 0.84 * (eye.haste ?? 1) ** 3)));
     // Back to the beginning he is carried slowly, in about two seconds; under his own hand it follows at once.

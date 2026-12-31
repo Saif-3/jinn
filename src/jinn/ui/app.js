@@ -375,6 +375,7 @@
   function inline(text) {
     const parts = text.split(/(\\\(.+?\\\)|\$[^$\n]*[\\^_=][^$\n]*\$)/);
     if (parts.length > 1) return parts.flatMap((part, i) => (i % 2 ? [formula(part.replace(/^(?:\\\(|\$)|(?:\\\)|\$)$/g, ""), false)] : part ? inline(part) : []));
+    if (/^\*[^*\s][^*]*\*$/.test(text.trim())) return [h("i", null, text.trim().slice(1, -1))];
     return text.split(/(\[[^\]\n]+\]\(https?:[^)\s]+\)|\*\*[^*\n]+\*\*|`[^`\n]+`|https?:\/\/[^\s<>"”)\]]+[^\s<>"”)\].,;:!?।])/).filter(Boolean).map((part) =>
       /^\[.+\]\(https?:/.test(part) ? h("a", { href: part.slice(part.lastIndexOf("](") + 2, -1), target: "_blank", rel: "noreferrer" }, part.slice(1, part.lastIndexOf("]("))) : /^\*\*.+\*\*$/.test(part) ? h("b", null, part.slice(2, -2)) : /^`.+`$/.test(part) ? h("code", null, part.slice(1, -1)) : /^https?:/.test(part) ? h("a", { href: part, target: "_blank", rel: "noreferrer" }, part) : part,
     );

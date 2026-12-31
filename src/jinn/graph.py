@@ -433,7 +433,7 @@ async def knowledge_graph(files: Files, do: str = "map", what: str = "", to: str
     names = _group_names(net)
     hubs = sorted((i for i, n in nodes.items() if n["kind"] not in ("word",)), key=lambda i: (-nodes[i]["ties"], i))[:8]
     odd = surprising(net)
-    kids = [{"name": f"{title} ({len(ids)})", "children": [{"name": name(i), "children": []} for i in sorted((i for i in ids if not i.startswith("word:")), key=lambda i: (-nodes[i]["ties"], i))[:9]]} for title, ids in list(names.values())[:14]]
+    kids = [{"name": f"{title} ({len(ids)})", "children": [{"name": name(i), "children": []} for i in sorted((i for i in ids if not i.startswith("word:")), key=lambda i: (-nodes[i]["ties"], i))[:9]]} for title, ids in sorted(names.values(), key=lambda g: (-len(g[1]), g[0]))[:12]]
     kids.insert(0, {"name": "Most connected", "children": [{"name": name(i), "children": []} for i in hubs]})
     if odd:
         kids.insert(1, {"name": "Surprising connections", "children": [{"name": f"{name(a)} ↔ {name(b)}: {', '.join(ws[:3])}", "children": []} for a, b, ws in odd]})

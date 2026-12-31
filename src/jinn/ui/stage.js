@@ -504,16 +504,21 @@
   function drawCity() { // names over the roofs, while he looks at his city
     if (!city || view !== "space") return;
     const over = pointer && folderAt(...pointer), live = scene.place();
-    for (const f of city.tops) {
-      const head = city.head(f.name), on = f.name === over, up = 26 + (on ? 8 : 0);
-      if (!head[2]) continue;
+    // The near ones first: a name that would stand on another one goes a little higher, and its thread grows with it.
+    const placed = [], rows = city.tops.map((f) => ({ f, head: city.head(f.name) })).filter((r) => r.head[2]).sort((a, b) => b.head[2] - a.head[2] || a.f.name.localeCompare(b.f.name));
+    for (const { f, head } of rows) {
+      const on = f.name === over, note = f.all ? `${f.all.toLocaleString("en")} ${f.all === 1 ? "file" : "files"}` : "empty", size = 15 * Math.min(1.25, Math.max(0.9, head[2])), half = (f.name.length * size * 0.56 + note.length * 6.6 + 34) / 2;
+      let want = 14;
+      for (let i = 0; i < 6; i++) { const hit = placed.find((p) => Math.abs(p[0] - head[0]) < p[2] + half + 4 && Math.abs(p[1] - (head[1] - want - 21)) < 29); if (!hit) break; want = head[1] - 21 - hit[1] + 30; }
+      f.rise = f.rise === undefined ? want : f.rise + (want - f.rise) * 0.12;
+      const up = f.rise + (on ? 8 : 0);
+      placed.push([head[0], head[1] - want - 21, half]);
       const a = shown * clamp(head[2] * 1.4 - 0.35);
       g.fade([head[0], head[1]], [head[0], head[1] - up], on ? SNOW : ICE, 1.4, 0.75 * a, 0.35 * a);
       if (on) arch([live.x, live.y], head, SNOW, 2, 0.8 * shown), g.node(head[0], head[1], 5, SNOW, shown);
       if (on !== f.on) (f.on = on), city.mark(f.name, on ? SNOW : "", 0.75);
-      g.say(`c${f.name}`, f.name, head[0], head[1] - up - 21, { size: 15 * Math.min(1.25, Math.max(0.9, head[2])), bold: 600, alpha: a, kind: on ? "glass on" : "glass" });
+      g.say(`c${f.name}`, f.name, head[0], head[1] - up - 21, { size, bold: 600, alpha: a, kind: on ? "glass on" : "glass", note });
       if (on) for (const [name] of city.where) if (name.startsWith(`${f.name}/`)) { const p = city.head(name); g.dot(p[0], p[1], 2.4, SNOW, shown); }
-      g.say(`k${f.name}`, f.all ? `${f.all.toLocaleString("en")} ${f.all === 1 ? "file" : "files"}` : "empty", head[0], head[1] - up - 1, { size: 12, alpha: a * 0.8, color: "#a9c8ea" });
     }
   }
   function folderAt(x, y) {
