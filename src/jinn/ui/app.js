@@ -2505,8 +2505,12 @@
   const thin = (sound, step) => { const less = new Float32Array(Math.floor(sound.length / step)); for (let i = 0; i < less.length; i++) { let sum = 0; for (let j = 0; j < step; j++) sum += sound[i * step + j]; less[i] = sum / step; } return less; };
   const played = []; // { at: when it began on the clock of the sound, wave }
   function isOwn(chunks) {
-    const now = out.ctx?.currentTime || 0, heard = thin(Float32Array.from(chunks.slice(-frames(0.5)).flatMap((c) => [...c])), RATE / THIN), n = heard.length;
-    while (played.length && played[0].at + played[0].wave.length / THIN < now - 3) played.shift();
+    // Compared where it is loudest: between two of Jinn's words there is only the hum of the room, and that is like nothing (31 Dec 2026, once in twenty seconds).
+    const half = frames(0.5), step = Math.max(1, frames(0.1)), power = (part) => part.reduce((sum, c) => sum + c.reduce((s, v) => s + v * v, 0), 0);
+    let back = 0, most = -1;
+    for (let b = 0; b + half <= chunks.length && b <= frames(0.9); b += step) { const p = power(chunks.slice(chunks.length - b - half, chunks.length - b)); if (p > most) (most = p), (back = b); }
+    const now = (out.ctx?.currentTime || 0) - (back * FRAME) / RATE, heard = thin(Float32Array.from(chunks.slice(Math.max(0, chunks.length - back - half), chunks.length - back).flatMap((c) => [...c])), RATE / THIN), n = heard.length;
+    while (played.length && played[0].at + played[0].wave.length / THIN < now - 4) played.shift();
     if (!played.length || n < THIN * 0.25) return false;
     const reach = THIN * 0.6, from = now - (n + reach) / THIN, was = new Float32Array(n + reach); // what came out in that time, and in the 0.6 seconds before it
     for (const { at, wave } of played) for (let i = Math.max(0, Math.round((from - at) * THIN)), k = Math.round((at - from) * THIN) + i; i < wave.length && k < was.length; i++, k++) if (k >= 0) was[k] = wave[i];
