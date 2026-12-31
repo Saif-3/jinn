@@ -24,7 +24,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
-from . import guard, words
+from . import guard, ways, words
 from .settings import SETTINGS
 from .system import place
 from .tools import TELL, TOOLS, Files, Result, Tool, ToolError, only_looks, shell
@@ -246,6 +246,7 @@ _CODE = """
 HE IS ON THE PAGE “CODE” and works on a program with Edith, your coding agent.{root}
 - Something is to be added, changed, mended, tested: code_project with the whole wish{folder}. A question about the code: code_project with mode ask. Something he says about work of hers that is going on or lies finished before him: code_control (say).
 - Her changes lie beside this chat, file by file; nothing is in his project before he presses “Put it in”. Say in one or two sentences what she does now, not more: he sees every step.
+- He shows an error or an output: it is explained by the program's own way before you see it. If he only says that something does not work, ask for one thing: the exact output or a picture of it.
 - A short question about programming in general you answer yourself, in Markdown, with a small example."""
 _DESK_LAST = "\n\n(A written answer in Markdown, as long as the matter needs. Names and technical words stay in Latin letters.)"
 
@@ -331,6 +332,7 @@ def told(session: str) -> str:
     t = get(session[5:])
     level = t.get("level") or "do"
     text = _DESK if level == "do" else _TEACHER.format(level=LEVELS[level][2])
+    text += "\n\nHOW YOU WORK (from Claude, who built you together with him)\n" + ways.told({"work": "work", "code": "code"}.get(t.get("kind"), "do") if level == "do" else "teach")
     if t.get("kind") == "work" and level == "do":
         text += _WORK
     if t.get("kind") == "code" and level == "do":

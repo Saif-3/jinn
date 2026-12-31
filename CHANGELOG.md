@@ -21,6 +21,10 @@
 - **Connections** (`mcp.py`): programs and services of others over the Model Context Protocol, both the older way and the one of July 2026. They start only after his yes to the exact command, never see Jinn's keys, may look by themselves, and ask each time before they change something.
 - **Plugins** (`addons.py`): pages of know-how in the open SKILL.md form from GitHub. Only pages are fetched, no programs; a page that tells an assistant to pass over its rules is left out.
 
+- **An error, an output, a screenshot, code that hangs** (`fixer.py`): “explain it well, think, and tell me the next fix step by step, what must be changed where.” The program finds the line that matters, reads the real place in his file, looks at programs, ports and services (only looking), reads what helped others with exactly this message, and only then a brain writes: what happened, why, the steps with the old and the new lines, how to check it, and what if it is still there. The next output is compared with the last one, so the same advice does not come twice. “Do it for me” makes a task of it, which asks before each change.
+- **The way of working, handed on** (`ways.md`): “put inside how you do what you do; that is true friendship.” Habits from Claude, read by Jinn in the chat, at work, on code and while teaching.
+- **A page of a program is looked at beside the chat**, also before Edith's changes are in the project.
+
 ## Beta 23, 1 January 2027
 
 “Although it is online the bad offline voice speaks. It opens a new WhatsApp tab though one is open. Things overlap.” And: “let it read the manual of any tool, install it, use it, and build it.” His log of the night showed the causes.

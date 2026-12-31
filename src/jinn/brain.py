@@ -41,7 +41,7 @@ from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, q
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
 from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, everyday, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mood, setups, mousekeys, net, n8n, notices, omni, onscreen, page, panes, patterns, play, program, proof, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from . import book, portrait, profiles, sums, ready as first_start  # noqa: E402
-from . import addons, graph, howto, mcp, sounds, tidy, tutor, where as places, tooling, quiet as background  # noqa: E402, F401  (howto brings its tools)
+from . import addons, fixer, graph, howto, mcp, sounds, tidy, tutor, where as places, tooling, quiet as background  # noqa: E402, F401  (howto brings its tools)
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -759,6 +759,9 @@ class Brain:
         if felt := mood.read(text):
             await emit({"type": "mood", "name": felt[0], "strong": felt[1]})
         started = time.monotonic()
+        if not bench and not half and (trouble := fixer.meant(text, name)):  # an error, an output, code that hangs: its own way, from the first line to the fix
+            return await self._mended(name, text, trouble, emit, ask, offline, started, prefer)
+        fixer.mended(text, name)
         text = words.mend(_nfc(text))  # his own words, and Bangla in Latin letters read as Bangla
         in_bangla = words.banglish(text)
         session = self.session(name)
@@ -840,7 +843,7 @@ class Brain:
         elif commands.MEND.search(text) and not session.files.program:
             told = text if len(text) > 45 or not session.turns else f"{text} (This was just before: he said “{session.turns[-1].user[:300]}”, Jinn did {used_before(session.turns[-1])} and answered “{'(private)' if session.turns[-1].stays_here else session.turns[-1].reply[:300]}”)"
             quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
-        elif online and not bench and ((meant := goal.about(text)) or (goal.wanted(text) or tutor.is_work(name, text)) and not coder.wanted(text) and not demanded(text) & {"install_program"}):
+        elif online and not bench and ((meant := goal.about(text)) or (tutor.is_work(name, text) or goal.wanted(text) and not coder.wanted(text)) and not demanded(text) & {"install_program"}):
             return await self._pursue(session, text, meant, language, emit, ask, extra, work, used, started)
         elif asked := sums.match(text) or research.match(text):
             quick = commands.Quick(*asked)
@@ -1394,7 +1397,27 @@ class Brain:
             raise BrainError("The model returned an empty reply")
         await self._finish(session, text, reply.strip(), "nvidia" if online else "local", (_BUSY["answered"] if online else local_model).split("/")[-1], used, work, offline, emit, started, extra, private=went_private, said=bool(reply))
 
-    async def _pursue(self, session: Session, text: str, meant: str, language: str, emit: Emit, ask: Ask, extra: dict[str, Any], work: list, used: list[str], started: float) -> None:
+    async def _mended(self, name: str, text: str, trouble: str, emit: Emit, ask: Ask, offline: bool, started: float, prefer: str) -> None:
+        """What he shows is looked at, explained and mended step by step (fixer.py); “do it for me” makes a task of it (goal.py)."""
+        text, session = _nfc(text), self.session(name)
+        room = tutor.is_room(name)
+        tutor.NOW.set(name if room else "")
+        mine = fixer.his_words(text) if trouble not in ("again", "do") else text
+        language = reply_language(mine, session.language) if mine else session.language or reply_language(session.turns[-1].user if session.turns else "হ্যাঁ", "")
+        bengali = language == "bn"
+        session.files.asked = mine or text[:400]
+        root = str(tutor.get(name[5:]).get("root") or "") if room else ""
+        online = not offline and nvidia_key() is not None and online_ready() and SETTINGS["share"]
+        if not online:
+            reply = "এটা ঠিকমতো বুঝতে ইন্টারনেটের ব্রেইন লাগে, আর এখন সেটা পাচ্ছি না। লাইন এলে আবার পাঠান, আমি তখন তোমার ফাইল দেখে ধাপে ধাপে বলব।".replace("তোমার", "আপনার") if bengali else "To understand this properly I need a brain on the internet, and none can be reached now. Send it again when the line is back."
+            await emit({"type": "delta", "text": reply})
+            return await self._finish(session, text, reply, "local", "instant", [], [], offline, emit, started, {})
+        if trouble == "do":
+            return await self._pursue(session, text, "", language, emit, ask, {}, [], [], started, wish=fixer.order(name, text))
+        reply = await fixer.answer(session.files, text, trouble, bengali, emit, name, root, prefer or "gemini")
+        await self._finish(session, text, reply, "nvidia", _BUSY["answered"].split("/")[-1], [], [], offline, emit, started, {"mended": True}, said=True)
+
+    async def _pursue(self, session: Session, text: str, meant: str, language: str, emit: Emit, ask: Ask, extra: dict[str, Any], work: list, used: list[str], started: float, wish: str = "") -> None:
         """A whole task, worked out by goal.py: looked at, planned, done, examined."""
         bengali, mine = language == "bn", goal.current()
         if meant in ("status", "drop") and mine:
@@ -1408,7 +1431,7 @@ class Brain:
             mine.notes += [] if meant == "go on" else [text]
             mine.exams = []
         else:
-            mine = goal.STATE["goal"] = goal.Goal(text, language)
+            mine = goal.STATE["goal"] = goal.Goal(wish or text, language)
 
         async def use(name: str, given: dict[str, Any]) -> Result:
             call = Call(name, given)
@@ -1499,6 +1522,7 @@ class Brain:
                 "model": model,
                 "online": brain == "nvidia",
                 "seconds": round(time.monotonic() - started, 1),
+                "mended": bool(extra.get("mended")),
                 "agent": extra.get("agent", ""),
                 "knew": len(extra.get("notes", [])),
             }

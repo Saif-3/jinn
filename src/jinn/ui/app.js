@@ -2261,7 +2261,7 @@
           if (event.knew) scene.recall(event.knew);
           steps.finish();
           addFeedback(reply, event.turn, answer);
-          setTimeout(() => room.answered(current.session, answer, reply.foot), 30);
+          setTimeout(() => room.answered(current.session, answer, reply.foot, event.mended), 30);
         } else if (event.type === "tool") {
           if (["search_in_browser", "open_website", "click_on_page", "media_control", "play_video"].includes(event.name)) maybeMusic = true;
           if (event.name === "watch_screen") setTimeout(lookAlong, 1500);

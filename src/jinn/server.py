@@ -65,6 +65,7 @@ _ICON = _UI.parent / "jinn.svg"
 _KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
 
 MAX_TEXT = 8000
+MAX_PASTED = 60_000  # a whole log, or a file of code (fixer.py reads it)
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 MAX_AUDIO_SECONDS = 180
 HEARING_MARGIN = 300  # silence kept after a recording, in hundredths of a second
@@ -176,8 +177,8 @@ async def _read_text(request: web.Request) -> tuple[dict[str, Any], str]:
     if not isinstance(body.get("text"), str):
         raise ValueError("'text' is required")
     text = body["text"].strip()
-    if not 1 <= len(text) <= MAX_TEXT:
-        raise ValueError(f"'text' must be 1 to {MAX_TEXT} characters")
+    if not 1 <= len(text) <= MAX_PASTED:
+        raise ValueError(f"'text' must be 1 to {MAX_PASTED} characters")
     return body, text
 
 

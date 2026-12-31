@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .system import place
-from . import guard, sight
+from . import fixer, guard, sight
 from .tools import ToolError
 
 MOST = 12_000_000
@@ -161,8 +161,8 @@ async def answer(brain_: Any, session: str, text: str, picture: Any, emit: Any, 
 
     began, bengali = time.monotonic(), brain.reply_language(text, "") == "bn"
 
-    async def end(said: str, where: str, model: str, used: list[str]) -> None:
-        await brain_._finish(brain_.session(session), text, said, where, model, used, [], False, emit, began, {}, private=where == "local", said=True)
+    async def end(said: str, where: str, model: str, used: list[str], mended: bool = False) -> None:
+        await brain_._finish(brain_.session(session), text, said, where, model, used, [], False, emit, began, {"mended": mended}, private=where == "local", said=True)
 
     async def tell(said: str, used: list[str]) -> None:
         await emit({"type": "delta", "text": said})
@@ -193,6 +193,14 @@ async def answer(brain_: Any, session: str, text: str, picture: Any, emit: Any, 
         return await tell(f"পারলাম না: {exc}" if bengali else f"I could not: {exc}.", [])
     system = _SEE.format(language="everyday spoken Bengali in Bengali script, calling him আপনি" if bengali else "English")
     ask = f"The words in the picture:\n{written or '(none)'}\n\nHe says: {text}"
+    trouble, found, length = online and sight.ready() and (fixer.machine(written) or bool(fixer._WRONG.search(text)) and len(words) > 3), None, 400
+    if trouble:  # a picture of an error: the files and programs it names are looked at, and the fix comes step by step
+        from . import tutor
+
+        files, root = brain_.session(session).files, str(tutor.get(session[5:]).get("root") or "") if tutor.is_room(session) else ""
+        found = await fixer.look(files, f"{text}\n{written}", emit, root, session) | {"old": (fixer.open_case(session) or {}).get("error", "")}
+        system, ask = fixer.question(f"{text}\n\nThe words in his picture, read by a machine that makes small spelling mistakes; what you see counts more:\n{written}", found, "error", bengali, picture=True)
+        length = 5000
     said, model = "", ""
     reason = guard.why("\n".join(w[0] for w in words)) if known is not None else "text that I cannot check"
     if online and reason and known is not None:  # that line is painted over, the rest is seen as it is
@@ -203,7 +211,7 @@ async def answer(brain_: Any, session: str, text: str, picture: Any, emit: Any, 
     away = online and not reason and sight.ready()
     if away:
         try:
-            async for piece in sight.ask(system, ask, image):
+            async for piece in sight.ask(system, ask, image, length):
                 said += piece
                 await emit({"type": "delta", "text": piece})
         except brain.BrainError as exc:
@@ -222,6 +230,11 @@ async def answer(brain_: Any, session: str, text: str, picture: Any, emit: Any, 
             said = ""
     if not said.strip():
         raise brain.BrainError("I saw the picture, but no answer came. Ask once more")
+    if found and away:
+        if more := fixer.warning(said, bengali):
+            said += more
+            await emit({"type": "delta", "text": more})
+        fixer.keep(session, found, f"{text} {written}", said)
     if _MINE.search(text):
         from . import repair
 
@@ -230,4 +243,4 @@ async def answer(brain_: Any, session: str, text: str, picture: Any, emit: Any, 
             more = " নিজের কোডে কারণটাও খুঁজছি।" if bengali else " I also look for the cause in my own code."
             said += more
             await emit({"type": "delta", "text": more})
-    await end(said.strip(), "nvidia" if away else "local", (brain._BUSY["answered"] if away else model).split("/")[-1], ["look_at_screen"])
+    await end(said.strip(), "nvidia" if away else "local", (brain._BUSY["answered"] if away else model).split("/")[-1], ["look_at_screen"], bool(found and away))

@@ -1114,6 +1114,13 @@
       for (let i = 0; i < 5; i++) { const x = -72 + i * 36, on = i % 2 === 0; g.box(x - 13, -56, 26, 34, 4, { fill: on ? SUN : MIST, stroke: on ? SUN : MIST, wide: 1.8, alpha: on ? 0.95 : 0.4, inside: 0.08 }), on && g.line([[x, -20], [mix(x, 0, span(c, 0.1, 0.5)), mix(-20, 14, span(c, 0.1, 0.5))]], SUN, 2.4, 0.8); }
       g.line([[0, 14], [0, mix(14, 32, span(c, 0.5, 0.65))], [mix(0, 56, span(c, 0.65, 0.9)), 32]], MINT, 5, span(c, 0.5, 0.55)), g.node(56, 32, 7 * span(c, 0.88, 1), MINT), g.glow(0, 14, 30, SUN, 0.4);
     },
+    explain_error(g, t, e) { // lines of an output; a lens goes down, one line is red, and it turns green
+      const c = e ? 4 : (t * 1.1) % 4.4, at = mix(-46, 6, clamp(c / 1.6)), well = clamp(c - 2.6);
+      for (let i = 0; i < 6; i++) { const y = -46 + i * 17.3, hit = i === 3; g.line([[-66, y], [hit ? 40 : [44, 18, 52, 0, 30, 12][i], y]], hit ? (well > 0.5 ? MINT : SUN) : MIST, hit ? 5 : 3, hit ? 0.95 : 0.4); }
+      if (well < 1) g.node(20, at, 17 * (1 - well), ICE), g.line([[32, at + 12], [50, at + 30]], ICE, 5, 1 - well);
+      else g.line([[50, 2], [58, 11], [74, -10]], MINT, 5, 1);
+      g.glow(0, 6, 46, well > 0.5 ? MINT : SUN, 0.28);
+    },
     install_by_guide(g, t, e) { // steps go up one by one, and at the top the thing stands
       const c = e ? 4 : (t * 1.2) % 4.8;
       for (let i = 0; i < 4; i++) { const on = clamp(c - i), x = -70 + i * 36, y = 40 - i * 22; g.line([[x, y], [x + 36 * on, y], ...(i < 3 && on >= 1 ? [[x + 36, y - 22]] : [])], on >= 1 ? MINT : ICE, 4, 0.3 + 0.7 * on), g.node(x + 18, y - 10, 4 * on, SUN); }

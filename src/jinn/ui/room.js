@@ -457,7 +457,7 @@
       main.session(`room-${id}`), post("/api/room", { id, do: "here" }).catch(() => {});
       title.textContent = told?.title || "";
       chat.replaceChildren(...(nodes || (told?.turns || []).flatMap((t) => past({ question: t.he, answer: t.jinn, time: t.time, brain: t.here ? "" : "nvidia", id: t.id }))));
-      chat.scrollTop = chat.scrollHeight, drawWay(), draw(), nexts();
+      chat.scrollTop = chat.scrollHeight, drawWay(), draw(), (mends = false), nexts();
     }
     /** A chat that has not begun yet: what he writes now is its first word. */
     function blank() { if (!turns && id) return; park(), show(newId(), null); }
@@ -491,14 +491,17 @@
     // ── After an answer ───────────────────────────────────────────────────
     const NEXT = [[of("Simpler", "আরও সহজ করে"), of("Explain it once more, simpler, with another picture", "আরও সহজ করে, অন্য একটা উদাহরণ দিয়ে আবার বোঝাও")], [of("One more example", "আরেকটা উদাহরণ"), of("Give me one more example", "আরেকটা উদাহরণ দাও")], [of("I want to do it myself", "আমি নিজে করব"), of("I want to do it myself. Tell me the first step, and wait until I did it", "আমি নিজে করব। প্রথম ধাপটা বলো, আর আমি করা পর্যন্ত অপেক্ষা করো")], [of("Ask me", "আমাকে প্রশ্ন করো"), of("Ask me something to see whether I understood it", "আমি বুঝেছি কি না দেখতে আমাকে একটা প্রশ্ন করো")]];
     const DID = [[of("Teach me how you did that", "এটা কীভাবে করলে শেখাও"), of("Teach me how you did that", "এইমাত্র যা করলে সেটা শেখাও")]];
-    function nexts() {
+    const MENDS = [[of("Do it for me", "তুমিই করে দাও"), of("Do it for me", "তুমিই করে দাও")], [of("It is still there", "এখনো হয়নি"), of("It still does not work", "এখনো হয়নি")], [of("It works now", "ঠিক হয়েছে"), of("It works now", "ঠিক হয়েছে")], NEXT[0]];
+    let mends = false;
+    function nexts() { // also after a chat is opened again
       chat.querySelectorAll(".nexts").forEach((n) => n.remove());
-      const last = chat.lastElementChild, all = level !== "do" ? NEXT : task?.steps.some((s) => s.is === "done") ? DID : [];
+      const last = chat.lastElementChild, all = mends ? MENDS : level !== "do" ? NEXT : task?.steps.some((s) => s.is === "done") ? DID : [];
       if (on && turns && all.length && !main.busy() && last?.matches(".message:not(.you, .trouble)")) last.append(h(".nexts", null, ...all.map(([name, text]) => h("button", { onclick: () => send(text) }, name))));
     }
     let again = 0;
     /** An answer has ended: its title may have come, a lesson may have gone on. */
-    async function answered(session, text, foot) {
+    async function answered(session, text, foot, mended = false) {
+      mends = mended;
       const mine = session.slice(5), did = foot?.closest(".message")?.querySelector(".steps");
       if (!session.startsWith("room-")) return;
       const count_ = did ? did.querySelectorAll(":scope > .step").length : 0;

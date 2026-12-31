@@ -32,7 +32,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import guard
+from . import guard, ways
 from .system import machine, place
 from .tools import TOOLS, Files, Result, Tool, ToolError
 
@@ -709,7 +709,7 @@ class Work:
     # ── The loop ──────────────────────────────────────────────────────────
 
     def _system(self) -> str:
-        head = HOW if self.mode == "do" else HOW.split("<edit")[0] + "<done>the answer</done>\n\n" + (READS if self.mode == "ask" else PLANS)
+        head = HOW + "\n\nThe habits behind it:\n" + ways.told("code") if self.mode == "do" else HOW.split("<edit")[0] + "<done>the answer</done>\n\n" + (READS if self.mode == "ask" else PLANS)
         kind = "Windows; only plain commands of the usual tools, no pipes" if place.WINDOWS else "Linux, bash"
         tests = f"The project's tests: {' ; '.join(self.commands)}. Before your work: {self.before}." if self.commands else "The project has no tests that I know of."
         return f"{head}\n\nThe computer: {kind}. Today is {time.strftime('%d %B %Y')}. {tests}\n\nThe project “{self.root.name}”: {map_of(self.copy, self.names, self.task)}{rules_of(self.copy)}"
