@@ -40,7 +40,7 @@
         h("button.him", { onclick: () => leave(), "data-tip": of("Only the Orb|The desk is there again with “open the desk”", "শুধু Orb|“ডেস্ক খোলো” বললে ডেস্ক আবার আসে") }, h("i", { "aria-hidden": "true" }, "S"), h("span", null, "Saif", who), icon("whole"))));
 
     // ── The pages ─────────────────────────────────────────────────────────
-    const title = his("h2", ""), wayKey = round("steps", of("Steps", "ধাপগুলো"), () => page.classList.toggle("noway"));
+    const title = his("h2", ""), wayKey = round("railright", of("Hide or show the right side", "ডান পাশটা লুকাও বা দেখাও"), () => { if (peek) unlook(); page.classList.toggle("noway"); });
     const moreKey = round("dots", of("More", "আরও"), () => menu(moreKey, [
       ["project", of("Put it into a project", "প্রজেক্টে রাখো"), project_() || of("Chats that belong together", "একসাথে থাকা চ্যাট")], ["write", of("Keep it as a file", "ফাইল করে রাখো"), "Documents/Jinn/Chats"], ["pin", rows.find((r) => r.id === id)?.pinned ? of("Do not keep at the top", "ওপর থেকে নামাও") : of("Keep at the top", "ওপরে রাখো")], ["delete", of("Delete", "মুছো"), of("It can be brought back for 30 days", "৩০ দিন পর্যন্ত ফেরানো যায়")],
     ], "", async (what) => {
@@ -557,6 +557,6 @@
     chips();
     /** A file that a tool lays before him: beside the chat, not over it. Folders keep their own room. */
     const showHere = (c) => (on && where === "chat" && c && typeof c === "object" && c.kind !== "folder" && c.n !== undefined ? (setTimeout(() => look(c), 300), true) : false);
-    return { plan, look, unlook, turn, show: showHere, code: () => (on && where === "chat" ? (task && (task.hers = true), watch(), true) : false), get kind() { return kind; }, get root() { return root; }, get peek() { return Boolean(peek); }, pencil, chats, get hinted() { return hinted; }, enter, leave, open, fresh, began, answered, step, go, chips, needs: (name) => ((wanted = name), go("addons")), get on() { return on; }, get id() { return id; }, get level() { return level; }, get where() { return where; } };
+    return { plan, look, unlook, turn, show: showHere, code: () => (on && where === "chat" ? (task && (task.hers = true), watch(), true) : false), get kind() { return kind; }, get root() { return root; }, get peek() { return Boolean(peek); }, get lies() { return peek && !peek.src ? { kind: "file", key: "file", name: peek.name, place: [peek.folder, peek.name].filter(Boolean).join("/") } : null; }, pencil, chats, get hinted() { return hinted; }, enter, leave, open, fresh, began, answered, step, go, chips, needs: (name) => ((wanted = name), go("addons")), get on() { return on; }, get id() { return id; }, get level() { return level; }, get where() { return where; } };
   };
 })();

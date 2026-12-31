@@ -61,7 +61,7 @@
     branch: "M12 20.500v-7M12 13.500c0-3.500-5.500-3-5.500-7M12 13.500c0-3.500 5.500-3 5.500-7M12 13.500V5.500M6.500 6.500a1.500 1.500 0 1 0 0-.1M17.500 6.500a1.500 1.500 0 1 0 0-.1M12 5a1.500 1.500 0 1 0 0-.1",
     back: "m14.5 5.5-6.5 6.5 6.5 6.5",
     up: "M5.500 5h13M12 20V9M7.500 13 12 8.500l4.500 4.500",
-    rail: "M4 5.500h16v13H4ZM9.500 5.500v13",
+    rail: "M4 5.500h16v13H4ZM9.500 5.500v13", railright: "M4 5.500h16v13H4ZM14.500 5.500v13",
     plus: "M12 5.500v13M5.500 12h13",
     dots: "M5.200 12a.8.8 0 1 0 1.600 0a.8.8 0 1 0-1.600 0M11.200 12a.8.8 0 1 0 1.600 0a.8.8 0 1 0-1.600 0M17.200 12a.8.8 0 1 0 1.600 0a.8.8 0 1 0-1.600 0",
     steps: "M5 6.500h.01M9 6.500h10M5 12h.01M9 12h10M5 17.500h.01M9 17.500h10",
@@ -1560,7 +1560,7 @@
       return { windows: all.map(({ kind, box }) => ({ kind: root(kind), key: kind, x: Math.round(((box.x - x) / w) * 100), y: Math.round(((box.y - y) / high) * 100), w: Math.round((box.w / w) * 100), h: Math.round((box.h / high) * 100) })), over: panes.over };
     }
     /** What really stands here now, for the server: it says "open" and "closed" only from this. */
-    const report = () => ({ small: small(), hidden: document.hidden, away: window.jinn.active === false, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind: root(kind), key: kind, name, place, url })), kept: kept.map(({ id, kind, name, place = "" }) => ({ kind: root(kind), key: kind, id, name, place })), ...placed(), tray: tray.open, harbour: dock.harbours, pressed: pressing || undefined });
+    const report = () => ({ small: small(), hidden: document.hidden, away: window.jinn.active === false, open: small() ? [] : [...open(), ...(room.on && room.lies ? [room.lies] : [])].filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind: root(kind), key: kind, name, place, url })), kept: kept.map(({ id, kind, name, place = "" }) => ({ kind: root(kind), key: kind, id, name, place })), ...placed(), tray: tray.open, harbour: dock.harbours, pressed: pressing || undefined });
     /** For the brain: also the names of the buttons that he sees now. Names of his files are not buttons. */
     const all = () => ({ ...report(), buttons: small() ? [] : [...new Set(buttons().filter((b) => !b.closest(".tile, .card, .win, #chat, #found, #tucked, .places, .way, #output") && !HEAVY.test(b.textContent)).map((b) => (b.getAttribute("aria-label") || b.textContent || "").split(/[.|]/)[0].trim()).filter((t) => t.length > 1 && t.length < 32))].slice(0, 46), words: words() });
     /** Everything that can be read on this window, as it stands there: no guess from a picture. */
