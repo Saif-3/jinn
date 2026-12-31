@@ -434,7 +434,9 @@ async def install_from_manual(files: Files, what: str) -> Result:
         if "no matching distribution" in out.casefold():
             why = "there is no finished build of it for this computer, and building it would run its own scripts"
         raise ToolError(f"{p['package']} is NOT installed: {why}. The folder was taken away again" if fresh else f"{p['package']} is NOT renewed: {why}")
-    starts = str(next((f for f in there if f.stem == name), there[0]))
+    short = p["repo"].split("/")[-1].casefold()  # graphifyy brings “graphify” and “graphify-mcp”: the one that is called like its project is meant
+    main = next((f for want in (short, name) for f in there if f.stem.casefold() == want), min(there, key=lambda f: (len(f.stem), f.stem)))
+    starts, name = str(main), _slug(main.stem)
     c = card(name) or {"name": name, "about": p["about"], "kind": "other", "how": "", "uses": [], "careful": [], "read": [], "letters": 0, "dropped": [], "worked": [], "lessons": [], "own": {}}
     _keep(c | {"starts": starts, "repo": p["repo"], "came": {"package": p["package"], "from": p["kind"], "version": p["version"], "time": time.time()}, "time": time.time()})
     said = await _boxed(starts, "--version") or await _boxed(starts, "--help")
