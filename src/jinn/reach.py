@@ -955,7 +955,7 @@ async def _click_screen_question(files: Files, what: str, button: str = "left") 
     return ("Click this?", f"“{what}” on the screen") if risky(what) else None
 
 
-async def _changed(before: Any, front: bool = False, least: int = 40) -> bool | None:
+async def _changed(before: Any) -> bool | None:
     """Whether the screen looks different from the picture that was taken before the click. None: it cannot be told."""
     if before is None:
         return None
@@ -965,7 +965,7 @@ async def _changed(before: Any, front: bool = False, least: int = 40) -> bool | 
     try:
         shot = folder / "screen.png"
         async with _reading:
-            await _shoot(shot, front)
+            await _shoot(shot, False)
 
         def look() -> bool | None:
             with Image.open(shot) as opened:
@@ -973,7 +973,7 @@ async def _changed(before: Any, front: bool = False, least: int = 40) -> bool | 
                     return None
                 small = (640, round(640 * opened.height / opened.width))
                 one, two = (picture.convert("L").resize(small) for picture in (before, opened))
-            return sum(ImageChops.difference(one, two).histogram()[14:]) > least  # more than a clock that moves on
+            return sum(ImageChops.difference(one, two).histogram()[14:]) > 40  # more than a clock that moves on
 
         return await asyncio.to_thread(look)
     except (ToolError, OSError, asyncio.TimeoutError):
@@ -1055,8 +1055,15 @@ async def _press_at(what: str, name: str, x: float, y: float, button: str = "lef
 _DIRECT = {"button", "link", "tab", "switch", "menu", "item"}
 
 
-async def _front() -> Any:
-    """A picture of the window in front, kept only until it is compared."""
+def _differ(one: Any, two: Any) -> bool:
+    """One digit in a display is enough, a cursor that blinks is not."""
+    from PIL import ImageChops
+
+    return one.size == two.size and sum(ImageChops.difference(one, two).histogram()[40:]) > 24
+
+
+async def _window_now(window: Any) -> Any:
+    """A picture of this window, kept only until it is compared. It need not be the one in front."""
     from PIL import Image
 
     if os.environ.get("JINN_HANDS") == "no":
@@ -1064,9 +1071,10 @@ async def _front() -> Any:
     folder = Path(tempfile.mkdtemp(prefix="jinn-", dir=place.run_folder()))
     try:
         async with _reading:
-            await _shoot(folder / "front.png", True)
-        with Image.open(folder / "front.png") as opened:
-            return opened.convert("RGB")
+            await _shoot(folder / "window.png", False)
+        k = await _scale()
+        with Image.open(folder / "window.png") as opened:
+            return opened.crop(tuple(round(v * k) for v in (window.x, window.y, window.x + window.w, window.y + window.h))).convert("L")
     except (ToolError, OSError, asyncio.TimeoutError):
         return None
     finally:
@@ -1080,13 +1088,13 @@ async def _press_direct(what: str, name: str) -> Result | None:
     told, control = _HOW.get("told"), _HOW.get("control")
     if place.WINDOWS or not told or not control or control.role not in _DIRECT or not getattr(control, "way", None):
         return None
-    _, before = await asyncio.gather(show_act("click_on_screen", _BOXES.get(control.middle) or control.box, seconds=1.2), _front())
+    _, before = await asyncio.gather(show_act("click_on_screen", _BOXES.get(control.middle) or control.box, seconds=1.2), _window_now(told.window))
     found = await controls.press(told, control)
     if not found.get("done") and not found.get("unsure"):
         return None
     try:
         answered = await _answered((0.2, 0.45))
-        if answered is not True and before is not None and await _changed(before, True, 12):
+        if answered is not True and before is not None and (after := await _window_now(told.window)) is not None and _differ(before, after):
             answered = True  # not every program tells its words (the display of KCalc); then the picture of its window does
     except ToolError:
         answered = None

@@ -491,6 +491,9 @@ def test_the_program_presses_it_itself(monkeypatch, found, answered, says):
     async def answer(*_a):
         return answered
 
+    async def none(*_a):
+        return None
+
     async def nothing(*_a, **_k):
         return False
 
@@ -499,8 +502,7 @@ def test_the_program_presses_it_itself(monkeypatch, found, answered, says):
     monkeypatch.setattr(controls, "press", press)
     monkeypatch.setattr(reach, "_answered", answer)
     monkeypatch.setattr(reach, "show_act", nothing)
-    monkeypatch.setattr(reach, "_front", nothing)
-    monkeypatch.setattr(reach, "_changed", nothing)
+    monkeypatch.setattr(reach, "_window_now", none)
     monkeypatch.setattr(reach, "_learned", lambda *_a: None)
     said = asyncio.run(reach._press_direct("Personal", "Personal"))
     assert said is None if says is None else says in said.text
@@ -530,3 +532,12 @@ def test_proved_needs_the_number_of_a_result(tmp_path):
         return json.dumps({"demands": [{"demand": "open the note", "state": "proved", "why": "it says so"}]})
 
     assert "no result in the record" in asyncio.run(goal.examine(one, "Done", say))[0] and len(asked) == 2 and "without a number" in asked[1]
+
+
+def test_one_digit_more_is_a_change():
+    from PIL import Image, ImageDraw
+
+    one = Image.new("L", (640, 517), 30)
+    two = one.copy()
+    ImageDraw.Draw(two).text((600, 90), "7", fill=230)
+    assert reach._differ(one, two) and not reach._differ(one, one.copy())
