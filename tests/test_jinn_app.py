@@ -206,7 +206,7 @@ def test_rejects_foreign_host_origin_type_and_bad_input(monkeypatch):
         own = f"http://127.0.0.1:{client.port}"
         assert (await client.post("/api/chat", json=good, headers={"Origin": own})).status == 200
         assert (await client.post("/api/chat", data="{}", headers={"Content-Type": "text/plain"})).status == 415
-        for bad in ({}, [], {"text": "  ", "session": "s"}, {"text": "a" * (jinn_app.MAX_TEXT + 1), "session": "s"},
+        for bad in ({}, [], {"text": "  ", "session": "s"}, {"text": "a" * (jinn_app.MAX_PASTED + 1), "session": "s"},
                     {"text": 5, "session": "s"}, {"text": "a", "session": ""}, {"text": "a", "session": "s" * 65}):
             assert (await client.post("/api/chat", json=bad)).status == 400, bad
         assert (await client.post("/api/chat", data="{", headers={"Content-Type": "application/json"})).status == 400

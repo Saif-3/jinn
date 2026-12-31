@@ -415,6 +415,15 @@ _SENTENCE = re.compile(r"(?<!\d)[.!?।]+(?=\s)|[.!?।](?=\s)|\n+")
 _FOREIGN = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+")  # both models slip Chinese words into Bengali
 
 
+_ARABIC = dict(zip("ابپتثجچحخدذرزسشصضطظعغفقکكگلمنهھةوؤيیىئےآأإء", "া ব প ত স জ চ হ খ দ জ র জ স শ স দ ত জ া গ ফ ক ক ক গ ল ম ন হ হ া ো ো ি ি া ি ে আ া ি".split() + [""]))
+_IN_BENGALI = re.compile(r"(?<=[\u0980-\u09ff])[\u0621-\u06d3]+|[\u0621-\u06d3]+(?=[\u0980-\u09ff])")
+
+
+def one_script(text: str) -> str:
+    """Arabic letters inside a Bengali word (“পরিবর্তন” ended with an Arabic n on 1 Jan 2027) become those of the word. Arabic words of their own stay."""
+    return _IN_BENGALI.sub(lambda m: "".join(_ARABIC.get(c, "") for c in m[0]), text)
+
+
 def _ours(text: str) -> str:
     """No signs of other scripts in an answer. Hindi letters stand in the same order as Bangla ones, so they are turned into those."""
     text = _FOREIGN.sub("", text)
@@ -1162,7 +1171,7 @@ class Brain:
                         if event.name in TOOLS:
                             await emit({"type": "preparing", "label": TOOLS[event.name].label})
                         continue
-                    held += event if foreign else _ours(event)
+                    held = held + event if foreign else one_script(held + _ours(event))
                     # Whole sentences are passed on, so a false "I opened it" is caught before he hears it.
                     ends = [m.end() for m in _SENTENCE.finditer(held)]
                     if not ends and len(held) > 90:  # a claim stands at the start of a sentence, so this one is safe
