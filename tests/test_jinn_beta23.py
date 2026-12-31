@@ -253,6 +253,32 @@ def test_the_whole_web_is_read_out_of_a_plain_page():
     assert research._ROW.findall('<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fa.b%2Fc&amp;rut=1">Title</a> x <a class="result__snippet" href="x">Text</a>')
 
 
+def test_a_browser_that_starts_brings_its_tabs_first(monkeypatch):
+    from types import SimpleNamespace as N
+
+    from jinn import tabs
+
+    window, looks = N(app="brave-browser", front=True, small=False), []
+    tab = lambda n, url: N(number=n, url=url, title="", front=False)  # noqa: E731
+
+    async def windows():
+        return [window]
+
+    async def open_tabs(w):
+        looks.append(1)
+        return [tab(1, "https://a.b/")] + ([tab(2, "https://web.whatsapp.com/")] if len(looks) > 4 else [])
+
+    async def quick(_):
+        return None
+
+    monkeypatch.setattr(profiles.DESKTOP, "windows", windows)
+    monkeypatch.setattr(tabs, "open_tabs", open_tabs)
+    monkeypatch.setattr(profiles, "asyncio", N(sleep=quick))
+    assert asyncio.run(profiles.after_start("https://web.whatsapp.com"))[1].number == 2
+    looks.clear()
+    assert asyncio.run(profiles.after_start("https://mail.google.com")) is None
+
+
 # ── The page ──────────────────────────────────────────────────────────────
 
 

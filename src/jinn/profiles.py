@@ -108,6 +108,23 @@ async def find(url: str) -> tuple[Any, Any] | None:
     return None
 
 
+async def after_start(url: str, seconds: float = 9) -> tuple[Any, Any] | None:
+    """The tab, as soon as a browser that has just started has brought its old ones back. None when their number stands still without it."""
+    from . import tabs
+
+    end, last, still = time.monotonic() + seconds, -1, 0
+    while time.monotonic() < end:
+        if there := await find(url):
+            return there
+        count = sum([len(await tabs.open_tabs(w)) for w in await DESKTOP.windows() if tabs.BROWSERS.search(w.app) and w.app != "jinn"])
+        still = still + 1 if count and count == last else 0
+        if still >= 4:
+            return None
+        last = count
+        await asyncio.sleep(0.7)
+    return None
+
+
 async def go_there(window: Any, tab: Any, url: str = "") -> str:
     """Brings an open tab to the front, and with an address opens that in it. Gives the title of the window then."""
     from . import reach, tabs

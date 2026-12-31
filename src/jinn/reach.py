@@ -391,6 +391,14 @@ async def in_his_browser(url: str, said: str = "", anew: bool = False) -> tuple[
     from . import controls
 
     more = profiles.start_with(program, any(Path(program).name.split("-")[0] in w.app.lower() for w in before or []), said) if program else []
+    if program and more and not anew and before is not None and profiles._ONE.search(urlsplit(url).hostname or "") and not any(Path(program).name.split("-")[0] in w.app.lower() for w in before):
+        # A browser that starts brings its old tabs back, WhatsApp among them. With the address on top there were two of it.
+        machine.launch(program, *controls.flags(program), *more)
+        await DESKTOP.changed(before, _ANY_BROWSER)
+        if there := await profiles.after_start(url):
+            title = await profiles.go_there(*there)
+            return True, f"His browser was started and brought its old tabs back; it is tab {there[1].number} there, so no second one was made. In front now: “{title}”."
+        before = await DESKTOP.windows()
     machine.launch(program, *controls.flags(program), *more, url) if program else machine.open_with_default(url)
     if before is None:
         return False, "This desktop does not let me look at its windows, so say that you could not check it."
