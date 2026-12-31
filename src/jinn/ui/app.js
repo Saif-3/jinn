@@ -2397,6 +2397,7 @@
       buffer.copyToChannel(samples, 0), (source.buffer = buffer), source.connect(out.gain);
       const start = Math.max(out.ctx.currentTime + (lips.playing.length ? 0.01 : 0.06), lips.ends);
       lips.ends = start + buffer.duration, source.start(start);
+      played.push({ at: start, wave: thin(samples, 24000 / THIN) });
       const step = Math.floor(24000 / SOUND_FPS), loud = [], bands = [];
       for (let i = 0; i + step <= samples.length; i += step) { let sum = 0; for (let j = i; j < i + step; j += 4) sum += samples[j] ** 2; loud.push(Math.min(1, Math.sqrt((sum * 4) / step) * 4.2)), bands.push(tones(samples, i, i + step, 24000).map((v) => Math.min(1, Math.sqrt(v) * 6))); }
       const levels = { loud, bands, samples, rate: 24000, start, long: buffer.duration };
@@ -2423,7 +2424,7 @@
       mine.before.push(chunk);
       if (mine.before.length > frames(0.6)) mine.before.shift();
       mine.loud = loudness > limit ? mine.loud + 1 : Math.max(0, mine.loud - 1);
-      if (mine.loud < (speaking ? 4 : 2) || speaking && isOwn(mine)) return;
+      if (mine.loud < (speaking ? 4 : 2)) return;
       live.turn = { heard: mine.before.splice(0), voiced: mine.loud, quiet: 0, checks: 0, sent: false, asks: false, melody: null, wait: frames(1.3), over: speaking };
       mine.loud = 0;
       return;
@@ -2433,7 +2434,7 @@
     if (loudness > (speaking ? limit : base * 0.7)) turn.voiced++, (turn.quiet = 0), (turn.melody = null), (turn.wait = frames(1.3));
     else turn.quiet++;
     if (!turn.sent) {
-      if (++turn.checks % 3 === 0 && !turn.asks) surely(mine, live, turn);
+      if (++turn.checks % 3 === 0 && !turn.asks && (!turn.over || turn.heard.length > frames(0.7))) surely(mine, live, turn);
       if (turn.quiet > frames(0.9) && !turn.asks) live.turn = null; // a knock, a cough, a chair
       return;
     }
@@ -2449,8 +2450,9 @@
       if (response.ok) voice = (await response.json()).voice;
     } catch { /* see above */ }
     turn.asks = false;
+    if (turn.over && !turn.sent && isOwn(turn.heard)) return void (mine.live?.turn === turn && (mine.live.turn = null));
     const now = mine.live; // the line may have been laid anew meanwhile, and takes the turn along
-    if (talk !== mine || !now || now.turn !== turn || turn.sent || voice < 0.15 || turn.over && isOwn(mine)) return;
+    if (talk !== mine || !now || now.turn !== turn || turn.sent || voice < 0.15) return;
     turn.sent = true;
     now.hush(), (now.own = null);
     now.said_ = "", now.early = question && !question.ready ? wordsOf(question.say) : null;
@@ -2473,20 +2475,25 @@
     else if (COMPLETE.test(said) || /[?？]$/.test(said)) seconds = Math.min(seconds, (m ?? 0) > 0.3 ? 0.65 : 0.95);
     turn.wait = frames(seconds), (turn.said = said);
   }
-  /** Is what the microphone hears only Jinn's own voice out of the loudspeaker? Then both go up and down together, a little apart. */
-  function isOwn(mine) {
-    const heard = mine.track || [], n = 22;
-    if (heard.length < n + 6) return false;
-    const last = heard.slice(-n).map((one) => one[0]);
-    let best = 0;
-    for (let late = 0; late <= Math.min(20, heard.length - n); late++) best = Math.max(best, inStep(last, heard.slice(-n - late, heard.length - late).map((one) => one[1])));
-    return best > 0.82;
-  }
-  function inStep(a, b) {
-    const n = a.length, x = a.reduce((s, v) => s + v, 0) / n, y = b.reduce((s, v) => s + v, 0) / n;
-    let xy = 0, xx = 0, yy = 0;
-    for (let i = 0; i < n; i++) (xy += (a[i] - x) * (b[i] - y)), (xx += (a[i] - x) ** 2), (yy += (b[i] - y) ** 2);
-    return xx && yy ? xy / Math.sqrt(xx * yy) : 0;
+  // Is it only Jinn's own voice, out of the loudspeaker and back into the microphone? It is known what is played at each moment, so the two
+  // are laid over each other: an echo is the same wave a little later, his voice is another one. How loud it is does not matter then.
+  const THIN = 4000; // so many points of a second are enough for it
+  const thin = (sound, step) => { const less = new Float32Array(Math.floor(sound.length / step)); for (let i = 0; i < less.length; i++) { let sum = 0; for (let j = 0; j < step; j++) sum += sound[i * step + j]; less[i] = sum / step; } return less; };
+  const played = []; // { at: when it began on the clock of the sound, wave }
+  function isOwn(chunks) {
+    const now = out.ctx?.currentTime || 0, heard = thin(Float32Array.from(chunks.slice(-frames(0.5)).flatMap((c) => [...c])), RATE / THIN), n = heard.length;
+    while (played.length && played[0].at + played[0].wave.length / THIN < now - 3) played.shift();
+    if (!played.length || n < THIN * 0.25) return false;
+    const reach = THIN * 0.6, from = now - (n + reach) / THIN, was = new Float32Array(n + reach); // what came out in that time, and in the 0.6 seconds before it
+    for (const { at, wave } of played) for (let i = Math.max(0, Math.round((from - at) * THIN)), k = Math.round((at - from) * THIN) + i; i < wave.length && k < was.length; i++, k++) if (k >= 0) was[k] = wave[i];
+    let loud = 0, best = 0;
+    for (const v of heard) loud += v * v;
+    for (let late = 0; late <= reach; late++) {
+      let both = 0, own = 0;
+      for (let i = 0; i < n; i += 2) (both += heard[i] * was[late + i]), (own += was[late + i] ** 2);
+      if (own > 1e-4) best = Math.max(best, Math.abs(both) / Math.sqrt((own * loud) / 2));
+    }
+    return best > 0.42;
   }
   /** Sound, or the word that he begins or ends. */
   function pour(live, part) {
@@ -2738,10 +2745,6 @@
     refresh();
   }
 
-  /** How loud Jinn itself is at this very moment. */
-  function playedNow() {
-    return voiceLevels && out.ctx ? voiceLevels.loud[Math.floor((out.ctx.currentTime - voiceLevels.start) / (voiceLevels.long / voiceLevels.loud.length || 1))] || 0 : 0;
-  }
   /** How loud Jinn itself was in the last third of a second: an echo comes a little late. */
   function playing() {
     if (!voiceLevels || !out.ctx) return 0;
@@ -2804,7 +2807,6 @@
     // is heard by the server a moment later (isVoice), so a noise that gets through here says nothing.
     const base = Math.max(mine.recent.length < frames(0.8) ? 0.024 : 0.0045, Math.min(0.045, floor * 1.75 + 0.0015)), over = Math.max(base, mine.learned > frames(1.5) ? Math.min(0.2, mine.echoes * played * 1.2) : Math.min(0.09, mine.echo * 1.7));
     // Until the line to Google stands what he says is kept and sent then, so that one brain and one voice answer.
-    (mine.track ||= []).push([loudness, speaking ? playedNow() : 0]), mine.track.length > 64 && mine.track.shift();
     if (mine.live && (!question || mine.live.ready)) { // also his yes or no: the large ear of this computer needed ten seconds for it, and what he said during the question was lost
       if (mine.turn) { // begun while a question was open, and that is answered: from here on Live hears him, with the beginning of this sentence
         const { heard, sure, stopped } = mine.turn;
