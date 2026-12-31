@@ -47,3 +47,15 @@
 |---|---|---|
 | Models, notes, memory, settings | `~/.local/share/jinn` | `%LOCALAPPDATA%\Jinn` |
 | Keys | `~/.config/jinn`, `~/.config/nvidia` | `%APPDATA%\Jinn` |
+
+## How a talk through Live goes (Beta 22)
+
+1. `ui/app.js liveFrame` collects sound. Nothing is sent before `/api/voice` says that it is a voice, and before `isOwn` says that it is not Jinn's own, out of the loudspeaker.
+2. The page tells Google when he begins (`start`) and when he has finished (`end`); Google does not guess it from a pause. `pauseFor` decides how long he may be silent: after a whole sentence 0.65–0.95 s, after “the Downloads folder…” 2.3 s, after “and…” 2.7 s.
+3. `live.py _talk` lays the line anew when it breaks. The new line gets everything said up to that moment (`_before`), and the page hands a sentence without an answer over once more (`mine.waits`).
+4. A wish goes to the same brain as typed words. It goes on while he speaks; what came of it is told afterwards (`after`). His yes or no is read out of what Live heard (`settle`).
+5. While the talk is open nothing is studied (`live.STATE["open"]`, `study.TALKING`).
+
+## How a button is pressed
+
+`reach.click` asks the window he works in first: `controls.press` lets the program press its own button and reads afterwards whether something changed. Without names it reads the picture of that window, and only then the whole screen. A message whose end is unknown is not sent twice (`honest.Once`).

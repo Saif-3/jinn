@@ -54,7 +54,7 @@ def wanted(said: str) -> dict[str, str] | None:
     said = re.sub(r"\bkemon\b", "কেমন", said)
     if not (found := _ASKS.fullmatch(_nfc(said))):
         return _loose(_nfc(said))
-    town = (found["en"] or found["e2"] or found["bn"] or "").strip()
+    town = (found["en"] or found["e2"] or found["bn"] or "").strip().removesuffix(" right")  # “in Sylhet right now”
     day = "".join(found[f"day{n}"] or "" for n in range(1, 7))
     if town in _NOT_A_TOWN:
         town = ""

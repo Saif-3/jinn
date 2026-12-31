@@ -704,7 +704,7 @@ def test_how_long_a_pause_may_be(tmp_path):
         pytest.skip("no node")
     app = (Path(live.__file__).parent / "ui/app.js").read_text("utf-8")
     code = app[app.index("  const word = (list) =>") : app.index("  let patience = ")] + app[app.index("  function pauseFor(") : app.index("  // Is it only Jinn's own voice")]
-    long = ["আমি কালকে", "ডাউনলোড ফোল্ডারটা", "আমার ছবির ফোল্ডারের মধ্যে", "ওই ফাইলটার", "আমি তো", "তারপর", "I want to go to"]
+    long = ["আমি কালকে", "ডাউনলোড ফোল্ডারটা", "আমার ছবির ফোল্ডারের মধ্যে", "ওই ফাইলটার", "আমি তো", "জিন, তুমি একটু", "তারপর", "I want to go to"]
     short = ["আর সে কী খায়?", "কত হয়", "ডাউনলোড ফোল্ডারটা খুলে দাও", "খুলে দাও তো।", "ওর নাম কী ছিল", "তোমার কোনটা", "আমি সিলেট যেতে চাই", "open the folder please"]
     code += "\nconsole.log(JSON.stringify([" + json.dumps(long) + ".map((t) => pauseFor(t.normalize('NFC'), 0.9)), " + json.dumps(short) + ".map((t) => pauseFor(t.normalize('NFC'), 0.2))]));"
     (tmp_path / "p.js").write_text(code, "utf-8")
@@ -717,3 +717,16 @@ def test_live_may_not_say_that_it_cannot_know_the_weather():
     assert live.amiss("সিলেটে ঠান্ডা কেমন?", "দুঃখিত, আমি সেখানকার তাপমাত্রা বা আবহাওয়া জানাতে পারছি না।")
     assert not live.amiss("শুরু থেকে কী কী বললাম, ছোট করে বলো।", "আপনি সিলেটে যেতে চেয়েছিলেন, আর জাফলং নিয়ে কথা হয়েছিল।")
     assert live.amiss("ছোট হও।", "ঠিক আছে।")
+
+
+@pytest.mark.parametrize("said, place", [("become normal size", "home"), ("go back to normal size", "home"), ("get big again", "home"), ("return to the full size", "home"), ("be small", "small")])
+def test_the_size_in_the_words_of_live(said, place):
+    from jinn import direct
+
+    assert direct.match(said)[1] == {"place": place}
+
+
+def test_right_now_is_no_part_of_the_town():
+    from jinn import weather
+
+    assert weather.wanted("what is the weather in sylhet right now")["town"] == "sylhet"
