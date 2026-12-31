@@ -811,6 +811,13 @@ async def _history(request: web.Request) -> web.Response:
     return web.json_response(await asyncio.to_thread(learning.history, before, request.query.get("find", "")[:200]), headers=_NO_STORE)
 
 
+async def _desk(request: web.Request) -> web.Response:
+    """The first page of the desk; with ?find= his files by their names, for the @ in the writing box."""
+    from jinn import front
+
+    return web.json_response(await front.shown(request.query.get("find")), headers=_NO_STORE)
+
+
 async def _addons(request: web.Request) -> web.Response:
     """Plugins and connections, as he sees them: the list (GET); on, off, away, tried, or a key put in (POST)."""
     from jinn import addons
@@ -830,6 +837,10 @@ async def _room(request: web.Request) -> web.Response:
         if request.method == "POST":
             body = await _read_object(request)
             id_, do = str(body.get("id", "")), str(body.get("do", ""))
+            if do == "set project":
+                value = body.get("value") or {}
+                await asyncio.to_thread(tutor.set_project, str(value.get("name", "")), value.get("about"), bool(value.get("gone")), str(value.get("rename") or ""))
+                return web.json_response({"projects": tutor.projects()}, headers=_NO_STORE)
             if do in ("here", "main"):  # this talk is the open one now: what is said in Live belongs to it
                 request.app[_STATE].brain.session(f"room-{id_}" if do == "here" and tutor.is_room(f"room-{id_}") else _session_name({"session": id_}))
                 return web.json_response({"ok": True}, headers=_NO_STORE)
@@ -839,6 +850,10 @@ async def _room(request: web.Request) -> web.Response:
             if do == "undelete":
                 return web.json_response(tutor.seen(await asyncio.to_thread(tutor.bring_back, id_)), headers=_NO_STORE)
             done = await asyncio.to_thread(tutor.change, id_, do, body.get("value"))
+            if do == "cut":  # what was cut away is forgotten by the brain too
+                request.app[_STATE].brain.sessions.pop(f"room-{id_}", None)
+            if "file" in done:
+                return web.json_response({"file": done["file"]}, headers=_NO_STORE)
             if "gone" in done:
                 request.app[_STATE].brain.sessions.pop(f"room-{id_}", None)
                 return web.json_response(done, headers=_NO_STORE)
@@ -849,7 +864,7 @@ async def _room(request: web.Request) -> web.Response:
             brain._waking.add(ahead := asyncio.create_task(tutor.look_ahead(request.query.get("lang") != "en")))  # ready the next time he comes in
             ahead.add_done_callback(brain._waking.discard)
         levels = [{"id": k, "en": v[0], "bn": v[1]} for k, v in tutor.LEVELS.items()]
-        return web.json_response({"rows": await asyncio.to_thread(tutor.rows, request.query.get("find", "")[:200]), "levels": levels, "notes": tutor.notes(), "due": len(await asyncio.to_thread(tutor.due)), "next": tutor.ahead()}, headers=_NO_STORE)
+        return web.json_response({"rows": await asyncio.to_thread(tutor.rows, request.query.get("find", "")[:200]), "levels": levels, "projects": tutor.projects(), "notes": tutor.notes(), "due": len(await asyncio.to_thread(tutor.due)), "next": tutor.ahead()}, headers=_NO_STORE)
     except (ValueError, tools.ToolError) as exc:
         return _error(400, str(exc))
 
@@ -1516,6 +1531,7 @@ def create_app(
     app.router.add_post("/api/chat", _chat)
     app.router.add_post("/api/confirm", _confirm)
     app.router.add_get("/api/history", _history)
+    app.router.add_get("/api/desk", _desk)
     app.router.add_get("/api/addons", _addons)
     app.router.add_post("/api/addons", _addons)
     app.router.add_get("/api/room", _room)

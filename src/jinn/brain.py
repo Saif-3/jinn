@@ -1724,7 +1724,7 @@ class Brain:
             question += school.told(extra["ways"])
         if not work:
             question += hint(extra.get("picks") or []) + REFLEX.told(text) if not online else ""
-        messages.append({"role": "user", "content": question + _REPLY_IN[language] + (tutor.LAST if extra.get("room") and online else "")})
+        messages.append({"role": "user", "content": question + _REPLY_IN[language] + (tutor.last(session.name) if extra.get("room") and online else "")})
         return messages + self._work(work, online)
 
     @staticmethod

@@ -3,12 +3,12 @@
 (() => {
   "use strict";
   window.jinn = window.jinn || {};
-  const HUES = { learn: "#ffe2a8", space: "#7cd8ff", plans: "#c6a8ff", mind: "#c3a6ff", bench: "#ffbf5e", web: "#6fb1ff", report: "#58d6a3", manual: "#ffd9a0", research: "#9fe0ff", trees: "#a7e79a", code: "#8fc7ff", lu: "#ffd27a", log: "#ffb7a3", terminal: "#8df0c4" };
-  const HINTS = { learn: "Learn anything, step by step", space: "Your folders and windows", plans: "What is to be done, and when", mind: "What Jinn knows", bench: "3D things, taken apart", web: "The internet, in here", report: "What it learned today", manual: "How to use everything", research: "Questions with sources", trees: "Ideas as branches", code: "Works on your projects", lu: "Works alone in the background", log: "What went right and wrong", terminal: "Your own commands" };
+  const HUES = { desk: "#ffe2a8", space: "#7cd8ff", plans: "#c6a8ff", mind: "#c3a6ff", bench: "#ffbf5e", web: "#6fb1ff", report: "#58d6a3", manual: "#ffd9a0", research: "#9fe0ff", trees: "#a7e79a", code: "#8fc7ff", lu: "#ffd27a", log: "#ffb7a3", terminal: "#8df0c4" };
+  const HINTS = { desk: "Chats, and all of Jinn beside them", space: "Your folders and windows", plans: "What is to be done, and when", mind: "What Jinn knows", bench: "3D things, taken apart", web: "The internet, in here", report: "What it learned today", manual: "How to use everything", research: "Questions with sources", trees: "Ideas as branches", code: "Works on your projects", lu: "Works alone in the background", log: "What went right and wrong", terminal: "Your own commands" };
   window.jinn.makeTray = ({ h, icon, still, small, changed }) => {
     // Six rooms, large. What belongs to the work lies behind Work, and what is needed now and then stands small below: every one of
     // them is still opened by its own name, with a word or a press.
-    const ROOMS = ["learn", "space", "plans", "mind", "code", "web", "bench"], WORK = ["code", "lu", "research"];
+    const ROOMS = ["desk", "space", "plans", "mind", "code", "web", "bench"], WORK = ["code", "lu", "research"];
     const grid = h(".tiles", { role: "menu" }), work = h(".tiles.work", { role: "menu", hidden: "" }), rest = h(".rest", null), back = h("button.back_", { onclick: () => inside(false) }, icon("back"), h("span", null, "Work"));
     const panel = h("section", { id: "views", role: "region", "aria-label": "All views", "aria-hidden": "true" }, grid, work, rest);
     work.append(back);

@@ -61,6 +61,11 @@
     branch: "M12 20.500v-7M12 13.500c0-3.500-5.500-3-5.500-7M12 13.500c0-3.500 5.500-3 5.500-7M12 13.500V5.500M6.500 6.500a1.500 1.500 0 1 0 0-.1M17.500 6.500a1.500 1.500 0 1 0 0-.1M12 5a1.500 1.500 0 1 0 0-.1",
     back: "m14.5 5.5-6.5 6.5 6.5 6.5",
     up: "M5.500 5h13M12 20V9M7.500 13 12 8.500l4.500 4.500",
+    rail: "M4 5.500h16v13H4ZM9.500 5.500v13",
+    plus: "M12 5.500v13M5.500 12h13",
+    dots: "M5.200 12a.8.8 0 1 0 1.600 0a.8.8 0 1 0-1.600 0M11.200 12a.8.8 0 1 0 1.600 0a.8.8 0 1 0-1.600 0M17.200 12a.8.8 0 1 0 1.600 0a.8.8 0 1 0-1.600 0",
+    steps: "M5 6.500h.01M9 6.500h10M5 12h.01M9 12h10M5 17.500h.01M9 17.500h10",
+    sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400",
     learn: "M3.500 9.500 12 5.500l8.500 4L12 13.500ZM7 11.500v4.500c2.800 2.400 7.200 2.400 10 0v-4.500M20.500 9.500v5.500",
     next: "m9.5 6 6 6-6 6",
     gear: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4ZM19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.1-1.2L14.2 3.200h-4.400l-.3 2.400a7 7 0 0 0-2.1 1.200l-2.3-.9-2 3.4 2 1.500a7 7 0 0 0 0 2.400l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.1 1.200l.3 2.400h4.400l.3-2.400a7 7 0 0 0 2.1-1.200l2.3.9 2-3.4-2-1.500A7 7 0 0 0 19 12Z",
@@ -252,7 +257,7 @@
     refresh();
     chat.scrollTop = chat.scrollHeight;
     if (next === "full") field.focus();
-    if (next === "full" && setShape.room) (setShape.room = false), setTimeout(() => small() || room.enter(room.id), 60);
+    if (next === "full" && setShape.room) (setShape.room = false), setTimeout(() => small() || room.enter(), 60);
   }
   // Everything outside this area lets clicks through. It grows at once and shrinks when the
   // movement is over, so nothing is ever cut off.
@@ -455,6 +460,7 @@
   function addUser(text) {
     const node = h(".message.you", null, h(".said", { dir: "auto" }, text));
     chat.append(node);
+    if (room.on) room.pencil(node, text);
     return node;
   }
   function addReply() {
@@ -529,7 +535,7 @@
     chat.prepend(...(more ? [h("button.btn.sec.sm.earlier", { onclick: earlier }, "Show earlier")] : []), ...nodes);
     chat.scrollTop = first ? chat.scrollHeight : chat.scrollHeight - height;
   }
-  // ── The learning room (room.js): the same talk, with room to read, a list of the talks, and lessons ──
+  // ── The desk (room.js): the same talk, with room to read, all chats beside it, and every place of Jinn one press away ──
   /** One command, or the first of several, into the line of the terminal. He presses Enter: that is what he learns. */
   function tryIt(text) {
     if ($("terminal").hidden) showTerminal();
@@ -540,9 +546,15 @@
   const aloud = (text) => speakAlone(text.replace(/```[^]*?```/g, " ").replace(/[*#|`>]/g, " "), true);
   let roomNext = null; // a lesson that was made outside opens when the answer is over
   const room = window.jinn.makeRoom({
-    h, icon, round, pill, post: (...what) => post(...what), chat, page, note: (text, bad) => note(text, bad), past: (turn) => { const [his, mine_] = pastTurn(turn); mine_.querySelector("footer").append(round("copy", "Copy", () => navigator.clipboard.writeText(turn.answer)), round("speaker", "Read it to me", () => aloud(turn.answer))); return [his, mine_]; }, send: (text) => { if (run && !run.answered) return note("Jinn is still working. Wait, or press Stop."); if (run) stop(); send(text); }, stop: () => stop(),
-    say: (text) => aloud(text), terminal: () => showTerminal(), focus: () => field.focus({ preventScroll: true }), keep: remember, recall,
-    changed: (on) => { if (on) inside.allDown(), board.clear(), stage.now && look(stage.now), closeSheet(), (paper.hidden = true), tray.toggle(false), coach.close(), rooms.web.close(); scene.rest(on || small()), refresh(); },
+    h, icon, round, pill, post: (...what) => post(...what), chat, page, box: $("prompt"), note: (text, bad) => note(text, bad), recall, keep: remember,
+    past: (turn) => { const [his, mine_] = pastTurn(turn); room.pencil(his, turn.question), mine_.querySelector("footer").append(round("copy", "Copy", () => navigator.clipboard.writeText(turn.answer)), round("speaker", "Read it to me", () => aloud(turn.answer))); return [his, mine_]; },
+    send: (text) => { if (run && !run.answered) return note("Jinn is still working. Wait, or press Stop."); if (run) stop(); send(text); }, stop: () => stop(), say: (text) => aloud(text), terminal: () => showTerminal(), focus: () => field.focus({ preventScroll: true }),
+    /** One of its own pages is there now (or the desk is gone): what lay open before gives way. */
+    changed: () => { inside.allDown(), board.clear(), stage.now && look(stage.now), sheetKind && closeSheet(), (paper.hidden = true), tray.toggle(false), coach.close(), rooms.web.close(), rooms.coder.close(), rooms.lu.close(), rooms.gallery.close(), rooms.tree.close(), refresh(); },
+    night: (on) => scene.rest(on || small()), visit: (...where) => visit(...where), card: (one) => (one.kind === "folder" ? board.openFolder(one.folder ? `${one.folder}/${one.name}` : one.name) : board.show(one)),
+    models: { all: () => models, now: () => chosen(), set: (id) => { (choice = id), remember("jinn.model", id), refresh(); if (!chosen().online) post("/api/wake", { model: id }).catch(() => {}); } },
+    live: async () => { if (talk) return stopTalk(); if (!settings.live) await setting("live", true); startTalk(); }, picture: () => shown.pick(),
+    careful: { now: () => settings.ask === "all", set: async (on) => { if (await setting("ask", on ? "all" : "matters")) note(on ? "Now I ask before every step." : "Now I ask only before what matters."); } },
     main: { busy: () => (run && !run.alone ? run.session : ""), session: (to) => { if (to) (session = to), ($("found").hidden = true), (chat.hidden = false); return session; } },
   });
   let searching = 0;
@@ -590,7 +602,7 @@
       end(event) {
         stage.step.end(event);
         if (event.ok) been(event.thing);
-        if (event.cards?.length) board.deal(event.cards, stage.searching());
+        if (event.cards?.length && !page.classList.contains("room")) board.deal(event.cards, stage.searching());
         if (event.show?.choose) choose(event.show.choose, reply);
         if (event.show?.folder) setTimeout(() => board.openFolder(event.show.folder), 500);
         if (event.show?.reload) setTimeout(() => (sessionStorage.setItem("jinn.changed", "1"), location.reload()), event.show.reload === true ? 6000 : event.show.reload * 1000); // its own design is new: time to say so first
@@ -2165,7 +2177,7 @@
     const bangla = /[\u0980-\u09ff]/.test(text), told = ++fillers, waiting = [];
     unchoose();
     const current = { abort: new AbortController(), speaker: null, text, answered: false, session };
-    room.began();
+    room.began(text);
     // First of all: does he mean what lies open here? Only then may anything make room for the answer. Until 28 Dec 2026
     // the folder was cleared away first, and then nobody knew any more which folder he meant.
     const picture = live ? {} : shown.use(); // what he pasted belongs to exactly this
@@ -2255,7 +2267,7 @@
           if (event.name === "watch_screen") setTimeout(lookAlong, 1500);
           setState("tool", event.label);
           window.jinn.doing.tool(event), window.jinn.feel.search(event.name);
-          steps.start(event);
+          steps.start(event), room.step(event, reply);
         } else if (event.type === "scan") {
           stage.scan(event), window.jinn.doing.scan(event);
         } else if (event.type === "goal") {
@@ -2266,7 +2278,7 @@
         } else if (event.type === "unseen") {
           steps.unseen(event), window.jinn.feel.set("sorry");
         } else if (event.type === "result") {
-          steps.end(event);
+          steps.end(event), room.step(event, reply);
           window.jinn.feel.search("", event.ok), event.ok || event.title === "Not allowed" || window.jinn.feel.set("sorry");
           window.jinn.doing.result(event);
           setState("normal", "Thinking");
@@ -2324,7 +2336,7 @@
       run = null;
       rest();
       refresh();
-      if (roomNext) { const { id, say, addons } = roomNext; (roomNext = null), await room.enter(id || (room.on ? room.id : ""), say, addons); } else sendWaiting();
+      if (roomNext) { const { id, say, addons } = roomNext; (roomNext = null), addons ? room.needs(addons) : await room.enter(id, say); } else sendWaiting();
     }
     return current.turn;
   }
@@ -3745,14 +3757,16 @@
   /** Down into the taskbar, as any window. The microphone stays with him, so a word brings it back. */
   const goAway = () => (inWindow ? tellWindow("down") : setShape("small"));
   const comeBack = () => inWindow && document.hidden && tellWindow("up");
-  function visit(name, close = false) {
+  function visit(name, close = false, desk = false) {
     if (name === "away") return close ? comeBack() : void setTimeout(goAway, 700);
     if (name === "outside") return setTimeout(() => setShape(close ? "full" : "small"), 300);
     if (small() && name !== "small") setShape("full");
     if (name !== "tray") tray.toggle(false); // what opens now is not covered by the list it was chosen from
     comeBack();
-    if (name === "learn") return close ? room.leave() : room.enter();
-    if (room.on && !["terminal", "tray", "settings", "models", "voice", "words", "manual", "report", "calendar"].includes(name)) room.leave();
+    if (name === "desk") return close ? room.leave() : room.on ? room.go("home") : room.enter();
+    if (name === "learn") return close ? room.go("home") : room.go("learn");
+    // With the desk open every place opens beside its rail.
+    if (room.on && !desk && !close && !["terminal", "tray", "settings", "models", "voice", "words", "manual", "report", "calendar", "hands", "face", "small", "outside"].includes(name)) return room.go(name === "talk" ? "chat" : name);
     if (name === "home") return goHome();
     if (name === "tray") return tray.toggle(!close);
     if (["work", "code", "lu", "research", "trees", "log"].includes(name)) return close ? undefined : tray.enter(name);
@@ -4529,7 +4543,7 @@
     if (small()) chat.hidden = !showing || (sheetKind && sheetKind !== "note");
     else if ($("found").hidden) chat.hidden = false;
     field.hidden = Boolean(talk);
-    field.placeholder = run && (small() || crowded) ? told() : !connected ? "Jinn is starting…" : "Ask Jinn…";
+    field.placeholder = run && (small() || crowded) ? told() : !connected ? "Jinn is starting…" : room.hinted && !typed ? room.hinted : "Ask Jinn…";
     $("wave").hidden = !talk;
     $("words").hidden = !talk || !(talk.words || run || !ready);
     const since = run && !run.answered && run.since ? (performance.now() - run.since) / 1000 : 0; // he sees that it works, and for how long
@@ -4646,7 +4660,7 @@
     const aside = (id, sign, word, title, onclick) => h(`button.near`, { id, "aria-label": word, "data-tip": title, onclick }, icon(sign), h("span", null, word));
     $("corner").append(h(".pair", null, aside("near-talk", "talk", "Talk", "Conversation|Everything that was said", () => converse(!page.classList.contains("talking"))),
       inWindow && aside("near-small", "small", "Small", "Small bar|Lies over your other programs", () => setShape("small"))));
-    corner("learn", "Learn", "Learning room|Long talks in writing, and lessons step by step. Say “open the learning room” or “teach me …”", () => (room.on ? room.leave() : room.enter()), "learn");
+    corner("talk", "Desk", "Desk|All chats, and every place of Jinn beside them. Say “open the desk”", () => (room.on ? room.leave() : room.enter()), "desk");
     corner("space", "Space", "Your space|Folders and open windows. Say “show my space”", () => look("space"), "space");
     corner("mind", "Mind", "Jinn’s mind|What it knows, and who teaches whom. Say “show your mind”", () => look("mind"), "mind");
     corner("plans", "Plans", "Your plans|Timers, alarms, reminders and tasks, each kind in its own place. Say “show my tasks”", () => look("plans"), "plans");
@@ -4663,9 +4677,10 @@
     const waysIn = () => {
       const { tongue } = window.jinn, kind = (en, bn) => tongue.of(en, bn), say = (text) => () => send(text);
       return [
-        ...[["learn", "Learn", "teach lesson course chat শেখা পাঠ চ্যাট", () => room.enter()], ["space", "Space", "map folders স্পেস ম্যাপ", () => look("space")], ["plans", "Plans", "tasks reminders timers alarms to do পরিকল্পনা কাজ টাইমার অ্যালার্ম", () => look("plans")], ["mind", "Mind", "brain memory মাইন্ড ব্রেইন", () => look("mind")], ["pen", "Edith", "code project work এডিথ কোড", () => rooms.coder.open()], ["globe", "Web", "browser internet ওয়েব ব্রাউজার", () => rooms.web.open()], ["report", "Report", "learned রিপোর্ট", () => showReport()], ["bench", "Bench", "3d model বেঞ্চ মডেল", () => look("bench")], ["lamp", "LU", "agent এজেন্ট", () => rooms.lu.open()], ["find", "Research", "রিসার্চ", say("Show my research")], ["branch", "Trees", "mind map ট্রি গাছ", say("Show my trees")], ["book", "Manual", "help ম্যানুয়াল সাহায্য", showManual], ["pulse", "Log", "লগ", say("Open your log")], ["terminal", "Terminal", "command টার্মিনাল", showTerminal], ["talk", "Conversation", "chat কথাবার্তা চ্যাট", () => converse(true)], ["folder", "Harbour", "dock windows ঘাট", () => inside.arrange("harbour")]].map(([sign, name, more, go_], i) => ({ sign, name, more, kind: kind("Room", "ঘর"), go: go_, first: i < 6 })),
+        ...[["talk", "Desk", "chats window ডেস্ক চ্যাট", () => room.enter()], ["learn", "Learn", "teach lesson course শেখা পাঠ", () => room.go("learn")], ["space", "Space", "map folders স্পেস ম্যাপ", () => look("space")], ["plans", "Plans", "tasks reminders timers alarms to do পরিকল্পনা কাজ টাইমার অ্যালার্ম", () => look("plans")], ["mind", "Mind", "brain memory মাইন্ড ব্রেইন", () => look("mind")], ["pen", "Edith", "code project work এডিথ কোড", () => rooms.coder.open()], ["globe", "Web", "browser internet ওয়েব ব্রাউজার", () => rooms.web.open()], ["report", "Report", "learned রিপোর্ট", () => showReport()], ["bench", "Bench", "3d model বেঞ্চ মডেল", () => look("bench")], ["lamp", "LU", "agent এজেন্ট", () => rooms.lu.open()], ["find", "Research", "রিসার্চ", say("Show my research")], ["branch", "Trees", "mind map ট্রি গাছ", say("Show my trees")], ["book", "Manual", "help ম্যানুয়াল সাহায্য", showManual], ["pulse", "Log", "লগ", say("Open your log")], ["terminal", "Terminal", "command টার্মিনাল", showTerminal], ["talk", "Conversation", "chat কথাবার্তা চ্যাট", () => converse(true)], ["folder", "Harbour", "dock windows ঘাট", () => inside.arrange("harbour")]].map(([sign, name, more, go_], i) => ({ sign, name, more, kind: kind("Room", "ঘর"), go: go_, first: i < 6 })),
         ...FIND.map(([page_, title, more]) => ({ sign: "gear", name: title, more, kind: kind("Setting", "সেটিং"), go: () => go(page_) })),
         ...(window.jinn.city?.tops || []).map((f) => ({ sign: "folder", name: f.name, his: true, more: "", kind: kind("Folder", "ফোল্ডার"), go: () => board.openFolder(f.name) })),
+        ...room.chats(),
         ...inside.open().map((o) => ({ sign: "small", name: o.name, his: true, more: "", kind: kind("Open now", "এখন খোলা"), go: () => inside.arrange("front", o.kind) })),
         ...inside.kept.map((o) => ({ sign: "small", name: o.name, his: true, more: "", kind: kind("In the Harbour", "ঘাটে"), go: () => inside.up(o) })),
       ];
@@ -4761,7 +4776,7 @@
       else if (run) stop();
       else if (talk) stopTalk();
       else if (small() && showing) unfold(false);
-      else if (room.shown) room.sheet("");
+      else if (room.on && ["learn", "addons", "made", "project"].includes(room.where)) room.go("home");
       else if (coach.on) coach.close();
       else if (rooms.sculpt.on) rooms.sculpt.close();
       else if (rooms.gallery.on) rooms.gallery.close();
@@ -4883,6 +4898,8 @@
     person = await fetch("/api/face").then((r) => (r.ok ? r.json() : person)).catch(() => person);
     keyWatch.on || ((keyWatch.on = true), setTimeout(keyWatch, 25000));
     greet();
+    if (recall("jinn.desk", "") === "1" && !room.on) small() ? (setShape.room = true) : room.enter();
+    room.chips();
     scene.pulse("chat", true, 3);
     scene.pulse("tasks", true, 3);
     setState("wake", "Waking up");

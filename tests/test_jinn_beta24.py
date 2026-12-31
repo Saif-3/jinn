@@ -81,6 +81,8 @@ def test_the_teacher_knows_level_lesson_and_pupil():
     t["lesson"] = {"topic": "git", "goal": "g", "steps": [_step(1, done=1), _step(2)], "at": 1, "pages": []}
     tutor.save(t)
     tutor._keep_notes([{"kind": "stuck", "say": "mixes commit and push", "time": 1, "talk": ID}])
+    assert "all of it and to the end" in tutor.told(f"room-{ID}") and "ten-year-old" not in tutor.told(f"room-{ID}")  # in a plain chat the work is done, not taught
+    tutor.change(ID, "level", "child")
     said = tutor.told(f"room-{ID}")
     assert "ten-year-old" in said and "mixes commit and push" in said and "THE RIGHT ANSWER" in said and "nine tenths" in said
     tutor.change(ID, "level", "deep")
@@ -89,6 +91,36 @@ def test_the_teacher_knows_level_lesson_and_pupil():
     assert "THE RIGHT ANSWER" not in shown  # he shall find it himself
     tutor.forget("mixes commit and push")
     assert not tutor.notes()
+
+
+def test_projects_questions_written_anew_and_a_chat_as_a_file(monkeypatch, tmp_path):
+    from jinn import journal
+
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    monkeypatch.setattr(journal, "JOURNAL", journal.Journal(tmp_path / "log"))
+    for n in range(3):
+        tutor.keep(f"room-{ID}", f"question {n}", f"answer {n}", [], 1, f"r{n}", False)
+    tutor.set_project("Sketchy Odds", "two sources for each claim")
+    tutor.change(ID, "project", " Sketchy  Odds ")
+    assert "two sources for each claim" in tutor.told(f"room-{ID}")
+    tutor.set_project("Sketchy Odds", gone=True)
+    assert tutor.get(ID)["project"] == "" and not tutor.projects()
+    assert len(tutor.change(ID, "cut", "r1")["turns"]) == 1
+    with pytest.raises(ToolError):
+        tutor.change(ID, "cut", "r1")
+    file = tutor.change(ID, "write")["file"]
+    assert "question 0" in open(file, encoding="utf-8").read() and tutor.change(ID, "write")["file"] != file
+
+
+def test_his_day_and_what_runs_behind():
+    import time
+
+    from jinn import front
+
+    now = time.time()
+    rows = [{"id": "a", "kind": "task", "text": "open", "at": None}, {"id": "b", "kind": "alarm", "text": "far", "at": now + 9 * 86400}, {"id": "c", "kind": "reminder", "text": "soon", "at": now + 60}]
+    assert [r["id"] for r in front.today(rows)] == ["c", "a"]
+    assert isinstance(front.jobs(), list)
 
 
 def test_a_way_is_only_taken_when_it_is_whole_and_safe():

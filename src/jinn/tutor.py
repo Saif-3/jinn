@@ -1,4 +1,4 @@
-"""The room where he learns and works in writing, as people do with the great chat assistants, and the teacher in it.
+"""The chats of the desk (ui/room.js), each with a thread of its own, and the teacher in them.
 
 1 Jan 2027, Saif: “a place inside Jinn as you and ChatGPT have it, used in exactly the same way. Jinn does everything itself, but it shall also teach me,
 with examples, so that a small child would understand it, and so that I can do it with my own hands. Nothing shall stand in the way of learning.”
@@ -34,6 +34,7 @@ ROOT = place.DATA / "room"
 NOW: ContextVar[str] = ContextVar("jinn_room", default="")  # the talk that is being answered
 _ID = re.compile(r"[0-9a-f-]{8,40}")
 LEVELS = {
+    "do": ("Chat", "চ্যাট", ""),
     "child": ("Very simple", "একদম সহজ", "Explain so that a bright ten-year-old understands it, without talking down: everyday words, one idea at a time, a picture from daily life first (water, a shop, a road, cooking, cricket), short sentences. Every new word is explained in the same sentence in which it comes first."),
     "plain": ("Normal", "সাধারণ", "Explain for a grown man who is new to this subject but quick: clear words, the reason behind each step, real examples. Technical words are fine once they were explained."),
     "deep": ("In depth", "গভীরে", "Explain as to a colleague: exact terms, how it works inside, limits, alternatives, sources. Still with an example for each hard point."),
@@ -71,7 +72,7 @@ def save(t: dict[str, Any]) -> None:
 
 def new(id: str = "", title: str = "") -> dict[str, Any]:
     now = int(time.time())
-    return {"id": id or str(uuid.uuid4()), "title": title, "named": bool(title), "made": now, "time": now, "level": "child", "pinned": False, "turns": [], "lesson": None}
+    return {"id": id or str(uuid.uuid4()), "title": title, "named": bool(title), "made": now, "time": now, "level": "do", "pinned": False, "project": "", "turns": [], "lesson": None}
 
 
 def rows(find: str = "") -> list[dict[str, Any]]:
@@ -83,7 +84,7 @@ def rows(find: str = "") -> list[dict[str, Any]]:
             continue
         if want and not all(w in _nfc(t["title"] + " " + " ".join(f"{x['he']} {x['jinn']}" for x in t["turns"])).casefold() for w in want):
             continue
-        out.append({k: t.get(k) for k in ("id", "title", "time", "pinned", "level")} | {"turns": len(t["turns"]), "lesson": progress(t)})
+        out.append({k: t.get(k) for k in ("id", "title", "time", "pinned", "level", "project")} | {"turns": len(t["turns"]), "lesson": progress(t)})
     return sorted(out, key=lambda r: (not r["pinned"], -r["time"]))
 
 
@@ -114,8 +115,28 @@ def change(id: str, do: str, value: Any = None) -> dict[str, Any]:
         _file(id).replace(gone / f"{id}.json")
         os.utime(gone / f"{id}.json")
         return {"gone": id}
-    elif do == "back":
-        pass
+    elif do == "project":
+        t["project"] = _project(str(value or ""))
+    elif do == "cut":  # he writes a question anew: it and everything after it make room
+        at = next((i for i, x in enumerate(t["turns"]) if x["id"] == value), None)
+        if at is None:
+            raise ToolError("That question is not in this chat any more")
+        t["turns"] = t["turns"][:at]
+    elif do == "write":  # as a page of his own
+        lines = [f"# {t['title']}", ""]
+        for x in t["turns"]:
+            lines += [f"**Saif:** {x['he']}", "", x["jinn"], "", "---", ""]
+        home = Path.home() / "Documents" / "Jinn" / "Chats"
+        home.mkdir(parents=True, exist_ok=True)
+        name = re.sub(r"[^\w\u0980-\u09ff .-]+", " ", t["title"]).strip()[:60] or "chat"
+        file, n = home / f"{name}.md", 2
+        while file.exists():
+            file, n = home / f"{name} {n}.md", n + 1
+        file.write_text("\n".join(lines), "utf-8")
+        from .journal import JOURNAL
+
+        JOURNAL.file(file, "made")
+        return t | {"file": str(file)}
     else:
         raise ToolError("That cannot be done with a talk")
     save(t)
@@ -127,6 +148,37 @@ def bring_back(id: str) -> dict[str, Any]:
         raise ToolError("It is not there any more")
     old.replace(_file(id))
     return get(id)
+
+
+def _project(name: str) -> str:
+    return " ".join(name.split())[:48]
+
+
+def projects() -> dict[str, dict[str, str]]:
+    """Chats that belong together, with what always holds for them: {name: {"about": …}}"""
+    try:
+        found = json.loads((ROOT / "pupil" / "projects.json").read_text("utf-8"))
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def set_project(name: str, about: str | None = None, gone: bool = False, rename: str = "") -> None:
+    all_, name = projects(), _project(name)
+    if not name:
+        raise ToolError("It needs a name")
+    if gone or rename:
+        was = all_.pop(name, {"about": ""})
+        if rename:
+            all_[_project(rename)] = was
+        for f in ROOT.glob("*.json"):
+            if (t := get(f.stem)).get("project") == name:
+                save(t | {"project": _project(rename)})
+    else:
+        all_[name] = {"about": (all_.get(name, {}).get("about", "") if about is None else about.strip()[:4000])}
+    file = ROOT / "pupil" / "projects.json"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(json.dumps(all_, ensure_ascii=False, indent=1), "utf-8")
 
 
 def turns(session: str) -> list[dict[str, Any]]:
@@ -173,8 +225,22 @@ You can do everything for him, and he wants to become able to do it himself.
 - A whole subject or tool that he wants to learn: teach_me makes a way of steps for it. While a lesson is open, follow it one step at a time and use lesson for going on."""
 
 
+_DESK = """
+
+HE WRITES TO YOU IN THE CHAT OF THE DESK. What was said above about one to three short sentences and about plain text does not hold here: he reads. Write as much as the matter needs and not a line more, in Markdown: short paragraphs, headings only in long answers, lists for steps, tables for comparisons, code between ``` with its language.
+- He asks you to do something: do it with your tools, all of it and to the end. Then one to three lines: what was done, where it lies, and what did not work.
+- He asks a question: the answer first, then what one has to know for it. Something new to him gets a picture from daily life or an example, in a line or two.
+- He asks to learn or to be taught something larger: teach_me makes a lesson.
+- Facts that change you look up, and give the pages as links."""
+_DESK_LAST = "\n\n(A written answer in Markdown, as long as the matter needs. Names and technical words stay in Latin letters.)"
+
+
+def last(session: str) -> str:
+    return _DESK_LAST if (get(session[5:]).get("level") or "do") == "do" else LAST
+
+
 LAST = """
-(You are in the learning room: a written answer in Markdown, not one to three sentences. For something to understand: ## headings only when it is long; what it is good for; one picture from daily life, carried through; the thing itself, exact, each new word explained where it first comes; one example with real values; then **Your turn** (in his language) with ONE small thing to type or press and exactly what he will see; at the end one question that shows whether he has understood it. An everyday idea you explain from what you know, without any tool. Names and technical words stay in Latin letters.)"""
+(You teach him in writing: Markdown, not one to three sentences. For something to understand: ## headings only when it is long; what it is good for; one picture from daily life, carried through; the thing itself, exact, each new word explained where it first comes; one example with real values; then **Your turn** (in his language) with ONE small thing to type or press and exactly what he will see; at the end one question that shows whether he has understood it. An everyday idea you explain from what you know, without any tool. Names and technical words stay in Latin letters.)"""
 
 
 # ── What he knows already, and where he gets stuck ────────────────────────
@@ -216,7 +282,7 @@ async def notice(session: str) -> None:
     from . import verify
 
     t = get(session[5:])
-    if not t or len(t["turns"]) % 2 or not SETTINGS["share"] or not (them := verify.brains()) or any(x["here"] for x in t["turns"][-2:]):
+    if not t or t.get("level", "do") == "do" or len(t["turns"]) % 2 or not SETTINGS["share"] or not (them := verify.brains()) or any(x["here"] for x in t["turns"][-2:]):
         return
     talk = "\n\n".join(f"He: {x['he'][:1200]}\nTeacher: {x['jinn'][:1200]}" for x in t["turns"][-3:])
     before = notes()
@@ -236,7 +302,12 @@ async def notice(session: str) -> None:
 
 def told(session: str) -> str:
     t = get(session[5:])
-    text = _TEACHER.format(level=LEVELS[t.get("level") or "child"][2])
+    level = t.get("level") or "do"
+    text = _DESK if level == "do" else _TEACHER.format(level=LEVELS[level][2])
+    if (name := t.get("project")) and (about := projects().get(name, {}).get("about")):
+        text += f"\n\nThis chat belongs to his project “{name}”. What he has laid down for it, and what always holds here:\n{about}"
+    if level == "do" and not t.get("lesson"):
+        return text
     if known := notes():
         text += "\n\nWHAT YOU NOTICED ABOUT HIM IN EARLIER LESSONS (build on it, do not recite it, and do not explain anew what he can already):\n" + "\n".join(f"{head}: {'; '.join(n['say'] for n in known if n['kind'] == kind and n['say'])}" for kind, head in KINDS.items() if any(n["kind"] == kind for n in known[-60:]))[:3500]
     if one := t.get("lesson"):
@@ -371,8 +442,9 @@ async def teach_me(files: Files, topic: str, why: str = "") -> Result:
     session = NOW.get()
     t = (get(session[5:]) or new(session[5:])) if session else new()
     bengali = bool(re.search(r"[\u0980-\u09ff]", f"{files.asked} {topic}")) or bool(words.banglish(files.asked or ""))
-    one = await make_way(topic.strip(), t["level"], bengali, why)
-    t = (get(t["id"]) or t) | {"lesson": one}
+    level = "child" if t["level"] == "do" else t["level"]
+    one = await make_way(topic.strip(), level, bengali, why)
+    t = (get(t["id"]) or t) | {"lesson": one, "level": level}
     if not t["title"]:
         t |= {"title": one["topic"], "named": True}
     save(t)
@@ -411,7 +483,7 @@ async def lesson(files: Files, do: str = "next", step: str = "") -> Result:
     elif do.startswith(("go", "step", "again", "back")):
         one["at"] = max(0, at - 1) if do.startswith("back") and not step else at
     elif do.startswith(("stop", "end", "close")):
-        save(t | {"lesson": None, "lessons_before": [*t.get("lessons_before", []), one][-5:]})
+        save(t | {"level": "do", "lesson": None, "lessons_before": [*t.get("lessons_before", []), one][-5:]})
         return Result("The lesson is put away. The talk goes on.", title="Lesson put away", items=[], show={"lesson": True})
     else:
         raise ToolError("do is one of: done, check, go (with a step), again, back, stop")
@@ -517,7 +589,7 @@ async def look_ahead(bengali: bool = True) -> None:
 def seen(t: dict[str, Any]) -> dict[str, Any]:
     """A thread for the page. The right answers stay out: he shall find them."""
     one = t.get("lesson")
-    return {k: t.get(k) for k in ("id", "title", "level", "pinned", "time")} | {
+    return {k: t.get(k) for k in ("id", "title", "level", "pinned", "time", "project")} | {
         "turns": t.get("turns", []),
         "lesson": {"topic": one["topic"], "goal": one["goal"], "at": one["at"], "pages": one.get("pages", []), "steps": [{"title": s["title"], "done": bool(s.get("done"))} for s in one["steps"]]} if one else None,
     }
@@ -542,7 +614,7 @@ _LEARN = [re.compile(_nfc(p), re.I) for p in (
 _JUST = re.compile(_nfc(r"(?i)\W*(?:(?:jinn|please|জিন|আচ্ছা|এখন)[, ]+)*(?:teach me (?:what you (?:just )?did|how you did (?:it|that|this)|to do (?:that|this|it) myself|that|this)|(?:show|tell) me how you did (?:it|that|this)(?: step by step)?|(?:তুমি )?(?:এইমাত্র |এখন |মাত্র )?(?:যা|যেটা|কীভাবে|কিভাবে|কেমনে) (?:এটা |এইটা |ওটা )?(?:কর(?:লে|লা|ছ|েছ|লেন|েছেন)) ?,?(?: (?:সেটা|তা|এটা|ওটা))?(?: আমাকে)? (?:শেখাও|শিখাও|শিখিয়ে দাও)|(?:এটা|এইটা|ওটা) (?:কীভাবে|কিভাবে|কেমনে) কর(?:লে|তে হয়|ে) ?,?(?: আমাকে)? (?:শেখাও|শিখাও|শিখিয়ে দাও)|(?:এটা|এইটা|ওটা) (?:আমাকে )?(?:শেখাও|শিখাও|শিখিয়ে দাও))\W*"))
 _AGAIN = re.compile(_nfc(r"(?i)\W*(?:(?:jinn|please|জিন|এখন)[, ]+)*(?:(?:let us |let's |lets )?(?:review|repeat) (?:what (?:i|we) learned|my lessons?|the lessons?)|quiz me(?: on (?:what i learned|my lessons))?|(?:আমাকে |আমারে )?ঝালাই (?:করাও|করি|দাও|করো)|(?:আমাকে )?(?:যা শিখেছি|পুরনো পড়া|আগের পড়া|পড়া) (?:ধরো|ঝালাই করাও|জিজ্ঞেস করো))\W*"))
 _NOT = re.compile(_nfc(r"(?i)^(?:it|this|that|something|anything|(?:the |my )?(?:hands?|hand (?:signs?|gestures?)|signs?|gestures?)|your (?:voice|words?)|a word|এটা|ওটা|এইটা|কিছু|হাত\S*|হাতের .*|সাইন|জেসচার)$|\bmouse\b|মাউস|\bmy (?:face|voice)\b"))
-_ROOM = re.compile(_nfc(r"(?i)\W*(?:(?:jinn|please|জিন|now|এখন)[, ]+)*(?:(?:open|show|go to)(?: me)? (?:the |your |my )?(?:learning room|learn(?:ing)? (?:page|view)|class ?room|chat room|study room)|(?:শেখার|পড়ার|চ্যাট) ?(?:ঘর|রুম|জায়গা)(?:টা|ে)? ?(?:খোলো|খুলো|দেখাও|যাও)|(?:learning|chat) room (?:kholo|e jao|open koro))\W*"))
+_ROOM = re.compile(_nfc(r"(?i)\W*(?:(?:jinn|please|জিন|now|এখন)[, ]+)*(?:(?:open|show|go to)(?: me)? (?:the |your |my )?(?:learning room|learn(?:ing)? (?:page|view)|class ?room|study room)|(?:শেখার|পড়ার) ?(?:ঘর|রুম|জায়গা)(?:টা|ে)? ?(?:খোলো|খুলো|দেখাও|যাও)|(?:learning) room (?:kholo|e jao|open koro))\W*"))
 
 
 def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
@@ -550,7 +622,7 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     if len(text) > 140:
         return None
     if _ROOM.fullmatch(text):
-        return "visit", {"place": "learn"}, ("এই যে শেখার ঘর।", "Here is the learning room.")
+        return "visit", {"place": "learn"}, ("এই যে শেখার পাতা।", "Here is the learning page.")
     if _JUST.fullmatch(text):
         return "teach_me", {"topic": "what was just done"}, ("", "")
     if _AGAIN.fullmatch(text):

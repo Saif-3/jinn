@@ -410,7 +410,8 @@ void main() {
     const beside = document.body.classList.contains("talking") && innerWidth > 980;
     const bottom = $("command").getBoundingClientRect().top || innerHeight;
     const was = [goal.left, goal.right, goal.height];
-    goal.left = beside ? $("talk").offsetLeft + $("talk").offsetWidth : 0; // where it will stand, not where it is while it slides
+    const desk = document.body.classList.contains("desk"), home = desk && document.body.classList.contains("home"); // the desk: its rail stands at the left, whatever lies beside it (room.js)
+    goal.left = desk ? document.getElementById("rail")?.offsetWidth || 0 : beside ? $("talk").offsetLeft + $("talk").offsetWidth : 0; // where it will stand, not where it is while it slides
     const wide_ = innerWidth;
     goal.right = innerWidth;
     goal.top = 0;
@@ -422,6 +423,7 @@ void main() {
     if (css.getPropertyValue("--room") !== room) css.setProperty("--room", room);
     goal.y = goal.height * 0.44;
     goal.r = Math.max(70, Math.min((goal.right - goal.left) * 0.34, goal.height * 0.335)) * large;
+    if (home) (goal.x = goal.left + (goal.right - goal.left) * 0.775), (goal.y = innerHeight * 0.205), (goal.r = Math.max(60, Math.min((goal.right - goal.left) * 0.13, innerHeight * 0.138))), (goal.height = innerHeight - 90); // on the first page the Orb stands beside the greeting
     // The room became larger or smaller while something lies open in it: everything that lies there takes the new room, gliding.
     if (started && wide_ === lastWide && was[1] && (Math.abs(was[0] - goal.left) > 2 || Math.abs(was[1] - goal.right) > 2 || Math.abs(was[2] - goal.height) > 2)) {
       document.body.classList.add("gliding"), clearTimeout(gliding), (gliding = setTimeout(() => document.body.classList.remove("gliding"), 620));
