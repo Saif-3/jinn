@@ -406,7 +406,7 @@ async def _from_page(page: web.WebSocketResponse, google: aiohttp.ClientWebSocke
             elif told.get("do") == "text":
                 await google.send_json({"realtimeInput": {"text": str(told.get("text", ""))[:4000]}})
             elif told.get("do") == "ask":  # the program waits for his yes: Gemini asks, in the one voice he hears
-                reply = {"id": told.get("id"), "name": TOOL["name"], "response": {"result": f"Not done yet. The program needs his yes first. Ask him now, in his language: {str(told.get('say', ''))[:300]}"}, "scheduling": "WHEN_IDLE"}
+                reply = {"id": told.get("id"), "name": TOOL["name"], "response": {"result": f"Not done yet. The program needs his yes first. Ask him now, {'in Bangla, also when it is written in English here' if told.get('bangla') else 'in his language'}: {str(told.get('say', ''))[:300]}"}, "scheduling": "WHEN_IDLE"}
                 await google.send_json({"toolResponse": {"functionResponses": [reply]}})
             elif told.get("do") == "later":
                 turn = next((t for t in learning.recent(12, 1) if t.get("id") and t["id"] == told.get("turn")), None)

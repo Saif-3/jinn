@@ -2400,7 +2400,7 @@
     live.ask = (say) => new Promise((go) => {
       if (!live.asked.delete(live.wish)) return go(false);
       live.later = live.wish;
-      line.send(JSON.stringify({ do: "ask", id: live.wish, say }));
+      line.send(JSON.stringify({ do: "ask", id: live.wish, say, bangla: lastLanguage !== "-en" }));
       const quiet = () => (lips.playing.length ? setTimeout(quiet, 120) : ((live.said = null), go(true)));
       live.said = () => setTimeout(quiet, 150);
       setTimeout(() => live.said && ((live.said = null), go(true)), 7000);

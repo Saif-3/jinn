@@ -13,7 +13,7 @@
 - **A wish may grow while Jinn asks.** “Make a file”, “Shall I save new file.txt?”, “no, its name is shopping list, and write rice and lentils”: the new wish takes the place of the old one, and nobody is told that something failed.
 - **Longer where nobody ends, shorter where he has ended**: 2.3 seconds after “the Downloads folder…”, less than one after “what does it eat?”.
 - **“Done” says what**: “KCalc বন্ধ করেছি”. Asked to close a window it has just closed, Jinn says so instead of searching for eighteen seconds.
-- **Jinn does not hear itself**: its own voice out of a loudspeaker is known by its wave.
+- **Jinn does not hear itself**: its own voice out of a loudspeaker is known by its rise and fall. In the measurement one echo in a hundred gets through; comparing the waves it was one in twelve.
 - **Nothing is studied while he talks.** The small brain began fifty seconds after his last word, with 5 GB and two cores, and everything he asked for next was slow.
 - **Words are looked for in the window he works in first**; the same word in another window was pressed. A browser that Jinn starts tells the names of its buttons.
 - **Buttons are pressed by the program itself** where it tells its names, without the mouse, and the result is read from it. A press whose end is unknown is not made twice, a message neither. “Proved” needs the number of a result. These four thoughts come from NVIDIA's NOCA (Apache-2.0), written anew.
