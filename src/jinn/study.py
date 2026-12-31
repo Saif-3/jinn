@@ -676,6 +676,12 @@ async def reading(record: dict) -> str:
     token = _ONLINE.set(True)
     idle = gemini.IDLE.set(True)
     try:
+        if steps % 5 == 1:  # what went wrong for others, and what really helped them (1 Jan 2027)
+            from . import solutions
+
+            _busy[0] = "solved problems of others"
+            if said := await solutions.step(record):
+                return said
         if steps % 4 and (said := await _for_him(record)):
             return said
         if steps % 4 == 0:

@@ -24,7 +24,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from . import guard
+from . import guard, solutions
 from .settings import SETTINGS
 from .system import place
 from .tools import TOOLS, Files, Result, Tool, ToolError, only_looks, shell
@@ -94,7 +94,7 @@ def open_case(session: str) -> dict[str, Any] | None:
 def mended(text: str, session: str) -> bool:
     """He says that it works now: the case is closed, and a “still” of tomorrow does not mean it."""
     if open_case(session) and len(text) < 160 and _THANKS.search(_nfc(text)) and not _STILL.search(_nfc(text)):
-        learn(CASES.pop(session), session)
+        learn(CASES.pop(session))
         return True
     return False
 
@@ -110,10 +110,11 @@ def kept() -> list[dict[str, Any]]:
         return []
 
 
-def learn(case: dict[str, Any], session: str = "") -> None:
+def learn(case: dict[str, Any]) -> None:
     """He said that it works now. The last advice was the right one, those before it were not."""
-    del session
     tries = case.get("tries") or []
+    if tries:
+        solutions.vote(tries[-1].get("used") or [], True)
     if not tries or not case.get("error"):
         return
     row = {"error": case["error"], "shown": guard.clean(tries[-1]["error"])[:300], "helped": guard.clean(tries[-1]["told"])[:2600], "not": [guard.clean(t["told"])[:500] for t in tries[:-1]][-3:], "time": int(time.time())}
@@ -299,7 +300,7 @@ def who(ran: list[str]) -> list[str]:
         except OSError:
             continue
         own = int(pid) == os.getpid() or bool(re.search(r"(?i)-m jinn\b|/jinn/", words))
-        out.append(guard.clean(f"Process {pid} is: {words[:300]} (started in {at})") + ("\nTHIS IS YOU YOURSELF, Jinn. It must never be ended for this: his program gets another port, and you say exactly where that number stands or how it is given." if own else ""))
+        out.append(guard.clean(f"Process {pid} is: {words[:300]}" + ("" if own else f" (started in {at})")) + ("\nTHIS IS YOU YOURSELF, Jinn. It must never be ended for this: his program gets another port, and you say exactly where that number stands or how it is given." if own else ""))
     return out
 
 
@@ -399,6 +400,9 @@ async def look(files: Files, text: str, emit: Any, root: str = "", session: str 
         await _step(emit, "read_file", "Looking at your code", read_files(s["places"]), lambda f: (f"Read {files.show(f[0][0])}" + (f", line {f[0][1]}" if f[0][1] else "") if f else "Those files are not on this computer", [f"{files.show(p)}:{n}" for p, n in f[1:]]))
     if known := await asyncio.to_thread(seen_before, s["bare"]):
         seen.append(f"[this message stood on his computer before, on {time.strftime('%d %B %Y', time.localtime(known.get('time', 0)))}: “{known['shown']}”. He said that THIS helped then; see whether it is the same cause again]\n{known['helped']}" + ("\n[what did not help then]\n" + "\n".join(known["not"]) if known.get("not") else ""))
+    known_by = await asyncio.to_thread(solutions.find, f"{s['key']} {' '.join(s['lines'][-3:])}")
+    if known_by:
+        seen.append("[your own notebook of solutions: what helped others with such a message. It is no proof that the same is wrong here; compare it with what you see]\n" + solutions.told(known_by))
     pages: list[dict[str, Any]] = []
     first = looks_for(s)
     said = ""
@@ -431,7 +435,7 @@ async def look(files: Files, text: str, emit: Any, root: str = "", session: str 
     if more or also or not pages and plan.get("search"):
         await _step(emit, "run_in_terminal" if more else "read_file", "Looking closer", second(), lambda n: ("Looked at " + ", ".join(more) if more else "Looked closer", [p["title"] for p in pages[:3]]))
     seen += await asyncio.to_thread(who, seen)
-    return {"signs": s, "seen": seen, "pages": pages, "causes": [str(c)[:300] for c in (plan.get("causes") or [])[:3]], "before": before, "folder": folder}
+    return {"signs": s, "seen": seen, "pages": pages, "causes": [str(c)[:300] for c in (plan.get("causes") or [])[:3]], "before": before, "folder": folder, "used": [r["id"] for r in known_by]}
 
 
 def told_before(case: dict[str, Any] | None) -> str:
@@ -471,7 +475,7 @@ def _plain(raw: str) -> str:
 def keep(session: str, found: dict[str, Any], text: str, told: str) -> None:
     case = CASES.setdefault(session, {"at": 0.0, "tries": []})
     case |= {"at": time.time(), "error": found["signs"]["bare"], "folder": str(found["folder"])}
-    case["tries"] = [*case["tries"], {"error": found["signs"]["key"] or text[:200], "told": told}][-6:]
+    case["tries"] = [*case["tries"], {"error": found["signs"]["key"] or text[:200], "told": told, "text": text[:3000], "used": found.get("used") or []}][-6:]
     CASES[session] = case
     while len(CASES) > 40:
         CASES.pop(next(iter(CASES)))
@@ -496,7 +500,8 @@ async def answer(files: Files, text: str, kind: str, bengali: bool, emit: Any, s
     if case := open_case(session):
         old = case["error"]
         if kind == "again":  # nothing new was shown: it is about the last one
-            text = f"{text}\n\n(What he showed before: {case['tries'][-1]['error']})"
+            await asyncio.to_thread(solutions.vote, case["tries"][-1].get("used") or [], False)
+            text = f"{text}\n\n(What he showed before:\n{case['tries'][-1].get('text') or case['tries'][-1]['error']})"
     else:
         old = ""
     found = await look(files, text, emit, root, session) | {"old": old}

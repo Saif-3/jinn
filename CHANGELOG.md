@@ -22,6 +22,7 @@
 - **Plugins** (`addons.py`): pages of know-how in the open SKILL.md form from GitHub. Only pages are fetched, no programs; a page that tells an assistant to pass over its rules is left out.
 
 - **An error, an output, a screenshot, code that hangs** (`fixer.py`): “explain it well, think, and tell me the next fix step by step, what must be changed where.” The program finds the line that matters, reads the real place in his file, looks at programs, ports and services (only looking), reads what helped others with exactly this message, and only then a brain writes: what happened, why, the steps with the old and the new lines, how to check it, and what if it is still there. The next output is compared with the last one, so the same advice does not come twice. “Do it for me” makes a task of it, which asks before each change.
+- **The notebook of solutions** (`solutions.py`): in quiet hours Jinn reads solved questions from Stack Exchange, the forums of EndeavourOS, KDE and Docker and closed issues on GitHub, those of his own errors first, and writes down what one sees, why, what helped and where it stands. Only what really stands in the page is kept. “It works now” lifts an entry, “still there” lowers it, and what failed twice is not told again.
 - **The way of working, handed on** (`ways.md`): “put inside how you do what you do; that is true friendship.” Habits from Claude, read by Jinn in the chat, at work, on code and while teaching.
 - **A page of a program is looked at beside the chat**, also before Edith's changes are in the project.
 
