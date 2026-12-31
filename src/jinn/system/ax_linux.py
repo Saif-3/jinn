@@ -97,7 +97,7 @@ def told(thing, way, states) -> dict | None:  # noqa: ANN001
 _WRITTEN = {"label", "static", "text", "entry", "paragraph", "alert", "notification", "status bar", "statusbar", "info bar", "log", "progress bar", "spin button", "slider", "combo box", "dialog"}
 
 
-def stands(thing) -> str:  # noqa: ANN001
+def written_in(thing) -> str:  # noqa: ANN001
     """What is written there now: the display of a calculator, a line that says “sent”. Only to see whether a press changed something."""
     try:
         role = thing.get_role_name()
@@ -149,7 +149,7 @@ def main() -> dict:
             for thing, way, states in walk(frame):
                 if t := told(thing, way, states):
                     rows.append(t)
-                if (t or {}).get("role") != "password" and (said := stands(thing)):
+                if (t or {}).get("role") != "password" and (said := written_in(thing)):
                     mark.update(said.encode("utf-8", "replace"))
             if rows:
                 box = frame.get_extents(WINDOW)
