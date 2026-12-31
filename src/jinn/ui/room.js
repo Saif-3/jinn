@@ -388,9 +388,9 @@
     const left_ = new Set();
     /** Is what she does the work of this chat? With a project: hers there. Without one: what was begun since he asked. */
     const edithHere = () => Boolean(work && (root ? work.path === root : task && work.began >= task.began));
+    const press = async (what, more_ = {}) => { const response = await post("/api/coder", { do: what, ...more_ }).catch(() => null), told = await response?.json().catch(() => null); if (told?.error) note(told.error, true); watch(); };
     function codeOf(w) {
       const list_ = w.mode === "do" ? w.changes || [] : [], plus = list_.reduce((n, c) => n + c.plus, 0), minus = list_.reduce((n, c) => n + c.minus, 0), over = !["working", "in"].includes(w.state);
-      const press = async (what, more_ = {}) => { const response = await post("/api/coder", { do: what, ...more_ }).catch(() => null), told = await response?.json().catch(() => null); if (told?.error) note(told.error, true); watch(); };
       return h(".edith", null, w.plan?.length > 0 && section(of("Plan", "প্ল্যান"), "", h("ol", { style: "--done:0" }, ...w.plan.map((p) => h("li", { "data-is": p.done ? "done" : "later" }, h(".step_", null, h("i", null, p.done ? "✓" : ""), his("span", p.step)))))),
         section(of("Changes", "যা বদলেছে"), list_.length ? h("span", null, h("i.plus", null, `+${num(plus)}`), " ", h("i.minus", null, `−${num(minus)}`)) : "",
           list_.length ? h(".diffs", null, ...list_.map((c) => h("details", { open: list_.length < 4 && c.plus + c.minus < 120 ? "" : undefined, "data-off": String(left_.has(c.path)) }, h("summary", null, over && h("input", { type: "checkbox", "aria-label": of(`Take ${c.path}`, `${c.path} নাও`), onclick: (event) => { event.stopPropagation(); left_.has(c.path) ? left_.delete(c.path) : left_.add(c.path); drawWay(); }, ...(left_.has(c.path) ? {} : { checked: "" }) }), his("b", c.path), h("i.plus", null, `+${num(c.plus)}`), h("i.minus", null, `−${num(c.minus)}`)),
@@ -412,7 +412,7 @@
       if (mine && turns) {
         const near = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 140, face = (work.changes || []).map((c) => c.path).find((p) => /\.html?$/.test(p)) || (work.front || ""), log = (work.log || []).slice(work.state === "working" ? -4 : -1), n = (work.changes || []).length;
         chat.append(h(".edith_", { "data-is": work.state }, h("b", null, STATE[work.state] || work.state), work.state === "working" ? h("ul", null, !log.length && h("li", null, of("Reads the project first…", "আগে প্রজেক্টটা পড়ছে…")), ...log.map((l) => h("li", null, h("span", null, l.what), his("code", String(l.detail || "").split("\n")[0].slice(0, 110))))) : work.question && work.state === "asks" ? his("p", work.question) : work.said && h(".words_", { dir: "auto" }, ...written(work.said)),
-          n > 0 && h("small", null, of(`${n} ${n === 1 ? "file" : "files"} changed`, `${num(n)}টা ফাইল বদলেছে`)), work.state !== "working" && face && h("button.see_", { onclick: () => seeIt(face) }, icon("globe"), of(`Look at ${face}`, `${face} দেখো`))));
+          n > 0 && h("small", null, of(`${n} ${n === 1 ? "file" : "files"} changed`, `${num(n)}টা ফাইল বদলেছে`)), work.state !== "working" && h(".sees_", null, face && h("button.see_", { onclick: () => seeIt(face) }, icon("globe"), of(`Look at ${face}`, `${face} দেখো`)), n > 0 && work.mode === "do" && work.state !== "in" && h("button.see_.in_", { onclick: () => press("apply", { leave: [...left_], without: {} }) }, h("i", null, "✓"), left_.size ? of("Put in what is ticked", "টিক দেওয়াগুলো বসাও") : of("Put it in my project", "আমার প্রজেক্টে বসাও")))));
         if (near) chat.scrollTop = chat.scrollHeight;
       }
       drawWay(), (workTimer = setTimeout(watch, work?.state === "working" ? 1200 : 5000));
