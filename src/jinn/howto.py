@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import html
+import json
 import re
 import shutil
 import time
@@ -79,40 +80,130 @@ def plain(command: str) -> str:
     return " ".join(re.sub(r"\s+#\s.*$", "", command).replace("“", '"').replace("”", '"').split())
 
 
-async def _page(http: aiohttp.ClientSession, url: str) -> tuple[str, list[str]]:
-    from . import research
+async def _page_raw(http: aiohttp.ClientSession, url: str) -> str:
     from .reach import _public_host
 
-    raw = m = ""
     if m := re.match(r"https://github\.com/([\w.-]+/[\w.-]+)/?(?:#.*)?$", url):
         for file in ("README.md", "readme.md", "README.rst"):
             if raw := await tooling._get(f"https://raw.githubusercontent.com/{m[1]}/HEAD/{file}"):
-                return raw[:40_000], codes(raw)
+                return raw[:60_000]
     try:
         await _public_host(url)
         async with http.get(url, timeout=aiohttp.ClientTimeout(total=14)) as reply:
             if reply.status == 200 and re.search("html|markdown|plain", reply.headers.get("Content-Type", "")):
-                raw = (await reply.content.read(1_800_000)).decode(reply.charset or "utf-8", "replace")
+                raw = bytearray()
+                async for piece in reply.content.iter_chunked(1 << 16):
+                    raw += piece
+                    if len(raw) > 1_800_000:
+                        break
+                return raw.decode(reply.charset or "utf-8", "replace")
     except (aiohttp.ClientError, asyncio.TimeoutError, UnicodeError, LookupError, ToolError, ValueError):
         pass
+    return ""
+
+
+async def _page(http: aiohttp.ClientSession, url: str, raw: str = "") -> tuple[str, list[str]]:
+    from . import research
+
+    raw = raw or await _page_raw(http, url)
+    if re.match(r"https://github\.com/[\w.-]+/[\w.-]+/?$", url):
+        return raw[:40_000], codes(raw)
     text, _ = research.readable(raw) if "<" in raw[:3000] else (raw, "")
     if len(text) < 500:
         text = (await research.read(http, url))[0] or text
     return text, codes(raw)
 
 
-async def gather(what: str, wants: list[str], most: int = 6) -> list[dict[str, Any]]:
-    """The pages that speak of it, the maker's own first: [{url, title, kind, text, codes}]"""
-    from . import research
+async def _json(http: aiohttp.ClientSession, url: str, **ask: Any) -> Any:
+    try:
+        async with http.get(url, params=ask, timeout=aiohttp.ClientTimeout(total=14)) as reply:
+            return json.loads(await reply.text()) if reply.status == 200 else {}
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+        return {}
 
-    project = await tooling._project(what) if tooling._NAME.fullmatch(what.strip().split()[0]) and len(what.split()) < 3 or tooling._repository(what) else {}
-    name = (project.get("repo") or what).split("/")[-1]
-    homes = {f"github.com/{project['repo'].casefold()}"} if project.get("repo") and ((project.get("stars") or 0) > 300 or tooling._repository(what)) else set()
-    found: dict[str, dict[str, Any]] = {f"https://{h}": {"url": f"https://{h}", "title": h} for h in homes}
+
+# The search engines ask every now and then whether a human is there, and then they give nothing (1 Jan 2027: all three questions came back
+# empty). These four give their pages to programs on purpose, so there is always something to read.
+
+
+async def _wiki_of_arch(http: aiohttp.ClientSession, words: str) -> list[dict[str, Any]]:
+    base = "https://wiki.archlinux.org"
+    told = await _json(http, f"{base}/api.php", action="query", list="search", srsearch=words, srlimit="4", format="json")
+    return [{"url": f"{base}/title/{r['title'].replace(' ', '_')}", "title": r["title"]} for r in (told.get("query") or {}).get("search", []) if not re.search(r"\((?!English)[^)]+\)$", r["title"])][:3]
+
+
+async def _solved(http: aiohttp.ClientSession, words: str, sites: tuple[str, ...] = ("unix", "stackoverflow", "superuser")) -> list[dict[str, Any]]:
+    """Questions with an answer that others found good, with these answers themselves."""
+    out = []
+    for site in sites:
+        base = "https://api.stackexchange.com/2.3"
+        found = (await _json(http, f"{base}/search/advanced", order="desc", sort="relevance", q=words, site=site, answers="1", pagesize="3")).get("items") or []
+        found = sorted(found, key=lambda q: -int(q.get("score", 0)))[:2]
+        if not found:
+            continue
+        ids = ";".join(str(q["question_id"]) for q in found)
+        answers = (await _json(http, f"{base}/questions/{ids}/answers", order="desc", sort="votes", site=site, filter="withbody", pagesize="8")).get("items") or []
+        for q in found:
+            mine = [a for a in answers if a.get("question_id") == q["question_id"] and int(a.get("score", 0)) > 0][:3]
+            if mine:
+                body = "\n".join(f"Answer with {a['score']} votes{', accepted' if a.get('is_accepted') else ''}:\n{a['body']}" for a in mine)
+                out.append({"url": q["link"], "title": html.unescape(q["title"]), "raw": body, "votes": max(int(a["score"]) for a in mine)})
+    return sorted(out, key=lambda r: -r["votes"])[:3]
+
+
+async def _maker(http: aiohttp.ClientSession, what: str) -> dict[str, Any]:
+    """The project of this very name on GitHub, with its own home page."""
+    if repo := tooling._repository(what):
+        r = await _json(http, f"https://api.github.com/repos/{repo}")
+        return {"repo": repo, "stars": r.get("stargazers_count") or 0, "home": r.get("homepage") or ""}
+    words = [w for w in re.findall(r"[a-z0-9.+-]{2,}", what.casefold()) if w not in ("the", "app", "for", "linux", "program", "software", "tool", "install", "latest")]
+    if not words or len(words) > 4:
+        return {}
+    rows = (await _json(http, "https://api.github.com/search/repositories", q=f"{' '.join(words)} in:name,description", sort="stars", per_page="10")).get("items") or []
+    bare = lambda s: re.sub(r"[^a-z0-9]", "", s.casefold())  # noqa: E731
+    names = {bare(words[0]), bare("".join(words))}
+    for r in rows:
+        if bare(r["name"]) in names and r.get("stargazers_count", 0) > 300:
+            return {"repo": r["full_name"], "stars": r["stargazers_count"], "home": r.get("homepage") or ""}
+    return {}
+
+
+def _ways_in(page: str, home: str) -> list[str]:
+    """Links of the maker's page that lead to how it is installed on Linux."""
+    from urllib.parse import urljoin
+
+    host = (urlsplit(home).hostname or "").removeprefix("www.")
+    out: dict[str, float] = {}
+    for href in re.findall(r"href=[\"']([^\"'#\s]+)|\]\((https?://[^)\s]+)\)", page):
+        url = urljoin(home, html.unescape(href[0] or href[1])).split("#")[0]
+        its = (urlsplit(url).hostname or "").removeprefix("www.")
+        if host and (its == host or its.endswith(f".{host}")) and re.search(r"(?i)install|download|getting[-_]?started|quick[-_]?start|linux|setup", urlsplit(url).path) and not re.search(r"(?i)\.(?:png|jpg|svg|zip|gz|deb|rpm|exe|dmg|appimage)$|windows|macos|/blog/", url):
+            out[url] = (2 if "install" in url.casefold() else 0) + (3 if "linux" in url.casefold() else 0)
+    return sorted(out, key=lambda u: -out[u])[:2]
+
+
+async def gather(what: str, wants: list[str], most: int = 6, install: bool = False) -> list[dict[str, Any]]:
+    """The pages that speak of it, the maker's own first: [{url, title, kind, text, codes}]"""
+    from . import research, verify
+    from .reach import _search_key
+
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Jinn/1.0"}) as http:
+        words, key = verify._key_words(wants[0]) or wants[0], _search_key()
+        maker, wiki, solved = await asyncio.gather(_maker(http, what) if install else asyncio.sleep(0, {}), _wiki_of_arch(http, what if install else words) if not place.WINDOWS else asyncio.sleep(0, []), _solved(http, words))
+        name = (maker.get("repo") or what).split("/")[-1]
+        homes = {f"github.com/{maker['repo'].casefold()}"} if maker else set()
+        found: dict[str, dict[str, Any]] = {f"https://{h}": {"url": f"https://{h}", "title": h} for h in homes}
+        if maker:
+            readme = await _page_raw(http, f"https://github.com/{maker['repo']}")
+            if re.match(r"https?://", maker["home"]) and "github.com" not in maker["home"]:
+                homes.add((urlsplit(maker["home"]).hostname or "").removeprefix("www."))
+                front = await _page_raw(http, maker["home"])
+                for url in _ways_in(readme, maker["home"]) or _ways_in(front, maker["home"]):
+                    found[url] = {"url": url, "title": url}
+        found |= {r["url"]: r for r in [*wiki, *solved]}
         for query in wants:
             try:
-                for row in await asyncio.wait_for(research.whole_web(http, query), 25):
+                for row in await asyncio.wait_for(research._tavily(http, query, key) if key else research.whole_web(http, query), 25):
                     if not re.search(r"(?i)youtube\.com|facebook\.com|pinterest|\.pdf$|tiktok", row["url"]):
                         found.setdefault(row["url"], row)
             except (asyncio.TimeoutError, aiohttp.ClientError, ToolError):
@@ -123,10 +214,10 @@ async def gather(what: str, wants: list[str], most: int = 6) -> list[dict[str, A
         chosen = []
         for r in rows:  # not six pages of one house, and always one forum when there is one
             host = urlsplit(r["url"]).hostname or ""
-            if hosts.get(host, 0) < 2 and (len(chosen) < most - 1 or r["kind"] == "forum" and not any(c["kind"] == "forum" for c in chosen)):
+            if hosts.get(host, 0) < (3 if r["kind"] == "maker" else 2) and (len(chosen) < most - 1 or r["kind"] == "forum" and not any(c["kind"] == "forum" for c in chosen)):
                 hosts[host] = hosts.get(host, 0) + 1
                 chosen.append(r)
-        pages = await asyncio.gather(*(asyncio.wait_for(_page(http, r["url"]), 32) for r in chosen), return_exceptions=True)
+        pages = await asyncio.gather(*(asyncio.wait_for(_page(http, r["url"], r.pop("raw", "")), 32) for r in chosen), return_exceptions=True)
     return [r | {"text": p[0], "codes": p[1]} for r, p in zip(chosen, pages) if not isinstance(p, BaseException) and len(p[0]) > 200]
 
 
@@ -211,7 +302,7 @@ async def plan(what: str, trouble: str = "") -> dict[str, Any]:
         await tell(f"Looking up how {what} is installed")
     short = re.sub(r"(?i)^https?://(?:www\.)?|/$", "", what)[:80]
     system = "windows 11" if place.WINDOWS else "arch linux"
-    pages = await gather(what, [f"{short} install {system}", f"{short} official documentation installation", f"{short} {trouble[:90]} fix {system}" if trouble else f"{short} installation problem {system} forum"])
+    pages = await gather(what, [f"{short} install {system}", f"{short} official documentation installation", f"{short} {trouble[:90]} fix {system}" if trouble else f"{short} installation problem {system} forum"], install=True)
     if not pages:
         raise ToolError(f"I found no page that tells how “{what}” is installed. Ask him for the exact name or a link")
     if tell:

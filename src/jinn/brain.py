@@ -1123,7 +1123,7 @@ class Brain:
                 first = only if only and not used and not nudge else set()
                 if not first and (not picks or picks[0][0] == "talk") and not (work or nudge or force or wish or in_a_file or bench or used or "all_tools" in extra or _TO_DO.search(_nfc(text))):
                     likely = tools_for(text)
-                    first, few = {*_FOR_TALK, *(n for n, _ in picks), *(likely if len(likely) < 40 else ())}, True
+                    first, few = {*_FOR_TALK, *(("teach_me", "lesson", "how_to", "web_search") if extra.get("room") else ()), *(n for n, _ in picks), *(likely if len(likely) < 40 else ())}, True
                 else:
                     few = False
                 stream = _nvidia(messages, key, deep and not first or deep and few, bool(first) and not few or force or in_a_file and used in ([], ["find_files"]), prefer=prefer, sure=bool(first) and not few or in_a_file and not used, **({"only": first} if first else {}), **({"few": True} if few else {}))

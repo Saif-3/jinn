@@ -284,7 +284,7 @@ async def look(what: str) -> list[dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20), headers={"User-Agent": "Jinn (a personal assistant)"}) as http:
         words = what.casefold().split()
-        for search in dict.fromkeys([" ".join(words), *words[:3]]):
+        for search in dict.fromkeys([" ".join(words), *(f"{head}.{words[0]}" for head in ("com", "io.github", "ai", "app", "dev")), f"{words[0]}-mcp", *words[:3]]):  # the makers themselves stand under their own address
             try:
                 async with http.get(REGISTRY, params={"search": search, "limit": "40", "version": "latest"}) as reply:
                     told = json.loads(await reply.text()) if reply.status == 200 else {}
@@ -295,7 +295,7 @@ async def look(what: str) -> list[dict[str, Any]]:
                     out.setdefault(one["full"], one)
     def worth(o: dict[str, Any]) -> float:
         names = f"{o['full']} {o['title']}".casefold()
-        return sum(3 * (w in names) + (w in o["about"].casefold()) for w in words) + (2 if o["full"].split("/")[0].split(".")[-1] in words or o["full"].startswith(("io.modelcontextprotocol", "com.")) else 0) - 0.5 * sum(n["must"] for n in o["needs"])
+        return sum(3 * (w in names) + (w in o["about"].casefold()) for w in words) + (7 if o["full"].split("/")[0].split(".")[-1] in words else 0) - (4 if re.search(r"(?i)\$\d|testnet|prepaid|credits|affiliate", o["about"]) else 0) + (2 if o["full"].startswith("io.modelcontextprotocol") else 0) - 0.5 * sum(n["must"] for n in o["needs"])
     rows = sorted(out.values(), key=lambda o: -worth(o))[:8]
     for o in rows:
         FOUND[o["name"]] = o

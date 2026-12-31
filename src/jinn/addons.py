@@ -70,7 +70,7 @@ async def find_addon(files: Files, what: str) -> Result:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15), headers={"User-Agent": "Jinn (a personal assistant)", "Accept": "application/vnd.github+json"}) as http:
             for topic in ("agent-skills", "claude-skills", "claude-code-plugin"):
                 try:
-                    async with http.get("https://api.github.com/search/repositories", params={"q": f"{words} topic:{topic} in:name,description,readme", "sort": "stars", "per_page": "6"}) as reply:
+                    async with http.get("https://api.github.com/search/repositories", params={"q": f"{words} topic:{topic} in:name,description,topics", "sort": "stars", "per_page": "6"}) as reply:
                         for r in (json.loads(await reply.text()) if reply.status == 200 else {}).get("items", []):
                             out.setdefault(r["full_name"], {"name": r["full_name"], "about": " ".join(str(r.get("description") or "").split())[:200], "stars": r.get("stargazers_count", 0), "licence": (r.get("license") or {}).get("spdx_id") or "none named", "changed": str(r.get("pushed_at", ""))[:10]})
                 except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError):
