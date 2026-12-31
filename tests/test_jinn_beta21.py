@@ -610,8 +610,10 @@ def test_while_he_talks_nothing_is_studied(monkeypatch, tmp_path):
     monkeypatch.setattr(rehearse, "step", nothing)
     monkeypatch.setattr(insight, "waiting", lambda: False)
     asyncio.run(study._for_him({}))
-    assert not done
     study.LAST_USED[0] = time.monotonic() - study.QUIET - 5
+    asyncio.run(study._for_him({}))
+    assert not done  # Live is open still
+    monkeypatch.setitem(live.STATE, "open", 0)
     asyncio.run(study._for_him({}))
     assert done
 
@@ -750,3 +752,39 @@ def test_an_echo_goes_up_and_down_with_what_was_played(tmp_path):
     (tmp_path / "e.js").write_text(code, "utf-8")
     own, him, both, nothing = json.loads(subprocess.run(["node", str(tmp_path / "e.js")], capture_output=True, text=True, check=True).stdout)
     assert own > 0.93 and him < 0.8 and both < 0.88 and nothing == 0
+
+
+@pytest.mark.parametrize("silent, learns", [(30, False), (200, True)])
+def test_with_live_open_all_day_jinn_still_learns(monkeypatch, tmp_path, silent, learns):
+    """“If learning stops while Live is open, how does it learn from its mistakes?” (31 Dec 2026)"""
+    from jinn import brain, study
+
+    done = []
+
+    async def reading(_record):
+        done.append("online")
+        return "x"
+
+    async def lesson(_record):
+        done.append("here")
+        return "x"
+
+    async def sleep(_seconds):
+        raise KeyboardInterrupt
+
+    monkeypatch.setitem(live.STATE, "open", 1)
+    monkeypatch.setattr(study, "FOLDER", tmp_path)
+    monkeypatch.setattr(study, "LAST_USED", [time.monotonic() - silent])
+    monkeypatch.setattr(study, "reading", reading)
+    monkeypatch.setattr(study, "lesson", lesson)
+    monkeypatch.setattr(study, "_record", lambda: {"exams": [], "read": {}})
+    monkeypatch.setattr(study, "_save", lambda _r: None)
+    monkeypatch.setattr(study, "heat", lambda: 50)
+    monkeypatch.setattr(study, "on_mains", lambda: True)
+    monkeypatch.setattr(study.KEEPER, "due", lambda: False)
+    monkeypatch.setattr(brain, "nvidia_key", lambda: "k")
+    monkeypatch.setattr(brain, "free_memory", lambda: 6.0)
+    monkeypatch.setattr(study.asyncio, "sleep", sleep)
+    with pytest.raises(KeyboardInterrupt):
+        asyncio.run(study.run())
+    assert done == (["online"] if learns else [])
