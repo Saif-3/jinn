@@ -2414,7 +2414,7 @@
       return;
     }
     pour(live, chunk);
-    if (turn.quiet === frames(0.3)) finished(live, turn);
+    if (turn.quiet === frames(0.3)) finished(mine, turn);
     if (turn.quiet >= turn.wait) (live.turn = null), pour(live, "end"), run || setState("easy", "Understanding");
   }
   async function surely(mine, live, turn) {
@@ -2432,17 +2432,21 @@
     pour(now, "start"), turn.heard.forEach((part) => pour(now, part));
     run || setState("listen", "Listening");
   }
-  async function finished(live, turn) {
-    const at = turn.voiced;
+  async function finished(mine, turn) {
+    const at = turn.voiced, words = quickly(mine, turn.heard.slice(-frames(5)), lastLanguage === "-en" ? "en" : "bn").catch(() => null); // Google writes his words down only after the end, so the small ear tells the last one
     try {
       const response = await fetch("/api/turn", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(turn.heard) });
       if (response.ok) turn.melody = (await response.json()).finished;
     } catch { /* the usual pause is used */ }
     if (turn.voiced !== at) return; // he goes on already
-    const m = turn.melody, said = (talk?.live?.his?.text || "").trim();
-    let seconds = m === null ? 1.3 : m > 0.8 ? 0.6 : m > 0.45 ? 1 : 1.9;
-    if (said && DANGLING.test(said)) seconds = Math.max(seconds, 2.4); // “the file that is in…”: more is coming
-    turn.wait = frames(seconds * Math.min(1.4, patience));
+    const m = turn.melody;
+    let seconds = m === null ? 1.3 : m > 0.8 ? 0.6 : m > 0.45 ? 1 : 1.8;
+    turn.wait = frames(Math.max(seconds, 1.1)); // not before the last word is known: “in the folder” can sound as if it were all
+    const said = ((await words)?.heard || "").trim();
+    if (turn.voiced !== at) return;
+    if (DANGLING.test(said)) seconds = Math.max(seconds, 2.3); // “the file that is in…”: more is coming
+    else if (COMPLETE.test(said) || /[?？]$/.test(said)) seconds = Math.min(seconds, (m ?? 0) > 0.3 ? 0.65 : 0.95);
+    turn.wait = frames(seconds), (turn.said = said);
   }
   /** Is what the microphone hears only Jinn's own voice out of the loudspeaker? Then both go up and down together, a little apart. */
   function isOwn(mine) {
