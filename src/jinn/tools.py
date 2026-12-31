@@ -750,7 +750,8 @@ def _plan_write(files: Files, file: str) -> Path:
     keep.short_enough(Path(file))
     path = files.path(file, must_exist=False)
     if path.exists():  # also its own file of a moment ago: "another file" must never swallow the first one
-        raise ToolError("A file with that name already exists. Use edit_file to change it or add to it, or choose another name")
+        free = next(p for n in range(2, 1000) if not (p := path.with_name(f"{path.stem}-{n}{path.suffix}")).exists())
+        raise ToolError(f"A file with that name already exists. Use edit_file to change it or add to it, or choose another name; for something new, {files.show(free)} is free")
     if any(parent.exists() and not parent.is_dir() for parent in path.parents):
         raise ToolError("Part of that path is a file, not a folder")
     keep.good_name(path)

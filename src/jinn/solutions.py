@@ -211,6 +211,9 @@ async def write_down(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     text = "\n\n".join(f"═══ PAGE {n}: {p['url']}\n{guard.clean(p['text'])}" for n, p in enumerate(pages, 1))
     said, by = await verify._asked(them[0], _ASK.format(system=howto.SYSTEM, pages=text[:26000]), 3500)
     found = verify._json(said)
+    if not isinstance(found, dict):  # half a list, or a sentence before it
+        said, by = await verify._asked(them[0], _ASK.format(system=howto.SYSTEM, pages=text[:16000]) + "\nOnly the JSON, from { to }.", 3500)
+        found = verify._json(said)
     new = [x for one in (found.get("solved") if isinstance(found, dict) else None) or [] if (x := sound(one, pages))]
     if new:
         rows = {r["id"]: r for r in load()}
