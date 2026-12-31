@@ -562,6 +562,7 @@ _ASKED = re.compile(_nfc(r"(?i)\?|^\W*(?:what|when|which|where|who|whose|how|did
 
 
 _BOOK_NAME = re.compile(_nfc(r"(?i)\bmy ([\w -]{2,30}?) (?:book|textbook|pdf)\b|আমার ([\w\u0980-\u09ff ]{2,30}?) বই"))
+_CODES = {"code_project", "code_control", "teach_me", "lesson", "review", "how_to", "web_search", "read_file", "find_files", "list_folder", "run_in_terminal", "visit", "stop_now"}  # what is needed on the page “Code”
 _TOLD_BY_A_BRAIN = {"my_log", "teach_me", "how_to", "lesson", "review"}  # and the first step of a lesson is taught, not announced
 _WHO = re.compile(_nfc(r"(?i)\W*(?:(?:hey |hi |hello )?(?:who|what) are you|what(?:'s| is) your name|(?:আচ্ছা |হ্যালো |hello )?(?:তুমি|আপনি|তুই|tumi|apni) (?:কে|কেডা|ke)|(?:তোমার|আপনার|tomar) (?:নাম|nam) (?:কী|কি|ki))\W*"))
 _MADE_BY = re.compile(_nfc(r"(?i)\W*(?:who (?:made|created|built|developed|programmed) you|(?:তোমাকে|আপনাকে|tomake|তোমারে) (?:কে|ke) (?:বানিয়েছে|তৈরি করেছে|বানাইছে|banaise|baniyeche|toiri koreche)|(?:তোমার|আপনার) (?:মালিক|নির্মাতা|বস) কে)\W*"))
@@ -894,6 +895,9 @@ class Brain:
         if quick is None and not bench and not demanded(text) and (known_way := REFLEX.match(text)) and known_way[0] in TOOLS:
             quick = commands.Quick(known_way[0], known_way[1], _READY.get(known_way[0], ("", "")))  # a brain has done exactly this before
             extra["reflex"] = True
+        codes = tutor.kind(name) == "code"
+        if codes and quick and quick.tool not in _CODES:  # “add a dark mode” is meant for his program there, never for Jinn itself (1 Jan 2027)
+            quick = None
         if quick and extra.get("of_kind") and apprentice.goes_wrong(extra["of_kind"], quick.tool):
             quick = None  # he has taught it another way for this kind of work
         if was and quick and quick.tool not in _ONLY_LOOKS | {"where_windows"}:
@@ -1099,9 +1103,9 @@ class Brain:
             quiet = troubled and online and not went_private and "way" not in extra  # nothing is given up before another way was looked for
             if nudge:
                 messages.append({"role": "user", "content": nudge})
-            looks_up = not work and not nudge and (tool := facts.wanted(text)) is not None and (not online or facts.simple(text))
+            looks_up = not codes and not work and not nudge and (tool := facts.wanted(text)) is not None and (not online or facts.simple(text))
             web = "" if work or nudge else "make_page" if page.wants_page(text) else "change_page" if page.wants_change(text, session.files.page) else ""
-            if coder.wanted(text):
+            if codes or coder.wanted(text):
                 web = ""  # the coding agent has it: a project is more than a program
             elif not web and not work and not nudge and program.wanted(text) and not craft.wanted(text):
                 web = "write_program"
@@ -1128,6 +1132,8 @@ class Brain:
                     first, few = {*_FOR_TALK, *(("teach_me", "lesson", "review", "how_to", "web_search", "code_project", "code_control") if extra.get("room") else ()), *(n for n, _ in picks), *(likely if len(likely) < 40 else ())}, True
                 else:
                     few = False
+                if codes and not used:
+                    first, few = set(_CODES), True
                 stream = _nvidia(messages, key, deep and not first or deep and few, bool(first) and not few or force or in_a_file and used in ([], ["find_files"]), prefer=prefer, sure=bool(first) and not few or in_a_file and not used, **({"only": first} if first else {}), **({"few": True} if few else {}))
             else:
                 if reminded:

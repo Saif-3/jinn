@@ -85,7 +85,7 @@ def programs(most: int = 24) -> list[dict[str, Any]]:
         return _PROGRAMS["rows"]
     home, found, end = Path.home(), [], time.monotonic() + 1.5
     level = [home]
-    for _ in range(3):
+    for _ in range(4):
         below = []
         for folder in level:
             if time.monotonic() > end:

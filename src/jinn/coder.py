@@ -908,7 +908,7 @@ class Work:
                 "pieces": [{"from": p["from"], "at": p["at"], "lines": [guard.clean(x)[:400] for x in p["lines"][:400]]} for p in parts[:80]],
             })  # fmt: skip
         return {
-            "id": self.id, "project": self.root.name, "task": self.task, "mode": self.mode, "state": self.state, "plan": self.plan, "log": self.log[-60:], "said": self.said, "question": self.question,
+            "id": self.id, "began": self.began, "path": str(self.root), "project": self.root.name, "task": self.task, "mode": self.mode, "state": self.state, "plan": self.plan, "log": self.log[-60:], "said": self.said, "question": self.question,
             "seconds": round(self.seconds + (time.time() - self.began if self.state == "working" else 0)), "before": self.before, "after": self.after, "good": self.good_after, "changes": rows, "paper": self.paper,
         }  # fmt: skip
 

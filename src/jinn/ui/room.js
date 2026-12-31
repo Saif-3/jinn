@@ -324,7 +324,7 @@
     function drawWay() {
       if (peek) return;
       const steps = task?.plan?.length ? task.plan.map((p) => ({ name: p.step, about: p.state === "done" ? p.proof || "" : "", is: { done: "done", now: "now", failed: "bad" }[p.state] || "later" })) : task && task.steps.length > 1 ? task.steps : null;
-      const made__ = task?.files || [], used = task?.used || new Map(), code = kind === "code" && work && where === "chat" && (!root || work.project === root.split("/").pop()) ? work : null;
+      const made__ = task?.files || [], used = task?.used || new Map(), code = kind === "code" && work && where === "chat" && edithHere() ? work : null;
       const there = where === "chat" && Boolean(lesson || steps || made__.length || code);
       way.hidden = wayKey.hidden = !there, page.classList.toggle("lessoned", there), page.classList.toggle("coding", Boolean(there && code?.changes?.length));
       if (!there) return;
@@ -386,6 +386,8 @@
 
     // ── Edith beside the chat: what she does, and every change before it is in his project ──
     const left_ = new Set();
+    /** Is what she does the work of this chat? With a project: hers there. Without one: what was begun since he asked. */
+    const edithHere = () => Boolean(work && (root ? work.path === root : task && work.began >= task.began));
     function codeOf(w) {
       const list_ = w.mode === "do" ? w.changes || [] : [], plus = list_.reduce((n, c) => n + c.plus, 0), minus = list_.reduce((n, c) => n + c.minus, 0), over = !["working", "in"].includes(w.state);
       const press = async (what, more_ = {}) => { const response = await post("/api/coder", { do: what, ...more_ }).catch(() => null), told = await response?.json().catch(() => null); if (told?.error) note(told.error, true); watch(); };
@@ -404,7 +406,7 @@
       if (told) (work = told.work ? { ...told.work, undo: told.undo && told.work.state === "in" } : null);
       if (was !== work?.id) left_.clear();
       if (kind !== "code" || where !== "chat") return;
-      const mine = work && (!root || work.project === root.split("/").pop()), STATE = { working: of("Edith works", "Edith কাজ করছে"), asks: of("Edith asks", "Edith জিজ্ঞেস করছে"), done: of("Edith is finished. Look at the changes at the right", "Edith শেষ করেছে। ডান পাশে বদলগুলো দেখো"), failed: of("Edith did not get there", "Edith পারেনি"), stopped: of("Stopped", "থামানো হয়েছে"), in: of("It is in your project", "প্রজেক্টে বসানো হয়েছে") };
+      const mine = edithHere(), STATE = { working: of("Edith works", "Edith কাজ করছে"), asks: of("Edith asks", "Edith জিজ্ঞেস করছে"), done: of("Edith is finished. Look at the changes at the right", "Edith শেষ করেছে। ডান পাশে বদলগুলো দেখো"), failed: of("Edith did not get there", "Edith পারেনি"), stopped: of("Stopped", "থামানো হয়েছে"), in: of("It is in your project", "প্রজেক্টে বসানো হয়েছে") };
       chat.querySelector(".edith_")?.remove();
       if (mine && turns) {
         const near = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 140, log = (work.log || []).slice(work.state === "working" ? -4 : -1), n = (work.changes || []).length;

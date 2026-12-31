@@ -250,6 +250,10 @@ HE IS ON THE PAGE “CODE” and works on a program with Edith, your coding agen
 _DESK_LAST = "\n\n(A written answer in Markdown, as long as the matter needs. Names and technical words stay in Latin letters.)"
 
 
+def kind(session: str) -> str:
+    return (get(session[5:]).get("kind") or "chat") if is_room(session) else ""
+
+
 def is_work(session: str, text: str) -> bool:
     """On the page “Work” what he writes is something to be finished: planned, done, examined (goal.py). A word of thanks or a question is not."""
     from . import goal
