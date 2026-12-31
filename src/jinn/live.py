@@ -26,7 +26,7 @@ from typing import Any
 import aiohttp
 from aiohttp import web
 
-from . import gemini, guard, honest, mood, proof
+from . import gemini, guard, honest, mood, net, proof
 from .journal import JOURNAL
 from .settings import SETTINGS
 
@@ -328,6 +328,7 @@ async def serve(request: web.Request, mind: Any) -> web.StreamResponse:
                         if re.search(r"(?i)api key|quota|billing|permission|exceeded", why):
                             break
             except (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError, ValueError) as exc:
+                net.nudge()
                 why = type(exc).__name__  # the address holds the key, so only the kind of the mistake is told
             if not page.closed and tries < TRIES:
                 await page.send_json({"type": "again"})
@@ -343,6 +344,8 @@ async def serve(request: web.Request, mind: Any) -> web.StreamResponse:
 
 
 def _why(why: str) -> str:
+    if net.down():
+        return net.SHORT[net.STATE["now"]][1]
     if re.search(r"(?i)quota|exceeded|billing", why):
         return "The free time of Google for Live is used up for now"
     if re.search(r"(?i)api key|permission", why):

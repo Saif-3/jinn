@@ -730,6 +730,11 @@
       const hand = (part, long, wide, fast) => { const a = mix(t * fast, part * TAU, c) - PI / 2; g.line([[-cos(a) * 8, -sin(a) * 8], [cos(a) * long, sin(a) * long]], SNOW, wide); g.glow(cos(a) * long, sin(a) * long, 12, ICE); };
       hand(h, 28, 5, 1.6), hand(m, 41, 3.4, 5.5), g.dot(0, 0, 4.4, ICE);
     },
+    network_status(g, t, e) { // three bows of a radio, one after the other, over a dot
+      const c = e ? 1 : (t % 2) / 2;
+      g.ring(0, 30, 5, SNOW, 5, 1);
+      for (let i = 1; i <= 3; i++) { const p = []; for (let k = 0; k <= 16; k++) { const a = -PI * 0.75 + (k / 16) * PI * 0.5; p.push([cos(a) * i * 22, 30 + sin(a) * i * 22]); } g.line(p, ICE, 4, max(0.15, clamp((c - i * 0.18) * 6))); }
+    },
     weather(g, t, e) { // the sun behind a cloud, and a few drops
       const c = e ? out(e) : 0, sway = sin(t * 0.9) * 5 * (1 - c);
       g.glow(-26, -24, 58, SNOW, 0.35), g.ring(-26, -24, 20, SNOW, 3, 1);

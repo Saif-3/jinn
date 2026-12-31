@@ -39,7 +39,7 @@ from .reflex import REFLEX
 from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, question_for, spoken_question, use
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
-from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, everyday, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mood, setups, mousekeys, n8n, notices, omni, onscreen, page, panes, patterns, play, program, proof, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
+from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, everyday, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mood, setups, mousekeys, net, n8n, notices, omni, onscreen, page, panes, patterns, play, program, proof, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from . import book, portrait, sums, ready as first_start  # noqa: E402
 from . import quiet as background  # noqa: E402
 from .browser import BROWSER  # noqa: E402
@@ -813,6 +813,8 @@ class Brain:
             quick = commands.Quick(*asked)
         elif asked := teach.match(text) or (teach.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
+        elif asked := net.match(text):
+            quick = commands.Quick(*asked)
         elif asked := lu.match(text):
             quick = commands.Quick(*asked)
         elif asked := mirror.match(text) or (mirror.match(in_bangla) if in_bangla else None):
@@ -921,6 +923,8 @@ class Brain:
                     reply = panes.say(result, language == "bn")
                 elif call.name == "window_setup":
                     reply = setups.say(result, language == "bn")
+                elif call.name == "network_status":
+                    reply = net.say(result, language == "bn")
                 elif call.name in ("arrange_windows", "where_windows") or call.name == "window_control" and result.title == "Arranged":
                     reply = _said_ready(call, language == "bn", result)
                 elif call.name == "is_open" and len(result.items) == 3:
@@ -1378,7 +1382,9 @@ class Brain:
             more = honest.nothing(bengali)
         if not more and extra.get("looked") and honest.guessed(reply, work, extra["looked"] if work else ""):  # told once to look, and it still only says so
             more = honest.unseen(bengali)
-        if (stuck := await mentor.offer(text, work, extra.get("way"), bengali, (reply + more).rstrip().endswith("?"))) and stuck.strip() not in reply:  # a brain that has read it in the talk before says it by itself too
+        if because := net.because(work, reply + more, bengali):  # the reason lies outside: no other way and no master can help there
+            more += because
+        elif (stuck := await mentor.offer(text, work, extra.get("way"), bengali, (reply + more).rstrip().endswith("?"))) and stuck.strip() not in reply:  # a brain that has read it in the talk before says it by itself too
             more += stuck
         if more and said:
             await emit({"type": "delta", "text": more})
@@ -2056,7 +2062,8 @@ async def _online(messages: list[dict[str, Any]], key: str, deep: bool, must_che
     except asyncio.TimeoutError:
         raise BrainError("NVIDIA took too long") from None
     except aiohttp.ClientError:
-        raise BrainError("No connection to NVIDIA") from None
+        net.nudge()  # is it only NVIDIA, or the whole internet?
+        raise BrainError("The internet is away" if net.down() else "No connection to NVIDIA") from None
     except ValueError:
         raise BrainError("NVIDIA sent an unreadable reply") from None
     for _, call in sorted(calls.items()):

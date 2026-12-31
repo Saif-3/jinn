@@ -2225,7 +2225,7 @@
           answer = answer.slice(0, event.keep);
           reply.write(answer);
           if (event.key === "refused" || event.key === "missing") showKey(event.key);
-          else note(`${event.message}. The brain on this laptop answers instead.`, true);
+          else if (!$("netline")) note(`${event.message}. The brain on this laptop answers instead.`, true); // the line at the top says it already
         } else if (event.type === "error") {
           throw new Error(event.message);
         }
@@ -2282,7 +2282,7 @@
       hush();
       const held = live.held.splice(0);
       mine.live = null; // the ears of this computer go on, with what he said meanwhile
-      note(`${why}. Jinn listens and speaks on this computer until you start the talk again.`, true), setState("listen", "Listening");
+      mine.back = true, $("netline") || note(`${why}. Jinn listens and speaks on this computer. Live comes back by itself.`, true), setState("listen", "Listening");
       held.forEach((chunk) => talk === mine && hearFrame(mine, chunk));
     };
     // A line that breaks is laid again without a word; what he says meanwhile is kept and sent then. The other voice
@@ -2290,6 +2290,7 @@
     line.onclose = () => {
       if (talk !== mine || mine.live !== live || live.ended) return;
       live.ready = false;
+      if (!window.jinn.netUp) return over("No internet"); // no use in trying: the ears of this computer go on at once
       if (again >= 5) return over("Live cannot be reached");
       setTimeout(() => talk === mine && mine.live === live && goLive(mine, again + 1), Math.min(4000, 250 * 2 ** again));
     };
@@ -2581,7 +2582,7 @@
       tap.port.onmessage = (event) => talk === mine && hearFrame(mine, event.data);
       mine.audio.createMediaStreamSource(mine.stream).connect(tap);
       mine.ready = true;
-      if (settings.live && person.who !== "guest") goLive(mine);
+      if (settings.live && person.who !== "guest") window.jinn.netUp ? goLive(mine) : (mine.back = true); // without internet the ears of this computer listen, and Live comes when it is back
       mine.stream.getAudioTracks()[0].onended = () => talk === mine && (stopTalk(), note("The microphone was disconnected.", true));
       requestAnimationFrame(drawWave);
       if (!run) rest();
@@ -4662,6 +4663,16 @@
   window.jinn.shape = (next) => setShape(next, false); // called by the window
   window.jinn.focus = () => field.focus();
   window.jinn.visit = visit;
+  // The internet: shown while it is away, said once, and Live goes and comes with it (netline.js).
+  window.jinn.watchNet({
+    h, bangla: () => lastLanguage === "-bn" || (!lastLanguage && window.jinn.tongue?.now === "bn"),
+    speak: (text) => (talk || !document.hidden) && setTimeout(() => speakAlone(text), 300),
+    changed: (now) => {
+      if (small()) note(now.say[lastLanguage === "-en" ? 1 : 0], now.down);
+      if (now.down && talk?.live) talk.live.line.close();
+      if (!now.down && talk?.back && !talk.live && settings.live) setTimeout(() => talk?.back && !talk.live && ((talk.back = false), goLive(talk)), now.lasted > 12 ? 4500 : 600); // after the sentence that says so
+    },
+  });
   // Cutting and pasting: with the right mouse button, with the Paste button, and with Ctrl+V on any keyboard.
   let lastField = null;
   const FIELD = "input:not([type=range], [type=checkbox], [type=file]), textarea";

@@ -98,6 +98,7 @@ _KEY_LOG: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_log", asyncio.Task)
 _KEY_RING: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_ring", asyncio.Task)
 _KEY_LU: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_lu", asyncio.Task)
 _KEY_WATCH: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_watch", asyncio.Task)
+_KEY_NET: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_net", asyncio.Task)
 _KEY_GREET: web.AppKey[asyncio.Task] = web.AppKey("jinn_key_greet", asyncio.Task)
 
 
@@ -968,6 +969,14 @@ async def _vitals(request: web.Request) -> web.Response:
     return web.json_response(await asyncio.to_thread(vitals), headers=_NO_STORE)
 
 
+async def _net(request: web.Request) -> web.Response:
+    """Whether the internet is there. It answers when something changes, so the page knows it at once and asks seldom."""
+    from jinn import net
+
+    seen = request.query.get("seen", "")
+    return web.json_response(await net.told(int(seen) if seen.isdigit() else -1), headers=_NO_STORE)
+
+
 async def _confirm(request: web.Request) -> web.Response:
     body = await _read_object(request)
     if body.get("forget") is True:
@@ -1471,6 +1480,7 @@ def create_app(
     app.router.add_get("/api/memory", _memory)
     app.router.add_post("/api/memory", _memory)
     app.router.add_get("/api/vitals", _vitals)
+    app.router.add_get("/api/net", _net)
     app.router.add_post("/api/feedback", _feedback)
     app.router.add_post("/api/pace", _pace)
     app.router.add_post("/api/wake", _wake)
@@ -1580,7 +1590,7 @@ async def _hands_off(app: web.Application) -> None:
     HANDS.stop()
     EYES.stop()
     FOLLOWER.stop()
-    for key in (_KEY_GREET, _KEY_WATCH, _KEY_LOG, _KEY_RING, _KEY_LU):
+    for key in (_KEY_GREET, _KEY_NET, _KEY_WATCH, _KEY_LOG, _KEY_RING, _KEY_LU):
         if running := app.get(key):
             running.cancel()
     if journal.JOURNAL.dirty:
@@ -1602,6 +1612,9 @@ async def _ring(app: web.Application) -> None:
 async def _open_eyes(app: web.Application) -> None:
     EYES.follow()
     FOLLOWER.follow()
+    from jinn import net
+
+    app[_KEY_NET] = asyncio.create_task(net.watch())
     app[_KEY_WATCH] = asyncio.create_task(online.watch())
     app[_KEY_GREET] = asyncio.create_task(brain.warm())  # which of the online brains are there, before he asks
 

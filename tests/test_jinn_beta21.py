@@ -316,3 +316,70 @@ def test_space_is_no_window_but_it_is_open(inside, monkeypatch, tmp_path):
     said = asyncio.run(arrange.where_windows(Files(tmp_path), "space")).text
     assert "open there now" in said and "Not open anywhere" not in said
     assert "not open now" in asyncio.run(arrange.where_windows(Files(tmp_path), "mind")).text
+
+
+# ── The network ───────────────────────────────────────────────────────────
+
+
+def world(monkeypatch, link=True, doors=0.05, names=True):
+    from jinn import net
+
+    async def knock(host, port):
+        if doors is None:
+            raise OSError("no way")
+        return doors
+
+    class Loop:
+        async def getaddrinfo(self, *_a):
+            if not names:
+                raise OSError("no name")
+            return []
+
+    monkeypatch.setattr(net, "_has_link", lambda: link)
+    monkeypatch.setattr(net, "_knock", knock)
+    monkeypatch.setattr(net.asyncio, "get_running_loop", lambda: Loop())
+    return net
+
+
+@pytest.mark.parametrize("how, state", [({}, "up"), ({"link": False}, "no_link"), ({"doors": None}, "no_internet"), ({"names": False}, "no_names"), ({"doors": 3.0}, "slow")])
+def test_what_is_wrong_with_the_line_is_told_apart(monkeypatch, how, state):
+    assert asyncio.run(world(monkeypatch, **how).look()) == state
+
+
+def test_the_page_hears_of_a_change_at_once(monkeypatch):
+    from jinn import net
+
+    monkeypatch.setattr(net.JOURNAL, "add", lambda *a, **k: None)
+    monkeypatch.setattr(net, "STATE", {"now": "up", "seq": 0, "since": time.time() - 100, "lasted": 0.0})
+
+    async def both():
+        net._turn = asyncio.Event()
+        waits = asyncio.create_task(net.told(0, 5))
+        await asyncio.sleep(0.05)
+        assert not waits.done()
+        net.turned("no_internet")
+        return await asyncio.wait_for(waits, 1)
+
+    now = asyncio.run(both())
+    assert now["down"] and now["seq"] == 1 and "ইন্টারনেট" in bn(now["say"][0]) and net.down()
+
+
+def test_the_reason_of_a_failure_is_the_network(monkeypatch):
+    from jinn import net
+    from jinn.brain import Call
+    from jinn.tools import Result
+
+    work = [("", [], [(Call("web_search", {}), Result("failed", ok=False))])]
+    monkeypatch.setitem(net.STATE, "now", "up")
+    assert net.because(work, "পারিনি।", True) == ""
+    monkeypatch.setitem(net.STATE, "now", "no_internet")
+    assert "ইন্টারনেট নেই" in net.because(work, "পারিনি।", True) and net.because(work, "ইন্টারনেট নেই, তাই পারিনি।", True) == ""
+    assert net.because([("", [], [(Call("move_file", {}), Result("failed", ok=False))])], "পারিনি।", True) == ""
+    assert live._why("ClientError") == "No internet"
+
+
+@pytest.mark.parametrize("said, asks", [("নেট আছে?", True), ("নেটওয়ার্ক ঠিক আছে?", True), ("is the internet working", True), ("নেট এর অবস্থা কেমন", True), ("open network settings", False), ("ওয়াইফাই পাসওয়ার্ড কী", False), ("network", False)])
+def test_is_the_net_there(said, asks):
+    from jinn import net
+
+    assert bool(net.match(said)) is asks

@@ -412,9 +412,9 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
     const c = gateAt(), foot = at(p.x, 0, p.z);
     if (!c[2]) return;
     // The lens: a point as long as there is a line to the internet, bright only while something is on its way.
-    const line_ = navigator.onLine; g.glow(c[0], c[1], (9 + 60 * gateOpen) * c[2], line_ ? gateColor : AMBER, 0.35 + 0.4 * gateOpen), g.dot(c[0], c[1], (1.5 + 2.2 * gateOpen) * c[2], "#ffffff", line_ ? 0.6 + 0.4 * gateOpen : 0.25);
+    const line_ = up_(); g.glow(c[0], c[1], (9 + 60 * gateOpen) * c[2], line_ ? gateColor : AMBER, 0.35 + 0.4 * gateOpen), g.dot(c[0], c[1], (1.5 + 2.2 * gateOpen) * c[2], "#ffffff", line_ ? 0.6 + 0.4 * gateOpen : 0.25);
     if (netDown > 0.05) for (let i = 0; i < 2; i++) { const x = (clock * 0.8 + i / 2) % 1, ring_ = []; for (let n = 0; n <= 40; n++) ring_.push(at(p.x + cos((n / 40) * TAU) * (0.14 + x * 0.34), 0.002, p.z + sin((n / 40) * TAU) * (0.14 + x * 0.34)).slice(0, 2)); g.line(ring_, CYAN, 1.8 * (1 - x) + 0.4, (1 - x) * 0.7 * netDown); }
-    if (view === "table" && !other) g.say("gate", navigator.onLine ? (netUp > 0.3 ? "Sending" : netDown > 0.3 ? "Receiving" : "Internet") : "No internet", c[0], at(p.x, 0.6, p.z)[1] - 4, { size: 14, bold: 600, alpha: eye.show * (0.55 + 0.45 * gateOpen), kind: "glass" });
+    if (view === "table" && !other) g.say("gate", up_() ? (netUp > 0.3 ? "Sending" : netDown > 0.3 ? "Receiving" : "Internet") : "No internet", c[0], at(p.x, 0.6, p.z)[1] - 4, { size: 14, bold: 600, alpha: eye.show * (0.55 + 0.45 * gateOpen), kind: "glass" });
   }
   function wave(color = CYAN, strong = 1) {
     waves.push({ r: 0.1, color: g.rgb(color), strong });
@@ -636,6 +636,7 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
     end(id, ok, says = "") { const c = cargo_.find((o) => o.id === id); if (!c) return; if (ok) { (c.part = 1), (c.known = true), (c.says = says); const wait = () => (c.at_ > 0.97 || c.t > 90 ? (c.state = c.out ? "gone" : "there") : setTimeout(wait, 60)); wait(); } else (c.state = "lost"), (c.part = c.at_), (c.says = says); },
     clear: () => (cargo_ = []), get busy() { return cargo_.length > 0; }, get list() { return cargo_.map(({ id, at_, state, x, z, name }) => ({ id, at: at_, state, x, z, name })); },
   };
+  const up_ = () => window.jinn.netUp ?? navigator.onLine; // whether the internet is really there, and not only the Wi-Fi (netline.js)
   const slotless = (l) => l.size * l.unit > 18;
   /** The lantern under the pointer. */
   const lampAt = (px, py) => (eye.show > 0.3 ? lamps_.find((l) => !l.gone && l.p && l.p[2] && abs(px - l.p[0]) < max(slotless(l) ? 20 : 10, l.size * l.unit * 1.4) && abs(py - l.p[1]) < max(slotless(l) ? 24 : 12, l.size * l.unit * 1.7)) : null);
@@ -683,7 +684,7 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
     gl.bindVertexArray(empty), gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (!mesh) return;
     const wires = () => (gl.bindVertexArray(mesh.lines.array), gl.drawArrays(gl.LINES, 0, mesh.lines.count)), n = tops.length, song = window.jinn.song?.() ? 1 : 0, y = max(0, J.y);
-    const boxes = (flip) => { const u = use(face); signs(u.uSigns); gl.uniform1f(u.uFlip, flip), gl.uniform1f(u.uSong, calm ? 0 : song), gl.uniform3f(u.uJy, J.x * J.power, 0.3 + y, J.z * J.power), gl.uniform3f(u.uNet, netUp, netDown, navigator.onLine ? 1 : 0), gl.bindVertexArray(mesh.walls.array), gl.drawArrays(gl.TRIANGLES, 0, mesh.walls.count); };
+    const boxes = (flip) => { const u = use(face); signs(u.uSigns); gl.uniform1f(u.uFlip, flip), gl.uniform1f(u.uSong, calm ? 0 : song), gl.uniform3f(u.uJy, J.x * J.power, 0.3 + y, J.z * J.power), gl.uniform3f(u.uNet, netUp, netDown, up_() ? 1 : 0), gl.bindVertexArray(mesh.walls.array), gl.drawArrays(gl.TRIANGLES, 0, mesh.walls.count); };
 const beam = () => { const u = use(door), p = gatePlace(); gl.uniform4f(u.uGate, p.x, RAFT + 0.45, 3.2, 0.62), gl.uniform1f(u.uGateZ, p.z), gl.uniform3f(u.uNet, netUp, netDown, 1), gl.bindVertexArray(empty), gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
     // First what the water shows again, then the rafts and what stands on them, the near before the far (glass.js gives the picture its depth).
     gl.enable(gl.DEPTH_TEST), gl.depthFunc(gl.LEQUAL);
