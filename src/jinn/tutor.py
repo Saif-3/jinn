@@ -234,6 +234,7 @@ _DESK = """
 
 HE WRITES TO YOU IN THE CHAT OF THE DESK. What was said above about one to three short sentences and about plain text does not hold here: he reads. Write as much as the matter needs and not a line more, in Markdown: short paragraphs, headings only in long answers, lists for steps, tables for comparisons, code between ``` with its language.
 - He asks you to do something: do it with your tools, all of it and to the end. Then one to three lines: what was done, where it lies, and what did not work.
+- “Open” or “show me” a file: open_file, and it lies beside this chat; do not copy it into the answer.
 - He asks a question: the answer first, then what one has to know for it. Something new to him gets a picture from daily life or an example, in a line or two.
 - He asks to learn or to be taught something larger: teach_me makes a lesson.
 - Facts that change you look up, and give the pages as links."""
