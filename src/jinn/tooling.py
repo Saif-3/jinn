@@ -128,16 +128,24 @@ async def _nothing() -> Any:
 
 
 async def _get(url: str, limit: int = 400_000) -> str:
-    try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20), headers={"User-Agent": "Jinn (a personal assistant)"}) as http, http.get(url) as reply:
-            raw = b""
-            async for piece in reply.content.iter_chunked(65536) if reply.status == 200 else _nothing():
-                raw += piece
-                if len(raw) > limit:
-                    break
-            return raw.decode("utf-8", "replace")
-    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):
-        return ""
+    """The text of an address. Twice, because a line that breaks once is not “it does not exist”; what broke twice is kept in _BROKE."""
+    for _ in range(2):
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), headers={"User-Agent": "Jinn (a personal assistant)"}) as http, http.get(url) as reply:
+                raw = b""
+                async for piece in reply.content.iter_chunked(65536) if reply.status == 200 else _nothing():
+                    raw += piece
+                    if len(raw) > limit:
+                        break
+                _BROKE.discard(url)
+                return raw.decode("utf-8", "replace")
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):
+            await asyncio.sleep(0.6)
+    _BROKE.add(url)
+    return ""
+
+
+_BROKE: set[str] = set()
 
 
 async def _tldr(name: str) -> str:
@@ -361,7 +369,7 @@ async def _way_in(what: str) -> dict[str, Any]:
     if not name:
         raise ToolError("Which tool? A name or the link to its page is needed")
     p = await _project(name)
-    if not p["repo"] and not p["pypi"] and not p["npm"]:
+    if not p["repo"] and not p["pypi"] and not p["npm"] and not _BROKE:
         from . import research
 
         async with aiohttp.ClientSession() as http:
@@ -378,6 +386,9 @@ async def _way_in(what: str) -> dict[str, Any]:
         raise ToolError(f"“{what}” cannot be installed safely by me. " + (f"Its project ({p['repo']}) says: {said}. That runs whatever the other side sends; I never do it by myself. Tell him that, and that he can decide it in his own terminal" if said else "I found no package for it in PyPI or npm, and no way in its README"))
     pack = p[kind]["name"] if same(kind) else ways.get(kind) or p[kind]["name"]
     row = p[kind] if p[kind].get("name", "").casefold() == pack.casefold() else (await _project(pack))[kind]
+    if not row and any("pypi.org" in u or "npmjs" in u for u in _BROKE):
+        _BROKE.clear()
+        raise ToolError(f"{'PyPI' if kind == 'pypi' else 'npm'} did not answer just now, so nothing was installed. Tell him, and try once more in a minute")
     if not row:
         raise ToolError(f"Its README names the package “{pack}”, but {'PyPI' if kind == 'pypi' else 'npm'} does not have it")
     if p["repo"] and row["repo"] and row["repo"].casefold() != p["repo"].casefold():
