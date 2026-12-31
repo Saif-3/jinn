@@ -147,7 +147,7 @@ _CANNOT = re.compile(
 )
 _ONLY_SAID = re.compile(
     _nfc(
-        r"(?i)(?:চেষ্টা|চেক|যাচাই|বন্ধ|চালু|ক্লিক|পদক্ষেপ|ব্যবস্থা)\S*(?: \S+){0,2} (?:করছি|নিচ্ছি|দিচ্ছি|(?:করেছি|দিয়েছি)(?!ল)|করলাম|দিলাম)|(?:পাঠিয়ে|খুলে|লিখে|সরিয়ে|মুছে|চালিয়ে) (?:দিচ্ছি|দিয়েছি(?!ল)|দিলাম|দেব)|(?:যুক্ত|যোগ|সেট|নোট) কর(?:ে নিলাম|েছি(?!ল)|লাম|া হয়েছে|া হলো|ে দিয়েছি)|(?:মনে|মাথায়) রাখ(?:ব|লাম|ছি)|মনে রেখেছি|(?:কাজটা|কাজটি|এটা) (?:করব|করছি)"
+        r"(?i)(?:চেষ্টা|চেক|যাচাই|বন্ধ|চালু|ক্লিক|পদক্ষেপ|ব্যবস্থা)\S*(?: \S+){0,2} (?:করছি|নিচ্ছি|দিচ্ছি|(?:করেছি|দিয়েছি)(?!ল)|করলাম|দিলাম)|(?:পাঠিয়ে|খুলে|লিখে|সরিয়ে|মুছে|চালিয়ে) (?:দিচ্ছি|দিয়েছি(?!ল)|দিলাম|দেব)|(?:যুক্ত|যোগ|সেট|নোট) কর(?:ে নিলাম|েছি(?!ল)|লাম|া হয়েছে|া হলো|ে দিয়েছি)|(?:বন্ধ|চালু|সরানো|খোলা|পাঠানো|মিনিমাইজ|মোছা|ডিলিট) (?:করা )?হয়েছে|(?:মনে|মাথায়) রাখ(?:ব|লাম|ছি)|মনে রেখেছি|(?:কাজটা|কাজটি|এটা) (?:করব|করছি)"
         r"|\bI(?:['’]m| am) (?:now )?(?:trying|checking|opening|closing|clicking|sending|doing|looking)\b|\bI(?:['’]ll| will) (?:remember|keep|do|open|close|send|check|add)\b|\bI(?:['’]ve| have)? (?:clicked|opened|closed|sent|added|set|noted|switched|moved)\b"
     )
 )
@@ -157,7 +157,7 @@ _WANTS = re.compile(
     _nfc(
         r"(?i)(?:ওস্তাদ|উস্তাদ|\b(?:ostad|ustad)\b)|\b(?:ask|call) (?:the master|claude)\b|(?:ক্লড|claude)(?:কে|-কে) (?:জিজ্ঞেস|জিজ্ঞাসা|বলো|ডাকো)|(?:কয়টা|কটা|ক'টা) (?:বাজে|বাজছে)|\bwhat(?:'s| is) the time\b|\bwhat time\b|(?:স্ক্রি?ন|ডিসপ্লে)\S* দেখতে (?:পাচ্ছ|পাও|পারছ|পাচ্ছো)|\b(?:see|look at) my screen\b"
         r"|(?:বাটন|বোতাম|বাটাম|আইকন|মাইক|অপশন)\S*.{0,30}(?:ক্লিক|ট্যাপ|চাপ|প্রেস|টিপ)|(?:ক্লিক|ট্যাপ|প্রেস) (?:করো|কর|করতে|দাও)|(?:ভিউজ|ভিউস|স্পেস|বেঞ্চ|মাইন্ড|views|space|bench)\S*.{0,24}(?:যাও|খোল|খুল|দেখাও|ক্লিক|চাপ|open|নিয়ে)"
-        r"|(?:স্মল|ছোট|বড়|small|big|full) ?(?:মোড|mode|উইন্ডো|হও|হয়ে|করো|করে|size)(?! ?(?:একটু )?(?:বল|লেখ|লিখ|উত্তর|জানা|শোনা|গল্প|বুঝি))|(?:স্ক্রি?ন|ডিসপ্লে|টার্মিনাল|কনসোল|ট্যাব|জানালা|উইন্ডো|ব্রাউজার|ব্র্যাভ|ফোল্ডার|ফাইল|মাউস)\S*.{0,60}(?:দেখ|আছে|খোল|খুল|বন্ধ|চালাও|লেখ|লিখ|ক্লিক|যাও|আসো|সরাও|পড়ো|বলো)"
+        r"|(?:স্মল|ছোট|বড়|small|big|full) ?(?:মোড|mode|উইন্ডো|হও|হয়ে|করো|করে|size)(?! ?(?:একটু )?(?:বল|লেখ|লিখ|উত্তর|জানা|শোনা|গল্প|বুঝি))|(?:স্ক্রি?ন|ডিসপ্লে|টার্মিনাল|কনসোল|ট্যাব|জানালা|উইন্ডো|ব্রাউজার|ব্র্যাভ|ব্রেভ|ইউটিউব|youtube|ওয়েব|ফায়ারফক্স|firefox|হোয়াটসঅ্যাপ|whatsapp|ফোল্ডার|ফাইল|মাউস)\S*.{0,60}(?:দেখ|আছে|খোল|খুল|বন্ধ|চালাও|লেখ|লিখ|ক্লিক|যাও|আসো|সরাও|পড়ো|বলো)"
         r"|(?:তালিকা|লিস্ট|টাস্ক|অ্যালার্ম|রিমাইন্ডার)\S*.{0,40}(?:রাখ|যোগ|দাও|বানা|সেট|দেখাও|সরাও)|^(?:বন্ধ|চালু|ওপেন|সেন্ড|ক্লিক|রান) ?(?:করো|করুন|কর)"
         r"|\b(?:open|close|click|type|run|switch|install|take|show|send)\b.{1,60}\b(?:tab|window|terminal|konsole|screen|browser|brave|folder|file|command|screenshot|program|app|list)s?\b"
     )
@@ -175,10 +175,30 @@ _DENIES = re.compile(
 )
 
 
+_RUNS = re.compile(_nfc(r"(?i)(?:কাজ|গবেষণা|রিসার্চ|খোঁজ|সার্চ|ডাউনলোড)\S*(?: \S+){0,5} (?:চলছে|চলমান|চলতেছে)|(?:এখনো|এখনও) কাজ করছি|(?:আমি|এখনও|এখনো) (?:\S+ ){0,3}(?:খুঁজছি|খোঁজ নিচ্ছি)|\b(?:still|currently) (?:running|working|searching|researching|going on)\b"))
+_PROMISED = re.compile(_nfc(r"(?i)(?:এটা |এটি |সেটা )?মনে রাখব(?!ো)|(?:শিখে|মাথায়) (?:নিলাম|নিয়েছি|রাখলাম|রাখব)|এখন থেকে .{4,120}(?:হবে না|করব না|খুলব না|করব|রাখব)|\bI(?:['’]ll| will) (?:remember|keep (?:it|that) in mind|never)\b|\bfrom now on\b"))
+
+
+def running() -> list[str]:
+    """What Jinn is really working on at this moment."""
+    from . import brain, coder, lu
+
+    busy = [text for _, text in brain.ACTIVE]
+    try:
+        busy += ["code"] if coder.busy() else []
+        busy += ["LU"] if lu.STATE["now"] else []
+    except (AttributeError, OSError, ValueError):
+        pass
+    return busy
+
+
 def amiss(he: str, you: str) -> str:
     """What the program says to Live after a turn in which it called nothing though it should have. Empty: all is well."""
     if _DENIES.search(_nfc(you)) and (done := did_lately(20)):
         return f"[program] What you said is not true. The program did this in the last minutes, for you:\n{done}\nTell him so in one or two sentences, in his language: what was done, that it was you, and that you are sorry if he did not want it. Call nothing."
+    if _RUNS.search(_nfc(you)) and not running():
+        last = did_lately(15)
+        return f"[program] That is not true: nothing is running now, and nothing works on by itself. {'What was done in the last minutes: ' + last if last else 'In the last minutes nothing was done.'} Tell him so in one sentence. When what he wanted is not among it, call do_on_computer with that wish now."
     if not you.strip() or same(he, you):
         cannot, said = bool(_CANNOT.search(_nfc(you))), False
         he = ""
@@ -187,6 +207,8 @@ def amiss(he: str, you: str) -> str:
     if not cannot and _LOOKS_BACK.search(_nfc(he)):
         return ""
     wants = bool(_WANTS.search(_nfc(he)))
+    if not cannot and _PROMISED.search(_nfc(you)) and not _REMEMBERS.search(_nfc(he)):  # three times he heard “I will remember it”, and nobody had written anything down (31 Dec 2026)
+        return f"[program] You called nothing, so nothing was kept. He taught you something in the last sentences; his last one was: “{he[:400]}”. Call do_on_computer now with “remember: …”, the whole rule in one sentence of its own (what to do, what never to do, with the names), without a word before."
     if not (cannot or said and (wants or _NOW.search(_nfc(you)) or _REMEMBERS.search(_nfc(he)) or not he) or wants and len(he) < 140 and not re.search(_nfc(r"কীভাবে|কিভাবে|how (?:do|can|to)"), he.lower())):
         return ""
     wish = f"His wish was: “{he[:400]}”. " if he else "Take his last wish. "

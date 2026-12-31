@@ -132,8 +132,8 @@ def truth(asked: str, reply: str, work: list, bengali: bool, way: dict[str, Any]
 _ORDER = re.compile(
     _nfc(
         r"(?i)(?<![\u0980-\u09ff])(?:খোলো|খুলো|খোল|দেখাও|দাও|চালাও|করো|আনো|বানাও|পাঠাও|লেখো|লিখো|মুছো|রাখো|সাজাও|বসাও|সরাও|নামাও|বাড়াও|কমাও|থামাও|শোনাও|থাকুক)(?![\u0980-\u09ff])(?!.*\?)"
-        r"|\b(?:kholo|khulo|dao|dekhao|koro|chalao|ano|banao|pathao|likho|lekho|rakho|sajao|bosao|shorao|namao|barao|komao|thamao|shonao|thakuk)\b(?!.*\?)"
-        r"|^\W*(?:please |jinn,? |now )*(?:open|close|write|save|put|move|play|make|create|send|delete|arrange|start|stop|show|set|have)\b(?!.*\?)"
+        r"|\b(?:kholo|khulo|dao|dekhao|koro|chalao|ano|banao|pathao|likho|lekho|rakho|sajao|bosao|shorao|namao|barao|komao|thamao|shonao|thakuk|pathaw|dekhaw|jaw|jao|niye jao|niye jaw|anow|khujo|poro|sesh koro|kor|korte thako|daw|bolo|janaw)\b(?!.*\?)"
+        r"|^\W*(?:please |jinn,? |now )*(?:open|close|write|save|put|move|play|make|create|sen[dt]|text|message|delete|arrange|start|stop|show|set|have|go|do|search|find|research|check|read|update|add|fix|change|click|press|type|continue|finish)\b(?!.*\?)"
     )
 )
 
@@ -142,7 +142,7 @@ _ORDER = re.compile(
 _SAYS = [
     ("clicked", "ক্লিক", r"ক্লিক করেছি|ক্লিক করলাম|চেপেছি|চাপলাম|\bI(?:['’]ve| have)?(?: just| already)? (?:clicked|pressed)\b", {"click_on_screen", "click_on_page", "use_mouse", "use_shortcut", "use_keyboard", "work_on_screen", "search_here", "browser_tab", "window_control"}),
     ("typed", "টাইপ", r"টাইপ করেছি|\bI(?:['’]ve| have)?(?: just)? typed\b", {"use_keyboard", "type_on_page", "work_on_screen", "search_here", "send_message"}),
-    ("sent", "পাঠানো", r"পাঠিয়েছি|পাঠিয়ে দিয়েছি|পাঠালাম|সেন্ড করেছি|\bI(?:['’]ve| have)?(?: just)? sent\b|\b(?:message|mail|email) (?:has been|was|is) sent\b", {"send_message", "work_on_screen", "run_workflow", "n8n"}),
+    ("sent", "পাঠানো", r"পাঠিয়েছি|পাঠিয়ে দিয়েছি|পাঠালাম|সেন্ড করেছি|(?:মেসেজ|বার্তা|মেইল|ইমেইল|মেসেজটা|মেসেজটি)\S* (?:পাঠানো|সেন্ড করা) হয়েছে|\bI(?:['’]ve| have)?(?: just)? sent\b|\b(?:message|mail|email) (?:has been|was|is) sent\b", {"send_message", "work_on_screen", "run_workflow", "n8n"}),
     ("saved", "সেভ", r"সেভ করেছি|সেভ করে দিয়েছি|সংরক্ষণ করেছি|\bI(?:['’]ve| have)?(?: just)? saved\b|\b(?:has been|was|is now) saved\b", {"write_file", "edit_file", "python_task", "write_program", "change_program", "make_page", "change_page", "use_shortcut", "use_keyboard", "work_on_screen", "click_on_screen", "remember", "download_file", "download_picture", "save_picture_on_page", "take_screenshot", "code_project", "draw_picture", "research", "learn_word", "use_mouse", "run_command", "run_in_terminal", "sharpen_picture"}),
     ("deleted", "মোছা", r"মুছে (?:দিয়েছি|ফেলেছি|দিলাম)|মুছেছি|ডিলিট করেছি|\bI(?:['’]ve| have)?(?: just)? (?:deleted|removed|trashed)\b|\bhas been deleted\b", {"trash_file", "forget", "edit_file", "agenda", "run_command", "run_in_terminal", "work_on_screen", "use_keyboard", "undo_sorting", "windows_inside", "close_view", "use_shortcut", "change_page", "change_program"}),
     ("downloaded", "ডাউনলোড", r"ডাউনলোড করেছি|নামিয়েছি|নামিয়ে (?:দিয়েছি|রেখেছি)|\bI(?:['’]ve| have)?(?: just)? downloaded\b|\bhas been downloaded\b", {"download_file", "download_picture", "save_picture_on_page", "run_command", "run_in_terminal", "work_on_screen", "install_program"}),
@@ -196,6 +196,11 @@ _LOOKED = re.compile(_nfc(r"(?i)খুঁজে পাইনি|খুঁজে 
 _BARE = re.compile(_nfc(r"(?i)(?:all |it(?:'s| is) )?(?:done|typed|written|sent|opened|closed|clicked|pressed|moved|copied|saved|deleted|played|searching(?: in your browser)?|opening(?: it)?|typing(?: it)?)(?: now| for you| here)?[.!]?|(?:হয়ে গেছে|করেছি|করে দিয়েছি|করলাম|লিখেছি|লিখে দিয়েছি|খুলেছি|খুলে দিয়েছি|পাঠিয়েছি|সার্চ করছি|খুঁজছি)[।.!]?"))
 
 
+def claims(reply: str) -> bool:
+    """It says in so many words that something was sent, saved, deleted, closed: whatever he asked, that must have happened."""
+    return any(rule.search(part) for part in re.split(_nfc(r"[।.!?\n]+"), _nfc(reply)) if not _BEFORE.search(part) for en, _, rule, _ in _SAYS)
+
+
 def idle(reply: str, work: list) -> bool:
     """It says that it did something, or is doing it, and in this answer nothing was done at all."""
     if any(results for _, _, results in work):
@@ -215,6 +220,38 @@ _STANDS = re.compile(
         r"|\b([\w.+-]{2,}) (?:is|isn['’]t|are|aren['’]t) (?:not |already |currently |still |now )*(?:installed|running|open|closed|in front|in the background|connected|signed in|logged in|turned on|turned off|muted)\b"
     )
 )
+# “I will do that now”, “I am still gathering sources”: from 22:24 to 23:03 on 31 Dec 2026 he asked six times whether it was finished,
+# and each time heard that the work went on. No tool was called in any of these answers, and nothing ran between them.
+_PROMISES = re.compile(
+    _nfc(
+        r"(?i)\bI(?:['’]m| am)(?: (?:still|now|just|currently|already|also))* (?:gather|collect|add|work|read|search|research|writ|improv|creat|updat|look|check|continu|fix|analy[sz]|prepar|process|download|install|build|try)\w*ing\b"
+        r"|\bI(?:['’]ll| will)(?: (?:now|also|then|first))* (?:do (?:it|that|this|so)|start|begin|continue|gather|collect|read|search|research|write|create|update|look|check|fix|analy[sz]e|add|try)\b"
+        r"|(?:সংগ্রহ|যোগ|পূর্ণ|তৈরি|ঠিক|গবেষণা|রিসার্চ|বিশ্লেষণ|আপডেট|যাচাই|চেক|কাজ|চেষ্টা|সার্চ)(?:টা|টি)? কর(?:ছি|তে থাক)(?![\u0980-\u09ff])|(?:পড়|খুঁজ|লিখ|দেখ|বানাচ্)ছি(?![\u0980-\u09ff])|(?:কাজ|গবেষণা|রিসার্চ|খোঁজ|সার্চ)\S*(?: \S+){0,3} (?:চলছে|চলমান|চলতেছে)|এখনো (?:শেষ হয়নি|চলছে)"
+        r"|\b(?:the )?(?:work|research|task|search|report) is (?:still )?(?:running|going on|in progress|under ?way)\b"
+    )
+)
+_IF_HE = re.compile(_nfc(r"(?i)\?|\b(?:if|when) you\b|\bwould you\b|\bshall I\b|চাইলে|বললে|যদি|চান|করব কি|বলুন"))
+_HOW_FAR = re.compile(_nfc(r"(?i)\b(?:finish(?:ed)?|done|ready|complete[d]?|how (?:far|long|much longer)|what are you doing|are you (?:working|doing)|progress|status|still)\b|\bki kor(?:cho|ch?is|teso|chen)\b|\bkoto ?(?:dur|khon|khhon)\b|\bhoise|\bhoye(?:che|se)|\bsesh\b|কত(?:দূর| দূর|ক্ষণ)|কী করছ|কি করছ|হয়েছে|হইছে|শেষ (?:হয়|হই)|চলছে"))
+
+
+def asks_how_far(asked: str) -> bool:
+    return len(asked) < 200 and bool(_HOW_FAR.search(_nfc(asked)))
+
+
+GO_ON = "(You were about to tell him that you are working on it, or will do it now. Nothing works on after an answer of yours: when no tool is called in it, NOTHING happens. So do it now, with the tools, in this answer, to its end. If you cannot, tell him the plain truth: it has not been started, or how far it came and why it stopped.)"
+
+
+def promises(reply: str, work: list) -> bool:
+    """It says that it is working on something, or will at once, and in this answer nothing is being done."""
+    if any(results for _, _, results in work):
+        return False
+    return any(_PROMISES.search(part) and not _IF_HE.search(part) for part in re.split(_nfc(r"(?<=[।.!?])\s+|\n+"), _nfc(reply)))
+
+
+def not_begun(bengali: bool) -> str:
+    return "\n\nএকটা কথা ঠিক করে বলি: এই মুহূর্তে পেছনে কোনো কাজ চলছে না। “এখনই করো” বললে শুরু করে শেষ পর্যন্ত করব।" if bengali else "\n\nTo be exact: nothing is running in the background right now. Say “do it now” and I do it to the end."
+
+
 _LOOKED_NOW = {"is_open", "where_windows", "find_program", "system_status", "computer_info", "notifications", "what_is_on_screen", "look_at_screen", "look_at_page", "what_is_here", "take_screenshot", "list_folder", "find_files", "where_is", "run_command", "run_in_terminal", "python_task", "n8n", "read_page", "page_tables"}
 
 

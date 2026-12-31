@@ -30,6 +30,7 @@ _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
 
 _NAMES = {
     "ask": "asks before every step (all) or only before what matters (matters)", "eyes": "may read his screen", "live": "talks through Google Live", "live_voice": f"the voice of Live: {', '.join(CHOICES['live_voice'])}",
+    "voice_online": "every answer is read aloud by the online voice (off: the voice of this computer)",
     "follow": "learns from what he does on the computer", "share": "online brains may see what is not sensitive", "shell": "free: runs commands without a question except dangerous ones; ask: asks before each that changes something",
     "own_folder": "new files in Documents/Jinn without a question", "browser": "web pages open inside Jinn or in brave", "youtube": "long videos play in firefox, in jinn, or in his own browser (his)", "face": "looks who is there when a talk begins",
 }  # fmt: skip
@@ -69,7 +70,16 @@ async def _setting_question(files: Files, name: str, value: str) -> tuple[str, s
     """What gives Jinn more freedom, or lets more out of the computer, is asked. What makes it more careful is not."""
     opens = {("shell", "free"), ("share", "on"), ("live", "on"), ("follow", "on"), ("ask", "matters"), ("own_folder", "on")}
     low = (name.strip().lower().replace(" ", "_"), {"true": "on", "yes": "on"}.get(str(value).strip().lower(), str(value).strip().lower()))
-    return ("Change this setting of mine?", f"{low[0]}: {low[1]}\n{_NAMES.get(low[0], '')}") if low in opens else None
+    his = _nfc(getattr(files, "asked", "") or "").casefold()  # on 31 Dec 2026 it turned Live off while it “checked” something. He had not asked for it
+    if low in opens or low[0] in _NAMES and his and not re.search(_nfc(_ITS_WORDS.get(low[0], "")), his):
+        return "Change this setting of mine?", f"{low[0]}: {low[1]}\n{_NAMES.get(low[0], '')}"
+    return None
+
+
+_ITS_WORDS = {
+    "live": r"live|লাইভ", "live_voice": r"voice|ভয়েস|গলা|কণ্ঠ|gola|kontho", "voice_online": r"voice|ভয়েস|গলা|কণ্ঠ|gola|kontho|online|অনলাইন", "eyes": r"eye|screen|see|চোখ|স্ক্রিন|দেখ|dekh|chokh", "ask": r"ask|permission|question|জিজ্ঞ|পারমিশন|অনুমতি|jigg?es",
+    "follow": r"learn|follow|শেখ|শিখ|অনুসরণ|shikh|sikh", "share": r"share|online|শেয়ার|অনলাইন", "shell": r"shell|command|terminal|শেল|কমান্ড|টার্মিনাল", "own_folder": r"folder|file|ফোল্ডার|ফাইল", "browser": r"brows|brave|page|web|ব্রাউজ|ব্রেভ|পেজ|ওয়েব", "youtube": r"you ?tube|video|firefox|ইউটিউব|ভিডিও|ফায়ারফক্স", "face": r"face|camera|who|মুখ|চেহারা|ক্যামেরা",
+}  # fmt: skip
 
 
 # ── Out of the bin again ──────────────────────────────────────────────────

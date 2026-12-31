@@ -151,7 +151,8 @@
   const said = new Map();
   let shelf = null, turn = 0;
   g.say = (key, text, x, y, { size = 14, alpha = 1, bold = 500, color = "#fff", align = "center", kind = "" } = {}) => {
-    if (alpha <= 0.02 || window.jinn.glass?.covers(x, y)) return;
+    const wide = size * 0.27 * String(text).length, mid = align === "center" ? x : align === "right" ? x - wide : x + wide;
+    if (alpha <= 0.02 || window.jinn.glass?.covers(mid, y, wide, size * 0.6)) return;
     if (!shelf) (shelf = document.createElement("div")), (shelf.id = "words3d"), shelf.setAttribute("aria-hidden", "true"), document.body.insertBefore(shelf, document.getElementById("board") || null);
     let one = said.get(key);
     if (!one) (one = { node: document.createElement("span") }), shelf.append(one.node), said.set(key, one);

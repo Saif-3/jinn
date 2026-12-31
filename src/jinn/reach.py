@@ -185,7 +185,7 @@ async def web_search(files: Files, query: str) -> Result:
                 from . import research  # the whole web beside it, on a page that nobody sees
 
                 try:
-                    rows = await asyncio.wait_for(research._in_browser(query), 22)
+                    rows = await asyncio.wait_for(research.whole_web(http, query), 26)
                 except (ToolError, asyncio.TimeoutError, ValueError, OSError):
                     rows = []
                 if rows:
@@ -366,8 +366,14 @@ def _page_result(page: Page, done: str) -> Result:
 _ANY_BROWSER = re.compile(r"(?i)brave|chrom|firefox|edge|vivaldi|opera|librewolf|zen|falkon|konqueror")
 
 
-async def in_his_browser(url: str) -> tuple[bool, str]:
-    """A new tab in the browser that is in front of him, or in the one he uses for everything. Then a look whether it came."""
+async def in_his_browser(url: str, said: str = "", anew: bool = False) -> tuple[bool, str]:
+    """The tab in which this place is open already, else a new one in the browser that is in front of him, or in the one he uses for
+    everything. Then a look whether it came. said: his words, in which a profile may be named."""
+    from . import profiles
+
+    if not anew and not profiles.named(said) and (there := await profiles.find(url)):
+        title = await profiles.go_there(*there)
+        return True, f"It was open already, as tab {there[1].number} of {there[0].program}, so no new tab was made. In front now: “{title}”."
     try:
         before = await DESKTOP.windows()
     except ToolError:
@@ -384,7 +390,8 @@ async def in_his_browser(url: str) -> tuple[bool, str]:
         program = _usual_browser()
     from . import controls
 
-    machine.launch(program, *controls.flags(program), url) if program else machine.open_with_default(url)
+    more = profiles.start_with(program, any(Path(program).name.split("-")[0] in w.app.lower() for w in before or []), said) if program else []
+    machine.launch(program, *controls.flags(program), *more, url) if program else machine.open_with_default(url)
     if before is None:
         return False, "This desktop does not let me look at its windows, so say that you could not check it."
     try:
@@ -412,10 +419,18 @@ async def open_website(files: Files, url: str, where: str = "yours") -> Result:
     from . import play
     from .desk import search_in_browser, show_browser
 
-    if where.strip().lower() in ("his", "saif", "his browser", "own") or INSIDE["small"] and "inside" not in where.lower():
+    from . import profiles
+
+    # WhatsApp, Gmail and the like live in his own browser, where he is signed in; inside Jinn they would only ask who he is.
+    his = bool(profiles._ONE.search(urlsplit(_check_url(url)).hostname or "")) and not os.environ.get("JINN_HANDS") == "no"
+    if where.strip().lower() in ("his", "saif", "his browser", "own") or (INSIDE["small"] or his) and "inside" not in where.lower():
         # Beside the small bar he works on his desktop, so the page comes into the browser that he uses there.
-        there, says = await in_his_browser(_check_url(url))
-        return Result(f"Sent to a new tab of his own browser. {says} You cannot read that page.", title="Opened in your browser" if there else "Sent to your browser, not seen yet", items=[urlsplit(_check_url(url)).hostname or ""], doubt=not there)
+        if his and not INSIDE["small"]:
+            from .atwork import outside
+
+            await outside()
+        there, says = await in_his_browser(_check_url(url), files.asked or "")
+        return Result(f"{'' if 'open already' in says else 'Sent to a new tab of his own browser. '}{says} You cannot read that page.", title="Opened in your browser" if there else "Sent to your browser, not seen yet", items=[urlsplit(_check_url(url)).hostname or ""], doubt=not there)
     parts = urlsplit(_check_url(url))
     if re.fullmatch(r"(?:www\.)?google\.[a-z.]+", parts.hostname or "") and (asked := parse_qs(parts.query).get("q")) and parts.path == "/search":
         return await search_in_browser(files, asked[0])  # Jinn searches with Brave Search; Google stops programs with a human check
@@ -1017,8 +1032,10 @@ async def _changed(before: Any) -> bool | None:
 
 
 async def click_on_screen(files: Files, what: str, button: str = "left") -> Result:
-    from . import onscreen
+    from . import onscreen, profiles
 
+    if folder := profiles.named(what):  # the name on that page is a field in which it is changed; the way in is the browser's own (1 Jan 2027)
+        return await profiles.browser_profile(files, profiles.known()[folder])
     if name := onscreen.mine(what):  # he looks at Jinn's own window and means a button of it
         return onscreen.press_button(files, name)
     try:

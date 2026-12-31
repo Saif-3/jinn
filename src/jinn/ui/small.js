@@ -45,7 +45,7 @@
     was = height;
     if (!small() || calm || !before || Math.abs(grown) < 16 || !height) return;
     const cut = (px) => `inset(${low ? px : 0}px 0 ${low ? 0 : px}px 0 round 24px)`;
-    if (grown > 0) return void bar.animate([{ clipPath: cut(grown) }, { clipPath: cut(0) }], { duration: Math.min(560, 300 + grown * 0.6), easing: "cubic-bezier(0.22, 1.12, 0.32, 1)" });
+    if (grown > 0) return void bar.animate([{ clipPath: cut(grown) }, { clipPath: cut(0) }], { duration: Math.min(560, 300 + grown * 0.6), easing: "cubic-bezier(0.22, 0.92, 0.32, 1)" });
     const rest = make("rest"); // what is left of the card for a moment; the window keeps its size until it is over (app.js: tellRegion)
     Object.assign(rest.style, { left: `${left}px`, width: `${width}px`, height: `${before}px`, [low ? "bottom" : "top"]: `${low ? innerHeight - top - height : top}px` });
     page.append(rest);

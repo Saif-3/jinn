@@ -40,8 +40,8 @@ from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, q
 
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
 from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, everyday, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mood, setups, mousekeys, net, n8n, notices, omni, onscreen, page, panes, patterns, play, program, proof, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
-from . import book, portrait, sums, ready as first_start  # noqa: E402
-from . import quiet as background  # noqa: E402
+from . import book, portrait, profiles, sums, ready as first_start  # noqa: E402
+from . import graph, tidy, tooling, quiet as background  # noqa: E402
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -141,7 +141,8 @@ Act
 - Work with a length (“tomorrow I write for an hour”): agenda with do=work. His tasks lie as lanterns of light on rafts, one for each kind; agenda can also open a kind, sort, rename, move, begin or bring one to the front. “Show my tasks” opens his plans.
 - He shows you something with the mouse: watch_me. He names something that he has shown: do_shown. Something cannot be found by its name: mark_screen puts numbered boxes, and he says the number. The first set-up: help_setup. How a part of you is made, and before you build something new into yourself: builders_book. A picture of himself: paint_me.
 - A long or deep wish: take it apart first. What is the source, what is to be made, what does it have to say, what is forbidden, when is it good? Do each part, and check each at the end. What you do not know about him you say, you never invent it.
-- Installing: install_program with the name, or with what he wants to do; it asks him itself. Never with run_command, never a file from a website.
+- Installing: install_program with the name, or with what he wants to do; it asks him itself. Never with run_command, never a file from a website. An agent or a developer's tool that no shop has: install_from_manual with its GitHub link or name.
+- A command line tool (nmap, curl, git, ffmpeg, npm, an agent …): use_tool, it goes by the manual and corrects itself. learn_tool reads a manual, rebuild_tool builds a small one of your own.
 - Your own source code is open to you, all of it, and so is any project of his: read_code. When he asks how you work, how you were built or why you did something, look there and explain from the real lines, never from what you believe about yourself.
 - A website, landing page or portfolio: make_page, and change_page to alter it. Work on a whole software project (a folder of code: add, mend, explain, plan, test): code_project, and code_control while it works. One new program, script, game or small web app: write_program, and change_program to alter it. Both are tried before he sees them.
 - Where is a button, what should he click: point_at draws a ring around it. You do not need to see the screen for that; it finds the words itself.
@@ -252,7 +253,8 @@ _TOOLS_FOR = [
     (r"\b(move|rename|soraw|shorao)\b|সরাও|সরিয়ে|নাম বদল", ["find_files", "move_file", "rename_file"]),
     (r"\b(delete|remove|trash|muche)\b|মুছে|মোছ|ডিলিট", ["find_files", "trash_file"]),
     (r"\b(open|launch|start|apps?|applications?|kholo|khulo|khule)\b|অ্যাপ|খোলো|খুলে|খুলো|খোলেন|খুলুন|ওপেন", ["open_app", "open_folder", "open_file", "search_in_browser"]),
-    (r"\b(?:install|setup)\b|ইনস্টল|ইন্সটল|সফটওয়্যার", ["install_program", "find_program"]),
+    (r"\b(?:install|setup)\b|ইনস্টল|ইন্সটল|সফটওয়্যার", ["install_program", "find_program", "install_from_manual"]),
+    (r"\b(?:manual|man page|documentation|nmap|curl|dig|traceroute|tcpdump|ffmpeg|openssl|rsync|npm|npx|command line tool)\b|ম্যানুয়াল", ["learn_tool", "use_tool"]),
     (r"\b(run|execute|command|terminal|konsole|chalao)\b|কমান্ড|টার্মিনাল|কনসোল|চালাও|চালু কর", ["run_in_terminal", "run_command", "open_app"]),
     (r"\b(specs?|hardware|configuration|graphics|kernel)\b|কনফিগারেশন|স্পেসিফিকেশন|হার্ডওয়্যার", ["computer_info"]),
     (r"\bsettings?\b|সেটিং", ["own_setting", "visit"]),
@@ -530,6 +532,8 @@ _DEMANDS = [
         (r"^(?!.*\b(?:rain|snow|weather|storm|my|you)\b)(?:.*(?:\bin how many (?:different )?ways\b|\bhow many (?:\d+-(?:digit|letter) |positive |whole |different |prime )?(?:integers|numbers|permutations|combinations|strings|primes|arrangements)\b|\bprobability (?:of|that)\b|\bsum of (?:the|all) (?:digits|primes)\b|\b(?:solve|here is) (?:this|a) (?:riddle|puzzle)\b|ধাঁধা|সম্ভাবনা কত|কত (?:ভাবে|উপায়ে)|কতভাবে))", {"think_in_branches"}),
         (r"\bthink (?:in|with) (?:branches|a tree)\b|\btree of thoughts?\b|\b(?:think|look at it) from (?:all|every|different) (?:sides?|angles?|ways?)\b|ডালপালা.{0,20}ভাব|(?:সব|নানা|বিভিন্ন) (?:দিক|ভাবে).{0,14}(?:ভাব|ভেবে|চিন্তা)|শাখা.{0,14}ভাব", {"think_in_branches"}),
         (r"^(?!.*\b(?:pictures?|images?|photos?|3d|models?|folder|git|christmas)\b).*\b(?:make|draw|grow|build|show|create|open|let)\b.{0,60}\b(?:trees?|branch(?:es)?|mind ?map)\b|(?:ট্রি|গাছ|ডালপালা|শাখা|মাইন্ড ?ম্যাপ)(?:টা)? (?:বানা|আঁক|কর|দেখা|বাড়া)", {"make_tree"}),
+        (r"\b(?:empty|blank|unknown|strange)\b.{0,30}\b(?:folders?|blocks?|buildings?|boxes)\b|\b(?:folders?|blocks?)\b.{0,40}\b(?:is|are|shows?) (?:shown )?empty\b|(?:খালি|ফাঁকা|khali|faka|empty).{0,24}(?:ফোল্ডার|ব্লক|বিল্ডিং|folder|block|building)", {"empty_folders"}),
+        (r"\bknowledge (?:graph|net|map)\b|নলেজ গ্রাফ|জ্ঞানের (?:জাল|গ্রাফ)", {"knowledge_graph"}),
         (r"\bmemory (?:check|test)\b|\bcheck (?:your|the) memory\b|মেমোরি (?:চেক|টেস্ট|পরীক্ষা)", {"memory_check"}),
         (r"\b(?:examine|test) (?:your|yourself|your own)(?: brain| mind)?\b|\bblind (?:exam|test)\b|নিজের পরীক্ষা|(?:ব্রেইন|ব্রেন) ?(?:টেস্ট|পরীক্ষা)", {"brain_exam"}),
         (r"\bwho(?:['’]?s| is| are)\b.{0,40}\b(?:prime minister|president|chief (?:adviser|advisor|minister|justice)|minister|ceo|king|queen|captain|coach|governor|mayor|champion|chairman|owner)\b|\b(?:current|latest|newest|today['’]?s|right now)\b.{0,40}\b(?:price|version|rate|score|ranking|law|rule|record|release|news|prime minister|president)\b|\b(?:price|rate) of .{2,40}\b(?:now|today)\b"
@@ -718,7 +722,15 @@ class Brain:
         except OSError as exc:
             print(f"Jinn: a line of Live was not kept: {exc}", flush=True)
 
-    async def answer(
+    async def answer(self, *given: Any, **more: Any) -> None:
+        now = (time.monotonic(), str(given[1] if len(given) > 1 else more.get("text", "")))
+        ACTIVE.append(now)
+        try:
+            await self._answer(*given, **more)
+        finally:
+            ACTIVE.remove(now)
+
+    async def _answer(
         self, name: str, text: str, emit: Emit, ask: Ask, offline: bool = False, deep: bool = False, spoken: bool = False, local_model: str = "", other: str = "", bench: dict | None = None, prefer: str = "", half: bool = False
     ) -> None:
         """Answer one message, using tools as needed. Raises BrainError if no model can.
@@ -817,6 +829,8 @@ class Brain:
             quick = commands.Quick(*asked)
         elif asked := first_start.match(text) or (first_start.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
+        elif asked := profiles.match(text):
+            quick = commands.Quick(asked[0], asked[1], (asked[2][1], asked[2][0]))
         elif asked := teach.match(text) or (teach.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
         elif asked := net.match(text):
@@ -841,9 +855,11 @@ class Brain:
             quick = commands.Quick(*asked)
         if quick is None and _BACK.search(_nfc(text)) and session.turns and (gone := next((r.items for _, _, done in session.turns[-1].work for c, r in done if c.name == "forget" and r.ok and r.items), None)):
             quick = commands.Quick("bring_back", {"about": gone[0]}, ("", ""))
+        if quick is None and (asked := tidy.match(text, session.files) or (tidy.match(in_bangla, session.files) if in_bangla else None)):
+            quick = commands.Quick(*asked)
         if quick is None and (asked := agenda.match(text)):
             quick = commands.Quick(*asked)
-        if quick is None and (asked := background.match(text) or scratch.match(text) or (scratch.match(in_bangla) if in_bangla else None) or craft.match(text) or (craft.match(in_bangla) if in_bangla else None) or patterns.match(text) or branches.match(text) or follow.match(text) or coder.match(text)):
+        if quick is None and (asked := background.match(text) or graph.match(text) or (graph.match(in_bangla) if in_bangla else None) or tooling.match(text) or (tooling.match(in_bangla) if in_bangla else None) or scratch.match(text) or (scratch.match(in_bangla) if in_bangla else None) or craft.match(text) or (craft.match(in_bangla) if in_bangla else None) or patterns.match(text) or branches.match(text) or follow.match(text) or coder.match(text)):
             quick = commands.Quick(*asked)
         if quick is None and (asked := onscreen.match(text, session.files) or (onscreen.match(in_bangla, session.files) if in_bangla else None)):
             quick = commands.Quick(*asked)
@@ -905,6 +921,14 @@ class Brain:
                     reply = told
                 elif call.name == "use_pattern" and result.items:
                     reply = "\n".join(result.items[:12])
+                elif call.name == "ask_master":  # “হয়ে গেছে” was all he heard, three times, and not what the master had said (1 Jan 2027)
+                    reply = " ".join(result.items) or result.text
+                elif call.name == "knowledge_graph":
+                    reply = graph.say(result, language == "bn")
+                elif call.name == "empty_folders":
+                    reply = tidy.say(result, language == "bn")
+                elif call.name in ("learn_tool", "use_tool", "install_from_manual", "rebuild_tool"):
+                    reply = tooling.say(call.name, result, language == "bn")
                 elif call.name in ("bring_back", "forget"):
                     reply = _said_ready(call, language == "bn", result)
                 elif call.name == "own_tools" and (told := craft.say(result, language == "bn")):
@@ -1041,7 +1065,7 @@ class Brain:
             troubled = bool(work) and bool(honest.open_failures(work))
             if extra.get("way") and troubled:  # a step failed, and it is known by now why, and what else there is
                 messages.append({"role": "user", "content": honest.nudge(extra["way"], language == "bn")})
-            careful = (bool(work) or was or wish) and "scolded" not in extra and not went_private  # after a tool its words are compared with what the tool did, before he hears them
+            careful = (bool(work) or was or wish or honest.asks_how_far(text)) and "scolded" not in extra and not went_private  # after a tool its words are compared with what the tool did, before he hears them
             quiet = troubled and online and not went_private and "way" not in extra  # nothing is given up before another way was looked for
             if nudge:
                 messages.append({"role": "user", "content": nudge})
@@ -1209,7 +1233,7 @@ class Brain:
             elif not online and not calls and not used and not was and "handed" not in extra and demanded(text) == {"ask_book"} and (book_ := _BOOK_NAME.search(_nfc(text))):
                 extra["handed"], calls, said = True, [Call("find_files", {"name": (book_[1] or book_[2]).strip()})], ""  # “I have no access to your books” is not true: it is looked for
                 offered = ["find_files", "ask_book", "read_file"]
-            if careful and not calls and not was and "idle" not in extra and wish and (honest.idle(said, work) or not online and not work and not asks_back and "?" not in said and bool(of_kind) and of_kind[0][0] >= 0.55):
+            if careful and not calls and not was and "idle" not in extra and (wish or honest.claims(said) and not claims_allowed) and (honest.idle(said, work) or not online and not work and not asks_back and "?" not in said and bool(of_kind) and of_kind[0][0] >= 0.55):
                 extra["idle"], nudge, may_need_tools, force = True, honest.STILL, True, True
                 honest.caught("idle")
                 known_tool = next((s["tool"] for score, r in of_kind[:1] if score >= 0.55 for s in r["steps"] if s["tool"] not in deeds._LOOKING), "") or (picks[0][0] if picks and picks[0][0] in TOOLS and picks[0][1] >= 0.35 else "")
@@ -1218,6 +1242,10 @@ class Brain:
             if careful and not calls and extra.get("idle") and nudge == honest.STILL:
                 if not online:
                     offered = [s["tool"] for score, r in (extra.get("of_kind") or [])[:1] if score >= apprentice.NEAR for s in r["steps"]] or offered or list(BASIC_TOOLS)
+                continue
+            if careful and online and not calls and "promised" not in extra and not text_only and honest.promises(said, work):
+                extra["promised"], nudge, may_need_tools, force, was = True, honest.GO_ON, True, False, False
+                honest.caught("promise")
                 continue
             if careful and not calls and "looked" not in extra and not was and (guess := honest.guessed(said, work, _told_before(messages))):
                 extra["looked"], nudge, may_need_tools, force = guess, honest.LOOK.format(said=guess[:200]), True, online
@@ -1386,6 +1414,8 @@ class Brain:
             more = "\n\n" + honest.report(way, bengali)
         if not more and extra.get("idle") and honest.idle(reply, work):  # told once that nothing had been done, and it still says so
             more = honest.nothing(bengali)
+        if not more and extra.get("promised") and honest.promises(reply, work):  # told once that nothing runs, and it still says so
+            more = honest.not_begun(bengali)
         if not more and extra.get("looked") and honest.guessed(reply, work, extra["looked"] if work else ""):  # told once to look, and it still only says so
             more = honest.unseen(bengali)
         if because := net.because(work, reply + more, bengali):  # the reason lies outside: no other way and no master can help there
@@ -1485,7 +1515,7 @@ class Brain:
             of_kind = []
         if of_kind:
             found |= {"taught": apprentice.told(of_kind, online), "of_kind": of_kind}
-        found["before"] = [*await asyncio.to_thread(honest.WAYS.told, text), *await asyncio.to_thread(deeds.DEEDS.advice, text)][:6]
+        found["before"] = [*await asyncio.to_thread(honest.WAYS.told, text), *(known := await asyncio.to_thread(deeds.DEEDS.advice, text)), *await asyncio.to_thread(graph.told, text, bool(known))][:6]
         found["lessons"] = self.learning.relevant(text) or ((bangla := words.banglish(text)) and self.learning.relevant(bangla)) or []
         if session.files.held and session.files.held.exists():
             found["held"] = session.files.handle(session.files.held)
@@ -1527,6 +1557,8 @@ class Brain:
         looking = asyncio.create_task(self._looking(call.id, files, emit)) if tool.name == "find_files" else None
         try:
             values = tool.arguments(call.arguments)
+            if tool.name == "power" and "action" in values:
+                values["action"] = desk._meant(files, values["action"])  # “restart Jinn” is not the laptop, and he has to hear which of the two is asked
             question = await question_for(tool, files, values)
             KIND.set(tool.name)
             if question and not await ask(*question, spoken_question(tool.name, values, bengali)):
@@ -1848,6 +1880,7 @@ def large() -> str:
 # Dhaka the greeting alone (name, line, lock) took most of a second before the first word was even sent.
 _BESIDE: set[asyncio.Task] = set()
 _LINES: "weakref.WeakKeyDictionary[Any, aiohttp.TCPConnector]" = weakref.WeakKeyDictionary()
+ACTIVE: list[tuple[float, str]] = []  # what is being worked on at this moment: since when, and what he said
 _WARM = {"at": 0.0, "off": False}
 
 

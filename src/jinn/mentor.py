@@ -284,6 +284,18 @@ async def step() -> str:
 # ── When he says so ───────────────────────────────────────────────────────
 
 
+def _talk_before(minutes: float = 30) -> str:
+    """“Ask the master about this”: without the talk the master could only answer that he does not know what “this” is (1 Jan 2027)."""
+    from .learning import DEFAULT_FOLDER
+
+    try:
+        rows = [json.loads(line) for line in (DEFAULT_FOLDER / "turns.jsonl").read_text("utf-8").splitlines()[-12:]]
+    except (OSError, ValueError):
+        return ""
+    rows = [r for r in rows if time.time() - r.get("time", 0) < minutes * 60 and guard.may_go(r["question"])]
+    return guard.clean("\n".join(f"- He: {r['question'][:500]}\n  Jinn: {r['answer'][:300]}" for r in rows[-8:]))
+
+
 async def ask_master(files: Files, question: str) -> Result:
     if not (await claude_link.state())["signed"]:
         raise ToolError("Claude Code is not signed in on this computer. He can do that under Settings, Your AI, Claude as a friend")
@@ -297,8 +309,9 @@ async def ask_master(files: Files, question: str) -> Result:
     from .deeds import DEEDS, _way
 
     lately = "\n".join(f"- he: “{r['asked'][:160]}” | done: {_way(r['steps'])[:200] or 'nothing'} | {'right' if r.get('good') else 'WRONG ' + r.get('class', '') if r.get('good') is False else 'not judged'}" for r in DEEDS.rows(0.1)[-8:] if guard.may_go(r["asked"]) and not r.get("home"))
-    said = await _ask(f"Saif asks you through Jinn: “{question[:1500]}”\n\nWhat Jinn did just before:\n{lately or '- nothing'}\n\nJinn's tools: {', '.join(TOOLS)}\n\nAnswer him in his own language (Bangla if he wrote Bangla), plain text, at most 150 words. If it is about something that Jinn should do, name the steps with the tools.", question, "he asked")
-    return Result(f"The master (Claude) says: {said}\nTell him this in one to four sentences, as the master's word. If it names steps that he wants done now, do them with your own tools.", title="The master answered", items=[said[:600]])
+    talk = _talk_before()
+    said = await _ask(f"Saif asks you through Jinn: “{question[:1500]}”\n\n" + (f"What the two said just before; “this”, “that” and “it” in his question mean something in here:\n{talk}\n\n" if talk else "") + f"What Jinn did just before:\n{lately or '- nothing'}\n\nJinn's tools: {', '.join(TOOLS)}\n\nAnswer him in his own language (Bangla if he wrote Bangla), plain text, at most 150 words. If it is about something that Jinn should do, name the steps with the tools.", question, "he asked")
+    return Result(f"The master (Claude) says: {said}\nTell him this in one to four sentences, as the master's word. If it names steps that he wants done now, do them with your own tools.", title="The master answered", items=[said[:1200]])
 
 
 def _last_stuck(minutes: float = 15) -> dict[str, Any] | None:

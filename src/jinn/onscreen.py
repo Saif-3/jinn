@@ -445,6 +445,10 @@ def say_open(result: Result, bengali: bool) -> str:
     return {"front": f"Yes, {name} is open, right in front{f', {size}' if size else ''}.", "behind": f"Yes, {name} is open, but {more or 'another window'} lies over it, so you do not see it. Say “bring {name} to the front”.", "small": f"{name} is open, but it is down in the taskbar, so it is not on your screen. Say “bring {name} to the front”.", "none": f"No, {name} is not open. There is no window of it on your screen. Shall I open it?"}.get(where, "The desktop did not answer, so I cannot say for sure.")
 
 
+# Two wishes: “check what is on the screen and close all windows” got only the first (31 Dec 2026).
+_AND_MORE = re.compile(r"(?i)\b(?:and|then) (?:then |also )?(?:close|minimi[sz]e|open|hide|move|click|delete|send|write|type)\b")
+
+
 def match(text: str, files: Files) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     """What he wants to know or see of the screen, when it needs no model."""
     plain = re.sub(r"[.!?।]+$", "", _nfc(text).strip())
@@ -452,7 +456,7 @@ def match(text: str, files: Files) -> tuple[str, dict[str, str], tuple[str, str]
         name = re.sub(_nfc(r"(?i)^(?:the|my|is|are|has|if|whether)\s+|\s+(?:app|program|window|is|are|has|did|কি)$"), "", (asked["en"] or asked["bn"] or "").strip()).strip()
         if name and name.casefold() not in _NOTHING and not re.search(r"(?i)\b(?:tabs?|door|shop|store|source|school|office|bank|market|who|what|which|why|how|when|where|internet|wifi|bluetooth|light|you|your|anything|something|there)\b|দোকান|স্কুল|অফিস|ব্যাংক|কলেজ|বাজার|লাইট|কে |কী |কোন", name):
             return "is_open", {"name": name}, ("", "")
-    if len(plain) < 130 and _WHICH.match(plain) and not _NOT_WHICH.search(plain):
+    if len(plain) < 130 and _WHICH.match(plain) and not _NOT_WHICH.search(plain) and not _AND_MORE.search(plain):
         return "what_is_on_screen", {}, ("", "")
     if wants_old(plain, files):
         return "show_page", {"which": plain}, ("", "")

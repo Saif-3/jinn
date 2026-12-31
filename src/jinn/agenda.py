@@ -488,7 +488,10 @@ _THINGS = r"(?:কাজ|টাস্ক|টাইমার|অ্যালা�
 _LEFT = re.compile(_nfc(
     rf"(?:জিন |আচ্ছা |তো )*(?:আমার |amar )?(?:সব )?{_THINGS}(?:টা|টার|টায়|এর|ের|র|গুলো|গুলা|গুলি|গুলোর|gulo|ta|tar|s)? (?:আর |ar )?(?:(?:কতক্ষণ|কত সময়|কত মিনিট|কত|koto|kotokkhon|kotokhon)(?: সময়| মিনিট)? (?:বাকি|আছে|baki|ache)(?: আছে)?|(?:দেখাও|দেখি|বলো|শোনাও|কী কী|কি কি|dekhao|bolo|ki ki)(?: আছে| ache)?)"
     r"|(?:আমার |আজকে? |আজকের |কালকে? )*(?:আর )?(?:কী কী|কি কি|কোন কোন|কী|কি) (?:কাজ|টাস্ক|রিমাইন্ডার|অ্যালার্ম) (?:বাকি |করা বাকি )?(?:আছে|আছে আজকে?|বাকি|ache)(?: আজকে?| আমার)?"
-    r"|how (?:long|much time|many minutes)(?: is| are| do i have)?(?: left| to go| remaining)(?: (?:on|in|for|of) (?:my |the )?(?:timer|alarm|task)s?)?"
+    r"|how (?:long|much time|many minutes)(?: is| are| do i have)?(?: left| to go| remaining)?(?: (?:is )?(?:left )?(?:on|in|for|of|before|until|till) (?:my |the |this )?(?:active |last |next )?(?:timer|alarm|task|reminder)s?)(?: left)?|how (?:long|much time|many minutes)(?: is| are| do i have)?(?: left| to go| remaining)"
+    # “check remaining time for the reminder” wanted to set a new one, twice (31 Dec 2026)
+    r"|(?:(?:check|what(?:'s| is)|show|tell|see|say)(?: me)? )?(?:the )?(?:remaining|left|rest of the) time (?:for|of|on|in|left (?:for|of|on)) (?:my |the |this )?(?:active |last |next |current )?(?:timer|alarm|task|reminder)s?|when (?:does|will|is) (?:my |the )?(?:next )?(?:timer|alarm|reminder)(?: ring| go off| come| due)?"
+    rf"|(?:(?:আর |ar )?(?:কতক্ষণ|কত সময়|কত মিনিট|koto ?(?:kh?[ou]n|somoy|minute?)) (?:বাকি|আছে|baki|baaki|ache)(?: আছে| ache)? )(?:amar |আমার )?{_THINGS}(?:টা|টার|এর|ের|র| er|er|ta|tar)?|{_THINGS}(?:টা|টার|এর|ের|র| er|er|ta|tar)? (?:আর |ar )?koto ?(?:kh?[ou]n|somoy|minute?) (?:baki|baaki|ache)(?: ache)?"
 ), re.I)  # fmt: skip
 _AWAY = r"(?:stop|থামা|thama|cancel|remove|delete|clear|turn off|switch off|drop|take away|forget|লাগবে না|দরকার (?:নেই|নাই)|lagbe na|dorkar (?:nai|nei)|no longer need|do(?: not|n['’]?t) need|not needed|বাতিল|মুছ|সরাও|সরিয়ে|বাদ|বন্ধ|ক্যানসেল|batil|muche|shorao|sorao|bondho|cancel)"
 _DONE = r"(?:done|finished|completed?|did|হয়ে গেছে|শেষ|করেছি|করে ফেলেছি|hoye geche|shesh|korechi)"
@@ -523,6 +526,7 @@ def _bare(text: str, *looks: str) -> str:
         return re.sub(r"(?i)^(?:the|a|an) ", "", (m["a"] or m["b"]).strip(" ,.:“”\"'"))
     for look in looks:
         text = re.sub(rf"(?i){_nfc(look)}", " ", text)
+    text = re.sub(_nfc(r"(?i)(?:^|\s)(?:from now(?: on)?|এখন থেকে|ekhon theke)(?=\s*[.,!]?\s*$)|^\s*(?:from now)\b"), " ", text)  # “in 5 minutes: from now”
     before = None
     while before != text:
         before, text = text, _FILL.sub(" ", " ".join(text.split())).strip()
@@ -893,6 +897,12 @@ async def agenda(files: Files, do: str = "list", about: str = "", when: str = ""
             if not rows and AGENDA.open():
                 bn_day, en_day = ("আজ", "today") if day.date() == datetime.now().date() else (spoken(day, True).split()[0], re.sub(r" at .*", "", spoken(day, False)))
                 return _tell(f"{bn_day} কিছু নেই। অন্য দিনের জন্য {len(AGENDA.open())}টা আছে।".translate(_BN_DIGITS), f"Nothing {en_day}. For other days there {'is' if len(AGENDA.open()) == 1 else 'are'} {len(AGENDA.open())}.", "Nothing then", show)
+        left = re.search(_nfc(r"(?i)\b(?:left|remaining|how (?:long|much time|many minutes))\b|when (?:does|will|is)|বাকি|কতক্ষণ|\bba?a?ki\b|kh?[ou]n\b"), _nfc(about))
+        if left and (first := min((r for r in rows if r["at"] and r["at"] > time.time()), key=lambda r: r["at"], default=None)):  # he asked for the time that is left, and heard only the hour
+            n = max(1, round((first["at"] - time.time()) / 60))
+            long_bn, long_en = (f"{n // 60} ঘণ্টা " if n >= 60 else "") + (f"{n % 60} মিনিট" if n % 60 or n < 60 else ""), (f"{n // 60} hour{'s' * (n >= 120)} " if n >= 60 else "") + (f"{n % 60} minute{'s' * (n % 60 != 1)}" if n % 60 or n < 60 else "")
+            at, what = datetime.fromtimestamp(first["at"]), f": {first['text']}" if first["text"] else ""
+            return _tell(f"আর {long_bn.strip()} বাকি, {spoken(at, True)}{what}।".translate(_BN_DIGITS), f"{long_en.strip()} left, {spoken(at, False)}{what}.", "Time left", show)
         if not rows:
             return _tell("এখন কোনো অ্যালার্ম, রিমাইন্ডার বা কাজ নেই।", "There is no alarm, reminder or task now.", "Nothing set", show)
         line = lambda r, bn: (f"{spoken(datetime.fromtimestamp(r['at']), bn)}" if r["at"] else ("কাজ" if bn else "to do")) + (f": {r['text']}" if r["text"] else {"alarm": ": অ্যালার্ম" if bn else ": alarm", "timer": ": টাইমার" if bn else ": timer"}.get(r["kind"], "")) + (f" ({_repeats(r['repeat'], bn)})" if r["repeat"] else "")  # noqa: E731

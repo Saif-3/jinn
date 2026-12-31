@@ -684,6 +684,18 @@ async def reading(record: dict) -> str:
             _busy[0] = "building something from nothing"
             if said := await scratch.step():
                 return said
+        if steps % 4 == 2:  # everything it knows, woven into one net; what fails again and again chooses what is read next
+            from . import graph
+
+            _busy[0] = "my net of knowledge"
+            if said := await graph.step():
+                return said
+        if steps % 8 == 6:  # a tool of his computer, read from its own manual (1 Jan 2027)
+            from . import tooling
+
+            _busy[0] = "the manual of a tool"
+            if said := await tooling.step():
+                return said
         if steps % 9 == 4:
             _busy[0] = "questions for you to judge"
             return f"judge: {await judge.step(Learning(), light=True)}"

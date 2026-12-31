@@ -94,6 +94,10 @@ async def open_folder(files: Files, folder: str = "home", where: str = "") -> Re
 
 
 async def open_app(files: Files, name: str) -> Result:
+    from .never import forbidden
+
+    if rule := forbidden(name, files.asked or ""):
+        raise ToolError(f"He has forbidden it: “{rule}”. Do it with another program, or ask him whether it may be this once")
     before = await _before()
     if before and not re.search(r"(?i)\bnew\b|নতুন", name):
         try:
@@ -453,7 +457,21 @@ _POWER = {
     "log_out": ("Log out?", "logout", [], "logs out"),
     "sleep": ("Put the laptop to sleep?", "", ["systemctl", "suspend"], "goes to sleep"),
     "lock": ("", "", ["loginctl", "lock-session"], "is locked"),
+    "restart_jinn": ("Close me and open me again?", "", [], ""),
+    "close_jinn": ("Close me?", "", [], ""),
 }
+# “Restart Jinn”, “জিনকে বন্ধ করো”: the program, never the computer (31 Dec 2026: the laptop went down with everything open).
+_nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
+_MYSELF = re.compile(_nfc(r"(?i)\b(?:jinn|yourself|your ?self|(?:the|this|your) app(?:lication)?)\b|জিন(?:কে|টা|টাকে)?(?![\u0980-\u09ff])|নিজেকে"))
+_COMPUTER = re.compile(_nfc(r"(?i)\b(?:laptop|computer|pc|machine|system)\b|ল্যাপটপ|কম্পিউটার|পিসি"))
+_NOT_IT = re.compile(_nfc(r"(?i)\b(?:without|not|don.?t)\b.{0,30}\b(?:laptop|computer|pc|machine|system)\b|(?:ল্যাপটপ|কম্পিউটার|পিসি)\S*.{0,12}(?:না|নয়|ছাড়া)"))
+
+
+def _meant(files: Files, action: str) -> str:
+    wanted, asked = _power(action), _nfc(files.asked or "")
+    if wanted in ("restart", "shut_down") and _MYSELF.search(asked) and (not _COMPUTER.search(asked) or _NOT_IT.search(asked)):
+        return "restart_jinn" if wanted == "restart" else "close_jinn"
+    return wanted
 
 
 def _power(action: str) -> str:
@@ -465,13 +483,21 @@ def _power(action: str) -> str:
 
 
 def _power_question(files: Files, action: str) -> tuple[str, str] | None:
-    title = _POWER[_power(action)][0]
+    action = _meant(files, action)
+    title = _POWER[action][0]
+    if action.endswith("_jinn"):
+        return title, "The computer and all other programs stay as they are."
     return (title, "Programs may ask about work that is not saved. Everything open is closed." if _power(action) in ("restart", "shut_down", "log_out") else "Open programs stay as they are.") if title else None
 
 
 async def power(files: Files, action: str) -> Result:
     """KDE does it, so that programs can still save. A moment later, so that he hears the answer."""
-    wanted = _power(action)
+    wanted = _meant(files, action)
+    if wanted.endswith("_jinn"):
+        from . import again
+
+        await asyncio.to_thread(again.begin, wanted == "restart_jinn")
+        return Result("Jinn itself " + ("closes and opens again" if wanted == "restart_jinn" else "closes") + " in a few seconds; the computer stays on. Say only that.", title="Restarting Jinn" if wanted == "restart_jinn" else "Closing Jinn")
     _, by_kde, by_system, does = _POWER[wanted]
     if place.WINDOWS:
         from .system import win_desk

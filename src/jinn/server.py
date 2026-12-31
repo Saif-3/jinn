@@ -46,6 +46,8 @@ from jinn.face import FACE
 from jinn import hands as hand_signs, tools
 from jinn.hands import HANDS
 from jinn.learning import Learning
+from jinn import reader
+from jinn.reader import READER
 from jinn.settings import SETTINGS
 from jinn.tools import ToolError, _check_url as check_url, shell, vitals
 from jinn.watch import WATCHER
@@ -1108,6 +1110,9 @@ async def _speak(request: web.Request) -> web.Response:
     if not text:
         return _error(400, "nothing to say")
     state = request.app[_STATE]
+    if state.synthesize is None and body.get("here") is not True and (sound := await READER.read(text)):
+        wav = _wav(trim_silence(np.frombuffer(sound, np.int16).astype(np.float32) / 32768, reader.RATE), reader.RATE)
+        return web.Response(body=wav, content_type="audio/wav", headers={**_NO_STORE, "X-Jinn-Voice": "online"})
     try:
         async with state.speech_lock:
             if _gone(request):  # he said "stop" before it was its turn
@@ -1116,7 +1121,8 @@ async def _speak(request: web.Request) -> web.Response:
             wav, voice = await asyncio.to_thread(_speech_wav, state.synthesize, text, voice, english)
     except Exception as exc:  # any voice failure must reach the page, not kill the chat
         return _error(500, f"{type(exc).__name__}: {exc}")
-    return web.Response(body=wav, content_type="audio/wav", headers={**_NO_STORE, "X-Jinn-Voice": voice})
+    why = READER.why if state.synthesize is None and body.get("here") is not True and READER.why not in ("he turned it off", "no key") else ""
+    return web.Response(body=wav, content_type="audio/wav", headers={**_NO_STORE, "X-Jinn-Voice": voice, **({"X-Jinn-Why": re.sub(r"[^ -~]", "", why)[:120]} if why else {})})
 
 
 @functools.lru_cache(maxsize=2)

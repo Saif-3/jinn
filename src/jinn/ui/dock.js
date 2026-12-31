@@ -34,7 +34,7 @@
         let node = signs.get(one.id);
         if (!node) {
           signs.set(one.id, (node = make(one))), more.before(node);
-          if (!still) node.animate([{ opacity: 0, scale: "0.5", translate: "0 12px" }, { opacity: 1, scale: "1", translate: "0 0" }], { duration: 280, easing: "cubic-bezier(0.18, 1.3, 0.4, 1)" });
+          if (!still) node.animate([{ opacity: 0, scale: "0.5", translate: "0 12px" }, { opacity: 1, scale: "1", translate: "0 0" }], { duration: 280, easing: "cubic-bezier(0.18, 0.92, 0.4, 1)" });
         }
         node.one = one;
         const says = { front: "in front. Press to put it down", open: "open. Press to bring it forward", down: "put down. Press to open it again" }[one.state];

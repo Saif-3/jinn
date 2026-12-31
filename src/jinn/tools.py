@@ -532,6 +532,9 @@ def find_files(files: Files, name: str, folder: str = "home") -> Result:
     if not found or not NAMES.ready(files.home):  # the first search of all, or a name that is not in the list
         found = list(dict.fromkeys([*found, *_walk_for(files, root, words)]))
     NAMES.refresh(files.home)
+    same = " ".join(words)
+    if root == files.home:  # “skit” stood in his home folder; what lay deeper and only sounded like it was shown to him instead (1 Jan 2027)
+        found = [*(p for p in files.home.iterdir() if _nfc(p.name).casefold() == same and p not in found), *found]
     good = [p for p in found if _open(files, p)]
 
     def rank(path: Path) -> tuple:
@@ -539,7 +542,8 @@ def find_files(files: Files, name: str, folder: str = "home") -> Result:
             modified = path.stat().st_mtime
         except OSError:
             modified = 0
-        return (path not in mine, path.stem.casefold() != " ".join(words) and path.name.casefold() != " ".join(words), len(path.parts), -modified)
+        exact = same in (_nfc(path.stem).casefold(), _nfc(path.name).casefold())
+        return (not (exact and path.parent == files.home), path not in mine, not exact, len(path.parts), -modified)
 
     good.sort(key=rank)
     if not good:
@@ -1180,6 +1184,8 @@ def spoken_question(name: str, values: dict[str, str], bengali: bool) -> str:
 
         found = next(iter(FOUND.values()), None)
         return (f"{found.name} ইনস্টল করব?" if bengali else f"Shall I install {found.name}?") if found else ("ইনস্টল করব?" if bengali else "Shall I install it?")
+    if name == "power" and "jinn" in str(values.get("action", "")):
+        return "নিজেকে বন্ধ করে আবার চালু করব? কম্পিউটার চালুই থাকবে।" if "restart" in values["action"] and bengali else "নিজেকে বন্ধ করব? কম্পিউটার চালুই থাকবে।" if bengali else "Shall I close myself and open again? The computer stays on." if "restart" in values["action"] else "Shall I close myself? The computer stays on."
     says = _SAY.get(name, ("এটা করব?", "Shall I do this?"))[0 if bengali else 1]
     short = {key: re.sub(r"[_~]", " ", Path(value).name if "/" in value else value)[:60] for key, value in values.items()}
     try:

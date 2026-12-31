@@ -49,14 +49,28 @@ def video_id(url: str) -> str:
 
 
 def in_firefox() -> bool:
-    return SETTINGS["youtube"] == "firefox" and place.program("firefox") is not None
+    return _where() == "firefox" and place.program("firefox") is not None
+
+
+def _where() -> str:
+    """Where videos play. A player that he has forbidden is none, whatever the setting says."""
+    from .never import forbidden
+
+    where = SETTINGS["youtube"]
+    return "his" if where == "firefox" and forbidden("firefox") else where
 
 
 async def show(url: str) -> None:
     """Open one video where it can play to its end."""
-    where = SETTINGS["youtube"]
-    if where == "his":
-        return machine.open_with_default(url)
+    if _where() == "his":
+        from . import profiles, reach
+
+        # The YouTube that is open already plays the new one: a song more was a tab more each time.
+        if there := await profiles.find("https://www.youtube.com/"):
+            await profiles.go_there(*there, url)
+        else:
+            await reach.in_his_browser(url, anew=True)
+        return None
     else:
         PROFILE.mkdir(parents=True, exist_ok=True, mode=0o700)
         (PROFILE / "user.js").write_text(_PREFS + os.environ.get("JINN_FIREFOX_PREFS", ""), "utf-8")  # the tests turn the sound off
@@ -111,7 +125,17 @@ async def play(url: str, title: str) -> Result:
     old = [w.id for w in await _windows()]
     first = not PROFILE.is_dir()  # Firefox sets itself up the first time, which takes a while
     await show(url)
-    now = await _playing(title, before, 50 if first else 25)
+    here = _where() == "his"
+    now = await _playing(title, before, 9 if here else 50 if first else 25)
+    if not now and here:  # a browser lets a page that was opened from outside stand still until somebody presses something in it
+        from . import reach, tabs
+
+        try:
+            if re.search(r"(?i)youtube", (window := await tabs.browser_window()).title) and window.front:
+                await reach.press_in(window, keys="k")
+                now = await _playing(title, before, 8)
+        except ToolError:
+            pass
     for window in reversed(await _windows()):
         if "firefox" in window.app and (window.id not in old or (title and title[:20] in window.title)):
             await DESKTOP.do("front", window)

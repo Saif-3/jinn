@@ -19,7 +19,7 @@ import unicodedata
 import uuid
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote_plus, urlsplit
+from urllib.parse import quote_plus, unquote, urlsplit
 
 import aiohttp
 
@@ -141,12 +141,48 @@ async def _in_browser(query: str) -> list[dict]:
     return list(out.values())[:7]
 
 
+_DUCK = {"until": 0.0, "last": 0.0}
+_ROW = re.compile(r'(?s)class="result__a" href="([^"]+)"[^>]*>(.*?)</a>(?:.*?class="result__snippet"[^>]*>(.*?)</a>)?')
+
+
+async def _duck(http: aiohttp.ClientSession, query: str) -> list[dict]:
+    """The whole web as a plain page. On 31 Dec 2026 Brave Search asked every time whether a human was there, so of eighteen searches
+    only Wikipedia was left, and four reports on Bangladesh's IT trade said that nothing is known. All of it stood in the first five rows here."""
+    if time.monotonic() < _DUCK["until"]:
+        return []
+    async with _looking:
+        await asyncio.sleep(max(0.0, 1.2 - (time.monotonic() - _DUCK["last"])))
+        _DUCK["last"] = time.monotonic()
+        async with http.get("https://html.duckduckgo.com/html/", params={"q": query}, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"}, timeout=aiohttp.ClientTimeout(total=12)) as reply:
+            page = await reply.text()
+            if reply.status != 200 or "anomaly" in page and "result__a" not in page:  # it wants to see a human now: it is left alone for a while
+                _DUCK["until"] = time.monotonic() + 900
+                return []
+    out: dict[str, dict] = {}
+    for link, title, text in _ROW.findall(page):
+        link = html.unescape(link)
+        url = unquote(found[1]) if (found := re.search(r"[?&]uddg=([^&]+)", link)) else link
+        if url.startswith("http") and not re.search(r"duckduckgo\.com|/y\.js|/aclk", url) and url not in out:
+            plain = [" ".join(html.unescape(re.sub(r"<[^>]+>", "", part or "")).split()) for part in (title, text)]
+            out[url] = {"title": plain[0][:160], "url": url, "text": plain[1][:400], "date": "", "kind": ""}
+    return list(out.values())[:9]
+
+
+async def whole_web(http: aiohttp.ClientSession, query: str) -> list[dict]:
+    try:
+        if rows := await _duck(http, query):
+            return rows
+    except (aiohttp.ClientError, asyncio.TimeoutError, UnicodeError, ValueError):
+        pass
+    return await _in_browser(query)
+
+
 async def search(http: aiohttp.ClientSession, query: str, fresh: bool = False, science: bool = False) -> list[dict]:
     """One question to the sources that fit. A source that does not answer is left out, and said in the log."""
     from .reach import _search_key
 
     key = _search_key()
-    asks = [("web", _tavily(http, query, key) if key else _in_browser(query)), ("Wikipedia", _wikipedia(http, query))]
+    asks = [("web", _tavily(http, query, key) if key else whole_web(http, query)), ("Wikipedia", _wikipedia(http, query))]
     if science:
         asks.append(("Crossref", _papers(http, query)))
     if fresh:

@@ -3,8 +3,9 @@
    Jinn on the side that looks at it. Nothing here blurs the page (backdrop-filter), which cost the small laptop too much; each
    pane costs only its own piece of the picture.
 
-   At rest glass is still. It gives a little where he touches it, and the pane that is heard or spoken through breathes with the
-   voice; both die away within a second. Two panes never flow into each other: that would mean something, and it would be a lie. */
+   Glass is still, always. What moves is the water behind it, and it is seen through the pane, bent only at the rim. Until 1 Jan 2027
+   the panes trembled where he touched them and with the voice; he asked for that to go: a flowing look belongs to how things come,
+   go and make room (ui.css), not to their shape. A touch only brings a little light to the rim. */
 (() => {
   "use strict";
   const gl = window.jinn?.gl, g = window.jinn?.paint, root = document.documentElement;
@@ -43,13 +44,25 @@
     for (const node of document.querySelectorAll(all)) {
       if (!visible(node) || node.closest("#words3d")) { old.has(node) && node.removeAttribute("data-over"); continue; }
       if (next.some((s) => s.node.contains(node) && !node.matches("#day, #alert"))) continue; // glass in glass is only a line
-      const kind = PANES[names.find((n) => node.matches(n))], r = node.getBoundingClientRect(), css = getComputedStyle(node), was = old.get(node);
+      const kind = thick(node) || PANES[names.find((n) => node.matches(n))], r = node.getBoundingClientRect(), css = getComputedStyle(node), was = old.get(node);
       next.push({ node, kind, z: depth(node), round: [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomRightRadius, css.borderBottomLeftRadius].map(parseFloat), r, live: was ? was.live : 0, stir: was ? was.stir : 0.5, x: was ? was.x : 0, y: was ? was.y : 0 });
     }
     next.sort((a, b) => a.z - b.z);
     next.forEach((s, i) => { const over = next.some((o, k) => k < i && !o.node.contains(s.node) && s.r.left < o.r.right - 3 && s.r.right > o.r.left + 3 && s.r.top < o.r.bottom - 3 && s.r.bottom > o.r.top + 3); if (over !== s.node.hasAttribute("data-over")) s.node.toggleAttribute("data-over", over); });
     for (const s of shown) if (!next.some((n) => n.node === s.node)) s.node.removeAttribute("data-over");
     shown = next.slice(-MOST);
+    // Words that are no pane themselves, and lie below one: seen through the glass they ran into the words on it (“This computer” in the title of a report).
+    for (const node of document.querySelectorAll(UNDER)) {
+      const r = node.getBoundingClientRect(), z = depth(node), under = r.width > 0 && next.some((o) => o.z > z && !o.node.contains(node) && r.left < o.r.right && r.right > o.r.left && r.top < o.r.bottom && r.bottom > o.r.top);
+      if (under !== node.hasAttribute("data-under")) node.toggleAttribute("data-under", under);
+    }
+  }
+  const UNDER = "#machine > *, #raftnames > *, #viewkeys, #caption, #hearth, #compass, #when .due, #learns, #words3d span, #act, .toast, .actor, #running, .running";
+  /** The bar he types in is clear while it is one line. Grown over other things, or in his space with its lines and names, it is thick glass: then only its own words can be read. */
+  function thick(node) {
+    if (node.id !== "bar" || document.body.dataset.shape === "small") return null;
+    const high = node.offsetHeight > 84, view = document.body.dataset.view;
+    return high ? [0.96, 0.78] : view ? [0.85, 0.6] : null;
   }
   new MutationObserver(() => (due = Math.min(due, performance.now() + 30))).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "class"] });
   addEventListener("pointermove", (e) => { touch.x = e.clientX, touch.y = e.clientY, touch.at = clock; }, { passive: true, capture: true });
@@ -102,14 +115,13 @@
           vec2 w = v - vec2(-0.42, -0.62); w = vec2(w.x * 0.83 - w.y * 0.56, w.y * 0.83 + w.x * 0.56); c += vec3(0.75, 0.9, 1.0) * 0.13 * exp(-dot(w / vec2(0.34, 0.075), w / vec2(0.34, 0.075)));
           float m = in_ * uLive; vec3 glow = uTint * exp(-max(d - 1.0, 0.0) * 34.0) * (1.0 - in_) * (0.10 + 0.3 * uLoud) * uLive; o = vec4(c * m + glow, m); }`),
       pane: make(`uniform vec4 uBox; uniform vec2 uPage; out vec2 p; void main() { vec2 a = uBox.xy - 56.0, b = uBox.xy + uBox.zw + 56.0; p = mix(a, b, vec2(gl_VertexID & 1, gl_VertexID >> 1)); gl_Position = vec4(p.x / uPage.x * 2.0 - 1.0, 1.0 - p.y / uPage.y * 2.0, 0.0, 1.0); }`,
-        `in vec2 p; uniform sampler2D uS, uB; uniform vec4 uBox, uRound, uTouch; uniform vec2 uPage, uKind; uniform vec3 uLight; uniform float uTime, uLive, uStir, uOver; out vec4 o;
+        `in vec2 p; uniform sampler2D uS, uB; uniform vec4 uBox, uRound; uniform vec2 uPage, uKind; uniform vec3 uLight; uniform float uLive, uStir, uOver; out vec4 o;
         vec3 at(sampler2D t, vec2 q) { return texture(t, vec2(q.x / uPage.x, 1.0 - q.y / uPage.y)).rgb; }
-        float edge(vec2 q) { vec2 h = uBox.zw * 0.5, v = q - uBox.xy - h; vec2 s = v.x > 0.0 ? uRound.yz : uRound.xw; float r = min(v.y > 0.0 ? s.y : s.x, min(h.x, h.y)); vec2 e = abs(v) - h + r; float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - r;
-          float t = length(q - uTouch.xy); return d + uStir * 2.4 * sin(t * 0.055 - uTime * 11.0) * exp(-t * 0.007); }
+        float edge(vec2 q) { vec2 h = uBox.zw * 0.5, v = q - uBox.xy - h; vec2 s = v.x > 0.0 ? uRound.yz : uRound.xw; float r = min(v.y > 0.0 ? s.y : s.x, min(h.x, h.y)); vec2 e = abs(v) - h + r; return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - r; }
         void main() { float s = edge(p); vec2 h = uBox.zw * 0.5, mid = uBox.xy + h;
           if (s > 1.0) { float a = 0.36 * smoothstep(54.0, -8.0, edge(p - vec2(0.0, 15.0))) * uLive; o = vec4(0.0, 0.0, 0.0, a * a * 2.2); return; }
           float d = max(-s, 0.0), lens = min(19.0, min(h.x, h.y) * 0.8), k = 1.0 - clamp(d / lens, 0.0, 1.0), bend = min(k / sqrt(1.03 - k * k) / 3.2, 1.0); vec2 e = vec2(1.2, 0.0), n = normalize(vec2(edge(p + e.xy) - edge(p - e.xy), edge(p + e.yx) - edge(p - e.yx)) + 1e-5);
-          vec2 sh = -n * bend * lens * 1.3; float t = length(p - uTouch.xy); sh += (p - uTouch.xy) / max(t, 1.0) * uStir * 7.0 * sin(t * 0.055 - uTime * 11.0) * exp(-t * 0.007);
+          vec2 sh = -n * bend * lens * 1.3;
           vec3 c = mix(vec3(at(uS, p + sh * 1.1 + n * bend * 2.5).r, at(uS, p + sh).g, at(uS, p + sh * 0.9 - n * bend * 2.5).b), at(uB, p + sh), uKind.x * (1.0 - bend * 0.7));
           c = min(c, vec3(0.62)) * (1.0 - uKind.y * (1.0 - bend * 0.7)); float up = 1.0 - clamp((p.y - uBox.y) / uBox.w, 0.0, 1.0); c += vec3(0.014, 0.027, 0.043) + vec3(0.017, 0.030, 0.046) * up;
           vec2 to = uLight.xy - p; float far = length(to) / uPage.y, fall = uLight.z / (1.0 + far * far * 1.5), a = dot(n, to / max(length(to), 1.0)), lit = max(a, 0.0), back = max(-a, 0.0);
@@ -197,14 +209,13 @@
       s.r = s.node.getBoundingClientRect(); const css = +getComputedStyle(s.node).opacity, near = clock - touch.at < 0.25 && inside(s, touch.x, touch.y);
       s.live = css; s.stir = still ? 0 : Math.max(0, s.stir - dt * 1.5);
       if (near && s.stir < 0.16) (s.stir = Math.min(0.16, s.stir + dt * 1.2)), (s.x = touch.x), (s.y = touch.y);
-      const talks = !still && s.node.matches("#bar, #talk") ? soft_ * 0.5 : 0; if (talks > s.stir) (s.stir = talks), (s.x = s.r.left + 26), (s.y = s.r.bottom - 26);
       if (s.live < 0.01 || s.r.width < 8 || s.r.bottom < 0 || s.r.top > H) continue;
-      draw(made.pane, { uS: S, uB: B[0], uBox: [s.r.left, s.r.top, s.r.width, s.r.height], uRound: s.round, uTouch: [s.x, s.y, 0, 0], uPage: [W, H], uKind: [Math.min(1, s.kind[0] * K.clear), Math.min(0.78, s.kind[1] * (0.62 + 0.38 * K.clear))], uLight: [orb[0], orb[1], 0.55 + 0.45 * seen + soft_ * 0.4], uTime: clock, uLive: s.live, uStir: s.stir, uOver: s.node.hasAttribute("data-over") ? 1 : 0 }, null, ...out, gl.TRIANGLE_STRIP, 4);
+      draw(made.pane, { uS: S, uB: B[0], uBox: [s.r.left, s.r.top, s.r.width, s.r.height], uRound: s.round, uPage: [W, H], uKind: [Math.min(1, s.kind[0] * K.clear), Math.min(0.82, s.kind[1] * (0.62 + 0.38 * K.clear))], uLight: [orb[0], orb[1], 0.55 + 0.45 * seen + soft_ * 0.4], uLive: s.live, uStir: s.stir, uOver: s.node.hasAttribute("data-over") ? 1 : 0 }, null, ...out, gl.TRIANGLE_STRIP, 4);
     }
     gl.bindVertexArray(null), gl.activeTexture(gl.TEXTURE0);
   }
   /** Is this place of the page under a pane? Names of folders are not written there. */
-  const covers = (x, y) => K.on && shown.some((s) => s.kind[0] > 0.7 && inside(s, x, y, 6));
+  const covers = (x, y, wide = 0, high = 0) => K.on && shown.some((s) => x + wide > s.r.left - 8 && x - wide < s.r.right + 8 && y + high > s.r.top - 8 && y - high < s.r.bottom + 8);
   /** Jinn while it floats over his folders: the same ball, small, with the same eye. It stands among them, so what is before it covers it. */
   function orb({ x, y, r, z, alpha }, width, height) {
     if (!made || alpha < 0.01 || !(r > 2)) return;

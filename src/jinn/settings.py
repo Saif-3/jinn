@@ -22,6 +22,7 @@ CHOICES = {
     "mentor_a_day": (20, 5, 10, 40, 80),  # how often Claude may be asked, each time after his yes (mentor.py)
     "live": (False, True),  # talking through Google's Gemini Live: quick, but his voice leaves this computer
     "live_voice": ("Charon", "Kore", "Puck", "Aoede", "Orus", "Leda", "Fenrir", "Zephyr"),
+    "voice_online": (True, False),  # answers are read by the voice of Live also outside of it (reader.py). The words go to Google
     "drawing": ("", "opengl", "soft"),  # Windows: how the window reaches the screen, for graphics that flicker (desktop.py)
     "lu_brain": ("online", "here"),  # LU thinks with the online brain, or on this computer alone (lu.py)
     "youtube": ("firefox", "jinn", "his"),  # where long videos play

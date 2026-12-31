@@ -24,7 +24,7 @@
   const REST = { top: 1, low: 1, smile: 0, tilt: 0, wide: null, big: 1, dim: 0, to: null };
   let name = "", until = 0, strong = 1, ways = [], looks = 0, found = 0;
   const now = () => (name && performance.now() < until ? name : (name = ""));
-  const LOOKS_FOR = /^(?:find_files|find_program|web_search|search_\w+|research|recall|where_is|read_page|look_at_\w+|made_files|installed_book|ask_book|page_tables|what_is_here|what_is_on_screen|read_file|read_code|my_log|is_open|n8n)$/;
+  const LOOKS_FOR = /^(?:find_files|find_program|web_search|search_\w+|research|recall|where_is|read_page|look_at_\w+|made_files|installed_book|empty_folders|learn_tool|ask_book|page_tables|what_is_here|what_is_on_screen|read_file|read_code|my_log|is_open|n8n)$/;
   window.jinn.feel = {
     get now() { return now(); },
     /** He said something, or something came of the work. */

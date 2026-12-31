@@ -50,7 +50,7 @@ _GO = {  # browser_go: action -> phrases
         rf"(?:আগের|previous) {_SHORT_BN}(?:টা|ে|এ)?{_DO_BN}", rf"(?:সোয়াইপ|swipe) (?:ডাউন|down){_DO_BN}",
     ],
     "refresh": [r"(?:refresh|reload)(?: (?:the|this|that))?(?: (?:page|website|site|tab|browser|video|it))?", rf"(?:পেজ|পেইজ|page|ওয়েবসাইট|ট্যাব)?(?:টা)? ?(?:রিফ্রেশ|রিলোড|refresh|reload){_DO_BN}"],
-    "back": [r"go back(?: (?:to )?(?:the )?(?:previous|last) page)?", r"previous page", rf"(?:আগের (?:পেজে|পেইজে|page-?এ)|পেছনে|পিছনে|ব্যাকে?){_DO_BN}"],
+    "back": [r"go b[ae]c?k(?: (?:to )?(?:the )?(?:previous|last) page)?", r"previous page", rf"(?:আগের (?:পেজে|পেইজে|page-?এ)|পেছনে|পিছনে|ব্যাকে?){_DO_BN}"],
     "forward": [r"go forward", r"next page"],
     "top": [r"(?:scroll|go) (?:up )?to the (?:very )?top(?: of the page)?", rf"(?:একদম|সবার) (?:উপরে|ওপরে|উপরে){_DO_BN}"],
     "bottom": [r"(?:scroll|go) (?:down )?to the (?:very )?(?:bottom|end)(?: of the page)?", rf"(?:একদম|সবার) (?:নিচে|নীচে|শেষে){_DO_BN}"],
@@ -83,6 +83,8 @@ _WINDOW = re.compile(_nfc(r"(minimi[sz]e|hide|maximi[sz]e|show|bring up) (?:the 
 _POWER = {
     "restart": [rf"(?:restart|reboot|re start|re boot){f'(?: {_PC})'}", "reboot", rf"{_PC_BN} (?:রিস্টার্ট|রিবুট|restart|reboot)(?: ?(?:করো|কর|দাও|দেন|করেন))?", r"(?:রিস্টার্ট|রিবুট|restart|reboot) (?:করো|দাও)"],
     "shut_down": [rf"(?:shut ?down|turn off|power off|switch off) {_PC}", "shut ?down", rf"{_PC_BN} (?:বন্ধ করো|অফ করো|শাটডাউন (?:করো|দাও)|off করো|shut ?down করো)"],
+    "restart_jinn": [r"(?:restart|reboot|re start) (?:jinn|yourself|your self|the app|this app|jinn (?:app|application))(?: (?:application|app))?(?: without restarting the (?:laptop|computer|pc))?", r"(?:জিন(?:কে|টা)?|নিজেকে|jinn(?: ?ke)?) (?:রিস্টার্ট|রিবুট|restart|আবার চালু)(?: ?(?:করো|কর|দাও|koro|kor|dao))?"],
+    "close_jinn": [r"(?:close|quit|exit|turn off|shut ?down) (?:jinn|yourself)(?: (?:app|application|completely))?", r"(?:তুমি )?(?:জিন(?:কে)?|নিজেকে) (?:পুরো(?:পুরি)? )?বন্ধ (?:করো|কর|হও|হয়ে যাও)"],
     "sleep": [rf"(?:sleep|suspend|put) {_PC}(?: to sleep| in sleep)?", rf"{_PC_BN} (?:ঘুম পাড়াও|স্লিপ করো|sleep করো|স্লিপে দাও)"],
     "lock": [rf"lock (?:{_PC}|(?:my |the )?screen)", r"(?:স্ক্রি?ন|ল্যাপটপ|পিসি)(?:টা)? লক করো"],
 }
@@ -104,7 +106,7 @@ _ONLINE_SURE = re.compile(_nfc(r"\b(?:api|key|brain|server|connection|a p i)\b|�
 _THING_BN = {"car": "গাড়ি|কার", "laptop": "ল্যাপটপ", "phone": "ফোন|মোবাইল", "engine": "ইঞ্জিন", "watch": "ঘড়ি|হাতঘড়ি", "camera": "ক্যামেরা", "house": "বাড়ি|ঘর|বাসা", "airplane": "প্লেন|বিমান|উড়োজাহাজ", "motorcycle": "মোটরসাইকেল|বাইক", "bicycle": "সাইকেল", "guitar": "গিটার", "television": "টিভি", "truck": "ট্রাক", "helicopter": "হেলিকপ্টার", "drone": "ড্রোন", "computer": "কম্পিউটার", "heart": "হার্ট|হৃদপিণ্ড", "chair": "চেয়ার", "fan": "ফ্যান", "ship": "জাহাজ", "robot": "রোবট"}
 _BENCH_BN = re.compile(_nfc(rf"(?:একটা |আমাকে |একটি )*({'|'.join(_THING_BN.values())})(?:টা|টাকে|কে|র|ের|এর)? ?(?:একটা )?(?:পার্টস |অংশ |অংশগুলো |ভেতরটা |থ্রিডি |থ্রি ডি |3 ?d |মডেল |model |আলাদা করে |খুলে )+(?:দেখাও|দাও|ফেলো|বানাও|করো)"))
 _PLACE_BN = {"downloads": r"ডাউনলোডস?|downloads?", "documents": r"ডকুমেন্টস?|documents?", "desktop": r"ডেস্কটপ|desktop", "pictures": r"পিকচারস?|ছবির|pictures?", "videos": r"ভিডিওস?|ভিডিওর|videos?", "music": r"মিউজিক|গানের|music", "home": r"হোম|home"}
-_FOLDER_BN = re.compile(_nfc(rf"(?:আমার |আমাকে |চলো )*({'|'.join(_PLACE_BN.values())}) ?(?:ফোল্ডার|folder|ফোল্ডারস)?(?:টা|টাতে|টায়|তে|এ|ে|গুলো)? ?(?:এ |তে )?(?:যাও|চলো|খোলো|খুলো|খুলে দাও|দেখাও|ওপেন করো|ওপেন কর|open করো|নিয়ে যাও|নিয়ে চলো)"))
+_FOLDER_BN = re.compile(_nfc(rf"(?:আমার |আমাকে |চলো )*({'|'.join(_PLACE_BN.values())}) ?(?:ফোল্ডার|folder|ফোল্ডারস)?(?:টা|টাতে|টায়|তে|এ|ে|গুলো)? ?(?:এ |তে )?(?:যাও|চলো|খোলো|খুলো|খুলে দাও|দেখাও|ওপেন করো|ওপেন কর|open করো|(?:নিয়ে|niye) (?:যাও|চলো|যান|আসো))"))
 _WHERE = re.compile(
     _nfc(r"(?:where (?:is|s)|show me(?: with a ring)? where|point (?:at|to)|show me) (?:the |my )?(.{2,30}?) (?:button|menu|icon|link|option)(?: is)?(?: on (?:the|my) screen)?|(.{2,30}?) (?:বাটন|বোতাম|মেনু|আইকন)(?:টা)? (?:কোথায়|দেখাও|কই)")
 )
@@ -289,7 +291,7 @@ def after(quick: Quick, result, bengali: bool) -> str:
     if quick.tool == "weather":
         return result.items[not bengali]
     if quick.tool == "power":
-        says = {"restart": ("কয়েক সেকেন্ডে রিস্টার্ট হচ্ছে।", "Restarting in a few seconds."), "shut_down": ("কয়েক সেকেন্ডে বন্ধ হচ্ছে।", "Turning off in a few seconds."), "sleep": ("ঘুমাতে যাচ্ছে।", "Going to sleep."), "lock": ("লক করেছি।", "Locked.")}
+        says = {"restart": ("কয়েক সেকেন্ডে রিস্টার্ট হচ্ছে।", "Restarting in a few seconds."), "shut_down": ("কয়েক সেকেন্ডে বন্ধ হচ্ছে।", "Turning off in a few seconds."), "sleep": ("ঘুমাতে যাচ্ছে।", "Going to sleep."), "lock": ("লক করেছি।", "Locked."), "restart_jinn": ("কয়েক সেকেন্ডে নিজেকে বন্ধ করে আবার চালু করছি। কম্পিউটার চালুই থাকবে।", "I close and open again in a few seconds. The computer stays on."), "close_jinn": ("কয়েক সেকেন্ডে বন্ধ হচ্ছি। কম্পিউটার চালুই থাকবে।", "I close in a few seconds. The computer stays on.")}
         return says[quick.values["action"]][not bengali]
     if quick.tool == "media_control":
         says = {"pause": ("থামিয়েছি।", "Paused."), "play": ("চলছে।", "Playing."), "next": ("পরেরটা চলছে।", "The next one."), "previous": ("আগেরটা চলছে।", "The one before.")}

@@ -86,7 +86,7 @@ def book() -> dict[str, dict[str, Any]]:
 
 def _own() -> dict[str, Part]:
     """Parts that it thought of itself and that were proven."""
-    return {r["id"]: Part(r["id"], r["name"], r.get("bn") or r["name"], ("Own idea",), tuple(r["needs"]), (), r["spec"], r["check"]) for r in _load("own.json", [])}
+    return {r["id"]: Part(r["id"], r["name"], r.get("bn") or r["name"], ("Own idea",), tuple(r["needs"]), tuple(r.get("never", ())), r["spec"], r["check"]) for r in _load("own.json", [])}
 
 
 def parts() -> dict[str, Part]:

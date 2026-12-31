@@ -42,7 +42,7 @@
   let voiceEn = recall("jinn.voice.en", "grace").replace("lily", "grace"); // and which English one
   let choice = recall("jinn.model", "auto");
   let models = []; // what can answer, from the server
-  let settings = { ask: "matters", own_folder: false, youtube: "firefox", browser: "inside", live: false, live_voice: "Charon", eyes: true, follow: false, share: true, english: "" };
+  let settings = { ask: "matters", own_folder: false, youtube: "firefox", browser: "inside", live: false, voice_online: true, live_voice: "Charon", eyes: true, follow: false, share: true, english: "" };
   let connected = false;
   const chosen = () => models.find((model) => model.id === choice) || models[0] || { id: "auto", name: "Auto", about: "", online: true };
 
@@ -1013,6 +1013,7 @@
       if (talk?.learned > 100) remember("jinn.echoes", talk.echoes.toFixed(4));
     }
   }
+  let online = settings.voice_online, toldVoice = -1e9; // whether the last sentence was read by the online voice
   function makeSpeaker(onStart) {
     const abort = new AbortController();
     let queue = Promise.resolve();
@@ -1027,7 +1028,7 @@
     const cut = (text) => {
       // How much longer than the last one a piece may be, so that it is ready in time: the slower the making, the less.
       const grow = Math.min(1.6, 0.92 / effort);
-      const most = nth ? Math.max(38, Math.min(270, (sizes || 60) * grow)) : effort > 0.28 ? 36 : 81; // the first piece is short where the voice takes its time: the sound begins sooner
+      const most = online ? 260 : nth ? Math.max(38, Math.min(270, (sizes || 60) * grow)) : effort > 0.28 ? 36 : 81; // the first piece is short where the voice takes its time: the sound begins sooner
       if (text.length <= most) return [text, ""];
       const ends = (rule) => [...text.slice(0, most).matchAll(rule)].map((m) => m.index + 1).filter((i) => i > 18).at(-1);
       const at = ends(/[.!?।,;:](?=\s)/gu) || ends(/\s(?=(?:and|or|but|because|so|which|while|then|আর|এবং|কিন্তু|তাই|তারপর)\s)/gu);
@@ -1060,6 +1061,9 @@
       let began = 0;
       const sound = making.catch(() => {}).then(() => !soft && held?.over).then(() => ((began = performance.now()), post("/api/speak", { text, ...voices() }, abort.signal))).then(async (response) => {
         if (!response.ok) throw await failure(response);
+        const read = response.headers.get("X-Jinn-Voice") === "online", why = response.headers.get("X-Jinn-Why");
+        if (online && !read && why && performance.now() - toldVoice > 6e5) (toldVoice = performance.now()), note(`This computer's own voice speaks now: ${why}`, true); // he asked nine times why the voice had changed (1 Jan 2027)
+        online = read;
         const made = await loudness(await response.blob()), took = (performance.now() - began) / 1000, long = made.samples.length / made.rate;
         if (long > 1 && took > 0.25) (effort += (Math.min(1.5, took / long) - effort) * 0.4), remember("jinn.effort", effort.toFixed(2)); // quicker than that it was only kept from before
         return made;
@@ -1169,7 +1173,7 @@
   const MEN = new Set(["arthur", "henry", "akash", "rafi", "Charon", "Orus", "Puck", "Fenrir"]);
   const PAIR = { arthur: "akash", akash: "arthur", henry: "rafi", rafi: "henry", grace: "nodi", nodi: "grace", linda: "tara", tara: "linda", swara: "grace" };
   function voices() {
-    const man = settings.live ? MEN.has(settings.live_voice) : MEN.has(voiceBn);
+    const man = settings.live || settings.voice_online ? MEN.has(settings.live_voice) : MEN.has(voiceBn);
     return { voice: MEN.has(voiceBn) === man ? voiceBn : man ? "akash" : "nodi", english: MEN.has(voiceEn) === man ? voiceEn : man ? "arthur" : "grace" };
   }
   function useVoice(id) {
@@ -3198,7 +3202,7 @@
     useVoice(id);
     if (run || talk) return; // never into an answer; the next sentence already has the new voice
     unlockSound();
-    const response = await post("/api/speak", { text, voice: voiceBn, english: voiceEn }).catch(() => null);
+    const response = await post("/api/speak", { text, voice: voiceBn, english: voiceEn, here: true }).catch(() => null);
     if (!response?.ok) return note("That voice is not installed.", true);
     if ((voiceBn !== id && voiceEn !== id) || run || talk) return; // he has already picked another one
     const { signal } = new AbortController();
@@ -3262,16 +3266,17 @@
         if (talk) stopTalk(), setTimeout(startTalk, 500);
         go("voice");
       }),
-      settings.live && lab("The voice of Live"),
-      settings.live && choices("The voice of Live", [["Charon", "Charon", "Deep, calm", ""], ["Orus", "Orus", "Firm", ""], ["Puck", "Puck", "Lively", ""], ["Fenrir", "Fenrir", "Excited", ""], ["Kore", "Kore", "Clear, a woman", ""], ["Aoede", "Aoede", "Light, a woman", ""], ["Leda", "Leda", "Young, a woman", ""], ["Zephyr", "Zephyr", "Bright, a woman", ""]], settings.live_voice, (value) => setting("live_voice", value)),
+      toggle("One voice for everything", "While the internet is there, every answer is read by the voice below, also what you typed. Only the words go to Google. Without internet the voices of this computer speak", settings.voice_online, async (on) => (await setting("voice_online", on), go("voice"))),
+      (settings.live || settings.voice_online) && lab("Voice while online"),
+      (settings.live || settings.voice_online) && choices("Voice while online", [["Charon", "Charon", "Deep, calm", ""], ["Orus", "Orus", "Firm", ""], ["Puck", "Puck", "Lively", ""], ["Fenrir", "Fenrir", "Excited", ""], ["Kore", "Kore", "Clear, a woman", ""], ["Aoede", "Aoede", "Light, a woman", ""], ["Leda", "Leda", "Young, a woman", ""], ["Zephyr", "Zephyr", "Bright, a woman", ""]], settings.live_voice, (value) => setting("live_voice", value)),
       toggle("Speak answers", "", voiceOn, (on) => {
         voiceOn = on;
         remember("jinn.voice", on ? "on" : "off");
         if (!on) run?.speaker?.stop();
       }),
-      lab("English voice"),
+      lab("English voice without internet"),
       choices("English voice", ENGLISH.map(([id, name, about]) => [id, name, about]), voiceEn, (id) => tryVoice(id, "I am Jinn. It is 4:18 PM, and your battery is at 82 percent.")),
-      lab("Bangla voice"),
+      lab("Bangla voice without internet"),
       choices("Bangla voice", VOICES.map(([id, name, about, bangla]) => [id, `${name} · ${bangla}`, about]), voiceBn, (id) => tryVoice(id, "আমি জিন। এখন থেকে এই গলায় কথা বলব।")),
       lab("Microphone"),
       microphones(),
@@ -4446,7 +4451,9 @@
   // ── The bar ───────────────────────────────────────────────────────────
   function fit() {
     field.style.height = "26px";
-    field.style.height = `${Math.min(field.scrollHeight, 132)}px`;
+    const whole = field.scrollHeight, most = small() ? 132 : 240;
+    field.style.height = `${Math.min(whole, most)}px`;
+    field.classList.toggle("more", whole > most + 4), field.form.classList.toggle("tall", whole > 60);
   }
   /** What goes on, in words, for how long, and whether anything still comes. */
   function told() {

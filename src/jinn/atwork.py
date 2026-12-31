@@ -15,6 +15,7 @@ import asyncio
 import json
 import re
 import time
+import unicodedata
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -252,12 +253,43 @@ async def next_step(goal: str, done: list[str], words: list[tuple[str, float, fl
     raise ToolError("The online eyes gave no usable step")
 
 
+_nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
+_PLACES = (
+    (r"whats ?app|হোয়াটসঅ্যাপ|ওয়াটসঅ্যাপ|হোয়াটসএপ|wapp", "https://web.whatsapp.com/"), (r"\bg?mail\b|জিমেইল", "https://mail.google.com/"), (r"messenger|মেসেঞ্জার", "https://www.messenger.com/"),
+    (r"telegram|টেলিগ্রাম", "https://web.telegram.org/"), (r"chat ?gpt|চ্যাটজিপিটি", "https://chatgpt.com/"), (r"youtube|ইউটিউব", "https://www.youtube.com/"), (r"facebook|ফেসবুক", "https://www.facebook.com/"),
+)  # fmt: skip
+
+
+async def _look_first(files: Files, goal: str) -> list[str]:
+    """“Before you send a message look into my profile first, which tab is there and which is not” (1 Jan 2027)."""
+    from . import profiles
+
+    words = f"{goal} {files.asked or ''}"
+    done = []
+    try:
+        if folder := profiles.named(words):
+            result = await profiles.browser_profile(files, profiles.known()[folder])
+            done.append(f"0. {result.text[:200]}")
+        if url := next((u for what, u in _PLACES if re.search(_nfc(f"(?i){what}"), _nfc(words))), ""):
+            if there := await profiles.find(url):
+                title = await profiles.go_there(*there)
+                done.append(f"0. looked at his open tabs: it was open already and is in front now (“{title[:80]}”). Do not open it again")
+            elif url.startswith("https://web.whatsapp"):
+                _, says = await reach.in_his_browser(url, words)
+                done.append(f"0. it was in none of his open tabs, so it was opened: {says[:160]}")
+                await asyncio.sleep(4)
+    except (ToolError, OSError, IndexError):
+        pass  # then the steps look for themselves
+    return done
+
+
 async def work(files: Files, goal: str, allowed: bool = False) -> tuple[bool, str, list[str]]:
     """Whether the goal was reached, what the last picture showed, and what was done. allowed: he has said yes to its end already."""
     if not sight.ready():
         raise ToolError("For work with several steps on the screen I need the online eyes: the internet, and “Online brains may see” in Settings")
     await outside()
-    began, done, still = time.monotonic(), [], 0
+    began, still = time.monotonic(), 0
+    done = await _look_first(files, goal)
     last: tuple[float, float] | None = None
     typed: list[str] = []
     for number in range(STEPS):
@@ -368,6 +400,16 @@ async def send_mail(files: Files, to: str, subject: str, text: str) -> Result:
     return Result(f"The mail to {to} was sent: {see}", title="Sent", items=[to])
 
 
+async def _whatsapp_to(number: str, text: str) -> None:
+    from . import profiles
+
+    url = f"https://web.whatsapp.com/send?phone={number}&text={quote(text)}"
+    if there := await profiles.find("https://web.whatsapp.com/"):
+        await profiles.go_there(*there, url)  # two tabs of WhatsApp quarrel about which of them may be open
+    else:
+        await reach.in_his_browser(url, anew=True)
+
+
 async def send_whatsapp(files: Files, to: str, text: str) -> Result:
     await outside()
     number = re.sub(r"[^\d]", "", to) if re.fullmatch(r"[+\d][\d\s()-]{7,}", to.strip()) else ""
@@ -377,11 +419,11 @@ async def send_whatsapp(files: Files, to: str, text: str) -> Result:
     except ToolError:
         pass
     if number:
-        await reach.in_his_browser(f"https://web.whatsapp.com/send?phone={number}&text={quote(text)}")
+        await _whatsapp_to(number, text)
     elif here := next((w for w in reversed(windows) if "whatsapp" in f"{w.title} {w.app}".lower()), None):
         await DESKTOP.do("front", here)
     elif not any("whatsapp" in str(name).lower() for name in _applications()):
-        await reach.in_his_browser("https://web.whatsapp.com/")
+        await reach.in_his_browser("https://web.whatsapp.com/", files.asked or "")
     await asyncio.sleep(2)
     ends = "The message is already in the field; press enter to send it." if number else f"Find the chat named “{to}” (use the search field of WhatsApp), open it, click the message field, write exactly this and press enter: {text}"
     reached, see, done = await work(files, f"In WhatsApp send a message to {to}. {ends} It is done when the message stands in that chat.", allowed=True)

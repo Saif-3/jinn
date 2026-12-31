@@ -1081,6 +1081,47 @@
       for (const side of [-1, 1]) g.line([[0, -44], [side * 60, -50], [side * 60, 42], [0, 48]], ICE, 2.4, 0.9, true);
       for (let i = 0; i < 5; i++) { const on = clamp(c - i), x = i % 2 ? 12 : -50, y = -30 + floor(i / 2) * 24; g.box(x, y, 11, 11, 3, { fill: MINT, stroke: MINT, wide: 1.6, alpha: on, inside: 0.4 }), g.line([[x + 17, y + 6], [x + 17 + 20 * on, y + 6]], SNOW, 3, on); }
     },
+    knowledge_graph(g, t, e) { // points find each other, line by line, until all of it hangs together
+      const at = [[-58, -20], [-24, -48], [14, -30], [56, -42], [-40, 26], [2, 12], [44, 14], [-8, 50], [34, 48]], ties = [[0, 1], [1, 2], [2, 3], [0, 4], [4, 5], [2, 5], [5, 6], [3, 6], [5, 7], [7, 8], [6, 8]];
+      const c = e ? ties.length : ((t * 3.2) % (ties.length + 3));
+      ties.forEach(([a, b], i) => { const on = clamp(c - i); on > 0 && g.line([at[a], [mix(at[a][0], at[b][0], on), mix(at[a][1], at[b][1], on)]], LILAC, 2, 0.85); });
+      at.forEach(([x, y], i) => { const on = ties.some(([a, b], k) => c > k && (a === i || b === i)); g.node(x, y, i === 5 ? 7 : 4.5, on ? (i === 5 ? SUN : ICE) : MIST, on ? 1 : 0.4); });
+    },
+    empty_folders(g, t, e) { // frames without anything in them, and a light that finds them one by one
+      const n = e ? 3 : floor(t * 1.5) % 3;
+      [-54, 0, 54].forEach((x, i) => { const on = i <= n; g.box(x - 20, -14, 40, 34, 6, { fill: on ? SUN : ICE, stroke: on ? SUN : ICE, wide: 2, alpha: on ? 1 : 0.5, inside: on ? 0.14 : 0.05 }), g.line([[x - 20, -14], [x - 14, -22], [x - 2, -22], [x + 2, -14]], on ? SUN : ICE, 2, on ? 1 : 0.5); });
+      if (!e) g.glow(-54 + n * 54, 2, 34, SUN, 0.5);
+    },
+    browser_profile(g, t, e) { // several people behind one window, and one of them steps to the front
+      const c = e ? 1 : smooth(span((t % 2.4) / 2.4, 0.1, 0.7));
+      g.box(-66, -46, 132, 92, 10, { fill: ICE, stroke: ICE, wide: 2, alpha: 0.8, inside: 0.06 }), g.line([[-66, -28], [66, -28]], ICE, 1.6, 0.6);
+      [-38, 0, 38].forEach((x, i) => { const on = i === 1 ? c : 0, r = 9 + on * 5, color = on > 0.5 ? MINT : MIST; g.ring(x, -2, r, color, 2.4, 0.6 + on * 0.4), g.ring(x, 26 + on * 5, r * 1.5, color, 2.4, 0.6 + on * 0.4, PI, TAU); });
+      g.glow(0, 8, 40, MINT, 0.45 * c);
+    },
+    learn_tool(g, t, e) { // an open manual; line after line goes over into a small card beside it
+      const c = e ? 4 : (t * 1.4) % 4.5;
+      for (const side of [-1, 1]) g.line([[-26, -36], [-26 + side * 40, -42], [-26 + side * 40, 32], [-26, 40]], LILAC, 2.2, 0.9, true);
+      for (let i = 0; i < 4; i++) { const y = -24 + i * 14, on = clamp(c - i); g.line([[-58, y], [-34, y - 1]], MIST, 2, 0.7), g.line([[34, y], [34 + 32 * on, y]], MINT, 3, on), on > 0 && on < 1 && g.node(mix(-34, 34, on), y - 14 * sin(on * PI), 3.5, SUN); }
+      g.box(26, -38, 48, 66, 7, { fill: MINT, stroke: MINT, wide: 1.8, alpha: 0.85, inside: 0.06 });
+    },
+    use_tool(g, t, e) { // a hand tool turns a bolt, by the mark on the page
+      const c = e ? 1 : (t % 1.8) / 1.8, a = -0.9 + smooth(c) * 1.8;
+      const six = (r, w) => Array.from({ length: 6 }, (_, i) => [cos(w + (i / 6) * TAU) * r, sin(w + (i / 6) * TAU) * r]);
+      g.line(six(15, a), SUN, 3, 1, true), g.ring(0, 0, 27, ICE, 4, 0.95, a + 0.5, a + TAU - 0.5), g.line([[cos(a + PI) * 27, sin(a + PI) * 27], [cos(a + PI) * 80, sin(a + PI) * 80]], ICE, 7, 0.95);
+      g.ring(0, 0, 46, MINT, 2, 0.8, -0.9, a), g.node(cos(a) * 46, sin(a) * 46, 4, MINT);
+    },
+    install_from_manual(g, t, e) { // a parcel comes down into a room of its own, and the door is shut
+      const c = e ? 1 : smooth(span((t % 2.6) / 2.6, 0.05, 0.7)), y = mix(-74, 14, c);
+      g.box(-38, -14, 76, 60, 9, { fill: ICE, stroke: ICE, wide: 2.4, alpha: 0.9, inside: 0.07 });
+      g.box(-15, y - 13, 30, 26, 4, { fill: SUN, stroke: SUN, wide: 2.2, alpha: 1, inside: 0.3 }), g.line([[0, y - 13], [0, y + 13]], SUN, 1.8, 0.8);
+      g.line([[-38, -14], [mix(-38, 38, span(c, 0.8, 1)), -14]], MINT, 4, span(c, 0.75, 0.9)), g.glow(0, 16, 44, SUN, 0.35 * c);
+    },
+    rebuild_tool(g, t, e) { // the large one stands behind, and a small one like it grows in front
+      const c = e ? 1 : smooth(span((t % 3) / 3, 0.05, 0.85));
+      const gear = (x, y, r, w) => Array.from({ length: 32 }, (_, i) => { const a = w + (i / 32) * TAU, q = r * (i % 4 < 2 ? 1 : 0.8); return [x + cos(a) * q, y + sin(a) * q]; });
+      g.line(gear(-24, -10, 44, t * 0.25), MIST, 2, 0.55, true), g.ring(-24, -10, 14, MIST, 2, 0.55);
+      const mine = gear(40, 24, 26, -t * 0.42); g.line(mine.slice(0, max(2, floor(32 * c))), MINT, 3, 1, c >= 1), g.ring(40, 24, 8, MINT, 2.4, c), g.glow(40, 24, 40, MINT, 0.45 * c);
+    },
     set_reminder(g, t, e) { // the hand goes round to the hour, and a bell is hung there
       const c = e ? 1 : smooth(span((t % 2.6) / 2.6, 0.1, 0.8)), a = -PI / 2 + c * 4.1;
       for (let i = 0; i < 12; i++) { const w = (i / 12) * TAU; g.line([[cos(w) * 52, sin(w) * 52], [cos(w) * (i % 3 ? 57 : 60), sin(w) * (i % 3 ? 57 : 60)]], MIST, 2, 0.8); }

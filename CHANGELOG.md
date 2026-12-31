@@ -1,5 +1,21 @@
 # What changed
 
+## Beta 23, 1 January 2027
+
+“Although it is online the bad offline voice speaks. It opens a new WhatsApp tab though one is open. Things overlap.” And: “let it read the manual of any tool, install it, use it, and build it.” His log of the night showed the causes.
+
+- **One voice.** Only Live spoke with the voice he chose; every typed wish, and every answer after a task, was read by the voice of this computer. Now each answer is read by the chosen voice while the internet is there. When the other one has to speak, a line says why.
+- **His profile and his tabs first.** Before a page is opened, the open tabs of all his browser windows are read; an open WhatsApp is brought to the front, no second one is made. A profile is entered by the browser itself, never by pressing its name (that opened “rename”).
+- **What he has forbidden stays forbidden.** “Never open Firefox again” stood in the memory while a setting opened it three times.
+- **“Restart Jinn” restarts Jinn**, not the computer. It had restarted the laptop.
+- **No “sent” without sending, no “I am on it” without work.** Both are caught before he sees them; the work is begun, or the truth is told.
+- **Its own settings only change when he speaks of them.** While “checking” something it had turned Live off.
+- **The whole web again.** Brave Search asked for a human, so only Wikipedia was left and reports said “nothing found”.
+- **Clear glass.** Panes and buttons do not tremble any more. What lies under an open window does not show its words through it. The box for writing grows up to ten lines and becomes thick glass then; with one line the water is seen through it.
+- **Any tool by its manual** (`tooling.py`): man page, --help, README, tldr. Options that do not stand in the manual are thrown away. A failed command is corrected after the manual and the lesson is kept. Tools of PyPI and npm go into a folder of their own, without root and without running foreign scripts; “curl | bash” is never run. Scanners only work inside his own network. It can build a small one of its own, examined in a closed box.
+- **A net of knowledge** (`graph.py`), after ideas of [Graphify](https://github.com/Graphify-Labs/graphify) (Apache-2.0), written anew: wishes, tools, rules, facts, notes, manuals, parts and its own code in one net. Outcomes are weighed by age: proven, disputed, dead end. It examines itself on tasks it has not seen and does not advise before six of ten are right. What fails again and again chooses which manual is read next.
+- “Remaining time of the reminder”, “go beck”, folders by their own name, and where empty blocks in Space come from.
+
 ## Beta 22, 31 December 2026, the evening
 
 “The voice does not hear me, or does not hold on to what we talk about.” His log of the day showed where.
