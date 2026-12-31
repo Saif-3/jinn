@@ -618,9 +618,16 @@ async def _picture(shot: Path, only_front: bool) -> None:
 
         await asyncio.to_thread(win_desk.picture, shot, only_front)
         return
+    try:
+        return await _spectacle(shot, only_front, 4.5)
+    except asyncio.TimeoutError:  # now and then it hangs, and the next one is there in half a second
+        await _spectacle(shot, only_front, 7)
+
+
+async def _spectacle(shot: Path, only_front: bool, longest: float) -> None:
     process = await asyncio.create_subprocess_exec(*_LEASH, "spectacle", "-b", "-n", "-a" if only_front else "-f", "-o", str(shot), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
     try:
-        await asyncio.wait_for(process.wait(), 10)
+        await asyncio.wait_for(process.wait(), longest)
     finally:
         if process.returncode is None:  # it hangs: left alone it would go on and on
             process.kill()
