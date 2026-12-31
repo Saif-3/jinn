@@ -95,7 +95,7 @@ async def _jinn_in_front() -> bool:
         return True
 
 
-async def seen(show: dict, longest: float = 3.2) -> str:
+async def seen(show: dict, longest: float = 5) -> str:
     """Waits until the page says that it is so. Gives nothing when it is, otherwise what is wrong, in a sentence."""
     if not _tells():
         return ""

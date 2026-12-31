@@ -1096,6 +1096,10 @@ def _differ(one: Any, two: Any) -> bool:
     return one.size == two.size and sum(ImageChops.difference(one, two).histogram()[40:]) > 24
 
 
+async def _nothing() -> None:
+    return None
+
+
 async def _window_now(window: Any) -> Any:
     """A picture of this window, kept only until it is compared. It need not be the one in front."""
     from PIL import Image
@@ -1122,7 +1126,7 @@ async def _press_direct(what: str, name: str) -> Result | None:
     told, control = _HOW.get("told"), _HOW.get("control")
     if place.WINDOWS or not told or not control or control.role not in _DIRECT or not getattr(control, "way", None):
         return None
-    _, before = await asyncio.gather(show_act("click_on_screen", _BOXES.get(control.middle) or control.box, seconds=1.2), _window_now(told.window))
+    _, before = await asyncio.gather(show_act("click_on_screen", _BOXES.get(control.middle) or control.box, seconds=1.2), _window_now(told.window) if not tabs.BROWSERS.search(told.window.app) else _nothing())  # a page tells its words itself
     found = await controls.press(told, control)
     if not found.get("done") and not found.get("unsure"):
         return None

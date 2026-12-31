@@ -39,6 +39,7 @@ from .tending import KEEPER
 
 LAST_USED = [time.monotonic()]  # when Saif last asked something
 QUIET = 240  # seconds without him before studying starts
+TALKING = 900  # Live is open, and he may go on at any moment
 QUIET_ONLINE = 50  # reading together with the online brain warms nothing and needs no memory, so a short pause is enough
 GOAL = 1000  # checked notes until the glass around the Orb is full
 HOTTEST = 76  # above this the processor soon slows down, and with it everything he does
@@ -596,7 +597,9 @@ async def _for_him(record: dict) -> str:
             return said
     from . import mentor, proof
 
-    if said := await proof.step():  # what he said to Live has to work without the internet too
+    # What he said to Live has to work without the internet too. But the brain of this computer tries it, with 5 GB and two cores: on the evening of
+    # 31 Dec 2026 it began fifty seconds after his last word, and his next click took seventeen seconds instead of four.
+    if time.monotonic() - LAST_USED[0] > QUIET and (said := await _unless_he_comes(proof.step(), True)):
         return said
     if said := await mentor.step():  # what the master advised to learn is examined here; he himself is not asked
         return said
@@ -773,6 +776,12 @@ class _HeIsHere(Exception):
     """Saif came back in the middle of a step: it is left at once, and done again another time."""
 
 
+def _he_talks() -> bool:
+    from . import live
+
+    return live.STATE["open"] > 0
+
+
 async def _unless_he_comes(step: Any, quiet: bool) -> str:
     if not quiet:
         return await step
@@ -808,6 +817,10 @@ async def run(minutes: float = 1e9, quiet: bool = True, tell: Any = None, light:
             if not quiet and _jinn_runs():
                 break  # Saif has opened Jinn: it goes on by itself there, and steps aside when he talks
             away = time.monotonic() - LAST_USED[0]
+            if quiet and away < TALKING and _he_talks():  # the microphone is open: every bit of this computer is for the answer he waits for
+                _busy[0] = ""
+                await asyncio.sleep(6)
+                continue
             if light and not (on_mains() and SETTINGS["learn_closed"] and heat() < 84):
                 await asyncio.sleep(60)
                 continue

@@ -32,7 +32,7 @@ from .settings import SETTINGS
 
 URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 _USUAL = "gemini-3.8-live"
-STATE: dict[str, Any] = {"model": "", "handle": "", "at": 0.0}
+STATE: dict[str, Any] = {"model": "", "handle": "", "at": 0.0, "open": 0}
 TRIES = 7
 LASTS = 540  # seconds in which a talk that broke off goes on where it was
 SAID = "Done. Jinn has already said and shown the answer to him itself, because it is private. Say nothing more about it, and do not guess what it was."
@@ -296,6 +296,31 @@ async def serve(request: web.Request, mind: Any) -> web.StreamResponse:
     before = guard.clean("\n".join(f"He: {t['question'][:320]}\nYou: {t['answer'][:320]}" for t in turns))
     why, heard = "", Heard(mind.overheard)
     wished: dict[str, Any] = {}
+    STATE["open"] += 1
+    _he_is_here()
+    try:
+        why = await _talk(page, learning, heard, wished, handle, tries, before)
+    finally:
+        STATE["open"] -= 1
+    heard.close()  # he switched it off in the middle of an answer
+    if not page.closed:
+        print(f"Jinn: Live ended: {guard.clean(why)[:200]}", flush=True)
+        JOURNAL.add("fail", tool="live", asked="a talk through Live", why=f"Google closed the line: {why[:200]}")
+        await page.send_json({"type": "end", "why": _why(why)})
+    if not page.closed:
+        await page.close()
+    return page
+
+
+def _he_is_here() -> None:
+    from . import study
+
+    study.LAST_USED[0] = time.monotonic()
+
+
+async def _talk(page: web.WebSocketResponse, learning: Any, heard: Heard, wished: dict[str, Any], handle: str, tries: int, before: str) -> str:
+    """The line to Google, laid anew whenever it breaks. Gives why it ended."""
+    why = ""
     async with aiohttp.ClientSession() as http:
         while not page.closed and tries < TRIES:
             tries += 1
@@ -343,14 +368,7 @@ async def serve(request: web.Request, mind: Any) -> web.StreamResponse:
             if not page.closed and tries < TRIES:
                 await page.send_json({"type": "again"})
                 await asyncio.sleep(min(4, 0.3 * 2**tries) if tries else 0.05)
-    heard.close()  # he switched it off in the middle of an answer
-    if not page.closed:
-        print(f"Jinn: Live ended: {guard.clean(why)[:200]}", flush=True)
-        JOURNAL.add("fail", tool="live", asked="a talk through Live", why=f"Google closed the line: {why[:200]}")
-        await page.send_json({"type": "end", "why": _why(why)})
-    if not page.closed:
-        await page.close()
-    return page
+    return why
 
 
 def _why(why: str) -> str:
@@ -372,6 +390,7 @@ async def _from_page(page: web.WebSocketResponse, google: aiohttp.ClientWebSocke
         elif message.type == aiohttp.WSMsgType.TEXT:
             told = json.loads(message.data)
             if told.get("do") in ("start", "end"):
+                _he_is_here()
                 await google.send_json({"realtimeInput": {"activityStart" if told["do"] == "start" else "activityEnd": {}}})
             elif told.get("do") == "text":
                 await google.send_json({"realtimeInput": {"text": str(told.get("text", ""))[:4000]}})

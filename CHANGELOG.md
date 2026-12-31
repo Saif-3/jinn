@@ -8,6 +8,10 @@
 - **What is being done is not lost when he speaks meanwhile.** Google throws the call away then, and Jinn made up what had come of it. Now the work goes on and its end is told. The same wish twice is one piece of work.
 - **After a yes or no the ears of this computer let go.** They kept the next sentence, wrote nonsense and sent it as his wish.
 - **Names said in Bangla are found in English**: “পার্সোনাল প্রোফাইল” is “Personal”.
+- **His yes or no is heard by Live**, also while the question is still being asked. The large ear of the laptop needed ten seconds for it. A wish that only holds a “দাও” is no yes.
+- **Jinn does not hear itself**: its own voice out of a loudspeaker is known by its wave.
+- **Nothing is studied while he talks.** The small brain began fifty seconds after his last word, with 5 GB and two cores, and everything he asked for next was slow.
+- **Words are looked for in the window he works in first**; the same word in another window was pressed. A browser that Jinn starts tells the names of its buttons.
 - **Buttons are pressed by the program itself** where it tells its names, without the mouse, and the result is read from it. A press whose end is unknown is not made twice, a message neither. “Proved” needs the number of a result. These four thoughts come from NVIDIA's NOCA (Apache-2.0), written anew.
 
 ## Beta 21, 31 December 2026, the morning after

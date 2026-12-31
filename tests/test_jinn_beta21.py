@@ -573,3 +573,44 @@ def test_a_wish_with_dao_in_it_is_no_yes(tmp_path):
     (tmp_path / "v.js").write_text(code, "utf-8")
     said = subprocess.run(["node", str(tmp_path / "v.js")], capture_output=True, text=True, check=True).stdout
     assert json.loads(said) == list(cases.values())
+
+
+@pytest.mark.parametrize("said", ["মাইক বাটন", "mic button", "the microphone", "মাইক্রোফোন"])
+def test_the_microphone_is_known_by_its_name(said):
+    from jinn import controls
+
+    C = controls.Control
+    rows = [C("Send message", "button", 0, 0, 9, 9), C("Microphone", "button", 0, 0, 9, 9), C("Subscribe", "button", 0, 0, 9, 9)]
+    assert controls.rank(rows, said)[0][1].name == "Microphone"
+
+
+def test_while_he_talks_nothing_is_studied(monkeypatch, tmp_path):
+    """The small brain tried his sentences fifty seconds after his last word; his next click took seventeen seconds."""
+    from jinn import proof, study
+
+    done = []
+
+    async def step():
+        done.append(1)
+        return ""
+
+    monkeypatch.setattr(proof, "step", step)
+    monkeypatch.setitem(live.STATE, "open", 1)
+    assert study._he_talks()
+    monkeypatch.setattr(study, "LAST_USED", [time.monotonic() - 60])
+
+    async def nothing(*_a, **_k):
+        return ""
+
+    from jinn import apprentice, insight, mentor, rehearse
+
+    monkeypatch.setattr(apprentice, "step", nothing)
+    monkeypatch.setattr(mentor, "step", nothing)
+    monkeypatch.setattr(rehearse, "due", lambda: False)
+    monkeypatch.setattr(rehearse, "step", nothing)
+    monkeypatch.setattr(insight, "waiting", lambda: False)
+    asyncio.run(study._for_him({}))
+    assert not done
+    study.LAST_USED[0] = time.monotonic() - study.QUIET - 5
+    asyncio.run(study._for_him({}))
+    assert done

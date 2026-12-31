@@ -46,6 +46,7 @@ CONCEPTS: dict[str, tuple[str, str, str]] = {
     "video call": ("video call|start a video call|start video call|ভিডিও কল", "video call|ভিডিও কল", "a video camera"),
     "end call": ("end call|leave call|hang up|leave meeting|decline|কল কাটুন|কল শেষ করুন", "end call|end the call|hang up|cut the call|কল কাটো|কল কেটে দাও|ফোন রাখো|কল শেষ", "a red round button with a telephone receiver that lies down"),
     "answer call": ("accept|answer|answer call|join|গ্রহণ করুন", "answer|pick up|accept the call|receive|কল ধরো|রিসিভ|ফোন ধরো", "a green round button with a telephone receiver"),
+    "microphone": ("microphone|mic|voice input|start voice input|voice mode|use voice mode|dictate|dictation|start dictation|search by voice|search with your voice|record|মাইক|মাইক্রোফোন", "mic|microphone|mike|মাইক|মাইক্রোফোন|মাইকটা", "a microphone"),
     "microphone off": ("mute|mute microphone|turn off microphone|unmute|turn on microphone|mic|মিউট", "mute|unmute|mic|microphone|মিউট|মাইক", "a microphone, or one with a stroke through it"),
     "camera": ("turn off camera|turn on camera|camera|stop video|start video|ক্যামেরা", "camera|camera off|camera on|ক্যামেরা", "a camera"),
     "send": ("send|send message|post|পাঠান", "send|send button|পাঠাও|সেন্ড", "a paper plane or an arrow"),
