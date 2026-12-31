@@ -495,7 +495,7 @@ def test_the_program_presses_it_itself(monkeypatch, found, answered, says):
         return False
 
     monkeypatch.setattr(reach.place, "WINDOWS", False)
-    monkeypatch.setattr(reach, "_HOW", {"by": "name", "told": object(), "control": button, "where": "x", "what": "Personal"})
+    monkeypatch.setattr(reach, "_HOW", {"by": "name", "told": type("T", (), {"window": type("W", (), {"app": "brave"})}), "control": button, "where": "x", "what": "Personal"})
     monkeypatch.setattr(controls, "press", press)
     monkeypatch.setattr(reach, "_answered", answer)
     monkeypatch.setattr(reach, "show_act", nothing)

@@ -1057,7 +1057,7 @@ _DIRECT = {"button", "link", "tab", "switch", "menu", "item"}
 
 async def _press_direct(what: str, name: str) -> Result | None:
     """Asks the program to press it. Nothing: it does not go this way, and nothing has happened, so the mouse may do it."""
-    from . import controls
+    from . import controls, tabs
 
     told, control = _HOW.get("told"), _HOW.get("control")
     if place.WINDOWS or not told or not control or control.role not in _DIRECT or not getattr(control, "way", None):
@@ -1071,8 +1071,8 @@ async def _press_direct(what: str, name: str) -> Result | None:
     except ToolError:
         answered = None
     called = f"“{what}”" + (f" (its name there is “{name}”)" if _plain(name) != _plain(what) else "")
-    if answered is False and not found.get("unsure") and "on" not in found and not risky(name):
-        return None  # it was taken, but not one thing in the window is different: some pages listen only to a real mouse
+    if answered is False and not found.get("unsure") and "on" not in found and not risky(name) and (getattr(control, "page", False) or tabs.BROWSERS.search(told.window.app)):
+        return None  # it was taken, but not one word in the window is different: some pages listen only to a real mouse. A program of the desktop does not
     await asyncio.to_thread(_learned, name, answered is not False)
     if "on" in found:
         return Result(f"Pressed {called}. It is {'ON' if found['on'] else 'OFF'} now; the program says so itself.", title=f"Pressed {name}", items=[name, "on" if found["on"] else "off"])

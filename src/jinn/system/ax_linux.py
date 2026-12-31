@@ -2,6 +2,7 @@
 
 Run with the system's Python, which has gi. One JSON wish on stdin, one JSON answer on stdout. Nothing here guesses."""
 
+import hashlib
 import json
 import sys
 import time
@@ -93,6 +94,25 @@ def told(thing, way, states) -> dict | None:  # noqa: ANN001
     return one
 
 
+_WRITTEN = {"label", "static", "text", "entry", "paragraph", "alert", "notification", "status bar", "statusbar", "info bar", "log", "progress bar", "spin button", "slider", "combo box", "dialog"}
+
+
+def stands(thing) -> str:  # noqa: ANN001
+    """What is written there now: the display of a calculator, a line that says “sent”. Only to see whether a press changed something."""
+    try:
+        role = thing.get_role_name()
+        if role not in _WRITTEN:
+            return ""
+        said = thing.get_name() or ""
+        if role != "label" and thing.get_text_iface() is not None:
+            said += "|" + (thing.get_text(0, min(400, thing.get_character_count())) or "")
+        if role in ("progress bar", "slider", "spin button") and thing.get_value_iface() is not None:
+            said += f"|{thing.get_current_value()}"
+        return said
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def go(frame, way):  # noqa: ANN001, ANN201
     for k in way:
         frame = frame.get_child_at_index(k)
@@ -125,10 +145,15 @@ def main() -> dict:
         return {"error": "silent"}  # this program tells nothing about itself
     if wish["do"] == "read":
         for frame in found[:3]:
-            rows = [t for thing, way, states in walk(frame) if (t := told(thing, way, states))]
+            rows, mark = [], hashlib.blake2b(digest_size=10)
+            for thing, way, states in walk(frame):
+                if t := told(thing, way, states):
+                    rows.append(t)
+                if (t or {}).get("role") != "password" and (said := stands(thing)):
+                    mark.update(said.encode("utf-8", "replace"))
             if rows:
                 box = frame.get_extents(WINDOW)
-                return {"frame": [box.x, box.y, box.width, box.height], "title": frame.get_name(), "rows": rows[:1500]}
+                return {"frame": [box.x, box.y, box.width, box.height], "title": frame.get_name(), "rows": rows[:1500], "written": mark.hexdigest()}
         return {"error": "silent"}
     for frame in found[:3]:
         thing = go(frame, wish["way"])

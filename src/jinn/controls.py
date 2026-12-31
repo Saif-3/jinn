@@ -102,6 +102,7 @@ class Told:
     controls: list[Control]
     url: str = ""
     at: float = 0.0
+    written: str = ""  # a print of the words that stand in the window; the words themselves are not kept
 
     @property
     def site(self) -> str:
@@ -201,7 +202,7 @@ async def read(window: Window | None = None, fresh: bool = False) -> Told | None
     _SILENT.pop(window.id, None)
     controls = placed(found, window, await reach._scale())
     pages = [c for c in controls if c.role == "page" and c.url.startswith("http")]
-    told = Told(window, controls, max(pages, key=lambda c: c.w * c.h).url if pages else "", time.monotonic())
+    told = Told(window, controls, max(pages, key=lambda c: c.w * c.h).url if pages else "", time.monotonic(), str(found.get("written", "")))
     _LAST.clear()
     _LAST[window.id] = told
     BOOK.seen(told)
@@ -213,7 +214,7 @@ def print_of(told: Told) -> str:
     import hashlib
 
     rows = [(c.name, c.role, c.on, c.focus, c.off, round(c.x / 8), round(c.y / 8)) for c in told.controls]
-    return hashlib.blake2b(repr((told.url, sorted(rows))).encode(), digest_size=12).hexdigest()
+    return hashlib.blake2b(repr((told.url, told.written, sorted(rows))).encode(), digest_size=12).hexdigest()
 
 
 async def act(told: Told, control: Control, do: str = "press", text: str = "") -> bool:
@@ -267,8 +268,13 @@ def looks(what: str) -> str:
     return next((_CONCEPTS[c][2] for c in concepts(what) if _CONCEPTS[c][2]), "") or BOOK.look_of(what)
 
 
+# A calculator shows 7 and calls it “Seven”.
+_SIGNS = {**{sign: (word,) for word, signs in zip("zero one two three four five six seven eight nine".split(), "0০ 1১ 2২ 3৩ 4৪ 5৫ 6৬ 7৭ 8৮ 9৯".split()) for sign in signs}, "+": ("add", "plus"), "-": ("subtract", "minus"), "−": ("subtract", "minus"), "*": ("multiply",), "×": ("multiply",), "/": ("divide",), "÷": ("divide",), "=": ("equals", "result"), "%": ("percentage", "percent"), ".": ("decimal point",)}
+
+
 def rank(controls: list[Control], what: str) -> list[tuple[float, Control]]:
     want, bare, kinds = plain(what), _bare(what) or plain(what), set()
+    sign = _SIGNS.get(what.strip()) or _SIGNS.get(want)
     for word, roles in _ROLE.items():
         if re.search(rf"(?:^| ){word}", want):
             kinds |= roles
@@ -281,7 +287,7 @@ def rank(controls: list[Control], what: str) -> list[tuple[float, Control]]:
         if not name:
             continue
         score = 0.0
-        if name in (want, bare) or _bare(name) == bare:
+        if name in (want, bare) or _bare(name) == bare or sign and name in sign:
             score = 1.0
         elif bare and (name.startswith(f"{bare} ") or re.search(rf"(?:^| ){re.escape(bare)}(?: |$)", name)):
             score = 0.88 - min(0.25, (len(name) - len(bare)) / 260)

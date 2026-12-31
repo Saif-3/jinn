@@ -2352,7 +2352,7 @@
         if (yes) live.later = null;
         if (!yes && !left && to === line) return;
         // Google throws a call away when he speaks during it. The work went on all the same, so what came of it is told as soon as both are quiet.
-        for (let n = 0; n < 60 && (mine.live?.turn || lips.playing.length); n++) await new Promise((go) => setTimeout(go, 300));
+        for (let n = 0; n < 60 && (mine.live?.turn || lips.playing.length || performance.now() - (mine.calm || 0) < 1800); n++) await new Promise((go) => setTimeout(go, 300));
         if (talk === mine && mine.live?.ready) mine.live.line.send(JSON.stringify({ do: yes ? "later" : "after", turn, wish: now.wish }));
       } else if (now.type === "never mind") now.ids.forEach((id) => live.asked.delete(id) && live.left.set(id, true));
     };
@@ -2415,7 +2415,7 @@
     }
     pour(live, chunk);
     if (turn.quiet === frames(0.3)) finished(mine, turn);
-    if (turn.quiet >= turn.wait) (live.turn = null), pour(live, "end"), run || setState("easy", "Understanding");
+    if (turn.quiet >= turn.wait) (live.turn = null), (mine.calm = performance.now()), pour(live, "end"), run || setState("easy", "Understanding");
   }
   async function surely(mine, live, turn) {
     turn.asks = true;
