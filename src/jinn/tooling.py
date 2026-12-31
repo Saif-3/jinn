@@ -423,11 +423,11 @@ async def install_from_manual(files: Files, what: str) -> Result:
         before = {f.name for f in inside.parent.iterdir()} if inside.exists() else set()
         if not code:
             code, out = await installer._run(str(inside), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--only-binary", ":all:", exact, seconds=1500, tell=f"Installing {name}")
-        there = [f for f in inside.parent.iterdir() if f.name not in before and f.is_file() and not re.match(r"(?i)activate|python|pip", f.name)] if inside.exists() else []
+        there = [f for f in inside.parent.iterdir() if f.is_file() and not re.match(r"(?i)activate|python|pip", f.name)] if inside.exists() else []
         if not code:  # which commands belong to this package and not to one that it needs
             _, mine = await installer._run(str(inside), "-c", f"import importlib.metadata as m; print(*[e.name for e in m.distribution({p['package']!r}).entry_points if e.group == 'console_scripts'])", seconds=30)
             there.sort(key=lambda f: f.stem not in mine.split())
-            there = [f for f in there if f.stem in mine.split()] or there
+            there = [f for f in there if f.stem in mine.split()] or [f for f in there if f.name not in before]
     else:
         npm = shutil.which("npm") or "npm"
         code, out = await installer._run(npm, "install", "--prefix", str(home), "--ignore-scripts", "--no-audit", "--no-fund", exact, seconds=1500, tell=f"Installing {name}")
