@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import shutil
 import time
@@ -277,6 +278,20 @@ def looks_for(s: dict[str, Any]) -> list[str]:
     return [c for c in dict.fromkeys(out) if may_look(c)][:6]
 
 
+def who(ran: list[str]) -> list[str]:
+    """What the numbers of processes really are. A picture of a taken port once brought the advice to end process 64055, and that was Jinn itself."""
+    out = []
+    for pid in list(dict.fromkeys(p for told in ran for p in re.findall(r"pid=(\d+)", told)))[:3]:
+        try:
+            words = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+            at = Path(f"/proc/{pid}/cwd").resolve()
+        except OSError:
+            continue
+        own = int(pid) == os.getpid() or bool(re.search(r"(?i)-m jinn\b|/jinn/", words))
+        out.append(guard.clean(f"Process {pid} is: {words[:300]} (started in {at})") + ("\nTHIS IS YOU YOURSELF, Jinn. It must never be ended for this: his program gets another port, and you say exactly where that number stands or how it is given." if own else ""))
+    return out
+
+
 async def others(key: str) -> list[dict[str, Any]]:
     """What helped others with exactly this message."""
     import aiohttp
@@ -388,7 +403,7 @@ async def look(files: Files, text: str, emit: Any, root: str = "", session: str 
         return list(ran)
 
     ran = await _step(emit, "think_again", "Finding the cause", both(), lambda r: ("Looked at " + ", ".join(first) if first else "Thought it through", [p["title"] for p in pages[:3]]))
-    seen += ran
+    seen += ran + await asyncio.to_thread(who, ran)
     plan = verify._json(said) if said else None
     plan = plan if isinstance(plan, dict) else {}
     more = [c for c in (str(x).strip().strip("`") for x in (plan.get("look") or [])[:4]) if may_look(c) and c not in first]
