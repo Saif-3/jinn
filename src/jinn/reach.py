@@ -919,12 +919,12 @@ def _learned(name: str, good: bool) -> None:
         controls.BOOK.learn(how["where"], how["what"], good, name[:80], "", how.get("icon"))
 
 
-async def _answered() -> bool | None:
+async def _answered(pauses: tuple[float, ...] = (0.25, 0.5, 0.9)) -> bool | None:
     """For a thing found by its name: does the program tell something else now than before the press?"""
     from . import controls
 
     window = _HOW.get("window")
-    for pause in (0.25, 0.5, 0.9):
+    for pause in pauses:
         await asyncio.sleep(pause)
         now = next((w for w in await DESKTOP.windows() if w.id == window.id), None)
         if now is None or now.title != window.title:
@@ -955,7 +955,7 @@ async def _click_screen_question(files: Files, what: str, button: str = "left") 
     return ("Click this?", f"“{what}” on the screen") if risky(what) else None
 
 
-async def _changed(before: Any) -> bool | None:
+async def _changed(before: Any, front: bool = False, least: int = 40) -> bool | None:
     """Whether the screen looks different from the picture that was taken before the click. None: it cannot be told."""
     if before is None:
         return None
@@ -965,7 +965,7 @@ async def _changed(before: Any) -> bool | None:
     try:
         shot = folder / "screen.png"
         async with _reading:
-            await _shoot(shot, False)
+            await _shoot(shot, front)
 
         def look() -> bool | None:
             with Image.open(shot) as opened:
@@ -973,7 +973,7 @@ async def _changed(before: Any) -> bool | None:
                     return None
                 small = (640, round(640 * opened.height / opened.width))
                 one, two = (picture.convert("L").resize(small) for picture in (before, opened))
-            return sum(ImageChops.difference(one, two).histogram()[14:]) > 40  # more than a clock that moves on
+            return sum(ImageChops.difference(one, two).histogram()[14:]) > least  # more than a clock that moves on
 
         return await asyncio.to_thread(look)
     except (ToolError, OSError, asyncio.TimeoutError):
@@ -1055,6 +1055,24 @@ async def _press_at(what: str, name: str, x: float, y: float, button: str = "lef
 _DIRECT = {"button", "link", "tab", "switch", "menu", "item"}
 
 
+async def _front() -> Any:
+    """A picture of the window in front, kept only until it is compared."""
+    from PIL import Image
+
+    if os.environ.get("JINN_HANDS") == "no":
+        return None
+    folder = Path(tempfile.mkdtemp(prefix="jinn-", dir=place.run_folder()))
+    try:
+        async with _reading:
+            await _shoot(folder / "front.png", True)
+        with Image.open(folder / "front.png") as opened:
+            return opened.convert("RGB")
+    except (ToolError, OSError, asyncio.TimeoutError):
+        return None
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 async def _press_direct(what: str, name: str) -> Result | None:
     """Asks the program to press it. Nothing: it does not go this way, and nothing has happened, so the mouse may do it."""
     from . import controls, tabs
@@ -1062,12 +1080,14 @@ async def _press_direct(what: str, name: str) -> Result | None:
     told, control = _HOW.get("told"), _HOW.get("control")
     if place.WINDOWS or not told or not control or control.role not in _DIRECT or not getattr(control, "way", None):
         return None
-    await show_act("click_on_screen", _BOXES.get(control.middle) or control.box, seconds=1.2)
+    _, before = await asyncio.gather(show_act("click_on_screen", _BOXES.get(control.middle) or control.box, seconds=1.2), _front())
     found = await controls.press(told, control)
     if not found.get("done") and not found.get("unsure"):
         return None
     try:
-        answered = await _answered()
+        answered = await _answered((0.2, 0.45))
+        if answered is not True and before is not None and await _changed(before, True, 12):
+            answered = True  # not every program tells its words (the display of KCalc); then the picture of its window does
     except ToolError:
         answered = None
     called = f"“{what}”" + (f" (its name there is “{name}”)" if _plain(name) != _plain(what) else "")

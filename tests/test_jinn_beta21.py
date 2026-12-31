@@ -488,7 +488,7 @@ def test_the_program_presses_it_itself(monkeypatch, found, answered, says):
     async def press(*_a):
         return found
 
-    async def answer():
+    async def answer(*_a):
         return answered
 
     async def nothing(*_a, **_k):
@@ -499,6 +499,8 @@ def test_the_program_presses_it_itself(monkeypatch, found, answered, says):
     monkeypatch.setattr(controls, "press", press)
     monkeypatch.setattr(reach, "_answered", answer)
     monkeypatch.setattr(reach, "show_act", nothing)
+    monkeypatch.setattr(reach, "_front", nothing)
+    monkeypatch.setattr(reach, "_changed", nothing)
     monkeypatch.setattr(reach, "_learned", lambda *_a: None)
     said = asyncio.run(reach._press_direct("Personal", "Personal"))
     assert said is None if says is None else says in said.text
