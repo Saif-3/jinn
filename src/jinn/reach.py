@@ -600,6 +600,11 @@ async def read_screen(only_front: bool = False) -> list[tuple[str, float, float]
         return await _read(only_front)
 
 
+# On 31 Dec 2026 the desktop's own program for pictures hung twice and took 2.7 and then 10.7 GB; his laptop stood still for eighteen minutes.
+# So it is held: never more than 1.5 GB, never more than 20 seconds of work, and it ends with Jinn.
+_LEASH = [*(["prlimit", "--data=1500000000", "--cpu=20"] if shutil.which("prlimit") else []), *(["setpriv", "--pdeathsig", "KILL"] if shutil.which("setpriv") else [])]
+
+
 async def _picture(shot: Path, only_front: bool) -> None:
     """A picture of the screen or of the window in front, by the desktop's own means."""
     if place.WINDOWS:
@@ -607,10 +612,13 @@ async def _picture(shot: Path, only_front: bool) -> None:
 
         await asyncio.to_thread(win_desk.picture, shot, only_front)
         return
-    process = await asyncio.create_subprocess_exec(
-        "spectacle", "-b", "-n", "-a" if only_front else "-f", "-o", str(shot), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
-    )
-    await asyncio.wait_for(process.wait(), 15)
+    process = await asyncio.create_subprocess_exec(*_LEASH, "spectacle", "-b", "-n", "-a" if only_front else "-f", "-o", str(shot), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    try:
+        await asyncio.wait_for(process.wait(), 10)
+    finally:
+        if process.returncode is None:  # it hangs: left alone it would go on and on
+            process.kill()
+            await process.wait()
     for _ in range(20):
         if shot.exists() and shot.stat().st_size:
             break

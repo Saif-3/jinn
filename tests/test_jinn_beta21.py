@@ -263,3 +263,19 @@ def test_the_brain_knows_the_parts_of_its_own_window():
 
     about = TOOLS["visit"].description
     assert "Views menu" in about and "never folders" in about and all(name in about for name in ("work", "log", "space", "mind"))
+
+
+def test_a_picture_program_that_hangs_is_ended(monkeypatch, tmp_path):
+    """It once hung, took all memory of his laptop, and nobody ended it."""
+    if reach.place.WINDOWS:
+        pytest.skip("Linux only")
+    fake = tmp_path / "spectacle"
+    fake.write_text(f"#!/bin/sh\necho $$ > {tmp_path}/pid\nexec sleep 60\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{__import__('os').environ['PATH']}")
+    real = asyncio.wait_for
+    monkeypatch.setattr(reach.asyncio, "wait_for", lambda what, _secs: real(what, 1))
+    with pytest.raises(asyncio.TimeoutError):
+        asyncio.run(reach._picture(tmp_path / "x.png", False))
+    pid = int((tmp_path / "pid").read_text())
+    assert not Path(f"/proc/{pid}").exists() and any("--data" in part for part in reach._LEASH)

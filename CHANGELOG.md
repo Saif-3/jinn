@@ -13,6 +13,7 @@ What Saif found when he used Beta 20 for the first time, and what lay behind it.
 - The menu closes when something is opened by a word; names in the water are not read through a window.
 - **Jinn knows its own window by every name**: “click on Space”, “the Views folder”, “the work view”. “Where is Views?” is shown on the button itself; before, Claude's window was called to the front and the ring stood there.
 - **Buttons that are only a sign** are known by their form, on this computer (icons.py). When it is not certain, numbers are drawn and he is asked; what he says is remembered with its picture.
+- **The program that takes pictures of the screen is held on a leash.** It hung twice, took up to 10.7 GB, and his laptop stood still for eighteen minutes.
 - **Where the mouse is** the desktop tells, no model guesses.
 - **Live**: it has no clock and no eyes of its own and is told so (it had said two at night at nine in the morning); “ওস্তাদ” is Claude and is handed on; calling him goes to the thing that just went wrong.
 
