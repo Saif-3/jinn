@@ -541,3 +541,13 @@ def test_one_digit_more_is_a_change():
     two = one.copy()
     ImageDraw.Draw(two).text((600, 90), "7", fill=230, font_size=15)
     assert reach._differ(one, two) and not reach._differ(one, one.copy())
+
+
+def test_the_thing_beside_it_is_not_the_thing():
+    """In the chooser of Brave only the three dots tell a name: “More actions for Personal”. Pressed, they open the wrong menu."""
+    from jinn import controls
+
+    rows = [controls.Control("More actions for Personal", "button", 0, 0, 24, 24), controls.Control("Guest mode", "button", 0, 0, 99, 24)]
+    told = type("T", (), {"controls": rows, "place": "brave", "web": False})()
+    assert controls.pick(told, "পার্সোনাল প্রোফাইলে") is None and controls.pick(told, "Personal") is None
+    assert controls.pick(told, "more actions for Personal").name == "More actions for Personal"

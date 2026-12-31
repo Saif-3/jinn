@@ -673,7 +673,13 @@ def open_app(files: Files, name: str) -> Result:
     if not best:
         raise ToolError(f"No application called {name} is installed")
     chosen = min(best, key=len)
-    machine.open_with_default(apps[chosen][0]) if place.WINDOWS else _launch("gtk-launch", apps[chosen][0])
+    from . import controls
+
+    program = "" if place.WINDOWS else next((p for p in (shutil.which(w) for w in (apps[chosen][0].split("-")[0], apps[chosen][0], chosen.split()[0].lower())) if p), "")
+    if program and (more := controls.flags(program)):  # a browser tells the names of its buttons only when it is started so (31 Dec 2026: “click the personal profile” took a minute)
+        _launch(program, *more)
+    else:
+        machine.open_with_default(apps[chosen][0]) if place.WINDOWS else _launch("gtk-launch", apps[chosen][0])
     return Result(f"Opened {chosen}", title="Opened", items=[chosen])
 
 

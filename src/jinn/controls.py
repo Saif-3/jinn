@@ -268,6 +268,7 @@ def looks(what: str) -> str:
     return next((_CONCEPTS[c][2] for c in concepts(what) if _CONCEPTS[c][2]), "") or BOOK.look_of(what)
 
 
+_ASIDE = re.compile(r"(more actions|more options|more|options|actions|menu|close|remove|delete|rename|unpin|pin|dismiss|hide|edit|mute|unfollow|report) (?:for |of |from |the )?\S")
 # A calculator shows 7 and calls it “Seven”.
 _SIGNS = {**{sign: (word,) for word, signs in zip("zero one two three four five six seven eight nine".split(), "0০ 1১ 2২ 3৩ 4৪ 5৫ 6৬ 7৭ 8৮ 9৯".split()) for sign in signs}, "+": ("add", "plus"), "-": ("subtract", "minus"), "−": ("subtract", "minus"), "*": ("multiply",), "×": ("multiply",), "/": ("divide",), "÷": ("divide",), "=": ("equals", "result"), "%": ("percentage", "percent"), ".": ("decimal point",)}
 
@@ -308,6 +309,8 @@ def rank(controls: list[Control], what: str) -> list[tuple[float, Control]]:
                     score = max(score, 0.84 - 0.006 * m - 0.02 * n)
         if not score:
             continue
+        if (aside := _ASIDE.match(name)) and not _ASIDE.match(want) and aside[1] not in want:
+            score -= 0.3  # “More actions for Personal” is not Personal: that is the thing beside it
         score += 0.05 if c.role in kinds else 0
         if "address bar" not in means:
             score += 0.05 if c.page and c.role != "tab" else 0  # he looks at the page, not at the edge of the browser
