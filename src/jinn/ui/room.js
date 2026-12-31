@@ -258,7 +258,7 @@
       const forget = async (say_) => { const response = await post("/api/room", { do: "forget", value: say_ }).catch(() => null); response?.ok ? ((notes = (await response.json()).notes), learn()) : note(of("That did not work.", "হলো না।"), true); };
       const typed = seek_?.value, had = document.activeElement?.id === "learn-find";
       more.replaceChildren(head(of("Learn", "শেখা"), of("Jinn reads the manuals, makes a way of small steps, and looks whether you did each. In the end you can do it yourself.", "জিন ম্যানুয়াল পড়ে ছোট ছোট ধাপ বানায়, আর তুমি প্রতিটা ঠিকমতো করলে কি না দেখে। শেষে তুমি নিজেই পারবে।")), form,
-        due && h("button.due_", { onclick: () => ask_(of("Quiz me on what I learned", "আমাকে ঝালাই করাও")) }, icon("refresh"), h("span", null, h("b", null, of("So that it stays in your head", "ভুলে যাওয়ার আগে ঝালাই")), h("small", null, of(`${due} small ${due === 1 ? "question" : "questions"} from what you have done`, `যা শিখেছ তা থেকে ${num(due)}টা ছোট প্রশ্ন`)))),
+        due > 0 && h("button.due_", { onclick: () => ask_(of("Quiz me on what I learned", "আমাকে ঝালাই করাও")) }, icon("refresh"), h("span", null, h("b", null, of("So that it stays in your head", "ভুলে যাওয়ার আগে ঝালাই")), h("small", null, of(`${due} small ${due === 1 ? "question" : "questions"} from what you have done`, `যা শিখেছ তা থেকে ${num(due)}টা ছোট প্রশ্ন`)))),
         ...(open_.length ? [h("h2", null, of("Your lessons", "তোমার পাঠ")), h(".lessons", null, ...open_.map((r) => h("button", { onclick: () => open(r.id) }, his("b", r.lesson.topic), h("u", { style: `--part:${r.lesson.done / r.lesson.of}` }), h("small", null, r.lesson.done === r.lesson.of ? of("All of it done", "সবটা শেষ") : of(`Go on at step ${r.lesson.done + 1} of ${r.lesson.of}`, `${num(r.lesson.of)}টার ${num(r.lesson.done + 1)} নম্বর ধাপ থেকে`)))))] : []),
         h("h2", null, next.length >= 3 ? of("What would help you next", "এরপর যা শিখলে তোমার কাজে লাগবে") : of("To begin with", "এখান থেকে শুরু করতে পারো")), h(".lessons.ideas", null, ...(next.length >= 3 ? next : START).map((text) => h("button", { onclick: () => ask_(text) }, his("b", text)))),
         ...(notes.length ? [h("h2", null, of("What Jinn noticed about you", "তোমাকে নিয়ে জিনের নোট")), h("p.tip_", null, of("Out of your lessons, so that the next one begins where you are. It stays on this computer.", "তোমার পাঠ থেকে নেওয়া, যাতে পরেরটা ঠিক তোমার জায়গা থেকে শুরু হয়। এই কম্পিউটারেই থাকে।")),
@@ -398,6 +398,10 @@
         w.after && section(of("Tests", "পরীক্ষা"), "", his("p.goal_", w.after)),
         h(".two", null, w.state === "working" && pill("sec.sm", of("Stop", "থামাও"), () => press("stop")), over && list_.length > 0 && pill("pri.sm", left_.size ? of("Put in what is ticked", "টিক দেওয়াগুলো বসাও") : of("Put it in", "প্রজেক্টে বসাও"), () => press("apply", { leave: [...left_], without: {} })), over && list_.length > 0 && pill("ghost.sm", of("Throw away", "ফেলে দাও"), () => press("discard")), w.undo && pill("ghost.sm", of("Take it back", "ফিরিয়ে নাও"), () => press("undo"))));
     }
+    async function seeIt(name) { // the page of his project itself, beside the chat
+      const response = await post("/api/file", { session: main.session(), do: "see", work: work.id, path: name }).catch(() => null), told = await response?.json().catch(() => null);
+      response?.ok ? look(told.card) : note(told?.error || of("That did not work.", "হলো না।"), true);
+    }
     /** As long as this page is open he sees every step of hers, also below the last words of the chat. */
     async function watch() {
       clearTimeout(workTimer);
@@ -409,9 +413,9 @@
       const mine = edithHere(), STATE = { working: of("Edith works", "Edith কাজ করছে"), asks: of("Edith asks", "Edith জিজ্ঞেস করছে"), done: of("Edith is finished. Look at the changes at the right", "Edith শেষ করেছে। ডান পাশে বদলগুলো দেখো"), failed: of("Edith did not get there", "Edith পারেনি"), stopped: of("Stopped", "থামানো হয়েছে"), in: of("It is in your project", "প্রজেক্টে বসানো হয়েছে") };
       chat.querySelector(".edith_")?.remove();
       if (mine && turns) {
-        const near = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 140, log = (work.log || []).slice(work.state === "working" ? -4 : -1), n = (work.changes || []).length;
-        chat.append(h(".edith_", { "data-is": work.state }, h("b", null, STATE[work.state] || work.state), work.state === "working" ? h("ul", null, ...log.map((l) => h("li", null, h("span", null, l.what), his("code", String(l.detail || "").split("\n")[0].slice(0, 110))))) : work.question && work.state === "asks" ? his("p", work.question) : work.said && his("p", work.said),
-          n > 0 && h("small", null, of(`${n} ${n === 1 ? "file" : "files"} changed`, `${num(n)}টা ফাইল বদলেছে`))));
+        const near = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 140, face = (work.changes || []).map((c) => c.path).find((p) => /\.html?$/.test(p)) || (work.front || ""), log = (work.log || []).slice(work.state === "working" ? -4 : -1), n = (work.changes || []).length;
+        chat.append(h(".edith_", { "data-is": work.state }, h("b", null, STATE[work.state] || work.state), work.state === "working" ? h("ul", null, ...log.map((l) => h("li", null, h("span", null, l.what), his("code", String(l.detail || "").split("\n")[0].slice(0, 110))))) : work.question && work.state === "asks" ? his("p", work.question) : work.said && h(".words_", { dir: "auto" }, ...written(work.said)),
+          n > 0 && h("small", null, of(`${n} ${n === 1 ? "file" : "files"} changed`, `${num(n)}টা ফাইল বদলেছে`)), work.state !== "working" && face && h("button.see_", { onclick: () => seeIt(face) }, icon("globe"), of(`Look at ${face}`, `${face} দেখো`))));
         if (near) chat.scrollTop = chat.scrollHeight;
       }
       drawWay(), (workTimer = setTimeout(watch, work?.state === "working" ? 1200 : 5000));

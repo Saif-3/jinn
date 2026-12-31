@@ -567,6 +567,10 @@ async def _file(request: web.Request) -> web.Response:
                     # One that Jinn made itself moves, as it was made to; it still reaches nothing on this computer or outside but its typefaces.
                     own = tools.own_page(files, path)
                     shut = {"Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:; form-action 'none'"} if own else {"Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"} if type_ == "text/html" else {}
+                    if own and path.stat().st_size < 4_000_000:
+                        from jinn import front
+
+                        return web.Response(text=await asyncio.to_thread(front.standing_alone, path), headers={**_NO_STORE, **shut, "Content-Type": "text/html; charset=utf-8"})
                     return web.FileResponse(path, headers={**_NO_STORE, **shut, "Content-Type": type_ + ("; charset=utf-8" if shut else "")})
             if kind == "text":
                 return web.Response(text=await asyncio.to_thread(space.first_lines, files, number, large), headers=_NO_STORE)
@@ -577,6 +581,16 @@ async def _file(request: web.Request) -> web.Response:
             at = files.path(str(folder))
             inside = "" if at == files.home else at.relative_to(files.home).as_posix()
             return web.json_response({"cards": await space.lay_out(files, str(folder)), "path": inside, "full": str(at), "places": [{"name": f["name"], "files": f["files"] + sum(d["files"] for d in f["folders"])} for f in await asyncio.to_thread(space.folders)]}, headers=_NO_STORE)
+        if body.get("do") == "see":  # a page of the program that Edith works on, also before it is in his project
+            from jinn import coder
+
+            work = coder.STATE["work"]
+            root = (work.root if work.state == "in" else work.copy).resolve() if work and work.id == body.get("work") else None
+            path = (root / str(body.get("path", ""))).resolve() if root else Path("/")
+            if not root or root not in path.parents or not path.is_file():
+                raise ToolError("That page is not there")
+            files.mine.add(path)
+            return web.json_response({"card": tools.card(files, path) | ({} if work.state == "in" else {"folder": f"{work.root.name}, not in your project yet"})}, headers=_NO_STORE)
         if body.get("do") == "card":  # something that was made for him, laid before him again
             from jinn import front
 

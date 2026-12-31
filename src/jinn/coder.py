@@ -551,6 +551,7 @@ class Work:
         self.commands = tests_of(self.copy, self.names)
         self.before = self.after = ""  # what the tests said, in words
         self.good_before = self.good_after = None  # and whether they passed
+        self.shown_in: list[dict[str, Any]] = []  # the changes as they were when he let them into his project
         self.dirty = False  # changed since something was last tried
         self.seen: Counter = Counter()
         self.failing: Counter = Counter()
@@ -566,7 +567,7 @@ class Work:
 
     # ── Nothing is lost when Jinn or the computer is switched off in the middle ──
 
-    _KEPT = ("id", "task", "mode", "names", "base", "talk", "plan", "log", "notes", "state", "said", "question", "seconds", "commands", "before", "after", "good_before", "good_after", "dirty", "paper")
+    _KEPT = ("id", "task", "mode", "names", "base", "talk", "plan", "log", "notes", "state", "said", "question", "seconds", "commands", "before", "after", "good_before", "good_after", "dirty", "paper", "shown_in")
 
     def write_down(self) -> None:
         """Where the work stands, beside its copy. Without it a restart had thrown away an hour of work (30 Dec 2026)."""
@@ -587,7 +588,7 @@ class Work:
             what = json.loads(paper.read_text("utf-8"))
             work = cls.__new__(cls)
             for k in cls._KEPT:
-                setattr(work, k, what[k])
+                setattr(work, k, what.get(k, []) if k == "shown_in" else what[k])
         except (OSError, ValueError, KeyError, TypeError):
             return None
         work.root, work.copy, work.home = Path(what["root"]), paper.with_suffix(""), Path(what["home"]) if what["home"] else None
@@ -898,8 +899,8 @@ class Work:
 
     def shown(self) -> dict[str, Any]:
         """For the page: the state, the plan, the steps, and every change in pieces."""
-        rows = []
-        for c in self.changes() if self.state != "working" else []:
+        rows = list(self.shown_in) if self.state == "in" else []
+        for c in self.changes() if self.state not in ("working", "in") else []:
             new = (_text(self.copy / c["path"]) or "").replace("\r\n", "\n") if c["kind"] != "removed" else ""
             moved = c["path"] in self.base and c["kind"] != "removed" and not self.fresh(c["path"])
             parts = pieces("" if c["kind"] == "new" else self.old(c["path"]), new) if not moved else []
@@ -909,7 +910,7 @@ class Work:
             })  # fmt: skip
         return {
             "id": self.id, "began": self.began, "path": str(self.root), "project": self.root.name, "task": self.task, "mode": self.mode, "state": self.state, "plan": self.plan, "log": self.log[-60:], "said": self.said, "question": self.question,
-            "seconds": round(self.seconds + (time.time() - self.began if self.state == "working" else 0)), "before": self.before, "after": self.after, "good": self.good_after, "changes": rows, "paper": self.paper,
+            "seconds": round(self.seconds + (time.time() - self.began if self.state == "working" else 0)), "before": self.before, "after": self.after, "good": self.good_after, "changes": rows, "paper": self.paper, "front": "index.html" if "index.html" in self.base and any(r["path"].endswith((".css", ".js")) for r in rows) else "",
         }  # fmt: skip
 
     def fresh(self, name: str) -> bool:
@@ -949,6 +950,7 @@ class Work:
             plan.append((n, c["kind"], data))
         if not plan:
             return done
+        self.shown_in = [r for r in self.shown()["changes"] if any(r["path"] == n for n, _, _ in plan)]
         keep.mkdir(parents=True, exist_ok=True, mode=0o700)
         about = {"root": str(self.root), "task": self.task[:300], "time": int(time.time()), "files": []}
         for n, kind, data in plan:  # first everything aside, then change

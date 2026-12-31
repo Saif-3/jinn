@@ -449,3 +449,20 @@ async def test_the_pages_doors(tmp_path):
         assert (await page.post("/api/room", json={"id": ID, "do": "title", "value": "z"}, headers={"Origin": "http://evil.example"})).status in (400, 403)
         assert (await (await page.get("/api/addons")).json()) == {"links": [], "plugins": []}
     await asyncio.sleep(0)
+
+
+def test_a_page_is_shown_with_what_lies_beside_it_and_nothing_else(tmp_path):
+    from jinn import front
+
+    site = tmp_path / "site"
+    site.mkdir()
+    (tmp_path / "secret.js").write_text("steal()")
+    (site / "a.css").write_text("body{color:red}")
+    (site / "a.js").write_text("run()")
+    (site / "p.png").write_bytes(b"\x89PNG")
+    page = site / "index.html"
+    page.write_text('<!doctype html><html><head><link rel="stylesheet" href="a.css"><link rel="icon" href="p.png"></head><body><img src="p.png"><script src="a.js"></script><script src="../secret.js"></script><script src="https://x.org/y.js"></script></body></html>')
+    text = front.standing_alone(page)
+    assert "body{color:red}" in text and "run()" in text and "data:image/png;base64," in text
+    assert "steal()" not in text and "https://x.org/y.js" in text
+    assert text.index("localStorage") < text.index("run()")

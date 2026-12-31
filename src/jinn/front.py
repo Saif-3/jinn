@@ -75,6 +75,51 @@ def made(most: int = 60) -> list[dict[str, Any]]:
     return out
 
 
+# A page that is shown here stands alone in its frame: nothing beside it can be fetched. So what lies beside it is put into it.
+_MEMORY = "<script>try{localStorage.length}catch{for(const n of ['localStorage','sessionStorage']){const m=new Map();Object.defineProperty(window,n,{configurable:true,value:{getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem:(k,v)=>void m.set(String(k),String(v)),removeItem:k=>void m.delete(String(k)),clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}}})}}</script>"
+
+
+def standing_alone(path: Path) -> str:
+    """The page with its own style, script and pictures inside it, as far as they lie in its folder or below."""
+    import base64
+    import mimetypes
+
+    root, left = path.parent.resolve(), [12_000_000]
+
+    def beside(name: str) -> bytes | None:
+        name = name.split("?")[0].split("#")[0]
+        if not name or re.match(r"(?i)[a-z][a-z0-9+.-]*:|//", name):
+            return None
+        at = (root / name.lstrip("/")).resolve()
+        if root not in at.parents or not at.is_file() or guard.PLACE.search(str(at)) or at.stat().st_size > min(4_000_000, left[0]):
+            return None
+        left[0] -= at.stat().st_size
+        return at.read_bytes()
+
+    def style(m: re.Match) -> str:
+        name = re.search(r"""(?i)\bhref\s*=\s*["']?([^"'\s>]+)""", m[0])
+        data = beside(name[1]) if name and re.search(r"(?i)\brel\s*=\s*[\"']?stylesheet", m[0]) else None
+        return m[0] if data is None else "<style>" + data.decode("utf-8", "replace").replace("</style", "<\\/style") + "</style>"
+
+    def script(m: re.Match) -> str:
+        name = re.search(r"""(?i)\bsrc\s*=\s*["']?([^"'\s>]+)""", m[1])
+        data = beside(name[1]) if name else None
+        if data is None:
+            return m[0]
+        kind = ' type="module"' if re.search(r"(?i)type\s*=\s*[\"']?module|\bdefer\b", m[1]) else ""  # a module waits for the page, as defer does
+        return f"<script{kind}>" + data.decode("utf-8", "replace").replace("</script", "<\\/script") + "</script>"
+
+    def picture(m: re.Match) -> str:
+        data = beside(m[3])
+        return m[0] if data is None else f"{m[1]}{m[2]}data:{mimetypes.guess_type(m[3].split('?')[0])[0] or 'application/octet-stream'};base64,{base64.b64encode(data).decode()}{m[2]}"
+
+    text = path.read_text("utf-8", "replace")
+    text = re.sub(r"(?i)<link\b[^>]*>", style, text)
+    text = re.sub(r"(?is)<script\b([^>]*)>\s*</script>", script, text)
+    text = re.sub(r"""(?i)(<(?:img|source|video|audio)\b[^>]*?\bsrc\s*=\s*)(["'])([^"']+)\2""", picture, text)
+    return re.sub(r"(?i)(<head\b[^>]*>)", lambda m: m[1] + _MEMORY, text, count=1) if re.search(r"(?i)<head\b", text) else re.sub(r"(?i)^(\s*<!doctype[^>]*>)?", lambda m: (m[1] or "") + _MEMORY, text, count=1)
+
+
 _PROGRAMS: dict[str, Any] = {"at": -1e9, "rows": []}
 _MARKS = ("package.json", "pyproject.toml", "Cargo.toml", "go.mod", "requirements.txt", "setup.py", "index.html", "pom.xml", "build.gradle", "CMakeLists.txt", "Makefile", "composer.json", "pubspec.yaml")
 

@@ -182,14 +182,17 @@ def _ways_in(page: str, home: str) -> list[str]:
     return sorted(out, key=lambda u: -out[u])[:2]
 
 
-async def gather(what: str, wants: list[str], most: int = 6, install: bool = False) -> list[dict[str, Any]]:
+_PLAIN = set("the an of in on to for and how what is are basics basic beginner beginners introduction intro use using learn work works do guide".split())
+
+
+async def gather(what: str, wants: list[str], most: int = 6, install: bool = False, learn: bool = False) -> list[dict[str, Any]]:
     """The pages that speak of it, the maker's own first: [{url, title, kind, text, codes}]"""
     from . import research, verify
     from .reach import _search_key
 
     async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Jinn/1.0"}) as http:
         words, key = verify._key_words(wants[0]) or wants[0], _search_key()
-        maker, wiki, solved = await asyncio.gather(_maker(http, what) if install else asyncio.sleep(0, {}), _wiki_of_arch(http, what if install else words) if not place.WINDOWS else asyncio.sleep(0, []), _solved(http, words))
+        maker, wiki, solved = await asyncio.gather(_maker(http, what) if install else asyncio.sleep(0, {}), _wiki_of_arch(http, what if install or learn else words) if not place.WINDOWS else asyncio.sleep(0, []), _solved(http, words))
         name = (maker.get("repo") or what).split("/")[-1]
         homes = {f"github.com/{maker['repo'].casefold()}"} if maker else set()
         found: dict[str, dict[str, Any]] = {f"https://{h}": {"url": f"https://{h}", "title": h} for h in homes}
@@ -201,6 +204,15 @@ async def gather(what: str, wants: list[str], most: int = 6, install: bool = Fal
                 for url in _ways_in(readme, maker["home"]) or _ways_in(front, maker["home"]):
                     found[url] = {"url": url, "title": url}
         found |= {r["url"]: r for r in [*wiki, *solved]}
+        if learn:  # to learn a thing: what it is stands in the encyclopaedia, and only the pages of ArchWiki that bear its name
+            own = {w for w in re.findall(r"[a-z0-9+#]{2,}", what.casefold())} - _PLAIN
+            wiki[:] = [r for r in wiki if own & set(re.findall(r"[a-z0-9+#]{2,}", r["title"].casefold()))]
+            for url in [r["url"] for r in found.values() if "wiki.archlinux.org" in r["url"] and r not in wiki]:
+                found.pop(url)
+            told = await _json(http, "https://en.wikipedia.org/w/api.php", action="query", list="search", srsearch=what, srlimit="3", format="json")
+            for r in (told.get("query") or {}).get("search", []):
+                if own & set(re.findall(r"[a-z0-9+#]{2,}", r["title"].casefold())):
+                    found.setdefault(url := f"https://en.wikipedia.org/wiki/{r['title'].replace(' ', '_')}", {"url": url, "title": r["title"]})
         for query in wants:
             try:
                 for row in await asyncio.wait_for(research._tavily(http, query, key) if key else research.whole_web(http, query), 25):

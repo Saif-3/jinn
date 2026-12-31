@@ -419,7 +419,7 @@ async def make_way(topic: str, level: str, bengali: bool, wish: str = "") -> dic
     there = [w for w in names if shutil.which(w)]
     pages: list[dict[str, Any]] = []
     try:
-        pages = await asyncio.wait_for(howto.gather(english, [f"{english} official getting started guide", f"{english} tutorial for beginners"], 4), 60)
+        pages = await asyncio.wait_for(howto.gather(english, [f"{english} official getting started guide", f"{english} tutorial for beginners"], 5, learn=True), 60)
     except (asyncio.TimeoutError, ToolError, OSError):
         pass
     text = howto._shown(pages, topic, 18_000) if pages else ""
@@ -431,7 +431,7 @@ async def make_way(topic: str, level: str, bengali: bool, wish: str = "") -> dic
     ask = _WAY.format(topic=guard.clean(topic)[:200], level=LEVELS[level][2], system=howto.SYSTEM, wish=f"What he wants with it: {guard.clean(wish)[:3000]}" if wish else "", pages=guard.clean(text) or "(nothing could be read; write only what you know for certain)", here=f"On his computer already: {', '.join(there)}. So no step for installing it." if there else "",
         language="warm, correct Bengali as it is really spoken in Dhaka, in Bengali script, with “আপনি”. Names, commands and the words everybody says in English stay in Latin letters: git, commit, repository, terminal, folder, file, password. Read each sentence once more: would a Bengali say it so? No translated English" if bengali else "plain English. Commands, code and names stay as they are")
     for n in range(4):
-        told_ = await tooling._asked(ask + (f"\n\nYour last one was not taken: {fault}. Write it whole again." if fault else ""), 7500, first=n + bengali)  # the second of them writes the better Bengali
+        told_ = await tooling._asked(ask + (f"\n\nYour last one was not taken: {fault}. Write it whole again." if fault else ""), 7500, first=n + 1)  # the second of them makes fewer mistakes and writes the better Bengali
         if not (fault := _sound(told_)):
             break
     if fault:
@@ -440,10 +440,10 @@ async def make_way(topic: str, level: str, bengali: bool, wish: str = "") -> dic
     if len(them) > 1:  # somebody else reads it for mistakes before he learns them
         if tell:
             await tell("Another brain checks the lesson for mistakes")
-        said, _ = await verify._asked(them[0 if bengali else 1], f"Check this lesson about “{topic}” for {howto.SYSTEM}. Only real mistakes of fact, commands that do not work there, and things he is asked to do before they were taught. Answer only with JSON: {{\"wrong\": [{{\"step\": number, \"what\": \"the mistake\", \"right\": \"what is right\"}}]}}\n\n{json.dumps(told_, ensure_ascii=False)[:16000]}", 1500)
+        said, _ = await verify._asked(them[0], f"Check this lesson about “{topic}” for {howto.SYSTEM}. Only real mistakes of fact, commands that do not work there, and things he is asked to do before they were taught. Answer only with JSON: {{\"wrong\": [{{\"step\": number, \"what\": \"the mistake\", \"right\": \"what is right\"}}]}}\n\n{json.dumps(told_, ensure_ascii=False)[:16000]}", 1500)
         found = verify._json(said)
         if isinstance(found, dict) and found.get("wrong"):
-            again = await tooling._asked(ask + f"\n\nYou wrote this:\n{json.dumps(told_, ensure_ascii=False)[:14000]}\nSomebody who checked it says (he may be wrong too; correct what really is wrong): {json.dumps(found['wrong'], ensure_ascii=False)[:2500]}\nWrite the whole lesson again.", 7500, first=int(bengali))
+            again = await tooling._asked(ask + f"\n\nYou wrote this:\n{json.dumps(told_, ensure_ascii=False)[:14000]}\nSomebody who checked it says (he may be wrong too; correct what really is wrong): {json.dumps(found['wrong'], ensure_ascii=False)[:2500]}\nWrite the whole lesson again.", 7500, first=1)
             if not _sound(again):
                 told_ = again
     return {"topic": str(told_.get("topic") or topic)[:80], "goal": str(told_.get("goal", ""))[:300], "steps": told_["steps"][:10], "at": 0, "folder": folder if re.fullmatch(r"~/practice/[\w.-]{1,40}", folder := str(told_.get("folder") or "")) else "", "pages": [p["url"] for p in pages], "time": int(time.time())}
@@ -483,7 +483,7 @@ async def teach_me(files: Files, topic: str, why: str = "") -> Result:
     items = [f"{i}. {s['title']}" for i, s in enumerate(one["steps"], 1)]
     if not session:
         return Result(f"The lesson “{one['topic']}” is ready and opens in the learning room in front of him: {len(one['steps'])} steps. At the end he can: {one['goal']} Say this in one sentence; the first step comes there by itself.", title=f"A lesson: {one['topic']}", items=items, show={"room": {"id": t["id"], "say": "শুরু করি" if bengali else "Let us begin"}})
-    return Result(f"The lesson is made and stands beside the talk, where he sees its way:\n{way}\nAt the end he can: {one['goal']}\nTell him that in one or two sentences, and then teach the first step now:\n{_told_step(one, 0)}", title=f"A lesson: {one['topic']}", items=items, show={"lesson": True})
+    return Result(f"The lesson is made and stands beside the talk, where he sees its way:\n{way}\nAt the end he can: {one['goal']}\nTell him that in one or two sentences, and then teach the first step now, only this one. What the later steps teach stays for later, so do not explain or show it yet:\n{_told_step(one, 0)}", title=f"A lesson: {one['topic']}", items=items, show={"lesson": True})
 
 
 async def lesson(files: Files, do: str = "next", step: str = "") -> Result:
