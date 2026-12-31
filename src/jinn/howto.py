@@ -211,7 +211,7 @@ async def gather(what: str, wants: list[str], most: int = 6, install: bool = Fal
                 found.pop(url)
             told = await _json(http, "https://en.wikipedia.org/w/api.php", action="query", list="search", srsearch=what, srlimit="3", format="json")
             for r in (told.get("query") or {}).get("search", []):
-                if own & set(re.findall(r"[a-z0-9+#]{2,}", r["title"].casefold())):
+                if own & set(re.findall(r"[a-z0-9+#]{2,}", r["title"].casefold())) and "disambiguation" not in r["title"]:
                     found.setdefault(url := f"https://en.wikipedia.org/wiki/{r['title'].replace(' ', '_')}", {"url": url, "title": r["title"]})
         for query in wants:
             try:

@@ -366,9 +366,9 @@
     async function look(c) {
       peek = c, page.classList.add("peeking"), (way.hidden = false);
       const from = `/api/file?session=${encodeURIComponent(main.session())}&n=${c.n}`, body = h(".look_", null, h("p.none", null, of("Opening…", "খুলছি…")));
-      way.replaceChildren(h("header.peek_", null, h("span", null, his("b", c.title || c.name), his("small", [c.folder, c.size].filter(Boolean).join(" · "))), round("whole", of("Larger or smaller", "বড় বা ছোট"), () => page.classList.toggle("peekwide")), round("next", of("Open it in its own program", "নিজের প্রোগ্রামে খোলো"), () => post("/api/file", { session: main.session(), n: c.n, do: "open" }).catch(() => {})), round("folder", of("Show its folder", "ফোল্ডারটা দেখাও"), () => post("/api/file", { session: main.session(), n: c.n, do: "folder" }).catch(() => {})), round("close", of("Close", "বন্ধ করো"), () => unlook())), body);
+      way.replaceChildren(h("header.peek_", null, h("span", null, his("b", c.title || c.name), his("small", [c.folder, c.size].filter(Boolean).join(" · "))), round("whole", of("Larger or smaller", "বড় বা ছোট"), () => page.classList.toggle("peekwide")), ...(c.src ? [] : [round("next", of("Open it in its own program", "নিজের প্রোগ্রামে খোলো"), () => post("/api/file", { session: main.session(), n: c.n, do: "open" }).catch(() => {})), round("folder", of("Show its folder", "ফোল্ডারটা দেখাও"), () => post("/api/file", { session: main.session(), n: c.n, do: "folder" }).catch(() => {}))]), round("close", of("Close", "বন্ধ করো"), () => unlook())), body);
       const put = (...nodes) => peek === c && body.replaceChildren(...nodes), gone = () => put(h("p.none", null, of("This kind cannot be shown here. Open it in its own program.", "এই ধরনের ফাইল এখানে দেখানো যায় না। নিজের প্রোগ্রামে খোলো।")));
-      if (/^html?$/.test(c.kind)) return put(h("iframe", { src: `${from}&large=1`, title: c.name, sandbox: "allow-scripts" }));
+      if (/^html?$/.test(c.kind)) return put(h("iframe", { src: c.src || `${from}&large=1`, title: c.name, sandbox: "allow-scripts" }));
       if (/^(?:mp4|webm|mov|mkv|m4v)$/.test(c.kind)) return put(h("video", { src: `${from}&large=1`, controls: "" }));
       if (/^(?:mp3|wav|ogg|m4a|flac|opus)$/.test(c.kind)) return put(h("audio", { src: `${from}&large=1`, controls: "" }));
       if (c.face === "picture") {
@@ -398,10 +398,7 @@
         w.after && section(of("Tests", "পরীক্ষা"), "", his("p.goal_", w.after)),
         h(".two", null, w.state === "working" && pill("sec.sm", of("Stop", "থামাও"), () => press("stop")), over && list_.length > 0 && pill("pri.sm", left_.size ? of("Put in what is ticked", "টিক দেওয়াগুলো বসাও") : of("Put it in", "প্রজেক্টে বসাও"), () => press("apply", { leave: [...left_], without: {} })), over && list_.length > 0 && pill("ghost.sm", of("Throw away", "ফেলে দাও"), () => press("discard")), w.undo && pill("ghost.sm", of("Take it back", "ফিরিয়ে নাও"), () => press("undo"))));
     }
-    async function seeIt(name) { // the page of his project itself, beside the chat
-      const response = await post("/api/file", { session: main.session(), do: "see", work: work.id, path: name }).catch(() => null), told = await response?.json().catch(() => null);
-      response?.ok ? look(told.card) : note(told?.error || of("That did not work.", "হলো না।"), true);
-    }
+    const seeIt = (name) => look({ name, kind: "html", folder: work.state === "in" ? work.project : of(`${work.project}, not in your project yet`, `${work.project}, এখনো প্রজেক্টে বসেনি`), src: `/api/coder/page?work=${encodeURIComponent(work.id)}&path=${encodeURIComponent(name)}` }); // the page of his project itself, beside the chat
     /** As long as this page is open he sees every step of hers, also below the last words of the chat. */
     async function watch() {
       clearTimeout(workTimer);
@@ -414,7 +411,7 @@
       chat.querySelector(".edith_")?.remove();
       if (mine && turns) {
         const near = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 140, face = (work.changes || []).map((c) => c.path).find((p) => /\.html?$/.test(p)) || (work.front || ""), log = (work.log || []).slice(work.state === "working" ? -4 : -1), n = (work.changes || []).length;
-        chat.append(h(".edith_", { "data-is": work.state }, h("b", null, STATE[work.state] || work.state), work.state === "working" ? h("ul", null, ...log.map((l) => h("li", null, h("span", null, l.what), his("code", String(l.detail || "").split("\n")[0].slice(0, 110))))) : work.question && work.state === "asks" ? his("p", work.question) : work.said && h(".words_", { dir: "auto" }, ...written(work.said)),
+        chat.append(h(".edith_", { "data-is": work.state }, h("b", null, STATE[work.state] || work.state), work.state === "working" ? h("ul", null, !log.length && h("li", null, of("Reads the project first…", "আগে প্রজেক্টটা পড়ছে…")), ...log.map((l) => h("li", null, h("span", null, l.what), his("code", String(l.detail || "").split("\n")[0].slice(0, 110))))) : work.question && work.state === "asks" ? his("p", work.question) : work.said && h(".words_", { dir: "auto" }, ...written(work.said)),
           n > 0 && h("small", null, of(`${n} ${n === 1 ? "file" : "files"} changed`, `${num(n)}টা ফাইল বদলেছে`)), work.state !== "working" && face && h("button.see_", { onclick: () => seeIt(face) }, icon("globe"), of(`Look at ${face}`, `${face} দেখো`))));
         if (near) chat.scrollTop = chat.scrollHeight;
       }
