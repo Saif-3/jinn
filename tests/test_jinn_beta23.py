@@ -121,6 +121,10 @@ def test_a_correction_never_turns_to_another_file(monkeypatch, mini):
     assert not done.ok and "FAILED" in done.text and "passwd" not in done.title
 
 
+def test_a_correction_never_adds_force():
+    assert not tooling._same_aim("mini a.txt -v", "mini a.txt --force") and tooling._same_aim("mini a.txt -v", "mini -n a.txt")
+
+
 def test_what_he_did_not_say_is_asked(monkeypatch, mini):
     async def brain(prompt, length=0, first=0):
         return {"missing": "Which file?"}

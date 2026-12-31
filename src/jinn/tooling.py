@@ -584,7 +584,8 @@ def _same_aim(old: str, new: str) -> bool:
     plain = lambda ws: {w for w in ws[1:] if not w.startswith("-") and (re.search(r"[./:@~]", w))}  # noqa: E731
     from .console import dangerous
 
-    return plain(b) <= plain(a) and dangerous(new) <= dangerous(old)
+    forces = lambda ws: {w for w in ws if re.fullmatch(r"-f|-y|--(?:force\S*|yes|overwrite\S*|no-?confirm|delete\S*|purge|hard|prune)", w)}  # noqa: E731
+    return plain(b) <= plain(a) and forces(b) <= forces(a) and dangerous(new) <= dangerous(old)
 
 
 async def use_tool(files: Files, tool: str, do: str) -> Result:
