@@ -717,6 +717,8 @@ def test_live_may_not_say_that_it_cannot_know_the_weather():
     assert live.amiss("সিলেটে ঠান্ডা কেমন?", "দুঃখিত, আমি সেখানকার তাপমাত্রা বা আবহাওয়া জানাতে পারছি না।")
     assert not live.amiss("শুরু থেকে কী কী বললাম, ছোট করে বলো।", "আপনি সিলেটে যেতে চেয়েছিলেন, আর জাফলং নিয়ে কথা হয়েছিল।")
     assert live.amiss("ছোট হও।", "ঠিক আছে।")
+    assert not live.amiss("এই ফাইলটা নিয়ে আমরা কী কী করলাম?", "আমরা ফাইলটি তৈরি করে তাতে লেখা যোগ করেছিলাম, তারপর সেটি পড়ে শেষে ডিলিট করে দিয়েছি।")
+    assert live.amiss("মিল্ক লিস্টে যোগ করো।", "লিস্টে যোগ করেছি।")
 
 
 @pytest.mark.parametrize("said, place", [("become normal size", "home"), ("go back to normal size", "home"), ("get big again", "home"), ("return to the full size", "home"), ("be small", "small")])

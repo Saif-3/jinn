@@ -2347,6 +2347,7 @@
         if (question) {
           const about = (mine.live || live).job, yes = settle();
           if (yes !== null && (about && alike(about.wish, now.wish) || wordsOf(words).length < 7)) return void line.send(JSON.stringify({ do: "done", id: now.id, here: true })); // only his yes or no, which Google handed on as a wish
+          if (yes === null && question && about) (mine.gone ||= new Set()).add(about.id); // it is replaced by this one, so nobody is told that it did not work
           if (yes === null && question) await question.answer(false), stop(); // he wants something else now
         }
         live.his = null, (live.added = "");
@@ -2360,13 +2361,13 @@
           if (run) stop();
           if (inside.hear(now.wish)) return void (line.readyState === 1 && line.send(JSON.stringify({ do: "done", id: now.id, here: true })));
           live.wish = now.id;
-          const job = { wish: now.wish, done: send(now.wish, true, true).catch(() => null) };
+          const job = { id: now.id, wish: now.wish, done: send(now.wish, true, true).catch(() => null) };
           (mine.live || live).job = job;
           turn = await job.done;
           for (const one of [mine.live, live]) if (one?.job === job) one.job = null;
         }
         const here = mine.live || live, to = here.ready ? here.line : line; // the line may have been laid anew meanwhile
-        if (talk !== mine) return;
+        if (talk !== mine || mine.gone?.delete(now.id) && !live.asked.has(now.id)) return;
         if (live.asked.delete(now.id) && to === line && to.readyState === 1) return line.send(JSON.stringify({ do: "done", id: now.id, turn }));
         const yes = live.later === now.id, left = here.left.delete(now.id);
         if (yes) live.later = null;
