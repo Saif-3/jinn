@@ -2466,7 +2466,7 @@
       if (response.ok) voice = (await response.json()).voice;
     } catch { /* see above */ }
     turn.asks = false;
-    if (turn.over && !turn.sent && isOwn(turn.heard)) return void (mine.live?.turn === turn && (mine.live.turn = null));
+    if (!turn.sent && isOwn(turn.heard)) return void (mine.live?.turn === turn && (mine.live.turn = null));
     const now = mine.live; // the line may have been laid anew meanwhile, and takes the turn along
     if (talk !== mine || !now || now.turn !== turn || turn.sent || voice < 0.15) return;
     turn.sent = true;
@@ -2499,29 +2499,34 @@
     // “in my picture folder”, “the Downloads folder”, “tomorrow I”: nobody ends there. “আমি কালকে…”, a breath, “সিলেট যেতে চাই” was cut after 1.7 seconds and Sylhet was lost (31 Dec 2026).
     return HANGS.test(said.replace(/[\s.।,!…]+$/u, "")) ? Math.max(usual, 2.3) : usual;
   }
-  // Is it only Jinn's own voice, out of the loudspeaker and back into the microphone? It is known what is played at each moment, so the two
-  // are laid over each other: an echo is the same wave a little later, his voice is another one. How loud it is does not matter then.
-  const THIN = 4000; // so many points of a second are enough for it
+  // Is it only Jinn's own voice, out of the loudspeaker and back into the microphone? It is known what is played at each moment, so the rise and
+  // fall of the two is laid over each other: an echo goes up and down exactly as what was played, a little later; his voice does not. How loud it
+  // is does not matter then. The waves themselves were compared until 31 Dec 2026: a hundredth of a second of unrest in the clock, and an echo in
+  // twelve was taken for him, while three of four times that he spoke into Jinn's words were taken for the echo. Now it is one in a hundred, and one in five.
+  const THIN = 4000, STEP = THIN / 100; // points of a second that are kept; loudness is told a hundred times a second
   const thin = (sound, step) => { const less = new Float32Array(Math.floor(sound.length / step)); for (let i = 0; i < less.length; i++) { let sum = 0; for (let j = 0; j < step; j++) sum += sound[i * step + j]; less[i] = sum / step; } return less; };
+  const rise = (wave) => { const row = new Float32Array(Math.floor(wave.length / STEP)); for (let i = 0; i < row.length; i++) { let sum = 0; for (let j = 0; j < STEP; j++) sum += wave[i * STEP + j] ** 2; row[i] = Math.log(Math.sqrt(sum / STEP) + 3e-3); } return row; };
   const played = []; // { at: when it began on the clock of the sound, wave }
+  /** How well what was heard follows what was played in that time and up to `reach` before it. 1: like an echo. */
+  function follows(heard, was) {
+    const a = rise(heard), b = rise(was), n = a.length, middle = a.reduce((x, y) => x + y, 0) / n;
+    let own = 0, best = 0;
+    for (let i = 0; i < n; i++) (a[i] -= middle), (own += a[i] * a[i]);
+    for (let late = 0; late + n <= b.length; late++) {
+      let sum = 0, both = 0, other = 0;
+      for (let i = 0; i < n; i++) sum += b[late + i];
+      for (let i = 0; i < n; i++) { const v = b[late + i] - sum / n; (both += a[i] * v), (other += v * v); }
+      if (other / n > 0.05) best = Math.max(best, both / Math.sqrt(own * other)); // where nothing was played there is no echo
+    }
+    return best;
+  }
   function isOwn(chunks) {
-    // Compared where it is loudest: between two of Jinn's words there is only the hum of the room, and that is like nothing (31 Dec 2026, once in twenty seconds).
-    const half = frames(0.5), step = Math.max(1, frames(0.1)), power = (part) => part.reduce((sum, c) => sum + c.reduce((s, v) => s + v * v, 0), 0);
-    let back = 0, most = -1;
-    for (let b = 0; b + half <= chunks.length && b <= frames(0.9); b += step) { const p = power(chunks.slice(chunks.length - b - half, chunks.length - b)); if (p > most) (most = p), (back = b); }
-    const now = (out.ctx?.currentTime || 0) - (back * FRAME) / RATE, heard = thin(Float32Array.from(chunks.slice(Math.max(0, chunks.length - back - half), chunks.length - back).flatMap((c) => [...c])), RATE / THIN), n = heard.length;
+    const now = out.ctx?.currentTime || 0, heard = thin(Float32Array.from(chunks.slice(-frames(1.3)).flatMap((c) => [...c])), RATE / THIN), n = heard.length;
     while (played.length && played[0].at + played[0].wave.length / THIN < now - 4) played.shift();
-    if (!played.length || n < THIN * 0.25) return false;
+    if (!played.length || n < THIN * 0.4) return false;
     const reach = THIN * 0.6, from = now - (n + reach) / THIN, was = new Float32Array(n + reach); // what came out in that time, and in the 0.6 seconds before it
     for (const { at, wave } of played) for (let i = Math.max(0, Math.round((from - at) * THIN)), k = Math.round((at - from) * THIN) + i; i < wave.length && k < was.length; i++, k++) if (k >= 0) was[k] = wave[i];
-    let loud = 0, best = 0;
-    for (const v of heard) loud += v * v;
-    for (let late = 0; late <= reach; late++) {
-      let both = 0, own = 0;
-      for (let i = 0; i < n; i += 2) (both += heard[i] * was[late + i]), (own += was[late + i] ** 2);
-      if (own > 1e-4) best = Math.max(best, Math.abs(both) / Math.sqrt((own * loud) / 2));
-    }
-    return best > 0.42;
+    return follows(heard, was) > 0.88;
   }
   /** Sound, or the word that he begins or ends. */
   function pour(live, part) {

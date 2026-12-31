@@ -732,3 +732,21 @@ def test_right_now_is_no_part_of_the_town():
     from jinn import weather
 
     assert weather.wanted("what is the weather in sylhet right now")["town"] == "sylhet"
+
+
+def test_an_echo_goes_up_and_down_with_what_was_played(tmp_path):
+    import shutil
+    import subprocess
+
+    if not shutil.which("node"):
+        pytest.skip("no node")
+    app = (Path(live.__file__).parent / "ui/app.js").read_text("utf-8")
+    code = app[app.index("  const THIN = 4000") : app.index("  function isOwn(")]
+    code += """
+    let seed = 7; const chance = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const voice = (n) => { const w = new Float32Array(n); let loud = 0.2; for (let i = 0; i < n; i++) { if (i % 500 === 0) loud = chance() < 0.25 ? 0 : 0.05 + chance() * 0.4; w[i] = loud * (chance() - 0.5); } return w; };
+    const was = voice(7600), echo = was.slice(1400, 6600).map((v) => v * 0.2 + (chance() - 0.5) * 0.001), him = voice(5200);
+    console.log(JSON.stringify([follows(echo, was), follows(him, was), follows(him.map((v, i) => v + echo[i]), was), follows(him, new Float32Array(7600))]));"""
+    (tmp_path / "e.js").write_text(code, "utf-8")
+    own, him, both, nothing = json.loads(subprocess.run(["node", str(tmp_path / "e.js")], capture_output=True, text=True, check=True).stdout)
+    assert own > 0.93 and him < 0.8 and both < 0.88 and nothing == 0
