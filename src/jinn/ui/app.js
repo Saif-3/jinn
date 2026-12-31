@@ -628,7 +628,7 @@
         if (event.show?.code && !room.code()) setTimeout(() => rooms.coder.open(), 350);
         if (event.show?.lu) setTimeout(() => rooms.lu.open(), 350);
         if (event.show?.tree) setTimeout(() => rooms.tree.open(event.show.tree), 350);
-        if (event.show?.look) setTimeout(() => board.show(event.show.look), 350);
+        if (event.show?.look && !room.show(event.show.look)) setTimeout(() => board.show(event.show.look), 350);
         if (event.show?.sculpt) look("bench", true).then(() => rooms.sculpt.open(event.show.sculpt));
         const line = rows[event.id];
         const near = atEnd();

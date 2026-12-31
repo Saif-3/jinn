@@ -555,6 +555,8 @@
     }
     addEventListener("keydown", (event) => { if (on && event.ctrlKey && !event.altKey && !event.shiftKey && (event.code === "KeyB" || event.code === "Slash")) return event.preventDefault(), event.stopPropagation(), event.code === "Slash" ? shortcuts() : rail.querySelector("header button").click(); if (on && event.ctrlKey && !event.altKey && (event.code === "KeyN" && !event.shiftKey || event.code === "KeyO" && event.shiftKey)) event.preventDefault(), event.stopPropagation(), fresh(); }, { capture: true });
     chips();
-    return { plan, look, unlook, turn, code: () => (on && where === "chat" ? (task && (task.hers = true), watch(), true) : false), get kind() { return kind; }, get root() { return root; }, get peek() { return Boolean(peek); }, pencil, chats, get hinted() { return hinted; }, enter, leave, open, fresh, began, answered, step, go, chips, needs: (name) => ((wanted = name), go("addons")), get on() { return on; }, get id() { return id; }, get level() { return level; }, get where() { return where; } };
+    /** A file that a tool lays before him: beside the chat, not over it. Folders keep their own room. */
+    const showHere = (c) => (on && where === "chat" && c && typeof c === "object" && c.kind !== "folder" && c.n !== undefined ? (setTimeout(() => look(c), 300), true) : false);
+    return { plan, look, unlook, turn, show: showHere, code: () => (on && where === "chat" ? (task && (task.hers = true), watch(), true) : false), get kind() { return kind; }, get root() { return root; }, get peek() { return Boolean(peek); }, pencil, chats, get hinted() { return hinted; }, enter, leave, open, fresh, began, answered, step, go, chips, needs: (name) => ((wanted = name), go("addons")), get on() { return on; }, get id() { return id; }, get level() { return level; }, get where() { return where; } };
   };
 })();
