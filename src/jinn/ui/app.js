@@ -2482,6 +2482,8 @@
   /** How many seconds of silence end his turn, out of his last word and the melody of his voice. */
   function pauseFor(said, m) {
     const usual = m === null ? 1.3 : m > 0.8 ? 0.6 : m > 0.45 ? 1 : 1.8;
+    const plain = said.replace(/\s+তো[\s.।,!?]*$/u, ""); // “খুলে দাও তো” is whole, “আমি তো” is not
+    if (plain !== said && COMPLETE.test(plain)) said = plain;
     if (DANGLING.test(said)) return Math.max(usual, 2.7); // “the file that is in…”: more is coming
     if (COMPLETE.test(said) || /[?？]$/.test(said)) return Math.min(usual, (m ?? 0) > 0.3 ? 0.65 : 0.95);
     // “in my picture folder”, “the Downloads folder”, “tomorrow I”: nobody ends there. “আমি কালকে…”, a breath, “সিলেট যেতে চাই” was cut after 1.7 seconds and Sylhet was lost (31 Dec 2026).
