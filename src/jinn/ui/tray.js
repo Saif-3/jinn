@@ -93,6 +93,8 @@
       const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[event.key], all = [...(work.hidden ? grid : work).children, ...rest.children], i = all.indexOf(document.activeElement);
       if (step && i >= 0) event.preventDefault(), event.stopPropagation(), all[(i + step + all.length) % all.length].focus();
     }, { capture: true });
-    return { key, panel, add, see, toggle, quiet, down, get open() { return open_; } };
+    /** By its name, as if he had pressed its sign. “work” opens the menu and goes into it. */
+    const enter = (target) => { if (target === "work") return toggle(true), inside(true); tiles[target]?.node.click(); };
+    return { key, panel, add, see, toggle, quiet, down, enter, get open() { return open_; } };
   };
 })();

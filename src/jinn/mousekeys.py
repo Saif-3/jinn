@@ -57,6 +57,39 @@ async def _pointer() -> tuple[float, float]:
     return x * k, y * k
 
 
+IS_POINTER = re.compile(_nfc(r"(?i)^(?:(?:the|my|his|your|a|current|exact|position|location|place|spot|point|of|where|is|at|now|আমার|এখন|এখনকার)\s+)*(?:mouse(?:[ -]?(?:cursor|pointer|arrow))?|cursor|pointer|মাউস(?:ের কার্সর)?|কার্সর)(?:\s+(?:is|now|position|location|here|যেখানে|কোথায়|আছে|এখন))*\W*$"))
+_WHERE_IS = re.compile(_nfc(r"(?i)^(?:(?:look|see|check|tell me|show me|point|do you see|can you see|you see)\s+(?:at |to |if )*)*(?:(?:the )?(?:screen|place|spot|thing|part|area) )?(?:where|what is (?:under|at|below)|what(?:'s| is) (?:under|at))\s+(?:the |my )?(?:mouse|cursor|pointer)(?:[ -]?(?:cursor|pointer))?(?: is| points?| stands| located| now| pointing| at| to)*\W*$|^(?:(?:tell|show) me )?where(?:'s| is)? (?:the |my )?(?:mouse|cursor|pointer)(?: cursor| pointer)?(?: is)?(?: now)?\W*$|^(?:look|point) at (?:the |my )?(?:current (?:location|position) of )?(?:the |my )?(?:mouse|cursor)(?: cursor| pointer)?\W*$|^(?:আমার )?(?:মাউস|কার্সর)(?:টা|ের কার্সর)?(?: এখন)? (?:কোথায়|কোনখানে|কিসের ওপর|কিসের উপর|কী দেখাচ্ছে)(?: আছে| রেখেছি)?\W*$|^(?:আমার )?(?:মাউস|কার্সর)(?:টা)? যেখানে(?: আছে| রেখেছি)? (?:সেখানে |ওখানে )?(?:কী|কি|দেখো|দেখ|তাকাও).{0,20}$"))
+
+
+async def where_is_mouse(files: Files, show: bool = False) -> Result:
+    """Where the arrow stands now, told by the desktop itself, and what lies under it. A model that looked at a picture had guessed (31 Dec 2026)."""
+    words = await reach.read_screen()
+    x, y = await _pointer()
+    k = await reach._scale()
+    under = next((w for w in reversed(await DESKTOP.windows()) if not w.small and w.x * k <= x <= (w.x + w.w) * k and w.y * k <= y <= (w.y + w.h) * k), None)
+    name = ""
+    if under and under.app != "jinn" and (told := await controls.read(under)):
+        hits = [c for c in told.controls if c.name and c.x <= x <= c.x + c.w and c.y <= y <= c.y + c.h]
+        name = min(hits, key=lambda c: c.w * c.h).name if hits else ""
+    beside: list[tuple[float, str]] = []
+    for text, wx, wy in words:
+        bx, by, bw, bh = reach._BOXES.get((wx, wy)) or (wx - 40, wy - 10, 80, 20)
+        far = max(bx - x, x - bx - bw, 0) + 1.6 * max(by - y, y - by - bh, 0)
+        if far < 130:
+            beside.append((far, text.strip()))
+    beside.sort()
+    if not name and beside and beside[0][0] < 12:
+        name = beside[0][1]
+    wide, tall = reach._screen or (1920, 1080)
+    part = f"{'top' if y < tall / 3 else 'bottom' if y > tall * 2 / 3 else 'middle'} {'left' if x < wide / 3 else 'right' if x > wide * 2 / 3 else 'centre'}"
+    if show:
+        await reach.show_act("point_at", (x - 22, y - 22, 44, 44), text=name or "", seconds=6)
+    where = "Jinn itself" if under and under.app == "jinn" else under.program if under else "the desktop"
+    near = [t for _, t in beside[:4] if t != name]
+    said = f"The mouse stands at the {part} of the screen, in {where}" + (f", on “{name[:80]}”" if name else ", on nothing with a name") + (f". Near it stands: {'; '.join(t[:60] for t in near)}" if near else "") + "."
+    return Result(said + " This comes from the desktop itself.", title="Where the mouse is", items=[name[:80], where, part, *near[:3]])
+
+
 async def _spot(what: str) -> tuple[str, float, float]:
     """A thing by its name, or a place such as “640,300”, or where the mouse is."""
     if not what.strip():
@@ -426,6 +459,8 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     said, none = " ".join(_nfc(text).split()), ("", "")
     if not said or len(said) > 420:
         return None
+    if _WHERE_IS.match(said):
+        return "where_is_mouse", {}, none
     if keys := shortcuts.combo_in(said):
         return "use_keyboard", {"keys": keys}, none
     if m := _TYPE.match(said):
@@ -465,6 +500,12 @@ def say(tool: str, result: Result, bengali: bool, values: dict[str, str]) -> str
     if not result.ok:
         return ""
     first = result.items[0] if result.items else ""
+    if tool == "where_is_mouse":
+        name, where, part = (result.items + ["", "", ""])[:3]
+        side = {"top": "উপরে", "middle": "মাঝামাঝি", "bottom": "নিচে", "left": "বাঁয়ে", "right": "ডানে", "centre": "মাঝখানে"}
+        if bengali:
+            return f"মাউসটা {'আমার নিজের জানালায়' if where == 'Jinn itself' else 'ডেস্কটপে' if where == 'the desktop' else where + '-এ'}, {' '.join(side[p] for p in part.split() if p in side)}" + (f", “{name}”-এর ওপর।" if name else ", কোনো লেখার ওপর না।")
+        return f"The mouse is in {'my own window' if where == 'Jinn itself' else where}, {part}" + (f", on “{name}”." if name else ", not on anything with a name.")
     if tool == "use_shortcut" and values.get("do") == "tell":
         return f"শর্টকাটটা {first.split(': ')[-1]}।" if bengali else f"It is {first.split(': ')[-1]}."
     if tool == "use_shortcut" and values.get("do") == "teach":
@@ -484,6 +525,7 @@ def say(tool: str, result: Result, bengali: bool, values: dict[str, str]) -> str
 for tool in (
     Tool("use_mouse", "Full control of the mouse on his desktop: move, click, double, right, middle, drag, scroll, hold. By the name of a thing, or where the mouse is now when what is empty", {"do": "move, click, double, right, middle, drag, scroll or hold", "what": "the thing, by its name or look (optional: where the mouse is)", "to": "for drag the target; for move and scroll left, right, up, down, top or bottom (optional)", "amount": "how far, in pixels or turns of the wheel (optional)"}, use_mouse, "Using the mouse", _mouse_question),
     Tool("use_shortcut", "The keyboard shortcut for something in the program or site in front of him, by what it does (new tab, search, mute, full screen, find a file …): press it, tell it, list them, or keep one that he teaches. Quicker and surer than clicking an icon", {"what": "what it does, for example mute", "do": "press, tell, list or teach (optional)", "keys": "only for teach, for example ctrl+shift+m (optional)", "program": "the program or site, when it is not the one in front (optional)"}, use_shortcut, "Pressing a shortcut", _shortcut_question),
+    Tool("where_is_mouse", "Where his mouse stands now and what lies under it, told by the desktop itself. For “where is my mouse”, “look where my cursor is”, “this one here”", {}, where_is_mouse, "Looking where the mouse is"),
     Tool("search_here", "Search inside the page or program that is open in front of him (YouTube, WhatsApp, a shop, his files …), in its own search field. Not for a new search on the internet: that is search_in_browser", {"query": "what to search for"}, search_here, "Searching there"),
     Tool("what_is_here", "Every button, icon, field and link in the program or site in front of him by its true name, as the program tells it. For finding out what can be done there and what an icon means", {"about": "only what has to do with this (optional)"}, what_is_here, "Reading the buttons"),
     Tool("wake_browser", "Start his browser once anew, so that it tells the names of its buttons and icons. His tabs come back. Only when he wants it", {}, wake_browser, "Starting the browser anew", _wake_question),

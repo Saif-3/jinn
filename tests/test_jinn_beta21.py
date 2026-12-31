@@ -1,0 +1,252 @@
+"""Beta 21: what Saif found when he used Beta 20 himself, on the morning of 31 December 2026."""
+
+import asyncio
+import re
+import time
+import unicodedata
+from pathlib import Path
+
+import pytest
+
+from jinn import commands, icons, live, mentor, mousekeys, onscreen, reach, rooms, sight, teach
+from jinn.tools import Files, ToolError
+
+ROOT = Path(__file__).resolve().parent.parent
+UI = ROOT / "src/jinn/ui"
+bn = lambda t: unicodedata.normalize("NFC", t)  # noqa: E731
+
+
+@pytest.fixture
+def inside(monkeypatch):
+    """Jinn fills the screen, and he looks at it."""
+    monkeypatch.setitem(onscreen.INSIDE, "small", False)
+    monkeypatch.setitem(onscreen.STATE, "hidden", False)
+    monkeypatch.setitem(onscreen.STATE, "away", False)
+    monkeypatch.setitem(onscreen.STATE, "buttons", ["Search", "Stop", "Bench, put down", "Views", "Talk", "Small", "Add"])
+
+
+# ── The eye ───────────────────────────────────────────────────────────────
+
+
+def test_what_the_small_eye_sets_the_large_one_sets_too():
+    """Both are drawn by one program. After Space the large eye had kept uOwn = 1: a huge iris and no stars."""
+    text = (UI / "glass.js").read_text("utf-8")
+    calls = [set(re.findall(r"\b(u[A-Z]\w*):", c)) for c in re.findall(r"draw\(made\.ball, \{(.*?)\}, (?:null|wet)", text)]
+    assert len(calls) == 2
+    large, small = calls
+    assert small <= large, small - large
+
+
+def test_the_ball_is_the_same_in_every_state():
+    text = (UI / "scene.js").read_text("utf-8")
+    states = text[text.index("const STATES = {") : text.index("const NUMBERS")]
+    assert not re.search(r"\b(?:a|b|ring|lens|knot|turb|tumble|race|work):", states)  # no other colour and no other form, only how fast it moves
+    assert "LIVELY = {}" in (UI / "dial.js").read_text("utf-8")
+
+
+def test_the_eye_is_never_drawn_with_fewer_points():
+    scene, glass = (UI / "scene.js").read_text("utf-8"), (UI / "glass.js").read_text("utf-8")
+    assert "canvas.width = out[0]" in scene and "scale / quality" in scene
+    assert "null, width, height" not in glass  # everything that goes to the screen goes there in full
+    assert "visibilitychange" in scene and "settled" in scene  # a window that comes back is no slow computer
+
+
+def test_there_is_no_aura():
+    assert not re.search(r"uAura|auraOn|\bAURA\b", (UI / "city.js").read_text("utf-8"))
+    assert '"Aura"' not in (UI / "app.js").read_text("utf-8")
+
+
+def test_the_middle_is_the_middle():
+    scene, css, stage = ((UI / n).read_text("utf-8") for n in ("scene.js", "ui.css", "stage.js"))
+    assert "docked" not in scene and "--dock" not in css
+    assert 'if (view === "mind") scene.camera()' in stage
+
+
+def test_a_change_of_the_window_never_asks_the_room_of_the_web():
+    text = (ROOT / "src/jinn/desktop.py").read_text("utf-8")
+    from_, to = text.index("def changeEvent"), text.index("def room(self)")
+    assert "self.web." not in text[from_:to]
+
+
+# ── Its own window ────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("said, place", [
+    ("Open the Views folder to see what is inside it.", "tray"), ("Open the Views folder inside the Jinn folder to see its contents.", "tray"), ("Navigate to the home view in Jinn", "home"),
+    ("Navigate to the space view in Jinn", "space"), ("Click the Views button and navigate to the space view", "space"), ("Click on the space option visible on the screen", "space"),
+    ("Open the work view in Jinn", "work"), ("Open the mind view in Jinn", "mind"), ("ভিউজে ক্লিক করো", "tray"), ("ভিউজ খোলো", "tray"), ("স্পেসে ক্লিক করো", "space"), ("ওয়ার্কে যাও", "work"), ("ওয়ার্ক খোলো", "work"),
+])  # fmt: skip
+def test_every_way_he_or_live_said_it_that_morning(inside, said, place):
+    found = commands.match(said)
+    assert found and found.tool == "visit" and found.values["place"] == place
+
+
+@pytest.mark.parametrize("said", ["open the web folder", "open my work folder", "Click the home button", "click on settings", "press the search button"])
+def test_a_word_that_stands_elsewhere_too_is_not_taken_for_jinns(inside, said):
+    found = commands.match(said)
+    assert not found or found.tool != "visit"
+
+
+def test_a_click_while_he_works_elsewhere_is_not_for_jinn(inside, monkeypatch):
+    monkeypatch.setitem(onscreen.STATE, "away", True)
+    assert rooms._own("click on space") == "" and rooms._own("open the space view") == "space"
+
+
+def test_a_view_is_opened_though_no_button_of_that_name_is_seen(inside, tmp_path):
+    result = onscreen.press_button(Files(tmp_path), "space")
+    assert result.show == {"visit": "space", "close": False}
+    assert onscreen.press_button(Files(tmp_path), "Talk").show == {"press": "Talk"}
+    with pytest.raises(ToolError):
+        onscreen.press_button(Files(tmp_path), "launch rocket")
+
+
+def test_views_is_shown_on_the_button_itself(inside, tmp_path, monkeypatch):
+    async def never(*_a, **_k):
+        raise AssertionError("another window was called to the front")
+
+    monkeypatch.setattr(reach, "work_window", never)
+    result = asyncio.run(reach.point_at(Files(tmp_path), "Views text in the bottom left tray"))
+    assert result.show["point"] == "Views"
+    assert asyncio.run(reach.point_at(Files(tmp_path), "space")).show["point"] == "Space"
+    assert onscreen.mine("the microphone button in the Claude app") == ""
+
+
+# ── Signs ─────────────────────────────────────────────────────────────────
+
+
+def bar(size=20, dark=True, marks=("microphone", "send", "plus", "gear"), at=60):
+    """A bar with buttons that bear no words, drawn at another size than the drawings have."""
+    import numpy as np
+    from PIL import Image
+
+    ground, ink = ((38, 38, 36), (194, 192, 182)) if dark else ((250, 249, 245), (61, 61, 58))
+    image = Image.new("RGB", (900, 300), ground)
+    places = {}
+    for i, name in enumerate(marks):
+        drawn = Image.fromarray((icons._drawings()[name][0][0] * 255).astype(np.uint8)).resize((size, size), Image.LANCZOS)
+        x = at + i * 90
+        image.paste(Image.new("RGB", (size, size), ink), (x, 200), drawn)
+        places.setdefault(name, (x + size / 2, 200 + size / 2))
+    return image, places
+
+
+@pytest.mark.parametrize("size", [16, 20, 26])
+@pytest.mark.parametrize("dark", [True, False])
+@pytest.mark.parametrize("said, name", [("the microphone button in the Claude app", "microphone"), ("মাইক বাটন", "microphone"), ("send button", "send"), ("settings", "gear")])
+def test_a_button_without_words_is_known_by_its_form(size, dark, said, name):
+    image, places = bar(size, dark)
+    one = icons.sure(icons.find(image, said))
+    assert one and abs(one.middle[0] - places[name][0]) < 6 and abs(one.middle[1] - places[name][1]) < 6
+
+
+def test_two_that_look_alike_are_not_guessed():
+    image, _ = bar(marks=("microphone", "plus", "microphone"))
+    found = icons.find(image, "microphone button")
+    assert len(found) == 2 and icons.sure(found) is None
+
+
+def test_no_sign_is_seen_where_there_is_none():
+    image, _ = bar(marks=("plus", "bell", "trash"))
+    assert icons.find(image, "microphone") == [] and icons.find(image, "the blue whale") == []
+
+
+def screen(monkeypatch, image):
+    class Window:
+        id, app, program, title, small, front, x, y, w, h = "1", "com.anthropic.claude", "Claude", "Claude", False, True, 0, 0, 900, 300
+
+    async def windows():
+        return [Window]
+
+    async def words(only_front=False):
+        sight.SHOT.update(image=image, words=[("ওই মাইক বাটন নিয়ে কথা", 300.0, 60.0)], front=only_front, at=time.monotonic())
+        reach._BOXES.clear()
+        reach._BOXES[300.0, 60.0] = (200, 50, 200, 20)
+        return sight.SHOT["words"]
+
+    async def one():
+        return 1.0
+
+    async def nothing(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(reach.DESKTOP, "windows", windows, raising=False)
+    monkeypatch.setattr(reach, "read_screen", words)
+    monkeypatch.setattr(reach, "_scale", one)
+    monkeypatch.setattr("jinn.controls.read", nothing)
+    monkeypatch.setattr(sight, "ready", lambda: False)
+    monkeypatch.setitem(onscreen.INSIDE, "small", True)
+    return Window
+
+
+def test_the_sign_is_found_and_not_the_word_in_the_talk_beside_it(monkeypatch):
+    image, places = bar()
+    screen(monkeypatch, image)
+    _, x, y = asyncio.run(reach._find("মাইক বাটন"))
+    assert abs(x - places["microphone"][0]) < 6 and abs(y - places["microphone"][1]) < 6
+
+
+def test_when_it_is_not_certain_he_gets_numbers_and_nothing_is_pressed(monkeypatch, tmp_path):
+    image, _ = bar(marks=("microphone", "plus", "microphone"))
+    window = screen(monkeypatch, image)
+    shown, pressed = {}, []
+
+    async def show(name, box=None, **about):
+        shown[name] = about
+        return True
+
+    async def front():
+        return window
+
+    async def press(*a, **_k):
+        pressed.append(a)
+        from jinn.tools import Result
+
+        return Result("Clicked", title="Clicked")
+
+    async def aside(*_a):
+        return None
+
+    monkeypatch.setattr(reach, "show_act", show)
+    monkeypatch.setattr(reach, "work_window", front)
+    monkeypatch.setattr(reach, "_press_at", press)
+    monkeypatch.setattr("jinn.bar.out_of", aside)
+    result = asyncio.run(reach.click_on_screen(Files(tmp_path), "microphone button"))
+    assert result.title == "Which one?" and result.doubt and not pressed and len(shown["mark_screen"]["marks"]) == 2
+    asyncio.run(teach.mark_screen(Files(tmp_path), press="2"))
+    assert pressed and pressed[0][0] == "microphone button" and reach._HOW["by"] == "icon" and reach._HOW["icon"]  # and it is kept with its picture
+
+
+# ── The mouse, the master, Live ───────────────────────────────────────────
+
+
+@pytest.mark.parametrize("said", ["where is my mouse", "Look at the screen where the mouse cursor is located", "Point at the current location of the mouse cursor", "আমার মাউস কোথায়"])
+def test_where_the_mouse_is_the_desktop_tells(said):
+    assert mousekeys.match(said)[0] == "where_is_mouse"
+
+
+@pytest.mark.parametrize("said", ["ওস্তাদকে ডাকো।", "ওস্তাদের হেল্প নাও", "উস্তাদের সাহায্য নাও", "call the master", "তুমি ভুল পয়েন্ট করেছো, ওস্তাদকে জিজ্ঞেস করো।"])
+def test_he_calls_the_master(said):
+    assert mentor.match(said)[0] == "ask_master" and mentor._question(type("F", (), {"asked": said})(), said) is None
+
+
+@pytest.mark.parametrize("said", ["ওস্তাদ জাকির হোসেনের গান চালাও", "open claude", "call my mother"])
+def test_not_every_master_is_meant(said):
+    mentor.STATE["offer"] = None
+    assert mentor.match(said) is None
+
+
+def test_the_master_gets_what_just_went_wrong(monkeypatch):
+    now = time.time()
+    monkeypatch.setattr(mentor.JOURNAL, "events", lambda hours: [{"time": now - 60, "kind": "fail", "tool": "press_button", "asked": "Navigate to the space view", "why": "There is no button “space”"}, {"time": now - 40, "kind": "complaint", "asked": "Point at Views", "answer": "Done.", "why": "তুমি ভুল পয়েন্ট করেছো"}])
+    story = mentor._last_stuck()
+    assert story["wish"] == "Point at Views" and "ভুল" in story["failed"]
+
+
+@pytest.mark.parametrize("he, you", [("ওস্তাদকে ডাকো।", "আমি তো আছিই আপনার পাশে!"), ("এখন কয়টা বাজে?", "এখন ভোর ২টা ৪৭ মিনিট।"), ("আমি ক্লডের মাইক বোতামে ট্যাপ করছি।", "ঠিক আছে, আমি খেয়াল রাখছি।"), ("আমার স্ক্রিন দেখতে পাচ্ছ?", "জি, দেখতে পাচ্ছি।")])
+def test_live_may_not_answer_that_out_of_its_head(he, you):
+    assert "do_on_computer" in live.amiss(he, you)
+    assert not live.amiss("আমিও ভালোই আছি।", "শুনে খুব ভালো লাগল।")
+
+
+def test_live_knows_the_hour_it_began():
+    assert time.strftime("%H:") in live.setup("x")["setup"]["systemInstruction"]["parts"][0]["text"].splitlines()[-1]

@@ -20,7 +20,7 @@
 | Safety | `guard.py` (what never goes online), `notices.py` |
 | Bench | `things.py`, `library.py`, `sculpt.py`, `workbench.py` |
 | Ears and voices | `speech/`, `say.py` |
-| Eyes, hands, face | `eyes.py`, `watch.py`, `hands.py`, `hand_camera.py`, `face.py`, `sight.py`, `shown.py` |
+| Eyes, hands, face | `eyes.py`, `watch.py`, `hands.py`, `hand_camera.py`, `face.py`, `sight.py`, `icons.py` (buttons that are only a sign, known by their form on this computer; drawings in `icons.json`, made by `scripts/make_icons.js`), `shown.py` |
 | Learning | `daybook.py` (every day as a map), `study.py`, `school.py`, `judge.py`, `knowledge.py`, `learning.py`, `memory.py`, `review.py`, `trainset.py`, `tunnel.py`, `journal.py` (its log), `mood.py` (how he feels, out of his own words), `honest.py` (the truth about its work, another way after a failure, the same mistake caught), `deeds.py`, `insight.py`, `mentor.py` (Claude, asked when Jinn is stuck; off until he turns it on), `verify.py`, `tending.py`, `patterns.py`, `follow.py` |
 | `sums.py` | Small sums and percentages at once, without a brain |
 | `portrait.py` | The abstract picture of him, painted by Jinn itself out of counted facts; every form has a reason, his taste is kept, older pictures stay for comparison |

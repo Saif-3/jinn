@@ -335,7 +335,7 @@ def say(tool: str, result: Result, bengali: bool, values: dict | None = None) ->
         return ""
     first = result.items[0] if result.items else ""
     short = lambda t: re.sub(r" [-–—] (?:Brave|Google Chrome|Mozilla Firefox|Microsoft\W*Edge)$", "", t)  # noqa: E731
-    if tool in ("use_mouse", "use_shortcut", "search_here", "what_is_here", "wake_browser"):
+    if tool in ("use_mouse", "where_is_mouse", "use_shortcut", "search_here", "what_is_here", "wake_browser"):
         from . import mousekeys
 
         return mousekeys.say(tool, result, bengali, values or {})

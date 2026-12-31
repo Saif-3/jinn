@@ -1,10 +1,6 @@
-/* Jinn's body: rings round the core, like the dial of an instrument that is alive. Each ring hangs by itself:
-   while he speaks, or while Jinn works, every one turns over its own axis, in a direction and at a pace that
-   changes by chance, as in a gyroscope. At rest they come back into one plane, one after the other. Nothing on it is
+/* Jinn's body: rings round the core, like the dial of an instrument that is alive. Nothing on it is
    decoration: the outer ring is the time, then battery, memory and processor, then what it knows,
-   field by field, then the voice. At rest they lie in one plane and can be read. When he speaks they
-   part along their axis, like the barrel of a lens through which his words go; while Jinn works the
-   opened barrel turns; when it speaks they breathe with its voice; when it needs his yes they close. */
+   then the voice. They lie in one plane and can be read, whatever Jinn does. */
 (() => {
   "use strict";
   const { scene } = window.jinn;
@@ -19,7 +15,7 @@
   const about = { battery: null, memory: null, processor: null, fields: [], asks: false };
   window.jinn.dial = { vitals: (v) => Object.assign(about, { battery: v.battery, memory: v.memory, processor: v.processor }), knows: (fields) => (about.fields = fields), asks: (on) => (about.asks = on) };
   if (!g) return;
-  let clock = 0, open = 0, loud = 0, waves = [], sinceWave = 0;
+  let clock = 0, awake = 0, loud = 0, waves = [], sinceWave = 0;
   const bars = new Float32Array(72);
   // All rings share one axis. d is where a ring sits on it, z how it is turned in itself.
   const RINGS = [1, 0.905, 0.815, 0.7, 0.6].map((r, i) => ({ r, d: 0, z: 0, vz: 0, a: 0, b: 0, va: 0, vb: 0, wa: 0, wb: 0, until: 0, slow: 5 - i * 0.6 }));
@@ -27,17 +23,18 @@
     const way = Math.random() * TAU, pace = lively * (0.55 + Math.random() * 0.75);
     ring.wa = Math.cos(way) * pace, ring.wb = Math.sin(way) * pace, ring.until = clock + 1.6 + Math.random() * 2.6;
   };
-  const LIVELY = { idle: 0, ask: 0, error: 0, listen: 1.25, work: 1.5, hard: 2.1, speak: 0.9 };
+  // The rings lie still in one plane in every state, as in the picture he chose (31 Dec 2026): only the two inner ones turn a little faster while something is done.
+  const LIVELY = {};
   const axis = { x: 0, y: 0 };
   // How the axis leans (x up and down, y to the side), how far the rings part, and how fast each turns.
   const LOOKS = {
     idle: () => [0, 0, 0, [0, 0, 0.03, -0.02, 0.05]],
-    listen: (t) => [0.16 + Math.sin(t * 0.5) * 0.05, Math.sin(t * 0.37) * 0.12, 0.05, [0.05, -0.08, 0.1, -0.05, 0.3]],
-    work: (t) => [0.14 + Math.sin(t * 0.43) * 0.1, Math.sin(t * 0.31) * 0.2, 0.04, [0.16, -0.32, 0.4, -0.55, 0.9]],
-    hard: (t) => [0.18 + Math.sin(t * 0.6) * 0.15, Math.sin(t * 0.47) * 0.25, 0.05, [0.3, -0.6, 0.75, -1, 1.6]],
-    speak: (t) => [0.08 + Math.sin(t * 0.5) * 0.05, Math.sin(t * 0.4) * 0.12, 0.05, [0.03, -0.05, 0.07, 0.04, -0.2]],
+    listen: () => [0, 0, 0, [0, 0, 0.05, -0.04, 0.12]],
+    work: () => [0, 0, 0, [0, 0, 0.12, -0.1, 0.32]],
+    hard: () => [0, 0, 0, [0, 0, 0.16, -0.14, 0.42]],
+    speak: () => [0, 0, 0, [0, 0, 0.05, 0.04, -0.12]],
     ask: () => [0, 0, 0, [0, 0, 0, 0, 0]],
-    error: () => [0.25, -0.4, 0.1, [0, 0, 0, 0, 0]],
+    error: () => [0, 0, 0, [0, 0, 0, 0, 0]],
   };
   const LOOK_OF = { idle: "idle", success: "idle", wake: "listen", listen: "listen", easy: "work", normal: "work", tool: "work", hard: "hard", speak: "speak", error: "error" };
 
@@ -50,8 +47,8 @@
     const { x: ox, y: oy, r: whole } = scene.ball(), r = whole * (0.75 + 0.25 * there), big = Math.min(1, r / 230);
     const level = Math.max(scene.levels.mic, scene.levels.voice), soft = calm ? 1 : 1 - Math.exp(-dt * 3.6);
     loud += (level - loud) * Math.min(1, dt * (level > loud ? 24 : 8));
-    open += ((look === "idle" || look === "ask" ? 0 : 1) - open) * Math.min(1, dt * 4);
-    const warm = state === "listen" ? SNOW : ICE, edge = about.asks ? SUN : state === "error" ? ROSE : warm, flat = 1 - Math.min(1, open * 1.4);
+    awake += ((look === "idle" || look === "ask" ? 0 : 1) - awake) * Math.min(1, dt * 4);
+    const edge = about.asks ? SUN : ICE;
     const [lean, side, part, spins] = LOOKS[look](calm ? 0 : clock);
     axis.x += (lean - axis.x) * soft;
     axis.y += (side - axis.y) * soft;
@@ -78,7 +75,7 @@
         const a = 0.34 * Math.sin(ring.a), b = 0.34 * Math.sin(ring.b);
         (ring.ca = Math.cos(a)), (ring.sa = Math.sin(a)), (ring.cb = Math.cos(b)), (ring.sb = Math.sin(b));
       }
-      if (look === "idle" && i < 2) ring.z += (Math.round(ring.z / TAU) * TAU - ring.z) * soft; // time and gauges come to stand upright
+      if (i < 2) ring.z += (Math.round(ring.z / TAU) * TAU - ring.z) * soft; // time and gauges come to stand upright
     });
     const cx = Math.cos(axis.x), sx = Math.sin(axis.x), cy = Math.cos(axis.y), sy = Math.sin(axis.y);
     /** A point of a ring on the screen, and whether it is behind. */
@@ -101,12 +98,6 @@
       const c = g.rgb(color);
       for (let i = 0; i < count; i++) { if (pick && !pick(i)) continue; const turn = (i / count) * TAU, p = at(ring, turn), q = at(ring, turn, 1 - (typeof long === "function" ? long(i) : long)), a = alpha * (p[2] < -0.02 ? 0.34 : 1); g.piece(p[0], p[1], q[0], q[1], c, a, c, a, wide * big); }
     };
-    /** A piece of a ring with a body: from the side a band, from the front a line. */
-    const band = (ring, from, to, deep, color, alpha) => {
-      const n = Math.max(1, Math.ceil((to - from) / 0.16));
-      for (let i = 0; i < n; i++) { const a = from + ((to - from) * i) / n, b = from + ((to - from) * (i + 1)) / n; g.fill([at(ring, a, 1, -deep / 2), at(ring, b, 1, -deep / 2), at(ring, b, 1, deep / 2), at(ring, a, 1, deep / 2)], color, alpha * 0.22); }
-      arc(ring, from, to, color, 1.1, alpha * 0.8, 1, -deep / 2), arc(ring, from, to, color, 1.1, alpha * 0.8, 1, deep / 2);
-    };
 
     const time = new Date(), sec = time.getSeconds() + time.getMilliseconds() / 1000, min = time.getMinutes() + sec / 60, hour = (time.getHours() % 12) + min / 60;
     ticks(RINGS[0], 60, 0.03, edge, 1.3, 0.42, (i) => i % 5);
@@ -118,11 +109,10 @@
     [["Battery", about.battery, about.battery !== null && about.battery < 20 ? ROSE : MINT], ["Memory", about.memory, about.memory > 88 ? ROSE : ICE], ["Processor", about.processor, LILAC]].forEach(([name, value, color], i) => {
       const from = (i / 3) * TAU + 0.12, to = ((i + 1) / 3) * TAU - 0.12;
       arc(RINGS[1], from, to, MIST, 5, 0.13);
-      if (open > 0.02) band(RINGS[1], from, to, 0.1 * open, value === null ? MIST : color, 0.55 * open);
       if (value === null) return;
       arc(RINGS[1], from, from + ((to - from) * value) / 100, color, 5, 0.85);
       const p = at(RINGS[1], (from + to) / 2, i === 1 ? 1.24 : 1.2);
-      if (r > 170 && !(i === 1 && window.jinn.hearth)) g.say(`dial${i}`, `${name} ${value}%`, p[0], p[1], { size: 14, alpha: 0.8 * flat, color: "#c9dcf8", align: i === 0 ? "left" : i === 2 ? "right" : "center" });
+      if (r > 170 && !(i === 1 && window.jinn.hearth)) g.say(`dial${i}`, `${name} ${value}%`, p[0], p[1], { size: 14, alpha: 0.8, color: "#c9dcf8", align: i === 0 ? "left" : i === 2 ? "right" : "center" });
     });
 
     arc(RINGS[2], 0, TAU, MIST, 1.4, 0.3); // one quiet line; what it knows, field by field, is seen in the mind
@@ -136,9 +126,9 @@
     ticks(RINGS[3], 72, (i) => (inward ? 1 : -1) * (0.012 + bars[i] * 0.3), inward && loud > 0.03 ? SNOW : ICE, 2, 0.4 + loud * 0.6);
 
     const look_ = window.jinn.glass?.on ? window.jinn.glass.eye : null; // the light in the middle goes where it looks
-    if (!look_) { const ex = ox, ey = oy, glow = r * (0.42 + loud * 0.34 + open * 0.08); g.glow(ex, ey, glow, about.asks ? SUN : { listen: SNOW, tool: MINT, hard: LILAC, error: ROSE }[state] || ICE, 0.75), g.dot(ex, ey, r * (0.022 + loud * 0.03), "#ffffff", 0.95); }
-    const parts = look === "hard" ? 9 : 6;
-    for (let i = 0; i < parts; i++) arc(RINGS[4], (i / parts) * TAU, ((i + 0.55) / parts) * TAU, state === "tool" ? MINT : state === "hard" ? LILAC : edge, 2, 0.25 + open * 0.55);
+    if (!look_) { const ex = ox, ey = oy, glow = r * (0.42 + loud * 0.34); g.glow(ex, ey, glow, about.asks ? SUN : { listen: SNOW, tool: MINT, hard: LILAC, error: ROSE }[state] || ICE, 0.75), g.dot(ex, ey, r * (0.022 + loud * 0.03), "#ffffff", 0.95); }
+    const parts = 6;
+    for (let i = 0; i < parts; i++) arc(RINGS[4], (i / parts) * TAU, ((i + 0.55) / parts) * TAU, edge, 2, 0.25 + awake * 0.3);
 
     sinceWave += dt;
     if (state === "speak" && scene.levels.voice > 0.22 && sinceWave > 0.24) waves.push({ t: 0, a: scene.levels.voice }), (sinceWave = 0);

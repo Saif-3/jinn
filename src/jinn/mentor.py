@@ -292,6 +292,8 @@ async def ask_master(files: Files, question: str) -> Result:
         return await _teach(waiting)
     if question == "days" or _DAYS.search(_nfc(question)):
         return await _look_at_days()
+    if (_CALLS.search(_nfc(question)) or re.search(_nfc(r"(?i)\b(?:wrong|help|click|press|point|stuck)|ভুল|পারছ|পারলে না"), question)) and (story := _last_stuck()):
+        return await _teach(story)  # he calls the master because something just went wrong: then that is what the master is asked, and the way is done at once
     from .deeds import DEEDS, _way
 
     lately = "\n".join(f"- he: “{r['asked'][:160]}” | done: {_way(r['steps'])[:200] or 'nothing'} | {'right' if r.get('good') else 'WRONG ' + r.get('class', '') if r.get('good') is False else 'not judged'}" for r in DEEDS.rows(0.1)[-8:] if guard.may_go(r["asked"]) and not r.get("home"))
@@ -299,15 +301,28 @@ async def ask_master(files: Files, question: str) -> Result:
     return Result(f"The master (Claude) says: {said}\nTell him this in one to four sentences, as the master's word. If it names steps that he wants done now, do them with your own tools.", title="The master answered", items=[said[:600]])
 
 
+def _last_stuck(minutes: float = 15) -> dict[str, Any] | None:
+    """The last thing that went wrong before he called the master: what failed by itself, or what he called wrong."""
+    rows = [e for e in JOURNAL.events(minutes / 60) if e.get("kind") in ("fail", "complaint") and e.get("tool") not in ("live", "ask_master") and e.get("asked") and guard.may_go(str(e["asked"]))]
+    if not rows:
+        return None
+    one = rows[-1]
+    same = [e for e in JOURNAL.events(minutes / 60) if e.get("asked") == one["asked"] and e.get("kind") == "fail"][-4:]
+    did = "; ".join(str(e.get("what", ""))[:120] for e in JOURNAL.events(minutes / 60)[-12:] if e.get("kind") == "did")
+    failed = "; ".join(f"{e.get('tool')}: {str(e.get('why', ''))[:240]}" for e in same) or f"He said it was wrong: “{str(one.get('why', ''))[:200]}”. Jinn had answered: “{str(one.get('answer', ''))[:240]}”"
+    return {"time": time.time(), "wish": str(one["asked"])[:600], "did": did[:1200], "failed": failed[:900], "cause": "", "tried": []}
+
+
 def _question(files: Files, question: str) -> tuple[str, str] | None:
     """His own word for it is the yes. When a brain wants it by itself, he is asked first."""
     asked = _nfc(files.asked or "")
-    return None if question == "stuck" or _ASKS.search(asked) or _DAYS.search(asked) else ("Ask the master (Claude)?", f"{question[:400]}\n\nOne question of your Claude plan. {used()} were asked in the last 24 hours.")
+    return None if question == "stuck" or _ASKS.search(asked) or _CALLS.search(asked) or _DAYS.search(asked) else ("Ask the master (Claude)?", f"{question[:400]}\n\nOne question of your Claude plan. {used()} were asked in the last 24 hours.")
 
 
 TOOLS["ask_master"] = Tool("ask_master", "Ask Claude, your master, over his own Claude account, after everything of your own was tried. He is asked first unless he said it himself (“ask the master”, “ওস্তাদকে জিজ্ঞেস করো”). question “days”: the master looks at all mistakes of the last days and says what to learn", {"question": "the whole question with what it is about, or “days”"}, ask_master, "Asking the master", confirm=_question)
 
-_ASKS = re.compile(_nfc(r"(?i)^\W*(?:jinn,? )?(?:ask|consult) (?:the |your |my )?(?:master|mentor|claude)\b|(?:ওস্তাদ|উস্তাদ|ক্লড|ক্লোড|claude|ostad|ustad)(?:কে|ke| ke|-কে|-ke)? (?:একটু |ektu )?(?:জিজ্ঞেস|জিজ্ঞাসা|jigges|jiggesh|jiggasa) ?(?:করো|কর|koro|kor)"))
+_CALLS = re.compile(_nfc(r"(?i)^\W*(?:jinn,? |জিন,? |now |then |আচ্ছা |তাহলে |তুমি )*(?:(?:call|get|use|take)(?: in)? (?:the |your |my )?(?:master|mentor|ustad|ostad)\b(?!'?s? (?:list|page)).{0,40}|(?:get|take|ask for|use) (?:some |the )?help (?:from|of) (?:the |your |my )?(?:master|mentor|claude|ustad|ostad).{0,60}|(?:তোমার |আমার )?(?:ওস্তাদ|উস্তাদ|ওসতাদ|ostad|ustad)(?:কে|ের|-কে|ke|er)? ?(?:একটু )?(?:ডাকো|ডাক|ডেকে আনো|ডাকেন|dako|(?:হেল্প|সাহায্য|help|shahajjo)(?:টা)? ?(?:নাও|নিয়ে.{0,20}|চাও|নেও|নিন|nao)?))\W*$"))
+_ASKS = re.compile(_nfc(r"(?i)^\W*(?:jinn,? )?(?:ask|consult) (?:the |your |my )?(?:master|mentor|claude|ustad|ostad)\b|(?:ওস্তাদ|উস্তাদ|ক্লড|ক্লোড|claude|ostad|ustad)(?:কে|ke| ke|-কে|-ke)? (?:একটু |ektu )?(?:জিজ্ঞেস|জিজ্ঞাসা|jigges|jiggesh|jiggasa) ?(?:করো|কর|koro|kor)"))
 _DAYS = re.compile(_nfc(r"(?i)\b(?:show|let) (?:the |your )?(?:master|claude)\b.{0,40}\b(?:mistakes|errors)\b|(?:ওস্তাদ|উস্তাদ|ostad|ustad|claude|master)(?:কে|ke| ke)?.{0,40}(?:ভুল|vul|bhul)(?:গুলো|gulo|গুলা|gula)?.{0,20}(?:দেখাও|দেখান|dekhao)|(?:master|ostad|ওস্তাদ).{0,40}(?:what (?:should|to) (?:you )?learn|কী শিখ|ki shikh|ki sikh)"))
 _YES = re.compile(_nfc(r"(?i)^\W*(?:(?:হ্যাঁ|হ্যা|হা|হুম+|জি|জ্বি|আচ্ছা|ঠিক আছে|ওকে|ok(?:ay|e)?|yes|yeah|yep|sure|ha+|hum+|hmm+|ji|accha|acha|thik ache|please|do it|go ahead)[ ,.।!]*)*(?:(?:একটু |ektu )?(?:জিজ্ঞেস |জিজ্ঞাসা |jigges ?|jiggesh )?(?:করো|কর|করেন|করুন|koro|kor|koren)|ask(?: (?:him|it|the master|claude))?)?\W*$"))
 
@@ -319,6 +334,8 @@ def match(text: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
         return "ask_master", {"question": "stuck"}, ("", "")
     if len(text) < 700 and _DAYS.search(text):
         return "ask_master", {"question": "days"}, ("", "")
+    if len(text) < 160 and _CALLS.search(text):  # “ওস্তাদকে ডাকো”: about what just went wrong
+        return "ask_master", {"question": "stuck" if waiting and time.time() - waiting["time"] < 900 else text.strip()}, ("", "")
     if len(text) < 700 and _ASKS.search(text):
         return "ask_master", {"question": text.strip()}, ("", "")
     STATE["offer"] = None  # he spoke of something else

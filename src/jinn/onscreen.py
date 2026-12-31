@@ -22,7 +22,7 @@ from .tools import TOOLS, Files, Result, Tool, ToolError, card
 from .windows import DESKTOP
 
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
-STATE: dict[str, Any] = {"at": 0.0, "open": [], "kept": [], "docked": [], "harbour": False, "windows": [], "over": False, "hidden": False, "buttons": [], "pressed": {}, "words": ""}
+STATE: dict[str, Any] = {"away": False, "at": 0.0, "open": [], "kept": [], "docked": [], "harbour": False, "windows": [], "over": False, "hidden": False, "buttons": [], "pressed": {}, "words": ""}
 # He means what lies outside Jinn's window: his own desktop and the programs on it.
 OUTSIDE = re.compile(_nfc(r"(?i)\b(?:desktop|task ?bar|touch ?bar|outside|behind (?:you|jinn)|other (?:windows?|programs?)|my (?:browser|brave|chrome|firefox|edge)|brave|chrome|firefox|whatsapp|gmail|whole (?:screen|display))\b|ডেস্কটপ|টাস্ক ?বার|বাইরে|পেছনে|পিছনে|পুরো স্ক্রি?ন"))
 _SAID = {"file": ("ফাইল", "the file"), "pictures": ("ছবিগুলো", "your pictures"), "web": ("ওয়েব পেজ", "the web page"), "folder": ("ফোল্ডার", "the folder"), "report": ("রিপোর্ট", "the report"), "terminal": ("টার্মিনাল", "the terminal"), "settings": ("সেটিংস", "the settings"),
@@ -36,7 +36,7 @@ def told(what: object) -> None:
     text = lambda one, key, most=160: one[key][:most] if isinstance(one.get(key), str) else ""  # noqa: E731
     things = [{"kind": text(o, "kind", 20), "key": text(o, "key", 20) or text(o, "kind", 20), "name": text(o, "name"), "place": text(o, "place", 400), "url": text(o, "url", 400)} for o in ({"kind": o} if isinstance(o, str) else o for o in given.get("open", [])[:12]) if isinstance(o, dict)] if isinstance(given.get("open"), list) else []
     docked = [{"kind": text(k, "kind", 20), "key": text(k, "key", 20) or text(k, "kind", 20), "id": text(k, "id", 24), "place": text(k, "place", 400), "name": text(k, "name", 80)} for k in ({"name": k} if isinstance(k, str) else k for k in given["kept"][:12]) if isinstance(k, dict)] if isinstance(given.get("kept"), list) else []
-    STATE.update(at=time.monotonic(), open=[t for t in things if t["kind"]], kept=[d["name"] for d in docked], docked=docked, hidden=given.get("hidden") is True, over=given.get("over") is True, harbour=given.get("harbour") is True,
+    STATE.update(at=time.monotonic(), open=[t for t in things if t["kind"]], kept=[d["name"] for d in docked], docked=docked, hidden=given.get("hidden") is True, away=given.get("away") is True, over=given.get("over") is True, harbour=given.get("harbour") is True,
                  windows=[{"kind": text(w, "kind", 20), "key": text(w, "key", 20) or text(w, "kind", 20), **{k: float(w[k]) if isinstance(w.get(k), (int, float)) else 0.0 for k in "xywh"}} for w in (given["windows"] if isinstance(given.get("windows"), list) else [])[:12] if isinstance(w, dict)])  # fmt: skip
     if isinstance(given.get("buttons"), list):
         STATE["buttons"] = [b[:32] for b in given["buttons"] if isinstance(b, str)][:46]
@@ -345,11 +345,28 @@ async def close_view(files: Files, what: str = "") -> Result:
     return Result(f"Closed {_name(one)}.", title="Closed", items=[_title(one) or one["name"]], show={"shut": one.get("key") or one["kind"]})
 
 
+def mine(name: str) -> str:
+    """The button or view of Jinn's own window that he means with this, when that window is the one before him. Else nothing."""
+    from . import rooms
+
+    if INSIDE["small"] is not False or STATE["hidden"] or STATE.get("away") or re.search(r"(?i)\b(?:claude|chrome|brave|firefox|youtube|whatsapp|gmail|desktop|task ?bar|other)\b|ক্লড|ব্রাউজার", name):
+        return ""
+    want = _nfc(re.sub(r"(?i)\b(?:the|button|icon|text|option|word|on the screen|in (?:the )?(?:bottom|lower|top).*|(?:বাটন|বোতাম|লেখা)(?:টা)?)\b", " ", name)).casefold().strip()
+    want = " ".join(want.split())
+    exact = next((b for b in STATE["buttons"] if want == b.casefold()), "")
+    return exact or ((room := rooms.place_of(want)) and {"tray": "Views"}.get(room, room.capitalize())) or ""
+
+
 def press_button(files: Files, name: str) -> Result:
     """A button of Jinn's own window, by the words on it. What deletes, allows or downloads needs his own hand."""
     if INSIDE["small"] is not False:
         raise ToolError("Your window is only the small bar now. Open it first with visit")
+    from . import rooms
+
     names, want = STATE["buttons"], _nfc(name).casefold().strip()
+    if (room := rooms.place_of(want)) and not (names and want in [b.casefold() for b in names]):  # its views are opened by name, whether the menu with their signs is open or not
+        done = rooms.visit(files, room)
+        return Result(done.text, title=done.title, items=done.items, show=done.show)
     if names and len(names) < 46:  # the page has told all of them, so what is not there is said, and nothing else is pressed
         fits = [b for b in names if want == b.casefold()] or [b for b in names if len(want) > 3 and re.search(rf"\b{re.escape(want)}\b", b.casefold())]
         if not fits:

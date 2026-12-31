@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
 import aiohttp
 
-from . import sight
+from . import icons, sight
 from .self import INSIDE
 from .system import door, machine, place
 from .system.events import OSEvent
@@ -829,8 +829,16 @@ async def _find(what: str) -> tuple[str, float, float]:
         _HOW.update(by="name", control=hit, print=controls.print_of(told))
         return hit.name, x, y
     words = await read_screen()
+    named, high, side = _part(what)
+    signs = [] if not icons.wanted(named) else await _signs(named, window, high, side)
+    if re.search(_SIGN, what) and (known := controls.BOOK.known(where, what)) and known.get("icon") and sight.SHOT.get("image") is not None and (spot := await asyncio.to_thread(controls.again, sight.SHOT["image"], known["icon"])):
+        _BOXES[spot] = (spot[0] - 22, spot[1] - 22, 44.0, 44.0)
+        _HOW["by"] = "icon"  # he showed this one before, or it was right the last time
+        return known.get("name") or what, *spot
+    if (one := icons.sure(signs)) and re.search(_SIGN, what):  # he speaks of a button that is a sign; the same word may stand in a text beside it
+        return _as_sign(one, what)
     try:
-        found = within(find_on_screen(words, what), _part(what)[0])
+        found = within(find_on_screen(words, what), named)
         _HOW["by"] = "words"
         return found
     except ToolError as exc:
@@ -840,6 +848,9 @@ async def _find(what: str) -> tuple[str, float, float]:
                 _BOXES[spot] = (spot[0] - 22, spot[1] - 22, 44.0, 44.0)
                 _HOW["by"] = "icon"
                 return known.get("name") or what, *spot
+        if one := icons.sure(signs):  # known by its form, here on this computer
+            return _as_sign(one, what)
+        _HOW["signs"] = signs
         if not sight.ready():
             raise
         look = controls.looks(what)
@@ -852,6 +863,31 @@ async def _find(what: str) -> tuple[str, float, float]:
         if image is not None:
             _HOW["icon"] = await asyncio.to_thread(controls.patch, sight.SHOT.get("image") or image, x, y)
         return label, x, y
+
+
+_SIGN = re.compile(unicodedata.normalize("NFC", r"(?i)\b(?:button|btn|icon|sign|logo|symbol)\b|বাটন|বোতাম|আইকন|চিহ্ন"))
+
+
+async def _signs(named: str, window: Any, high: str, side: str) -> list[icons.Sign]:
+    """The places on the last picture that look like the usual sign for it, only in the window he works in."""
+    image = sight.SHOT.get("image")
+    if image is None or sight.SHOT.get("front"):
+        return []
+    k = await _scale()
+    box = (window.x * k, window.y * k, window.w * k, window.h * k) if window else None
+    if box and (high or side):
+        x, y, w, h = box
+        box = (x + (w / 2 if side == "right" else 0), y + (h / 2 if high == "bottom" else 0), w / 2 if side else w, h / 2 if high else h)
+    return await asyncio.to_thread(icons.find, image, named, list(_BOXES.values()), box)
+
+
+def _as_sign(one: icons.Sign, what: str) -> tuple[str, float, float]:
+    from . import controls
+
+    x, y = one.middle
+    _BOXES[x, y] = (one.x - 6, one.y - 6, one.w + 12, one.h + 12)
+    _HOW.update(by="icon", icon=controls.patch(sight.SHOT["image"], x, y))
+    return what, x, y
 
 
 def _learned(name: str, good: bool) -> None:
@@ -929,6 +965,10 @@ async def _changed(before: Any) -> bool | None:
 
 
 async def click_on_screen(files: Files, what: str, button: str = "left") -> Result:
+    from . import onscreen
+
+    if name := onscreen.mine(what):  # he looks at Jinn's own window and means a button of it
+        return onscreen.press_button(files, name)
     try:
         await work_window()  # Jinn's own window may lie over it
     except ToolError:
@@ -938,10 +978,29 @@ async def click_on_screen(files: Files, what: str, button: str = "left") -> Resu
     except ToolError as exc:
         if done := await _by_key(what):  # it cannot be seen, but the program has a key for it
             return done
+        if asked := await _which(files, what):  # nothing is pressed by guessing: he says the number, and it is known from then on
+            return asked
         raise ToolError(f"{exc}{_why_silent()}") from None
     if risky(name) and not risky(what):  # what is really there matters, not what the model called it
         raise ToolError(f"The text there is “{name}”. Ask for it by that name")
 
+    return await _press_at(what, name, x, y, button)
+
+
+async def _which(files: Files, what: str) -> Result | None:
+    from . import teach
+
+    if not icons.wanted(_part(what)[0]) and not re.search(_SIGN, what):
+        return None
+    try:
+        shown = await teach.mark_screen(files, what=what, signs=_HOW.get("signs") or None)
+    except ToolError:
+        return None
+    return Result(f"Nothing was pressed yet: it is not certain which one is “{what}”. {len(shown.items)} places have a numbered box on his screen now. Ask him only for the number (“press 3”); then it is pressed and remembered for the next time.", title="Which one?", items=shown.items, doubt=True)
+
+
+async def _press_at(what: str, name: str, x: float, y: float, button: str = "left") -> Result:
+    """The press itself, and a look whether anything came of it."""
     right, twice = "right" in button.lower() or "ডান" in button, "double" in button.lower()
 
     def click() -> None:
@@ -1079,6 +1138,12 @@ async def press_in(window, text: str = "", keys: str = "", hold: float = 0, lett
 
 async def point_at(files: Files, what: str, say: str = "") -> Result:
     """Show him where something is, instead of doing it for him."""
+    from . import mousekeys, onscreen
+
+    if mousekeys.IS_POINTER.search(what):
+        return await mousekeys.where_is_mouse(files, show=True)
+    if name := onscreen.mine(what):  # a thing of Jinn's own window: the ring is drawn round the button itself, and no other window is called to the front
+        return Result(f"A ring stands round “{name}” in your own window for eight seconds.", title=f"Pointed at {name}", items=[name], show={"point": name, "say": say or name})
     try:
         await work_window()
     except ToolError:

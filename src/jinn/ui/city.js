@@ -280,7 +280,7 @@
       float rock(int i, vec2 q) { float n = float(i); return 0.006 * sin(uTime * 0.9 + n * 1.7) + q.x * 0.018 * sin(uTime * 0.7 + n * 2.0) + q.y * 0.016 * cos(uTime * 0.55 + n) - (1.0 - rise(i)) * 0.2; }
       vec3 set(vec3 p, int i) { return vec3(uPlace[i].x + p.x * uFace.x + p.z * uFace.y, p.y + rock(i, p.xz) + ${RAFT}, uPlace[i].y - p.x * uFace.y + p.z * uFace.x); }
       vec3 stand(vec3 p, int i) { if (i == 0) return p; there = rise(i) * uOpen[i].y; return set(p, i); }`;
-    const at_ = (p) => Object.fromEntries(["uVP", "uModel", "uGrow", "uTint", "uWave", "uWaveC", "uShow", "uUnit", "uTime", "uEye", "uRes", "uSky", "uMood", "uHeight", "uColor", "uPlace", "uFace", "uOpen", "uLive", "uJ", "uJd", "uJc", "uFlip", "uN", "uBack", "uPass", "uSong", "uJy", "uGate", "uGateZ", "uNet", "uSigns", "uRip", "uAura", "uVoice"].map((n) => [n, gl.getUniformLocation(p, n)]));
+    const at_ = (p) => Object.fromEntries(["uVP", "uModel", "uGrow", "uTint", "uWave", "uWaveC", "uShow", "uUnit", "uTime", "uEye", "uRes", "uSky", "uMood", "uHeight", "uColor", "uPlace", "uFace", "uOpen", "uLive", "uJ", "uJd", "uJc", "uFlip", "uN", "uBack", "uPass", "uSong", "uJy", "uGate", "uGateZ", "uNet", "uSigns", "uRip"].map((n) => [n, gl.getUniformLocation(p, n)]));
     const make_ = (v, f) => { const p = g.program(v, f); return { p, at: at_(p) }; };
     wire = make_(`${COMMON} layout(location=0) in vec3 p; layout(location=1) in float id; layout(location=2) in float b; uniform vec4 uColor; uniform float uFlip; out vec4 v;
       void main() { int i = int(id + 0.5); vec3 q = stand(p, i); vec4 w = uModel * vec4(q, 1.0); float deep = w.y; if (uFlip > 0.5) { w.x += 0.006 * sin(w.y * 46.0 + uTime * 1.6) * min(1.0, w.y * 6.0); w.y = -w.y * 0.92; } float far = distance(w.xyz, uEye), d = length(w.xz);
@@ -331,16 +331,13 @@
     // The night over the water: mist that hardly moves, a few stars, the light of the horizon. He may choose silk of light or
     // the lights of the north instead (uBack). All of it is read from one small picture of noise, which costs next to nothing.
     sky = make_(`void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`,
-      `uniform vec2 uRes, uSky, uBack; uniform vec4 uMood, uAura; uniform float uVoice; uniform float uTime, uShow; uniform sampler2D uN; out vec4 o;
+      `uniform vec2 uRes, uSky, uBack; uniform vec4 uMood; uniform float uTime, uShow; uniform sampler2D uN; out vec4 o;
       float h1(vec2 v) { vec3 q = fract(vec3(v.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       float ns(vec2 u) { return texture(uN, u).r; }
       void main() { vec2 p = gl_FragCoord.xy / uRes; float up = p.y - uSky.y, wide = uRes.x / uRes.y, u = (p.x - uSky.x) * wide, y = clamp(up / max(0.2, 1.0 - uSky.y), 0.0, 1.0), high = smoothstep(-0.01, 0.05, up), near = exp(-max(up, 0.0) * 5.5);
         vec3 c = mix(vec3(0.005, 0.013, 0.031), vec3(0.016, 0.062, 0.112), pow(1.0 - y, 3.0)); c = mix(vec3(0.004, 0.015, 0.032) + vec3(0.008, 0.036, 0.066) * exp(min(up, 0.0) * 7.0) * uShow, c, high);
         float m = ns(vec2(u * 0.17 - uTime * 0.0012, up * 0.30 + uTime * 0.0009)) * 0.62 + ns(vec2(u * 0.41 + uTime * 0.0021, up * 0.72 + 0.37)) * 0.38; c += vec3(0.024, 0.070, 0.125) * smoothstep(0.40, 0.78, m) * high * (0.45 + 0.55 * near);
         if (uBack.x > 0.01) { float k = ns(vec2(u * 0.16 + uTime * 0.0035, up * 0.21)) * 5.0 + ns(vec2(u * 0.33 + 0.4, up * 0.4 - uTime * 0.005)) * 1.8, a = up * 6.0 + k * 2.0 + u * 1.2 - uTime * 0.11, l = pow(0.5 + 0.5 * sin(a), 3.4), e = pow(0.5 + 0.5 * sin(a * 2.0 + k + 1.0), 9.0); c += uBack.x * high * (l * 0.7 + e * 0.2) * mix(vec3(0.03, 0.18, 0.30), vec3(0.11, 0.12, 0.34), ns(vec2(u, up) * 0.15 + 0.6)) * (0.3 + 0.9 * m); }
-        if (uAura.a > 0.01) { // the aura over Jinn: curtains of light that stand on the horizon. Its colour is what Jinn does, its height and its trembling the voice
-          float x = u * 0.30 + (ns(vec2(u * 0.10 + uTime * 0.0021, 0.15)) - 0.5) * 0.9, b = pow(ns(vec2(x * 0.9 + 0.3, uTime * 0.0045)), 1.6) * (0.55 + 0.45 * ns(vec2(x * 7.0 - uTime * 0.004, uTime * 0.016))) * 2.1, tall = 0.26 + 0.20 * ns(vec2(x * 1.7, uTime * 0.006 + 0.5)) + 0.22 * uVoice, foot = 0.05 + 0.05 * sin(x * 7.0 + uTime * 0.09), f = y - foot, wide_ = exp(-u * u * 0.62);
-          float rays = 0.72 + 0.28 * ns(vec2(x * 26.0, uTime * (0.03 + 0.10 * uVoice))); c += uAura.a * b * rays * wide_ * smoothstep(-0.05, 0.09, f) * exp(-max(f, 0.0) / tall * 1.5) * mix(uAura.rgb, uAura.rgb * 0.35 + vec3(0.10, 0.12, 0.34), clamp(f * 1.6, 0.0, 0.85)) * 1.55; }
         if (uBack.y > 0.01) { float x = u * 0.17 + ns(vec2(u * 0.12 + uTime * 0.0015, 0.2)) * 0.5, b = pow(ns(vec2(x * 1.4, uTime * 0.004)), 2.2) * (0.62 + 0.38 * ns(vec2(x * 11.0, uTime * 0.02))) * 2.2, foot = 0.30 + 0.09 * sin(x * 9.0 + uTime * 0.07), f = y - foot; c += uBack.y * b * smoothstep(-0.06, 0.06, f) * exp(-max(f, 0.0) * 3.4) * mix(vec3(0.08, 0.52, 0.55), vec3(0.24, 0.20, 0.64), clamp(f * 1.9, 0.0, 1.0)); }
         vec2 g = gl_FragCoord.xy / (uRes.y / 95.0), k = fract(g) - 0.5; float s = h1(floor(g)); vec2 off = vec2(fract(s * 917.0), fract(s * 331.0)) * 0.7 - 0.35; c += step(0.982, s) * exp(-dot(k - off, k - off) * 95.0) * high * smoothstep(0.02, 0.35, up) * (0.30 + 0.16 * sin(uTime * 0.9 + s * 9e3)) * vec3(0.75, 0.9, 1.0);
         float band = exp(-abs(up) * (up > 0.0 ? 7.5 : 11.0)) * (0.35 + 0.65 * exp(-pow((p.x - uSky.x) * 1.7, 2.0))); c += band * mix(vec3(0.016, 0.100, 0.180), uMood.rgb * 0.34, uMood.a) * (0.45 + 0.55 * uShow);
@@ -638,8 +635,6 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
   const slotless = (l) => l.size * l.unit > 18;
   /** The lantern under the pointer. */
   const lampAt = (px, py) => (eye.show > 0.3 ? lamps_.find((l) => !l.gone && l.p && l.p[2] && abs(px - l.p[0]) < max(slotless(l) ? 20 : 10, l.size * l.unit * 1.4) && abs(py - l.p[1]) < max(slotless(l) ? 24 : 12, l.size * l.unit * 1.7)) : null);
-  const AURA = { idle: ["#2fa7a0", 0.62], wake: ["#8fd8ff", 1], listen: ["#9fdcff", 1], easy: ["#6f9bff", 0.9], normal: ["#8a86ff", 1], hard: ["#a45cff", 1.2], tool: ["#38d39a", 1.05], speak: ["#4fc3ff", 1], success: ["#4fe0b0", 1.1], error: ["#ff5a78", 1.05], ask: ["#ffb648", 1.1], off: ["#2fa7a0", 0.2] }, aura = [0.18, 0.65, 0.63, 0, 0];
-  let auraOn = true;
   const net = { on: false, in: false, wait: 0 }, risen_ = () => max(grow[0], grow[tops.length + 1] || 0), a_ = () => eye.show * risen_();
 
   // ── Each picture ──────────────────────────────────────────────────────
@@ -673,12 +668,6 @@ const gatePlace = () => ({ a: -3.0, x: cos(-3.0) * 2.62, z: sin(-3.0) * 2.62 });
     gl.disable(gl.BLEND), gl.disable(gl.DEPTH_TEST), gl.bindVertexArray(empty);
     gl.useProgram(sky.p), gl.uniform2f(sky.at.uRes, width, height), gl.uniform2f(sky.at.uSky, horizon[0] / box_[0], 1 - horizon[1] / box_[1]), gl.uniform4fv(sky.at.uMood, mood), gl.uniform1f(sky.at.uShow, eye.show), gl.uniform1f(sky.at.uTime, calm ? 0 : clock);
     for (const i of [0, 1]) back[i] += (backTo[i] - back[i]) * (1 - Math.exp(-dt * 2));
-    { // what he does stands in the sky: quiet teal at rest, white when it listens, violet when it thinks, green when it works, amber when it asks, red after a fault
-      const scene = window.jinn.scene, does = scene?.asks ? "ask" : document.body.dataset.orb || "idle", [color, strong] = AURA[does] || AURA.idle, to = g.rgb(color), voice = Math.max(scene?.levels?.voice || 0, scene?.levels?.mic || 0);
-      for (let i = 0; i < 3; i++) aura[i] += (to[i] - aura[i]) * (1 - Math.exp(-dt * 1.6));
-      aura[3] += ((auraOn ? strong * (0.45 + 0.55 * eye.show) : 0) - aura[3]) * (1 - Math.exp(-dt * 1.4)), (aura[4] += (Math.min(1, voice * 1.5) - aura[4]) * (1 - Math.exp(-dt * (voice > aura[4] ? 9 : 2.4))));
-      gl.uniform4f(sky.at.uAura, aura[0], aura[1], aura[2], aura[3] * (1 + 0.6 * aura[4])), gl.uniform1f(sky.at.uVoice, aura[4]);
-    }
     gl.uniform2f(sky.at.uBack, ...back), gl.activeTexture(gl.TEXTURE0), gl.bindTexture(gl.TEXTURE_2D, noise), gl.uniform1i(sky.at.uN, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (eye.show < 0.02) return moving(dt);
@@ -797,8 +786,8 @@ const beam = () => { const u = use(door), p = gatePlace(); gl.uniform4f(u.uGate,
     raftAt(px, py, wide = 1.1) { const p = eye.show > 0.3 && vp && water(px, py); return (p && [...rafts_.values()].filter((q) => q.live && hypot(q.x - p[0], q.z - p[1]) < q.r * wide).sort((a, b) => hypot(a.x - p[0], a.z - p[1]) - hypot(b.x - p[0], b.z - p[1]))[0]?.id) || ""; },
     lampHold(id = "", x = 0, y = 0) { held_ = id ? { id, x, y } : null; },
     lampAt, lampSpot: (id) => { const l = lamps_.find((x) => x.id === id); return l?.p?.[2] ? { x: l.p[0], y: l.p[1], half: l.size * l.unit * 1.45, is: l.is } : null; },
-    /** What is over the water: "" the aura that shows what Jinn does, "still" nothing, "silk" light that flows, "north" the lights of the north. */
-    back(kind = "") { (backTo[0] = kind === "silk" ? 1 : 0), (backTo[1] = kind === "north" ? 1 : 0), (auraOn = !kind); },
+    /** What is over the water: "" nothing but the night, "silk" light that flows, "north" the lights of the north. */
+    back(kind = "") { (backTo[0] = kind === "silk" ? 1 : 0), (backTo[1] = kind === "north" ? 1 : 0); },
     alert(name, color = RED) { color ? alerts.set(name, color) : alerts.delete(name); },
     busy: (percent) => (load = percent || 0),
   };

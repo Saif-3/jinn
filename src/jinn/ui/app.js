@@ -556,6 +556,7 @@
         if (event.show?.view) setTimeout(() => look(event.show.view, lie || true), 700);
         if (event.show?.copy) navigator.clipboard.writeText(event.show.copy).then(() => note("The path is copied.", true)).catch(() => {});
         if (event.show?.press) inside.push(event.show.press);
+        if (event.show?.point) inside.point(event.show.point, event.show.say);
         if (event.show?.shut) inside.shut(event.show.shut);
         if (event.show?.windows) event.show.windows.forEach(({ do: what, of }) => inside.arrange(what, of));
         if (event.show?.layout) inside.layout(event.show.layout);
@@ -1230,7 +1231,7 @@
     let count = 0;
     const HOLDS = { web: "web", folder: "shelf", file: "lens", pictures: "gallery", code: "coder", scribe: "scribe", lu: "lu", tree: "tree", report: "paper", terminal: "terminal", lesson: "coach" }; // the element of each kind
     for (let n = 2; n <= MANY; n++) (HOLDS[`folder${n}`] = `shelf${n}`), (HOLDS[`file${n}`] = `lens${n}`);
-    const dock = window.jinn.makeDock({ h, icon, still: matchMedia("(prefers-reduced-motion: reduce)").matches, press: (one) => pressSign(one), close: (one) => closeSign(one) });
+    const dock = window.jinn.makeDock({ h, icon, still: matchMedia("(prefers-reduced-motion: reduce)").matches, press: (one) => pressSign(one), close: (one) => closeSign(one), all: () => harbour() });
     const FOLDER = "folder|downloads?|documents?|pictures?|photos?|music|videos?|desktop|files?|ফোল্ডার|ডাউনলোড|ডকুমেন্ট|পিকচার|ছবি|মিউজিক|ভিডিও";
     /** Everything that is open here, the uppermost first: its name, the words for it, how it closes and how it comes back. */
     const open = () => {
@@ -1255,6 +1256,7 @@
     /** The dock shows what is open and what was put down, each in the place where it first stood. */
     let order = [];
     function show() {
+      for (let i = kept.length - 1; i >= 0; i--) if (["space", "mind", "bench", "talk"].includes(kept[i].kind) && (kept[i].kind === "talk" ? page.classList.contains("talking") : stage.now === kept[i].kind)) kept.splice(i, 1); // it stands there again, however it was opened: no second sign for it
       const list = small() ? [] : open().filter((one) => one.kind !== "talk" && one.kind !== "settings" && !$(HOLDS[one.kind])?.classList.contains("tucking")), front = panes.front;
       for (const kind of Object.keys(ids)) if (!list.some((one) => one.kind === kind)) delete ids[kind];
       for (const one of list) ids[one.kind] ||= `${one.kind}${++count}`;
@@ -1423,6 +1425,18 @@
       one.scrollIntoView({ block: "nearest" }), one.click(), one.animate?.([{ boxShadow: "0 0 0 3px #7cd8ff" }, { boxShadow: "0 0 0 14px #7cd8ff00" }], { duration: 520 });
       return true;
     }
+    /** “Where is Views?”: a ring round the button itself, for eight seconds. What lies in the menu is shown in the menu. */
+    function point(name, say_ = "") {
+      const want = plain(name), at = () => buttons().find((b) => [b.getAttribute("aria-label"), b.textContent, b.dataset.tip?.split("|")[0]].filter(Boolean).map(plain).some((n) => n === want || n.startsWith(`${want} `)));
+      const show_ = () => {
+        const one = at();
+        if (!one) return;
+        const r = one.getBoundingClientRect(), ring = h("div.pointed", { role: "status", style: `left:${r.x - 8}px;top:${r.y - 8}px;width:${r.width + 16}px;height:${r.height + 16}px` }, h("span", null, say_ || name));
+        document.querySelectorAll(".pointed").forEach((n) => n.remove()), ring.classList.toggle("low", r.y < 80), page.append(ring), setTimeout(() => ring.remove(), 8000);
+      };
+      if (at()) return show_();
+      tray.toggle(true), setTimeout(show_, 650);
+    }
     /** The brain presses a button of this window, and hears whether it was there. */
     let pressing = null;
     const push = (name) => ((pressing = { name, ok: pressed(name, true), at: Date.now() }), tell());
@@ -1443,7 +1457,7 @@
       const bn = /[\u0980-\u09ff]/.test(said), S = window.jinn;
       const to = /^(?:(?:switch|change|set|turn|put|make|show)(?: the| your| my| everything| all)*(?: display| screen| page| interface| language| menu| mode)*(?: to| in| into)? )?(english|ইংলিশ|ইংরেজি|bangla|bengali|বাংলা)(?: (?:mode|মোড|মুড)(?:ে|ে যাও|টা)?)(?: ?(?:চালু|অন|on|করো|করে দাও|যাও|দাও|koro|e jao|jao))*$/.exec(said) || /^(?:switch|change|set|turn|put|make|show)(?: the| your| my| everything| all)*(?: display| screen| page| interface| language| menu)+(?: to| in| into) (english|bangla|bengali)$/.exec(said) || /^(?:ডিসপ্লে|স্ক্রিন|সব|সবকিছু|display|sob)(?:টা)? (ইংলিশে|ইংরেজিতে|বাংলায়|english e|banglay) ?(?:দেখাও|করো|করে দাও|রাখো|dekhao|koro)$/.exec(said);
       if (to) { const want = /^(?:eng|ইং)/.test(to[1]) ? "en" : "bn"; if (want === S.tongue.now) return want === "bn" ? "ডিসপ্লে বাংলাতেই আছে।" : "The display is in English already."; return setTimeout(() => S.tongue.set(want), 1500), want === "bn" ? "ডিসপ্লে বাংলা করছি।" : "The display turns English."; }
-      const back = [["north", /northern lights|aurora|আকাশ আলো|আকাশের আলো|অরোরা/], ["silk", /silk(?: of light)?|liquid light|তরল আলো|সিল্ক/], ["still", /(?:still|calm|quiet) water|শান্ত পানি/], ["", /\baura\b|অরা/]].find(([, rule]) => rule.test(said));
+      const back = [["north", /northern lights|aurora|আকাশ আলো|আকাশের আলো|অরোরা/], ["silk", /silk(?: of light)?|liquid light|তরল আলো|সিল্ক/], ["", /(?:still|calm|quiet) water|শান্ত পানি|(?:no|without|remove|turn off)(?: the)? (?:aura|sky light)|(?:অরা|আকাশের আলো).*(?:সরাও|বন্ধ|বাদ)/]].find(([, rule]) => rule.test(said));
       if (back && said.split(" ").length < 8) return remember("jinn.back", back[0]), S.city?.back(back[0]), bn ? "বদলে দিয়েছি।" : "Changed.";
       const glass = /^(?:make (?:the )?)?(?:glass )?(clear(?:er)?|frosted|normal)(?: glass)?$|^(?:গ্লাস|কাচ)(?:টা)? (?:আরও |একটু )?(পরিষ্কার|ঘোলা|ঠিক)(?: করো| করে দাও)?$/.exec(said);
       if (glass && /glass|গ্লাস|কাচ/.test(said)) { const v = /clear|পরিষ্কার/.test(glass[0]) ? 0.55 : /frost|ঘোলা/.test(glass[0]) ? 1.6 : 1; return remember("jinn.glass", String(v)), S.glass?.set({ clear: v }), bn ? "বদলে দিয়েছি।" : "Changed."; }
@@ -1476,7 +1490,7 @@
       return { windows: all.map(({ kind, box }) => ({ kind: root(kind), key: kind, x: Math.round(((box.x - x) / w) * 100), y: Math.round(((box.y - y) / high) * 100), w: Math.round((box.w / w) * 100), h: Math.round((box.h / high) * 100) })), over: panes.over };
     }
     /** What really stands here now, for the server: it says "open" and "closed" only from this. */
-    const report = () => ({ small: small(), hidden: document.hidden, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind: root(kind), key: kind, name, place, url })), kept: kept.map(({ id, kind, name, place = "" }) => ({ kind: root(kind), key: kind, id, name, place })), ...placed(), tray: tray.open, harbour: dock.harbours, pressed: pressing || undefined });
+    const report = () => ({ small: small(), hidden: document.hidden, away: window.jinn.active === false, open: small() ? [] : open().filter((o) => o.kind).map(({ kind, name, place = "", url = "" }) => ({ kind: root(kind), key: kind, name, place, url })), kept: kept.map(({ id, kind, name, place = "" }) => ({ kind: root(kind), key: kind, id, name, place })), ...placed(), tray: tray.open, harbour: dock.harbours, pressed: pressing || undefined });
     /** For the brain: also the names of the buttons that he sees now. Names of his files are not buttons. */
     const all = () => ({ ...report(), buttons: small() ? [] : [...new Set(buttons().filter((b) => !b.closest(".tile, .card, .win, #chat, #found, #tucked, .places, .way, #output") && !HEAVY.test(b.textContent)).map((b) => (b.getAttribute("aria-label") || b.textContent || "").split(/[.|]/)[0].trim()).filter((t) => t.length > 1 && t.length < 32))].slice(0, 46), words: words() });
     /** Everything that can be read on this window, as it stands there: no guess from a picture. */
@@ -1496,7 +1510,7 @@
     const PLACES_ = /\b(?:terminal|console|web|browser|manual|report|space|mind|bench|settings?|tray|calendar|conversation|edith|lu|trees?|desktop|taskbar)\b|টার্মিনাল|ব্রাউজার|ওয়েব|ম্যানুয়াল|রিপোর্ট|স্পেস|মাইন্ড|বেঞ্চ|সেটিংস|ট্রে|ক্যালেন্ডার|এডিথ|ইডিথ/;
     /** Whether a sentence speaks of a window and not of the files in the folder: “make the terminal large” opened the first file (30 Dec 2026). */
     const means = (said) => /window|উইন্ডো|জানালা/.test(said) || (/^(?:সব|sob|shob|all|every)/.test(said) && ELSEWHERE.test(said) && /সরাও|সরি|বন্ধ|সাজা|sor|shor|bond|close|hide|saj|shaj/.test(said)) || PLACES_.test(said) || [...open(), ...kept].some((o) => !["file", "folder", "pictures"].includes(root(o.kind)) && new RegExp(`(?:^|\\s)(?:${o.words})(?:s|টা| ta|\\s|$)`.normalize("NFC")).test(said));
-    return { bar: dock.bar, means, show, fresh, aside, arrange, layout, room: room_, kept, up, drop, allDown, hear: obey, open, kinds, put, keys, flick, report: all, shut, push };
+    return { bar: dock.bar, means, show, fresh, aside, arrange, layout, room: room_, kept, up, drop, allDown, hear: obey, open, kinds, put, keys, flick, report: all, shut, push, point };
   })();
   function ownWords(text, reply, current) {
     const said = text.normalize("NFC");
@@ -3098,13 +3112,13 @@
       tip("Your voice becomes text on this laptop. The recording is never sent anywhere."),
     ],
     look: () => {
-      const { tongue, city, glass } = window.jinn, back = remembered("jinn.back") || "";
+      const { tongue, city, glass } = window.jinn, back = remembered("jinn.back") === "still" ? "" : remembered("jinn.back") || "";
       return [
         lab("Language of the display"),
         choices("Language of the display", [["en", "English", "Everything on the screen in English", ""], ["bn", "বাংলা", "Bangla, with the English words that everybody uses", ""]], tongue.now, (value) => tongue.set(value)),
         tip("Jinn always answers in the language you speak to it."),
         lab("Behind everything"),
-        choices("Behind everything", [["", "Aura", "Light in the sky that shows what Jinn does", ""], ["still", "Still water", "Only the night over the water", ""], ["silk", "Silk of light", "Soft bands of light over the water", ""], ["north", "Northern lights", "Light that stands in the sky", ""]], back, (value) => (remember("jinn.back", value), city?.back(value))),
+        choices("Behind everything", [["", "Still water", "Only the night over the water", ""], ["silk", "Silk of light", "Soft bands of light over the water", ""], ["north", "Northern lights", "Light that stands in the sky", ""]], back, (value) => (remember("jinn.back", value), city?.back(value))),
         lab("Glass"),
         h(".ln", null, words("Glass", "How much is seen through it"), h("span.r", null, segments("Glass", [["0.55", "Clear"], ["1", "Normal"], ["1.6", "Frosted"]], remembered("jinn.glass") || "1", (value) => (remember("jinn.glass", value), glass?.set({ clear: Number(value) }))))),
       ];
@@ -3511,9 +3525,11 @@
     if (name === "away") return close ? comeBack() : void setTimeout(goAway, 700);
     if (name === "outside") return setTimeout(() => setShape(close ? "full" : "small"), 300);
     if (small() && name !== "small") setShape("full");
+    if (name !== "tray") tray.toggle(false); // what opens now is not covered by the list it was chosen from
     comeBack();
     if (name === "home") return goHome();
     if (name === "tray") return tray.toggle(!close);
+    if (["work", "code", "lu", "research", "trees", "log"].includes(name)) return close ? undefined : tray.enter(name);
     if (["space", "mind", "bench", "plans"].includes(name)) return close ? stage.now === name && look(name) : stage.now !== name ? look(name) : void inside.allDown([name]);
     if (name === "talk") return converse(!close);
     if (name === "terminal") return $("terminal").hidden === close ? undefined : showTerminal();
@@ -4360,7 +4376,6 @@
     $("terminal").hidden = !$("terminal").hidden;
     if (!$("terminal").hidden) $("command-line").focus();
     refresh();
-    scene.size(stage.now ? 0.5 : 1); // the Orb makes room for it
   };
   // ── Putting it together ───────────────────────────────────────────────
   function build() {
@@ -4694,7 +4709,7 @@
     outside: (url) => (inWindow ? post("/api/outside", { url }).catch(() => {}) : open(url, "_blank", "noreferrer")),
     bn: () => lastLanguage === "-bn", known: () => (person = { ...person, learned: true, on: true, who: "owner" }), say: speakAlone, ask: (text) => send(text),
   };
-  page.insertBefore(inside.keys, $("corner")), page.insertBefore(inside.bar, $("corner")), (inside.bar.hidden = true);
+  page.insertBefore(inside.keys, $("corner")), $("side").prepend(inside.bar), (inside.bar.hidden = true);
   rooms.give(tools), coach.give(tools), window.jinn.agenda.give({ ...tools, note, plans: (group = "", id = "") => (stage.now === "plans" ? window.jinn.plans.open(group, id) : look("plans", group).then(() => id && window.jinn.plans.open(group, id))) }), window.jinn.plans.give({ ...tools, note }), window.jinn.ready.give({ ...tools, note, paste: pasteInto, ask: (text) => send(text),
     voices: (lang) => (lang === "bn" ? { voice: voiceBn } : { voice: voiceEn }), play: (sound_) => new Audio(URL.createObjectURL(sound_)).play().catch(() => {}),
     /** Live on or off, as its switch in the settings does it. */

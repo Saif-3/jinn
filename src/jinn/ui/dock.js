@@ -1,12 +1,21 @@
-/* The dock at the left edge: one sign for every window that is open in Jinn, in the order in which they came. A window that
+/* The dock beside the time, at the lower right: one sign for every window that is open in Jinn, in the order in which they came. A window that
    was put down waits here as well, dimmed. Closed, its sign goes. (Saif, 30 Dec 2026) */
 (() => {
   "use strict";
   window.jinn = window.jinn || {};
   const SIGNS = { web: ["globe", "#6fb1ff"], folder: ["folder", "#7cd8ff"], file: ["page", "#ffd9a0"], pictures: ["picture", "#ff9fc4"], code: ["pen", "#8fc7ff"], scribe: ["code", "#8df0c4"], lu: ["lamp", "#ffd27a"], tree: ["branch", "#a7e79a"], report: ["report", "#58d6a3"], terminal: ["terminal", "#8df0c4"], lesson: ["hand", "#ffbf5e"], settings: ["gear", "#c9d6ee"], space: ["space", "#7cd8ff"], mind: ["mind", "#c3a6ff"], bench: ["bench", "#ffbf5e"], talk: ["talk", "#9fe0ff"] };
   /** press(one): the sign was pressed. close(one): its little cross. */
-  window.jinn.makeDock = ({ h, icon, still, press, close }) => {
-    const bar = h("nav", { id: "dock", "aria-label": "Open windows", hidden: "" }), signs = new Map();
+  window.jinn.makeDock = ({ h, icon, still, press, close, all }) => {
+    const bar = h("nav", { id: "dock", "aria-label": "Open windows", hidden: "" }), signs = new Map(), more = h("button.more", { hidden: "", onclick: () => all?.() });
+    bar.append(more);
+    /** What finds no place between the bar and the time is behind one key: the Harbour shows all of them. */
+    function fit() {
+      const nodes = [...signs.values()], side = [...(bar.parentElement?.children || [])].filter((n) => n !== bar && n.offsetWidth).map((n) => n.getBoundingClientRect()).sort((a, b) => a.left - b.left)[0], left = document.getElementById("bar")?.getBoundingClientRect().right || 0;
+      const room = side?.width ? Math.max(1, Math.floor((side.left - left - 42) / 46)) : 9, away = nodes.length > room ? nodes.length - room + 1 : 0, order = [...nodes].sort((a, b) => (a.one.state === "down" ? 0 : 1) - (b.one.state === "down" ? 0 : 1)); // what waits steps back first
+      nodes.forEach((node) => { const off = order.indexOf(node) < away; if (node.hidden !== off) node.hidden = off; });
+      if (more.hidden === Boolean(away)) more.hidden = !away;
+      if (away && more.textContent !== `+${away}`) (more.textContent = `+${away}`), more.setAttribute("aria-label", `${away} more windows`), (more.dataset.tip = `${away} more|Press to see everything that is open or waits`);
+    }
     const short = (name) => { const n = name.replace(/\.[a-z0-9]{1,5}$/i, ""); return n.length > 11 ? `${n.slice(0, 10).trimEnd()}…` : n; };
     function make(one) {
       const [sign, hue] = SIGNS[one.kind] || ["page", "#7cd8ff"], word = h("span", { dir: "auto" }), key = h("button.app", { onclick: () => press(node.one) }, h("i", null, icon(sign)), word);
@@ -19,13 +28,13 @@
       for (const [id, node] of signs) {
         if (list.some((one) => one.id === id) || node.going) continue;
         node.going = true, signs.delete(id);
-        if (still) node.remove(); else node.animate([{ opacity: 1, height: `${node.offsetHeight}px`, scale: "1" }, { opacity: 0, height: "0px", margin: "-3px 0", scale: "0.6" }], { duration: 190, easing: "ease-in" }).onfinish = () => node.remove();
+        if (still) node.remove(); else node.animate([{ opacity: 1, width: `${node.offsetWidth}px`, scale: "1" }, { opacity: 0, width: "0px", margin: "0 -1px", scale: "0.6" }], { duration: 190, easing: "ease-in" }).onfinish = () => node.remove();
       }
       for (const one of list) {
         let node = signs.get(one.id);
         if (!node) {
-          signs.set(one.id, (node = make(one))), bar.append(node);
-          if (!still) node.animate([{ opacity: 0, scale: "0.5", translate: "-14px 0" }, { opacity: 1, scale: "1", translate: "0 0" }], { duration: 280, easing: "cubic-bezier(0.18, 1.3, 0.4, 1)" });
+          signs.set(one.id, (node = make(one))), more.before(node);
+          if (!still) node.animate([{ opacity: 0, scale: "0.5", translate: "0 12px" }, { opacity: 1, scale: "1", translate: "0 0" }], { duration: 280, easing: "cubic-bezier(0.18, 1.3, 0.4, 1)" });
         }
         node.one = one;
         const says = { front: "in front. Press to put it down", open: "open. Press to bring it forward", down: "put down. Press to open it again" }[one.state];
@@ -36,6 +45,7 @@
         if (node.key.getAttribute("aria-label") !== label) node.key.setAttribute("aria-label", label), (node.key.dataset.tip = `${one.name}|${says[0].toUpperCase()}${says.slice(1)}`), node.lastChild.setAttribute("aria-label", `Close ${one.name}`), (node.lastChild.dataset.tip = "Close it");
         node.key.setAttribute("aria-current", String(one.state === "front"));
       }
+      fit();
       const empty = !list.length;
       if (bar.hidden !== empty) (bar.hidden = empty), document.body.classList.toggle("docked", !empty);
     }

@@ -441,9 +441,10 @@ def _asks(files: Files, name: str = "", text: str = "", names: str = "") -> tupl
 # ── Boxes round everything ────────────────────────────────────────────────
 
 
-async def mark_screen(files: Files, press: str = "", what: str = "") -> Result:
+async def mark_screen(files: Files, press: str = "", what: str = "", signs: Any = None) -> Result:
     """A numbered box round everything that can be pressed in the window in front; press: the number."""
     from . import bar
+    from . import icons, reach, sight
     from .reach import read_screen, risky, show_act
 
     if press:
@@ -454,6 +455,16 @@ async def mark_screen(files: Files, press: str = "", what: str = "") -> Result:
         name, role, box = marks[n - 1]
         if risky(name):
             raise ToolError(f"Box {n} is “{name}”. That sends, deletes or pays, so he has to say its name: click_on_screen with “{name}” asks him")
+        if role == "sign":  # a button without words. What he meant with it is kept with its picture, so it is found alone the next time
+            await reach.work_window()
+            meant, (x, y) = _LAST.get("what") or name, (box[0] + box[2] / 2, box[1] + box[3] / 2)
+            await read_screen()
+            window = await reach.work_window()
+            reach._BOXES[x, y] = box
+            reach._HOW.clear()
+            reach._HOW.update(what=meant, where=window.app.lower(), window=window, by="icon", told=None, icon=await asyncio.to_thread(controls.patch, sight.SHOT["image"], x, y))
+            _LAST["marks"] = []
+            return await reach._press_at(meant, meant, x, y)
         told = await controls.read(fresh=True)
         one = next((c for c in (told.controls if told else []) if c.name == name and c.role == role and abs(c.x - box[0]) < 60 and abs(c.y - box[1]) < 60), None)
         if one is None:
@@ -469,13 +480,24 @@ async def mark_screen(files: Files, press: str = "", what: str = "") -> Result:
     rows: list[tuple[str, str, tuple[float, float, float, float]]] = []
     if told:
         rows = [(c.name, c.role, c.box) for c in controls.listed(told, 60) if c.name and c.w > 6 and c.h > 6 and not c.off]
+    if signs:
+        rows = [("", "sign", (s.x - 5, s.y - 5, s.w + 10, s.h + 10)) for s in signs]
+    elif not rows and what:  # he looks for a button that is only a sign: everything of that size, and no words between it
+        await read_screen()
+        k = await reach._scale()
+        found = await asyncio.to_thread(icons.forms, sight.SHOT["image"], list(reach._BOXES.values())) if sight.SHOT.get("image") is not None else []
+        apart: list[tuple[float, float, float, float]] = []
+        for x, y, w, h, _ in sorted(found, key=lambda f: -f[2] * f[3]):
+            if min(w, h) >= 6 and max(w, h) >= 12 and window.x * k <= x <= (window.x + window.w) * k and window.y * k <= y <= (window.y + window.h) * k and all(abs(x + w / 2 - a - c / 2) > 20 or abs(y + h / 2 - b - d / 2) > 20 for a, b, c, d in apart):
+                apart.append((float(x), float(y), float(w), float(h)))
+        rows = [("", "sign", (x - 5, y - 5, w + 10, h + 10)) for x, y, w, h in sorted(apart, key=lambda b: (round(b[1] / 40), b[0]))[:40]]
     if not rows:  # the program tells nothing: then the words that stand there, read by Jinn's own eyes
         rows = [(w[0], "word", (w[1] - max(14, len(w[0]) * 4), w[2] - 11, max(28, len(w[0]) * 8), 22)) for w in await read_screen(only_front=True) if len(w[0].strip()) > 1][:60]
-    if what:
+    if what and not any(r[1] == "sign" for r in rows):
         rows = [r for r in rows if what.casefold() in r[0].casefold()] or rows
     if not rows:
         raise ToolError(f"{window.program} shows nothing that I can put a box round")
-    _LAST.update(at=time.monotonic(), marks=rows)
+    _LAST.update(at=time.monotonic(), marks=rows, what=what if any(r[1] == "sign" for r in rows) else "")
     await bar.out_of((window.x, window.y, window.w, window.h))
     marks = [{"box": list(box), "n": i, "risky": risky(name)} for i, (name, _, box) in enumerate(rows, 1)]
     if not await show_act("mark_screen", (window.x, window.y, window.w, window.h), marks=marks, seconds=18):

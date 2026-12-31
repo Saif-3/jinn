@@ -215,6 +215,7 @@
   let notes = []; // where they are on the screen now: [x, y, field, index]
   function setView(name) {
     if (name === view) return;
+    if (view === "mind") scene.camera(); // the camera of the mind goes back, or the ball at home stands a little to the left of its place
     view = name;
     if (name === "mind") Object.assign(eye, { near: "", spin: 0, big: 0.7, x: 0, y: 0, his: -99 }), (eye.to.big = 1), (eye.to.tilt = 0.34), (talk = null), (waiting = []); // the camera comes closer
     if (name === "mind" || name === "bench" || name === "plans") pose(name);

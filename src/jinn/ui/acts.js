@@ -251,6 +251,12 @@
       g.line([[x, y], [x + 8, y + 18], [x + 12, y + 11], [x + 19, y + 10], [x, y]], k.ok === false ? ROSE : SNOW, 2.8);
       if (down) for (let i = 0; i < 2; i++) { const r = out(clamp((c - 0.62) * 2.6 - i * 0.2)); if (r > 0 && r < 1) g.ring(x, y, 6 + r * 34, i ? ICE : SNOW, 2.6 - r * 2, 1 - r); }
     },
+    where_is_mouse(g, t, e) { // the arrow stands still, and a ring closes round it
+      const c = e ? 1 : (t % 1.8) / 1.8, r = mix(64, 25, out(c));
+      g.line([[0, -8], [8, 10], [12, 3], [19, 2], [0, -8]], SNOW, 2.8);
+      g.ring(6, 0, r, ICE, 2.4, 0.35 + 0.65 * c);
+      for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.line([[6 + x * (r + 4), y * (r + 4)], [6 + x * (r + 13), y * (r + 13)]], ICE, 2, c);
+    },
     use_shortcut(g, t, e, k) { // two keys come down together, and what they mean lights up
       const press = e ? 1 : smooth(clamp(sin(t * 3.2) * 1.4)), up = 1 - press;
       [[-34, "Ctrl"], [18, String(k.how || "K").split(/[+ ]/).pop().slice(0, 1).toUpperCase()]].forEach(([x, name], i) => {

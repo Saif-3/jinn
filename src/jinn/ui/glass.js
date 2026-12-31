@@ -72,9 +72,9 @@
           float a = ns(vec2(w.x * 5.0 * far, w.y * 26.0 - uTime * 0.8)) - 0.5, b = ns(vec2(w.x * 11.0 * far + 7.0, w.y * 52.0 - uTime * 1.5)) - 0.5; vec2 m = vec2(p.x + (a * 0.17 + b * 0.09) * uOrb.z * (0.4 + max(d, 0.0)), 2.0 * y0 - p.y - abs(b) * uOrb.z * 0.16);
           vec3 c = texture(uS, vec2(m.x / uPage.x, 1.0 - m.y / uPage.y)).rgb; c = max(c - 0.035, 0.0); float side = smoothstep(1.35, 0.9, abs(w.x)); o = vec4(c * uAlpha * side * smoothstep(-0.05, 0.12, d) * exp(-max(d, 0.0) * 1.7) * (0.7 + b), 0.0); }`),
       // Jinn's ball: clear glass with an eye in it. The water and the horizon are seen bent through its edge; its iris is wide while
-      // it listens, turns while it thinks, is drawn into beams while it works, trembles with its own voice, and is half closed when it rests.
+      // it listens, turns while it thinks, is drawn into beams while it works, trembles with its own voice.
       ball: make(`uniform vec4 uBox; uniform vec2 uPage; uniform float uFar; out vec2 p; void main() { p = mix(uBox.xy - uBox.zw * 0.08, uBox.xy + uBox.zw * 1.08, vec2(gl_VertexID & 1, gl_VertexID >> 1)); gl_Position = vec4(p.x / uPage.x * 2.0 - 1.0, 1.0 - p.y / uPage.y * 2.0, uFar, 1.0); }`,
-        `in vec2 p; uniform sampler2D uS, uB; uniform vec4 uBox, uEye, uMood, uLids, uFeel; uniform vec2 uPage; uniform vec3 uTint; uniform float uTime, uLive, uLoud, uTurn, uOwn; out vec4 o;
+        `in vec2 p; uniform sampler2D uS, uB; uniform vec4 uBox, uEye, uMood, uLids, uFeel; uniform vec2 uPage; uniform vec3 uTint, uSign; uniform float uTime, uLive, uLoud, uTurn, uOwn; out vec4 o;
         vec3 at(sampler2D t, vec2 q) { return texture(t, vec2(q.x / uPage.x, 1.0 - q.y / uPage.y)).rgb; }
         float h1(float x) { return fract(sin(x * 127.1) * 43758.5453); }
         float fibre(float a, float n, float k) { float x = a / 6.2831853 * n, i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(mod(i, n) + k), h1(mod(i + 1.0, n) + k), f); }
@@ -95,7 +95,7 @@
           c = mix(c, c * 0.45, uFeel.y * smoothstep(out_ + 0.05, out_ - 0.05, r)); c += mix(uTint, vec3(0.9, 0.97, 1.0), 0.45) * brim * 0.55;
           if (uFeel.z > 0.01) { float turn = fract((a - uTime * 2.1) / 6.2831853); c += uTint * uFeel.z * pow(turn, 5.0) * smoothstep(1.0, 0.86, turn) * smoothstep(out_ + 0.02, out_ + 0.10, length(e)) * smoothstep(0.98, 0.66, d) * 0.30; } // it looks for something: a soft light goes round in the glass
           c += vec3(1.0) * lid * exp(-dot(e - vec2(-0.085, -0.10), e - vec2(-0.085, -0.10)) * 1500.0) * 0.45; // the light of the room in it
-          if (uMood.z > 0.01) c += uTint * uMood.z * exp(-pow((r - out_ - 0.05) / 0.006, 2.0)) * smoothstep(0.25, 0.5, abs(cos(b * 0.5 - uTurn * 0.5))) * 0.9; // it waits: a ring that is open on two sides
+          if (uMood.z > 0.01) c += uSign * uMood.z * exp(-pow((r - out_ - 0.05) / 0.006, 2.0)) * smoothstep(0.25, 0.5, abs(cos(b * 0.5 - uTurn * 0.5))) * 0.9; // it waits: a ring that is open on two sides
           // the glass itself
           vec2 n = v / max(d, 0.001); float fres = pow(1.0 - z, 3.0), rim = smoothstep(2.2, 0.5, abs((d - 1.0) / px + 1.5)), top = max(-n.y, 0.0), low = max(n.y, 0.0);
           c += fres * (vec3(0.05, 0.13, 0.20) + uTint * 0.10) * (0.35 + 0.5 * top * top + 0.9 * low * low); c += rim * (vec3(0.80, 0.94, 1.0) * (0.10 + 0.55 * top * top * top + 0.30 * low * low) + uTint * (0.16 + 0.4 * uLoud));
@@ -129,14 +129,14 @@
   // ── Where it looks, and how awake it is ───────────────────────────────
   // Alive by what it does, not by moving all the time: it looks at him when he speaks, at the window it works in, at the question
   // that waits for his answer. With nothing to do it glances about now and then, blinks, and after three quiet minutes it rests.
-  const eye = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, wide: 0.3, lid: 1, blink: 0, next: 3, look: 2, turn: 0, tint: [0.49, 0.85, 1], beams: 0, bright: 0, wait: 0, still: 0, top: 1, low: 1, smile: 0, tilt: 0, big: 1, dim: 0, scan: 0, jelly: 0, hop: 0, vh: 0, sleepy: 0 };
+  const eye = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, wide: 0.3, lid: 1, blink: 0, next: 3, look: 2, turn: 0, tint: [0.36, 0.70, 1], sign: [1, 0.76, 0.4], beams: 0, bright: 0, wait: 0, top: 1, low: 1, smile: 0, tilt: 0, big: 1, dim: 0, scan: 0, jelly: 0, hop: 0, vh: 0 };
   window.jinn.feel?.on((name, hop, jelly) => { if (calm.matches) return; if (hop) eye.vh = 3.4 * hop; if (jelly) eye.jelly = Math.max(eye.jelly, jelly); if (name === "hello") eye.blink = 1; });
-  const LATE = () => { const h = new Date().getHours(); return h < 5; };
-  const HUE = { idle: [0.36, 0.70, 1.0], wake: [0.62, 0.86, 1.0], listen: [0.98, 0.92, 0.78], easy: [0.45, 0.72, 1.0], normal: [0.50, 0.68, 1.0], hard: [0.68, 0.58, 1.0], tool: [0.36, 0.92, 0.72], speak: [0.55, 0.84, 1.0], success: [0.36, 0.92, 0.66], error: [1.0, 0.44, 0.36], ask: [1.0, 0.76, 0.40] };
+  // One eye, the one he chose (31 Dec 2026): blue and round in every state. What Jinn does is told by how it moves: the pupil opens when it
+  // listens, trembles with its voice, the iris turns and it looks up or at its window while it works. A ring in amber waits for his yes, one in rose says that something went wrong.
+  const BLUE = [0.36, 0.70, 1.0], NEAR = [0.44, 0.77, 1.0], HUE = { idle: BLUE, wake: NEAR, listen: NEAR, easy: BLUE, normal: BLUE, hard: BLUE, tool: BLUE, speak: NEAR, success: BLUE, error: BLUE, ask: BLUE }, SIGN = { ask: [1.0, 0.76, 0.40], error: [1.0, 0.46, 0.44] };
   function gaze(dt, orb, state, asks) {
     const [ox, oy, r] = orb, to = (x, y, most = 1) => { const dx = x - ox, dy = y - oy, far = Math.hypot(dx, dy) || 1, k = Math.min(1, far / (r * 1.6)) * most; (eye.tx = (dx / far) * k), (eye.ty = (dy / far) * k); };
     const mood = asks ? "ask" : HUE[state] ? state : "idle", works = mood === "tool" || mood === "easy" || mood === "normal" || mood === "hard", quiet = mood === "idle" || mood === "success";
-    eye.still = quiet && clock - touch.at > 1 ? eye.still + dt : 0;
     if (asks) { const card = document.querySelector("#sheet:not([hidden]), #goal:not([hidden])")?.getBoundingClientRect(); card ? to(card.left + card.width / 2, card.top + card.height / 2, 0.8) : to(ox, oy + r); }
     else if (mood === "listen" || mood === "wake" || mood === "speak") (eye.tx = Math.sin(clock * 0.7) * 0.05), (eye.ty = Math.sin(clock * 0.53) * 0.04);
     else if (mood === "error") (eye.tx = 0), (eye.ty = 0.55);
@@ -147,20 +147,16 @@
     const feel = window.jinn.feel, pose = feel?.pose || { top: 1, low: 1, smile: 0, tilt: 0, big: 1, dim: 0, wide: null, to: null }, looks = !asks && feel?.searches;
     if (looks) [eye.tx, eye.ty] = calm.matches ? [0, 0] : feel.line(clock);
     else if (!asks && pose.to) (eye.tx = pose.to[0] + Math.sin(clock * 0.9) * 0.03), (eye.ty = pose.to[1] + Math.sin(clock * 0.7) * 0.02);
-    // Nothing happens for long: the lids sink slowly, it nods once and catches itself. At night sooner.
-    const from = LATE() ? 75 : 150, tired = Math.max(0, Math.min(1, (eye.still - from) / 60)), nod = tired > 0.3 && tired < 1 ? Math.max(0, Math.sin(eye.still * 0.55)) ** 6 : 0;
-    if (eye.sleepy > 0.5 && tired === 0) (eye.blink = 1), feel?.set("hello", 0.6, 1.4); // he is back
-    eye.sleepy = tired; if (tired > 0.3 && !pose.to) (eye.ty = 0.12 * tired + nod * 0.4), (eye.tx = 0);
-    const pull = calm.matches ? 60 : looks ? 22 : 13; // quick, and then still: so eyes move
+    const pull = calm.matches ? 30 : looks ? 22 : 13; // quick, and then still: so eyes move
     for (const [k, v, t] of [["x", "vx", "tx"], ["y", "vy", "ty"]]) (eye[v] += ((eye[t] - eye[k]) * pull * pull - 2 * pull * eye[v]) * Math.min(dt, 0.03)), (eye[k] += eye[v] * Math.min(dt, 0.03));
     if (!calm.matches && clock > eye.next) (eye.blink = 1), (eye.next = clock + 3.5 + Math.random() * 6);
     eye.blink = Math.max(0, eye.blink - dt * 5.5);
     const soft = (key, value, speed) => (eye[key] += (value - eye[key]) * (1 - Math.exp(-dt * speed)));
-    soft("wide", { listen: 0.95, wake: 1, speak: 0.45, hard: 0.05, tool: 0.1, error: 0.1, ask: 0.6 }[mood] ?? 0.32, 6), pose.wide !== null && !looks && !asks && soft("wide", pose.wide, 10), looks && soft("wide", 0.02, 9), soft("lid", mood === "error" ? 0.5 : mood === "hard" ? 0.62 : 1, 4), soft("beams", works ? 1 : 0, 3), soft("bright", quiet ? 0 : 1, 3), soft("wait", asks ? 1 : 0, 4);
-    soft("top", Math.min(pose.top, 1 - 0.66 * tired - nod * 0.25, looks ? 0.8 : 1), 9), soft("low", Math.min(pose.low, looks ? 0.86 : 1), 9), soft("smile", pose.smile, 9), soft("tilt", looks ? 0 : mood === "hard" ? 0.1 : pose.tilt, 5), soft("big", pose.big, 9), soft("dim", Math.max(pose.dim, 0.35 * tired), 4), soft("scan", looks ? 1 : 0, 5), soft("jelly", 0, 1.5);
+    soft("wide", { listen: 0.5, wake: 0.55, speak: 0.4, hard: 0.24, tool: 0.26, error: 0.24, ask: 0.42 }[mood] ?? 0.32, 6), pose.wide !== null && !looks && !asks && soft("wide", pose.wide, 10), looks && soft("wide", 0.02, 9), soft("beams", works ? 0.45 : 0, 3), soft("bright", quiet ? 0 : 0.6, 3), soft("wait", asks ? 1 : mood === "error" ? 0.7 : 0, 4);
+    soft("top", Math.min(pose.top, looks ? 0.8 : 1), 9), soft("low", Math.min(pose.low, looks ? 0.86 : 1), 9), soft("smile", pose.smile, 9), soft("tilt", looks ? 0 : pose.tilt, 5), soft("big", pose.big, 9), soft("dim", pose.dim, 4), soft("scan", looks ? 1 : 0, 5), soft("jelly", 0, 1.5);
     { const h = Math.min(dt, 0.03); eye.vh += (-eye.hop * 95 - eye.vh * 7.5) * h, (eye.hop += eye.vh * h); } // it jumps and settles on the water
     eye.turn += dt * (calm.matches ? 0 : { hard: 0.9, normal: 0.6, easy: 0.5, tool: 1.5 }[mood] ?? 0.035);
-    for (let i = 0; i < 3; i++) eye.tint[i] += (HUE[mood][i] - eye.tint[i]) * (1 - Math.exp(-dt * 4));
+    for (let i = 0; i < 3; i++) (eye.tint[i] += (HUE[mood][i] - eye.tint[i]) * (1 - Math.exp(-dt * 4))), SIGN[mood] && (eye.sign[i] = SIGN[mood][i]);
   }
   let wet = null, soft_ = 0;
   function begin(width, height) {
@@ -177,7 +173,7 @@
   const empty = gl.createVertexArray();
   const draw = (one, set, to, w, h, how, n) => { gl.bindFramebuffer(gl.FRAMEBUFFER, to), gl.viewport(0, 0, w, h), gl.useProgram(one.p); let unit = 0; for (const [k, v] of Object.entries(set)) { const u = one.at[k]; if (u == null) continue; if (v?.t) gl.activeTexture(gl.TEXTURE0 + unit), gl.bindTexture(gl.TEXTURE_2D, v.t), gl.uniform1i(u, unit++); else if (typeof v === "number") gl.uniform1f(u, v); else gl[`uniform${v.length}f`](u, ...v); } gl.drawArrays(how, 0, n); };
   /** orb: where Jinn is, how large, and how much of it is there; voice: how loud somebody is. */
-  function end(dt, width, height, { orb, seen, voice, ball, state, asks }) {
+  function end(dt, width, height, { out = [width, height], orb, seen, voice, ball, state, asks }) {
     const now = performance.now(), W = innerWidth, H = innerHeight, still = calm.matches; clock += dt;
     made ||= programs();
     gl.bindVertexArray(empty), gl.disable(gl.BLEND);
@@ -193,17 +189,17 @@
     if (ball) gaze(dt, ball, state, asks);
     const live = shown.filter((s) => s.node.isConnected);
     if (live.length || seen > 0.02) blur(1), live.some((s) => s.kind[0] > 0.5) && blur(1.6);
-    draw(made.copy, { uS: S, uRes: [width, height] }, null, width, height, gl.TRIANGLES, 3);
+    draw(made.copy, { uS: S, uRes: out }, null, ...out, gl.TRIANGLES, 3); // the room may be drawn with fewer points; the eye and the panes over it always have all of them
     gl.enable(gl.BLEND), gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     soft_ += (voice - soft_) * Math.min(1, dt * 9);
-    if (ball && seen > 0.02) { const r = ball[2] * 0.735; draw(made.ball, { uS: S, uB: B[0], uBox: [ball[0] - r, ball[1] - r - eye.hop * r * 0.42, r * 2, r * 2], uPage: [W, H], uEye: [eye.x, eye.y, eye.lid * (1 - Math.sin(Math.min(1, eye.blink) * Math.PI) * 0.96), eye.wide], uLids: [eye.top, eye.low, eye.smile, eye.tilt], uFeel: [eye.big, eye.dim, eye.scan, eye.jelly], uMood: [eye.beams, eye.bright, eye.wait, 0], uTint: eye.tint, uTime: clock, uLive: seen, uLoud: soft_, uTurn: eye.turn }, null, width, height, gl.TRIANGLE_STRIP, 4); }
+    if (ball && seen > 0.02) { const r = ball[2] * 0.735; draw(made.ball, { uS: S, uB: B[0], uBox: [ball[0] - r, ball[1] - r - eye.hop * r * 0.42, r * 2, r * 2], uPage: [W, H], uEye: [eye.x, eye.y, eye.lid * (1 - Math.sin(Math.min(1, eye.blink) * Math.PI) * 0.96), eye.wide], uLids: [eye.top, eye.low, eye.smile, eye.tilt], uFeel: [eye.big, eye.dim, eye.scan, eye.jelly], uMood: [eye.beams, eye.bright, eye.wait, 0], uTint: eye.tint, uTime: clock, uLive: seen, uLoud: soft_, uTurn: eye.turn, uSign: eye.sign, uOwn: 0, uFar: 0 }, null, ...out, gl.TRIANGLE_STRIP, 4); } // uOwn, uFar: the small eye of Space uses the same program, and what is not said here stays as it left it (31 Dec 2026)
     for (const s of live) {
       s.r = s.node.getBoundingClientRect(); const css = +getComputedStyle(s.node).opacity, near = clock - touch.at < 0.25 && inside(s, touch.x, touch.y);
       s.live = css; s.stir = still ? 0 : Math.max(0, s.stir - dt * 1.5);
       if (near && s.stir < 0.16) (s.stir = Math.min(0.16, s.stir + dt * 1.2)), (s.x = touch.x), (s.y = touch.y);
       const talks = !still && s.node.matches("#bar, #talk") ? soft_ * 0.5 : 0; if (talks > s.stir) (s.stir = talks), (s.x = s.r.left + 26), (s.y = s.r.bottom - 26);
       if (s.live < 0.01 || s.r.width < 8 || s.r.bottom < 0 || s.r.top > H) continue;
-      draw(made.pane, { uS: S, uB: B[0], uBox: [s.r.left, s.r.top, s.r.width, s.r.height], uRound: s.round, uTouch: [s.x, s.y, 0, 0], uPage: [W, H], uKind: [Math.min(1, s.kind[0] * K.clear), Math.min(0.78, s.kind[1] * (0.62 + 0.38 * K.clear))], uLight: [orb[0], orb[1], 0.55 + 0.45 * seen + soft_ * 0.4], uTime: clock, uLive: s.live, uStir: s.stir, uOver: s.node.hasAttribute("data-over") ? 1 : 0 }, null, width, height, gl.TRIANGLE_STRIP, 4);
+      draw(made.pane, { uS: S, uB: B[0], uBox: [s.r.left, s.r.top, s.r.width, s.r.height], uRound: s.round, uTouch: [s.x, s.y, 0, 0], uPage: [W, H], uKind: [Math.min(1, s.kind[0] * K.clear), Math.min(0.78, s.kind[1] * (0.62 + 0.38 * K.clear))], uLight: [orb[0], orb[1], 0.55 + 0.45 * seen + soft_ * 0.4], uTime: clock, uLive: s.live, uStir: s.stir, uOver: s.node.hasAttribute("data-over") ? 1 : 0 }, null, ...out, gl.TRIANGLE_STRIP, 4);
     }
     gl.bindVertexArray(null), gl.activeTexture(gl.TEXTURE0);
   }
@@ -212,7 +208,7 @@
   /** Jinn while it floats over his folders: the same ball, small, with the same eye. It stands among them, so what is before it covers it. */
   function orb({ x, y, r, z, alpha }, width, height) {
     if (!made || alpha < 0.01 || !(r > 2)) return;
-    gl.bindVertexArray(empty), draw(made.ball, { uBox: [x - r, y - r, r * 2, r * 2], uPage: [innerWidth, innerHeight], uEye: [eye.x, eye.y, eye.lid * (1 - Math.sin(Math.min(1, eye.blink) * Math.PI) * 0.96), eye.wide], uLids: [eye.top, eye.low, eye.smile, eye.tilt], uFeel: [eye.big, eye.dim, eye.scan, eye.jelly], uMood: [eye.beams, eye.bright, eye.wait, 0], uTint: eye.tint, uTime: clock, uLive: alpha, uLoud: soft_, uTurn: eye.turn, uOwn: 1, uFar: z }, wet.f, width, height, gl.TRIANGLE_STRIP, 4);
+    gl.bindVertexArray(empty), draw(made.ball, { uBox: [x - r, y - r, r * 2, r * 2], uPage: [innerWidth, innerHeight], uEye: [eye.x, eye.y, eye.lid * (1 - Math.sin(Math.min(1, eye.blink) * Math.PI) * 0.96), eye.wide], uLids: [eye.top, eye.low, eye.smile, eye.tilt], uFeel: [eye.big, eye.dim, eye.scan, eye.jelly], uMood: [eye.beams, eye.bright, eye.wait, 0], uTint: eye.tint, uTime: clock, uLive: alpha, uLoud: soft_, uTurn: eye.turn, uSign: eye.sign, uOwn: 1, uFar: z }, wet.f, width, height, gl.TRIANGLE_STRIP, 4);
   }
   /** Something of his moved or opened: the pane answers once. */
   const stir = (node, strong = 0.7) => { const s = shown.find((o) => o.node === node); if (s) (s.stir = Math.max(s.stir, strong)), (s.x = s.r.left + s.r.width / 2), (s.y = s.r.top); };

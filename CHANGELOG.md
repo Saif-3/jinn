@@ -1,5 +1,21 @@
 # What changed
 
+## Beta 21, 31 December 2026, the morning after
+
+What Saif found when he used Beta 20 for the first time, and what lay behind it.
+
+- **The eye became another eye.** After Space the large eye kept the measures of the small one there (a value that was never set back): a huge iris, no stars. And every start, every window that came back and every microphone that opened was taken for a slow computer, so the eye was drawn coarser each time, and that was remembered. Now only the room behind may be drawn with fewer points, and such moments do not count.
+- **One eye in every state**, as in the film he chose. Blue, round, still rings, the same stars. What it does is told by its movement; an amber ring asks, a rose one says that something went wrong. It does not fall asleep any more.
+- **The light in the sky (aura) is gone.**
+- **Small was lost instead of going to the top**: once a web page had been open inside, every change of the window broke off half way.
+- **The eye stood a little to the left** after the Mind, whose camera did not go back, and the words a little to the right because of the dock. Both have one middle now.
+- **The windows that wait** stand beside the time, not over Views. One view, one sign.
+- The menu closes when something is opened by a word; names in the water are not read through a window.
+- **Jinn knows its own window by every name**: “click on Space”, “the Views folder”, “the work view”. “Where is Views?” is shown on the button itself; before, Claude's window was called to the front and the ring stood there.
+- **Buttons that are only a sign** are known by their form, on this computer (icons.py). When it is not certain, numbers are drawn and he is asked; what he says is remembered with its picture.
+- **Where the mouse is** the desktop tells, no model guesses.
+- **Live**: it has no clock and no eyes of its own and is told so (it had said two at night at nine in the morning); “ওস্তাদ” is Claude and is handed on; calling him goes to the thing that just went wrong.
+
 ## Beta 20, 31 December 2026
 
 - **Clear glass over living water** on every page (glass.js). The water moves a little when he speaks, types or takes the mouse, and is still otherwise. The Orb is glass with an eye; nine states; the small one beside the bar shows at once when work stands still (eye.js).

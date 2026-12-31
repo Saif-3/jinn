@@ -28,7 +28,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 HOME = QUrl(sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8786/")
 ICON = Path(__file__).with_name("jinn.svg")
-TITLE = "Jinn · Beta 20"
+TITLE = "Jinn · Beta 21"
 WINDOWS = sys.platform == "win32"
 BAR = (420, 640)  # the small window; only the bar in it can be seen and touched
 DOOR = f"jinn-window-{HOME.port()}"  # where a second start, or Jinn's server, finds this window
@@ -338,7 +338,7 @@ class Window(QWebEngineView):
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
         if event.type() in (QEvent.Type.ActivationChange, QEvent.Type.WindowStateChange) and self.page():
-            behind = self.isMinimized() or not (self.isActiveWindow() or (self.web and self.web.isActiveWindow()))
+            behind = self.isMinimized() or not self.isActiveWindow()  # his web pages lie inside this window and count as it. (Asked for by itself the room of the web had no such answer, and every change of shape broke off half way: the bar was lost, 31 Dec 2026)
             self.page().runJavaScript(f"window.jinn?.behind?.({'true' if behind else 'false'})")
 
     def room(self):
@@ -374,7 +374,7 @@ class Window(QWebEngineView):
             if WINDOWS and not self.placed:
                 self.move(*self._corner(self.spot))
             self.show()
-            for wait in (120, 500):  # KWin knows the window a moment after it is shown
+            for wait in (120, 500, 1500):  # KWin knows the window a moment after it is shown
                 QTimer.singleShot(wait, lambda: self.shape == "small" and (kwin(_BAR_STAYS) if self.placed else self._place(self.spot, True)))
         else:
             self.clearMask()

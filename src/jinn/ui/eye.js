@@ -5,10 +5,11 @@
   "use strict";
   window.jinn = window.jinn || {};
   const TAU = Math.PI * 2, { sin, cos, min, max, PI } = Math, calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // The same blue eye as the large one, whatever it does; only when it waits for his yes or something went wrong it has another colour.
   // colour of the iris, how wide the pupil, how far open, how fast the light on the rim runs, where it looks when nothing calls it
   const LOOKS = {
-    idle: ["#69b7ff", 0.34, 1, 0, 0, 0], wake: ["#b4e0ff", 0.6, 1, 0, 0, 0], listen: ["#ffecc6", 0.62, 1, 0, 0, 0], easy: ["#7fc0ff", 0.3, 1, 1.3, 0.3, -0.2], normal: ["#8fb2ff", 0.28, 1, 1.6, 0.35, -0.3], hard: ["#b9a2ff", 0.24, 0.74, 2, 0.42, -0.5],
-    tool: ["#66eabd", 0.26, 1, 2.6, 0, 0.3], speak: ["#a3dcff", 0.42, 1, 0, 0, 0], success: ["#66eab0", 0.42, 1, 0, 0, 0], error: ["#ff8068", 0.28, 0.6, 0, 0, 0.5], ask: ["#ffc870", 0.5, 1, 0, 0, -0.55],
+    idle: ["#69b7ff", 0.34, 1, 0, 0, 0], wake: ["#69b7ff", 0.44, 1, 0, 0, 0], listen: ["#69b7ff", 0.44, 1, 0, 0, 0], easy: ["#69b7ff", 0.3, 1, 1.3, 0.3, -0.2], normal: ["#69b7ff", 0.3, 1, 1.6, 0.35, -0.3], hard: ["#69b7ff", 0.28, 1, 2, 0.42, -0.5],
+    tool: ["#69b7ff", 0.3, 1, 2.6, 0, 0.3], speak: ["#69b7ff", 0.38, 1, 0, 0, 0], success: ["#69b7ff", 0.36, 1, 0, 0, 0], error: ["#ff8f86", 0.3, 1, 0, 0, 0.5], ask: ["#ffc870", 0.42, 1, 0, 0, -0.55],
   };
   const rnd = (n) => ((n = sin(n * 127.1 + 3.7) * 43758.5453), n - Math.floor(n));
   const fibres = new Map();

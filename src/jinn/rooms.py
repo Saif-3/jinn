@@ -36,11 +36,61 @@ ROOMS: dict[str, tuple[str, str, str, str]] = {
     "face": (r"(?:my )?face (?:teaching|lessons?|setup|set up|learning|page)|(?:learn|teach you) my face|আমার (?:ফেস|মুখ|চেহারা)(?:টা)? (?:শেখো|চেনো|চিনে নাও|চিনে রাখো|শিখে নাও)", "ক্যামেরায় নিজেকে দেখুন, আমি বলে দিচ্ছি।", "Look at yourself in the picture, I tell you what to do.", "learns his face, with a picture so that he can place himself"),
     "web": (r"(?:the |your )?(?:web|internet|browser)(?: page| room| view| window)?|(?:ইন্টারনেট|ব্রাউজার|ওয়েব)(?:টা|ে)?", "ব্রাউজার আমার ভেতরেই খুলেছি।", "The web, here inside.", "a browser inside Jinn's own window"),
     "calendar": (r"(?:the |my )?(?:calendar|timer|clock)|ক্যালেন্ডার(?:টা)?|টাইমার(?:টা)?|ঘড়ি(?:টা)?", "এই যে ক্যালেন্ডার।", "The calendar.", "days and a timer"),
-    "tray": (r"(?:the |your |all (?:the |your )?)?(?:tray|views|(?:main |view )?menu)|(?:ট্রে|মেনু)(?:টা)?", "এই যে ট্রে, এখান থেকে সব খোলা যায়।", "The tray. Everything opens from here.", "the tray at the bottom left with all views"),
+    "tray": (r"(?:the |your |all (?:the |your )?)?(?:tray|views?(?: (?:tray|menu))?|(?:main |view )?menu)|(?:ট্রে|মেনু|ভিউজ|ভিউস|ভিউজের মেনু)(?:টা)?", "এই যে ভিউজ, এখান থেকে সব খোলা যায়।", "Here are the Views. Everything opens from here.", "the Views menu at the bottom left: Space, Mind, Plans, Bench, Web and Work, and below them Report, Manual, Trees, Log and Terminal"),
     "small": (r"(?:the |a )?(?:small|mini|little) (?:bar|window|mode|size|one)|(?:a )?small|(?:be|become|make yourself|get) small|ছোট (?:বার|উইন্ডো|মোড)(?:ে|টা)?|ছোট (?:হও|হয়ে যাও|হয়ে থাকো)", "ছোট হয়ে গেলাম।", "I am the small bar now.", "only a small bar over his other programs"),
     "outside": (r"(?:my |the )?(?:own )?(?:desktop|main screen|outside)(?: of (?:you|jinn))?|out(?: of (?:you|jinn|here|your (?:window|screen|interface)|jinn'?s? (?:window|screen|interface)))?|(?:জিনের |তোমার )?(?:স্ক্রি?নের |ইন্টারফেসের |ভেতর থেকে )?বাইরে|(?:আমার )?(?:মেইন |মেন )?ডেস্কটপ(?:ে|টা)?", "বাইরে এলাম। এখন আপনার ডেস্কটপে কাজ করব।", "I am outside now. We work on your desktop.", "you become the small bar and work with him on his own desktop, outside your window"),
     "away": (r"(?:to )?(?:the )?task ?bar|minimi[sz]ed?(?: mode)?|away|টাস্ক ?বারে", "টাস্কবারে নেমে গেলাম। ডাকলেই আসব।", "I am down in the taskbar. Call me and I come.", "your window goes down into the taskbar, as minimise does"),
 }
+# What lies in the Views menu and is no room of its own. Said by name it is opened too (31 Dec 2026: “there is no work view”, while the word Work stood on the screen).
+TILES: dict[str, tuple[str, str, str, str]] = {
+    "work": (r"work(?: (?:menu|room|tools))?|ওয়ার্ক(?:টা|ে)?|কাজের (?:ঘর|মেনু)(?:ে|টা)?", "এই যে ওয়ার্ক: Edith, LU আর রিসার্চ।", "Work: Edith, LU and Research.", "the page Work of the Views menu: Edith, LU, Research"),
+    "code": (r"edith|এডিথ|ইডিথ", "Edith-এর ঘর।", "Edith's room.", "Edith, the coding agent"),
+    "lu": (r"lu|এলইউ|এল ইউ|লু", "LU-এর ঘর।", "LU's room.", "LU, which works alone in the background"),
+    "research": (r"research|রিসার্চ|গবেষণা", "রিসার্চ।", "Research.", "questions answered with sources"),
+    "trees": (r"trees?|ট্রি|গাছ", "ট্রি।", "The trees.", "ideas as branches"),
+    "log": (r"log|লগ", "লগ।", "The log.", "what went right and wrong"),
+}
+_KIND = r"(?:(?: or)? (?:views?|pages?|menu|buttons?|options?|icons?|tiles?|tab|section|apps?|application|panel|screen|room|part|বাটন|বোতাম|অপশন|আইকন|মেনু|পেজ)(?:টা|টি|ে|এ|টায়|টাতে)?)*"
+_WHERE_ = r"(?: (?:visible|shown|written|that is|which is))*(?: (?:in|inside|within|on|at|of|from)(?: (?:the|your|my))?(?: (?:jinn'?s?(?: (?:app|window|screen|application|interface|folder))?|window|screen|app|menu|views?(?: menu)?|tray|display|(?:bottom|lower) left(?: (?:corner|side|tray))?|interface|bottom|left))+)*(?: in)?"
+_GO = r"(?:open(?: up)?|show(?: me)?|go to|go into|navigate to|switch to|take me to|bring up|move to|enter|visit|view|launch)"
+_PRESS = r"(?:click|press|tap|hit|select|choose|push)(?: (?:on|the))*"
+_PRESS_BN = r"(?:ক্লিক|চাপ|প্রেস|ট্যাপ|সিলেক্ট|click|press|tap)(?: ?(?:করো|কর|করুন|দাও|দেও|দিও|koro|dao))?"
+_OWN_ONLY = {"space", "plans", "mind", "bench", "tray", "work"}  # words for a thing of Jinn's; “home”, “web” or “settings” can stand on every page
+
+
+def place_of(name: str) -> str:
+    """The view of Jinn's own window that goes by this name, however it is called round it; empty when there is none."""
+    said = re.sub(r"\s+", " ", re.sub(r"[“”\"'.?!।,]", " ", _nfc(name).lower())).strip()
+    said = re.sub(r"^(?:the|your|my|jinn'?s?) ", "", re.sub(_nfc(rf"{_KIND}{_WHERE_}$"), "", said).strip() or said)
+    return next((n for n, (names, *_) in (ROOMS | TILES).items() if n not in ("small", "outside", "away") and re.fullmatch(_nfc(names), said)), "")
+
+
+def _own(said: str) -> str:
+    """“Click the Views button and navigate to the space view”: one place, or the last of two, or nothing."""
+    from .onscreen import STATE
+
+    said = re.sub(r" to see (?:what|its|the contents?).*$", "", said)
+    parts, where = re.split(r" (?:and then|and|then) ", said), ""
+    if len(parts) == 1 and re.fullmatch(_nfc(rf"(?:{_IN}(?:{TILES['work'][0]})|(?:{TILES['work'][0]}){_IN_BN})"), said):
+        return "work"
+    for part in parts:
+        en = re.fullmatch(_nfc(rf"(?:(?P<go>{_GO})|(?P<press>{_PRESS}))(?: (?:the|your|my|jinn'?s?))* (?P<name>[\w' ]{{2,24}}?)(?P<kind>{_KIND}(?: folder)?)(?P<at>{_WHERE_})"), part)
+        bn = None if en else re.fullmatch(_nfc(rf"(?:(?:তোমার|জিনের|এখন|ওই|এই) )*(?P<name>[\w\u0980-\u09ff ]{{2,24}}?)(?:টা|তে|এ|ে|-এ)?(?P<kind>{_KIND}) {_PRESS_BN}"), part)
+        found = en or bn
+        name = place_of(found["name"]) if found else ""
+        if not name:
+            return ""
+        presses, mine = bool(bn or en and en["press"]), "jinn" in part or "জিন" in part
+        if "folder" in found["kind"] and name != "tray":  # “the Views folder” is no folder of his, “the web folder” may be one
+            return ""
+        if not mine and (presses and name not in _OWN_ONLY or name in ("home", "web", "settings", "log", "trees", "code", "research") and not re.search(r"\bview\b", found["kind"])):
+            return ""  # that word stands in other programs too
+        if presses and not mine and (STATE["hidden"] or STATE.get("away")):  # he works in another program now
+            return ""
+        where = name
+    return where
+
+
 _IN = r"(?:(?:please|now|just|jinn|can you|could you) )*(?:(?:go|come|move|switch|jump|get|take me|bring me|let me go)(?: back)?(?: in)?(?: ?to)?|open(?: up)?|show(?: me)?|start|see|display|visit)(?: (?:your|my|the|our))? "
 _IN_BN = r"(?: ?(?:এ|তে|এর ভেতরে|এর মধ্যে))? ?(?:যাও|চলো|চল|খোলো|খুলো|খোল|খুলে দাও|দেখাও|দেখি|ওপেন করো|ওপেন কর|open করো|নিয়ে যাও|নিয়ে চলো|আসো|ফিরে (?:যাও|আসো|চলো)|ফিরো|চালু করো)"
 _OUT = r"(?:close|leave|hide|exit|quit|shut)(?: (?:your|my|the|this))? "
@@ -88,6 +138,8 @@ def match(said: str) -> tuple[str, dict[str, str], tuple[str, str]] | None:
     if found := _LIVE.fullmatch(said):
         off = any(x and x.startswith(("of", "stop", "close", _nfc("অফ"), _nfc("বন্ধ"))) for x in found.groups())
         return "live_talk", {"state": "off" if off else "on"}, ("লাইভ বন্ধ। আপনার গলা এখন ল্যাপটপেই থাকে।", "Live is off.") if off else ("লাইভ চালু। এখন সাথে সাথে কথা বলব। আপনার গলা এতে Google-এ যায়।", "Live is on. Your voice goes to Google while it is on.")
+    if own := _own(said):
+        return "visit", {"place": own}, (ROOMS | TILES)[own][1:3]
     if _TEACH.fullmatch(said):
         return "visit", {"place": "hands"}, ROOMS["hands"][1:3]
     if _NOT_FOLDER.search(said) and not re.search(_nfc(r"space|স্পেস"), said):
@@ -105,10 +157,10 @@ def visit(files: Files, place: str) -> Result:
     said, part = said.strip().lower(), part.strip()
     closes = bool(re.match(r"close|leave|hide", said))
     said = re.sub(r"^(?:close|leave|hide|open|go to|show)\s+", "", said)
-    name = said if said in ROOMS else next((n for n, (names, *_) in ROOMS.items() if re.fullmatch(_nfc(names), _nfc(said))), "")
+    name = said if said in ROOMS or said in TILES else next((n for n, (names, *_) in ROOMS.items() if re.fullmatch(_nfc(names), _nfc(said))), "") or place_of(said)
     if not name:
-        raise ToolError(f"There is no such place. Say one of: {', '.join(ROOMS)}")
-    return Result(f"{'Closed' if closes else 'Opened'} “{name}” in Jinn's own window: {ROOMS[name][3]}. He sees it.", title="Closed" if closes else "Here it is", items=[name], show={"visit": name, "close": closes, **({"section": part} if part and not closes else {})})
+        raise ToolError(f"There is no such place. Say one of: {', '.join([*ROOMS, *TILES])}")
+    return Result(f"{'Closed' if closes else 'Opened'} “{name}” in Jinn's own window: {(ROOMS | TILES)[name][3]}. He sees it.", title="Closed" if closes else "Here it is", items=[name], show={"visit": name, "close": closes, **({"section": part} if part and not closes else {})})
 
 
 async def eyes_control(files: Files, state: str = "on") -> Result:

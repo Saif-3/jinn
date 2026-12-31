@@ -26,17 +26,13 @@
   // a, b: the two lights. turb: restlessness, spin: turning speed, ring / lens / knot: how much
   // of the cloud takes that form, core: brightness of the centre, flow: speed of the streams,
   // tumble: how fast the rings turn over, race: lights running on the rings.
+  // Every state is the same ball, the one at rest: the same water, the same stars in it, the same blue (his wish, 31 Dec 2026). They only move a
+  // little faster while something is done. What Jinn does is seen in the eye (glass.js).
+  const REST = { a: [0.16, 0.52, 1.0], b: [0.46, 0.46, 1.0], turb: 0.55, spin: 0.16, ring: 0.14, lens: 0, knot: 0, core: 0.62, flow: 0.35, work: 0, tumble: 0.1, race: 0 };
   const STATES = {
-    idle: { a: [0.16, 0.52, 1.0], b: [0.46, 0.46, 1.0], turb: 0.55, spin: 0.16, ring: 0.14, lens: 0, knot: 0, core: 0.62, flow: 0.35, work: 0, tumble: 0.1, race: 0 },
-    wake: { a: [0.45, 0.8, 1.0], b: [0.66, 0.6, 1.0], turb: 1.2, spin: 0.7, ring: 0.05, lens: 0, knot: 0, core: 1.25, flow: 1.4, work: 0, tumble: 0.6, race: 0 },
-    listen: { a: [0.24, 0.92, 0.94], b: [0.3, 0.62, 1.0], turb: 0.34, spin: 0.85, ring: 0, lens: 0.24, knot: 0, core: 0.5, flow: 1.0, work: 0, tumble: 0.2, race: 0 },
-    easy: { a: [0.38, 0.72, 1.0], b: [0.62, 0.56, 1.0], turb: 0.7, spin: 0.8, ring: 0.6, lens: 0, knot: 0, core: 0.8, flow: 0.9, work: 0.5, tumble: 0.35, race: 0.3 },
-    normal: { a: [0.36, 0.66, 1.0], b: [0.66, 0.54, 1.0], turb: 0.75, spin: 1.0, ring: 0.85, lens: 0, knot: 0, core: 0.85, flow: 1.1, work: 0.8, tumble: 0.45, race: 0.45 },
-    hard: { a: [0.58, 0.46, 1.0], b: [0.98, 0.52, 0.94], turb: 0.95, spin: 0.75, ring: 0, lens: 0, knot: 1, core: 0.7, flow: 1.3, work: 1, tumble: 0.7, race: 0.6 },
-    tool: { a: [0.22, 0.95, 0.74], b: [0.3, 0.66, 1.0], turb: 0.45, spin: 1.5, ring: 1, lens: 0, knot: 0, core: 0.9, flow: 1.7, work: 1, tumble: 1.25, race: 1 },
-    speak: { a: [0.46, 0.76, 1.0], b: [0.8, 0.62, 1.0], turb: 0.3, spin: 0.3, ring: 0, lens: 0, knot: 0, core: 1.0, flow: 0.9, work: 0, tumble: 0.2, race: 0 },
-    success: { a: [0.4, 0.96, 0.72], b: [0.4, 0.75, 1.0], turb: 0.35, spin: 0.4, ring: 0.2, lens: 0, knot: 0, core: 1.15, flow: 0.8, work: 0, tumble: 0.2, race: 0 },
-    error: { a: [1.0, 0.56, 0.36], b: [1.0, 0.36, 0.42], turb: 1.3, spin: 0.1, ring: 0, lens: 0, knot: 0, core: 0.7, flow: 0.15, work: 0, tumble: 0.1, race: 0 },
+    idle: REST, success: REST, error: { ...REST, spin: 0.08, flow: 0.2 },
+    wake: { ...REST, core: 0.72, flow: 0.6 }, listen: { ...REST, core: 0.68, flow: 0.5 }, speak: { ...REST, core: 0.76, spin: 0.2, flow: 0.55 },
+    easy: { ...REST, spin: 0.3, flow: 0.6 }, normal: { ...REST, spin: 0.36, flow: 0.7 }, hard: { ...REST, spin: 0.44, flow: 0.85 }, tool: { ...REST, spin: 0.4, flow: 0.8 },
   };
   const NUMBERS = Object.keys(STATES.idle).filter((key) => key.length > 1);
   const BANDS = 8;
@@ -411,11 +407,10 @@ void main() {
   let gliding = 0, lastWide = 0;
   function look() {
     const talk = $("talk").getBoundingClientRect();
-    const dock = document.body.classList.contains("docked") ? 88 : 0; // the signs of the open windows (dock.js)
     const beside = document.body.classList.contains("talking") && innerWidth > 980;
     const bottom = $("command").getBoundingClientRect().top || innerHeight;
     const was = [goal.left, goal.right, goal.height];
-    goal.left = beside ? $("talk").offsetLeft + $("talk").offsetWidth : dock; // where it will stand, not where it is while it slides
+    goal.left = beside ? $("talk").offsetLeft + $("talk").offsetWidth : 0; // where it will stand, not where it is while it slides
     const wide_ = innerWidth;
     goal.right = innerWidth;
     goal.top = 0;
@@ -579,8 +574,8 @@ void main() {
   let flow = 0;
   let last = 0;
   // How finely this computer can draw at sixty pictures. It is measured, and remembered, so that the next start begins right.
-  const FINE = "jinn.fine";
-  let quality = Math.min(1, Math.max(0.6, +(() => { try { return localStorage.getItem(FINE); } catch { return 1; } })() || 1)), turnNow = 0;
+  const FINE = "jinn.fine.room";
+  let quality = Math.min(1, Math.max(0.7, +(() => { try { return localStorage.getItem(FINE); } catch { return 1; } })() || 1)), turnNow = 0;
   let lastTouch = performance.now();
   for (const kind of ["pointermove", "pointerdown", "keydown"]) {
     document.addEventListener(kind, () => (lastTouch = performance.now()), { capture: true, passive: true });
@@ -597,18 +592,14 @@ void main() {
     let dt = Math.min(0.05, (at - last) / 1000 || 0.016);
     last = at;
     const quiet = state === "idle" && !pulses.length && amp < 0.02;
-    // Drawing heats the laptop, so rest when nobody is looking or nothing happens.
-    // Half of the frames then, evenly: fewer than thirty would be seen as stutter.
-    // Windows: always the same pace while he looks. Screens with a variable rate change their brightness with the number of
-    // pictures, so sixty, thirty and sixty again was seen as flicker (29 Dec 2026).
-    if (quiet && !scene.busy && !grip.on && (!document.hasFocus() || !windows && at - lastTouch > 60000)) requestAnimationFrame(() => requestAnimationFrame(draw));
-    else requestAnimationFrame(draw);
+    requestAnimationFrame(draw);
 
     if (scene.half > performance.now() && (skipped = !skipped)) return void ((owed += dt), frames++);
-    // Water that only lies there needs no sixty pictures. The processor that is saved keeps the laptop
-    // cool, and a cool laptop is what makes Jinn's voice and ears quick. A touch, a hand, a voice in the
-    // microphone or any work brings all sixty back with the next picture.
-    const alone = at - lastTouch, rare = windows || scene.busy || grip.on || scene.hand > performance.now() ? 1 : quiet && alone > 180000 ? 3 : quiet && alone > 45000 ? 2 : 1; // whatever moves, moves with sixty pictures (his wish of 31 Dec 2026); only untouched water may rest
+    // Water that only lies there needs no sixty pictures. The processor that is saved keeps the laptop cool, and a cool laptop is
+    // what makes Jinn's voice and ears quick. So thirty, evenly, after three untouched minutes, or while another program is in front;
+    // fewer would be seen as stutter. A touch, a voice or any work brings all sixty back with the next picture.
+    // Windows: always sixty. Screens with a variable rate change their brightness with the number of pictures (29 Dec 2026).
+    const alone = at - lastTouch, rare = windows || scene.busy || grip.on || scene.hand > performance.now() ? 1 : quiet && alone > (window.jinn.active === false ? 20000 : 180000) ? 2 : 1;
     if (rare > 1 && ++turnNow % rare) return void ((owed += dt), frames++);
     dt += owed, (owed = 0);
     if (!started || calm) {
@@ -700,12 +691,10 @@ void main() {
     const scale = Math.min(devicePixelRatio || 1, 1.25) * quality;
     const width = Math.round(innerWidth * scale);
     const height = Math.round(innerHeight * scale);
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-      gl.viewport(0, 0, width, height);
-    }
     const pane = window.jinn.glass;
+    // Only the room is ever drawn with fewer points. The page itself keeps all of them, so the eye looks the same on a good moment and a bad one.
+    const most = pane?.on ? scale / quality : scale, out = [Math.round(innerWidth * most), Math.round(innerHeight * most)];
+    if (canvas.width !== out[0] || canvas.height !== out[1]) (canvas.width = out[0]), (canvas.height = out[1]);
     let framed = false;
     try { framed = Boolean(pane?.on && pane.begin(width, height)); } catch (error) { pane.fail(error); }
     gl.viewport(0, 0, width, height);
@@ -793,7 +782,7 @@ void main() {
     }
     if (framed) { // the room is ready: now the panes of glass over it
       const b = scene.ball(), under = melt.now > 0.5 && city?.show > 0.3 && city.jinnAt(); // when it swims, the light comes from there
-      try { pane.end(dt, width, height, { orb: under && under[2] ? [under[0], under[1], 40] : [b.x, b.y, b.r], seen: 1 - melt.now, voice: Math.min(1, amp * 1.6), ball: under && under[2] ? [under[0], under[1], 60] : [b.x, b.y, b.r], state, asks: Boolean(marks.ask) }); } catch (error) { pane.fail(error); }
+      try { pane.end(dt, width, height, { out, orb: under && under[2] ? [under[0], under[1], 40] : [b.x, b.y, b.r], seen: 1 - melt.now, voice: Math.min(1, amp * 1.6), ball: under && under[2] ? [under[0], under[1], 60] : [b.x, b.y, b.r], state, asks: Boolean(marks.ask) }); } catch (error) { pane.fail(error); }
     }
     count(at, quiet && !scene.busy);
   }
@@ -802,8 +791,15 @@ void main() {
   let frames = 0;
   let since = 0;
   let slow = 0;
+  // A start, a window that comes back or changes its size, a microphone that opens: for a moment every computer misses pictures then. That
+  // says nothing about it. Until 31 Dec 2026 each of these moments made the eye coarser, and that was even remembered.
+  let settled = performance.now() + 6000;
+  const settle = (ms = 4000) => (settled = Math.max(settled, performance.now() + ms));
+  scene.settle = settle;
+  document.addEventListener("visibilitychange", () => settle()), addEventListener("resize", () => settle()), addEventListener("focus", () => settle(2500));
   function count(at, quiet) {
     frames++;
+    if (at < settled || at - since > 2500) return void ((frames = 0), (since = at), (slow = 0));
     if (at - since < 800) return;
     const fps = Math.round((frames * 1000) / (at - since));
     frames = 0;
@@ -813,8 +809,8 @@ void main() {
     // Sixty are wanted. When they are missed twice in a row the picture is drawn with fewer points; when
     // there is room again for a while, with more.
     slow = fps < 56 ? Math.max(1, slow + 1) : fps > 58 ? Math.min(0, slow - 1) : slow;
-    if (slow >= 2 && quality > 0.6) (quality = Math.max(0.6, quality - 0.1)), (slow = 0), keepFine();
-    else if (!windows && slow <= -14 && quality < 1) // there every new size may be seen as a flash
+    if (slow >= 4 && quality > 0.7) (quality = Math.max(0.7, quality - 0.1)), (slow = 0), keepFine();
+    else if (!windows && slow <= -8 && quality < 1) // there every new size may be seen as a flash
       (quality = Math.min(1, quality + 0.05)), (slow = -4), keepFine();
   }
   const keepFine = () => { try { localStorage.setItem(FINE, quality.toFixed(2)); } catch { /* a private window */ } };
