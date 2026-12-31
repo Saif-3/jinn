@@ -546,7 +546,7 @@
   const aloud = (text) => speakAlone(text.replace(/```[^]*?```/g, " ").replace(/[*#|`>]/g, " "), true);
   let roomNext = null; // a lesson that was made outside opens when the answer is over
   const room = window.jinn.makeRoom({
-    h, icon, round, pill, post: (...what) => post(...what), chat, page, box: $("prompt"), note: (text, bad) => note(text, bad), recall, keep: remember,
+    h, icon, round, pill, post: (...what) => post(...what), chat, page, written, box: $("prompt"), note: (text, bad) => note(text, bad), recall, keep: remember,
     past: (turn) => { const [his, mine_] = pastTurn(turn); room.pencil(his, turn.question), mine_.querySelector("footer").append(round("copy", "Copy", () => navigator.clipboard.writeText(turn.answer)), round("speaker", "Read it to me", () => aloud(turn.answer))); return [his, mine_]; },
     send: (text) => { if (run && !run.answered) return note("Jinn is still working. Wait, or press Stop."); if (run) stop(); send(text); }, stop: () => stop(), say: (text) => aloud(text), terminal: () => showTerminal(), focus: () => field.focus({ preventScroll: true }),
     /** One of its own pages is there now (or the desk is gone): what lay open before gives way. */
@@ -625,7 +625,7 @@
         if (event.show?.gallery) setTimeout(() => rooms.gallery.open(event.show.gallery), 350);
         if (event.show?.agenda) window.jinn.agenda.did(event.show.agenda);
         if (event.show?.ready) window.jinn.ready.did(event.show.ready);
-        if (event.show?.code) setTimeout(() => rooms.coder.open(), 350);
+        if (event.show?.code && !room.code()) setTimeout(() => rooms.coder.open(), 350);
         if (event.show?.lu) setTimeout(() => rooms.lu.open(), 350);
         if (event.show?.tree) setTimeout(() => rooms.tree.open(event.show.tree), 350);
         if (event.show?.look) setTimeout(() => board.show(event.show.look), 350);
@@ -2224,7 +2224,7 @@
     const goes = chosen().online ? setTimeout(() => run === current && window.jinn.city?.online("out"), 350) : 0;
     const home = () => (clearTimeout(goes), window.jinn.city?.online(""));
     try {
-      const response = await post("/api/chat", { ...picture, text, session: current.session, level: room.on ? room.level : undefined, model: chosen().id, spoken, half, here: inside.report(), bench: stage.now === "bench" && !small() ? window.jinn.bench?.about(text.length < 260 && ABOUT_IT.test(text)) : undefined }, current.abort.signal);
+      const response = await post("/api/chat", { ...picture, text, session: current.session, level: room.on ? room.level : undefined, kind: room.on ? room.kind : undefined, root: room.on ? room.root : undefined, model: chosen().id, spoken, half, here: inside.report(), bench: stage.now === "bench" && !small() ? window.jinn.bench?.about(text.length < 260 && ABOUT_IT.test(text)) : undefined }, current.abort.signal);
       if (!response.ok) throw await failure(response);
       for await (const event of events(response)) {
         wakeMini.beat(); // something really came: the eye shows that the work goes on
@@ -2271,7 +2271,7 @@
         } else if (event.type === "scan") {
           stage.scan(event), window.jinn.doing.scan(event);
         } else if (event.type === "goal") {
-          if (!small()) window.jinn.goal.show(event);
+          if (!small() && !room.plan(event)) window.jinn.goal.show(event);
           if (event.say) setState("tool", event.say);
         } else if (event.type === "progress") {
           steps.progress(event), window.jinn.doing.progress(event);
@@ -4776,6 +4776,7 @@
       else if (run) stop();
       else if (talk) stopTalk();
       else if (small() && showing) unfold(false);
+      else if (room.peek) room.unlook();
       else if (room.on && ["learn", "addons", "made", "project"].includes(room.where)) room.go("home");
       else if (coach.on) coach.close();
       else if (rooms.sculpt.on) rooms.sculpt.close();

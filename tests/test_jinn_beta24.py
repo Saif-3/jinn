@@ -112,6 +112,32 @@ def test_projects_questions_written_anew_and_a_chat_as_a_file(monkeypatch, tmp_p
     assert "question 0" in open(file, encoding="utf-8").read() and tutor.change(ID, "write")["file"] != file
 
 
+def test_on_the_page_work_a_wish_is_finished_and_on_the_page_code_edith_works():
+    tutor.change(ID, "kind", "work")
+    here = f"room-{ID}"
+    assert tutor.is_work(here, "sort my screenshots into folders by their month")
+    assert not tutor.is_work(here, "what is the largest file on my laptop?") and not tutor.is_work(here, "thanks")
+    assert not tutor.is_work("some-other-talk", "sort my screenshots into folders by their month")
+    assert "Look at each result" in tutor.told(here)
+    tutor.change(ID, "kind", "code")
+    tutor.change(ID, "root", "/home/x/golpo")
+    assert "folder=/home/x/golpo" in tutor.told(here) and tutor.seen(tutor.get(ID))["root"] == "/home/x/golpo"
+    with pytest.raises(ToolError):
+        tutor.change(ID, "kind", "anything")
+
+
+def test_his_programs_are_found(monkeypatch, tmp_path):
+    from jinn import front
+
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    monkeypatch.setitem(front._PROGRAMS, "at", -1e9)
+    (tmp_path / "Projects/one/.git").mkdir(parents=True)
+    (tmp_path / "two").mkdir()
+    (tmp_path / "two/package.json").write_text("{}")
+    (tmp_path / "Documents/letters").mkdir(parents=True)
+    assert {p["name"] for p in front.programs()} == {"one", "two"}
+
+
 def test_his_day_and_what_runs_behind():
     import time
 

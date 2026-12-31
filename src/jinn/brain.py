@@ -142,7 +142,7 @@ Act
 - He shows you something with the mouse: watch_me. He names something that he has shown: do_shown. Something cannot be found by its name: mark_screen puts numbered boxes, and he says the number. The first set-up: help_setup. How a part of you is made, and before you build something new into yourself: builders_book. A picture of himself: paint_me.
 - A long or deep wish: take it apart first. What is the source, what is to be made, what does it have to say, what is forbidden, when is it good? Do each part, and check each at the end. What you do not know about him you say, you never invent it.
 - Installing: install_program with the name, or with what he wants to do; it asks him itself. Never with run_command, never a file from a website. An agent or a developer's tool that no shop has: install_from_manual with its GitHub link or name.
-- An ability you do not have (a service of his such as GitHub or Notion, a kind of work done better): find_addon looks for a connection (MCP) or a plugin; add it with connect or add_plugin after he chose; use_connection and use_skill use what is there. He puts keys in himself in the learning room under Plugins, never in the talk.
+- An ability you do not have (a service of his such as GitHub or Notion, a kind of work done better): find_addon looks for a connection (MCP) or a plugin; add it with connect or add_plugin after he chose; use_connection and use_skill use what is there. He puts keys in himself on the desk under Plugins, never in the talk.
 - When no shop has it, or an installation failed: install_by_guide finds the maker's guide, the wiki and forums, shows him the steps and mends what goes wrong. How anything is done or used, and you do not know it for certain: how_to, and give him the pages. He wants to LEARN a subject or a tool himself: teach_me makes a lesson in the learning room; after something you did for him, topic “what was just done” makes a lesson out of exactly that. Repeating what he learned: review.
 - A command line tool (nmap, curl, git, ffmpeg, npm, an agent …): use_tool, it goes by the manual and corrects itself. learn_tool reads a manual, rebuild_tool builds a small one of your own.
 - Your own source code is open to you, all of it, and so is any project of his: read_code. When he asks how you work, how you were built or why you did something, look there and explain from the real lines, never from what you believe about yourself.
@@ -839,7 +839,7 @@ class Brain:
         elif commands.MEND.search(text) and not session.files.program:
             told = text if len(text) > 45 or not session.turns else f"{text} (This was just before: he said “{session.turns[-1].user[:300]}”, Jinn did {used_before(session.turns[-1])} and answered “{'(private)' if session.turns[-1].stays_here else session.turns[-1].reply[:300]}”)"
             quick = commands.Quick("fix_myself", {"problem": told}, ("নিজের কোডে কারণটা খুঁজছি। এক থেকে ছয় মিনিট লাগবে, আপনি কাজ চালিয়ে যান। আপনি হ্যাঁ না বললে কিছু বদলাব না।", "I am looking for the cause in my own code. It takes one to six minutes, so just go on. Nothing changes before you say yes."))
-        elif online and not bench and ((meant := goal.about(text)) or goal.wanted(text) and not coder.wanted(text) and not demanded(text) & {"install_program"}):
+        elif online and not bench and ((meant := goal.about(text)) or (goal.wanted(text) or tutor.is_work(name, text)) and not coder.wanted(text) and not demanded(text) & {"install_program"}):
             return await self._pursue(session, text, meant, language, emit, ask, extra, work, used, started)
         elif asked := sums.match(text) or research.match(text):
             quick = commands.Quick(*asked)
@@ -1125,7 +1125,7 @@ class Brain:
                 first = only if only and not used and not nudge else set()
                 if not first and (not picks or picks[0][0] == "talk") and not (work or nudge or force or wish or in_a_file or bench or used or "all_tools" in extra or _TO_DO.search(_nfc(text))):
                     likely = tools_for(text)
-                    first, few = {*_FOR_TALK, *(("teach_me", "lesson", "review", "how_to", "web_search") if extra.get("room") else ()), *(n for n, _ in picks), *(likely if len(likely) < 40 else ())}, True
+                    first, few = {*_FOR_TALK, *(("teach_me", "lesson", "review", "how_to", "web_search", "code_project", "code_control") if extra.get("room") else ()), *(n for n, _ in picks), *(likely if len(likely) < 40 else ())}, True
                 else:
                     few = False
                 stream = _nvidia(messages, key, deep and not first or deep and few, bool(first) and not few or force or in_a_file and used in ([], ["find_files"]), prefer=prefer, sure=bool(first) and not few or in_a_file and not used, **({"only": first} if first else {}), **({"few": True} if few else {}))
@@ -1999,7 +1999,7 @@ async def _knock(http: aiohttp.ClientSession, payload: dict[str, Any], key: str,
                 if model in asked.values():  # the same server is still thinking about it
                     continue
                 asked[asyncio.create_task(ask(model))] = model
-            done, _ = await asyncio.wait(asked, timeout=None if not left or deep else 2.6 if set(asked.values()) == {ONLINE_WRITER} else HEDGE, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait(asked, timeout=None if not left or deep else 2.6 if set(asked.values()) == {ONLINE_WRITER} else 7 if prefer == "gemini" and tutor.NOW.get() and set(asked.values()) == {"gemini"} else HEDGE, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 model = asked.pop(task)
                 try:

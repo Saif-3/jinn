@@ -75,6 +75,39 @@ def made(most: int = 60) -> list[dict[str, Any]]:
     return out
 
 
+_PROGRAMS: dict[str, Any] = {"at": -1e9, "rows": []}
+_MARKS = ("package.json", "pyproject.toml", "Cargo.toml", "go.mod", "requirements.txt", "setup.py", "index.html", "pom.xml", "build.gradle", "CMakeLists.txt", "Makefile", "composer.json", "pubspec.yaml")
+
+
+def programs(most: int = 24) -> list[dict[str, Any]]:
+    """Folders of his in which a program is made, the one he touched last first."""
+    if time.monotonic() - _PROGRAMS["at"] < 120:
+        return _PROGRAMS["rows"]
+    home, found, end = Path.home(), [], time.monotonic() + 1.5
+    level = [home]
+    for _ in range(3):
+        below = []
+        for folder in level:
+            if time.monotonic() > end:
+                break
+            try:
+                inside = [p for p in folder.iterdir() if p.is_dir() and not p.is_symlink() and not p.name.startswith((".", "_")) and p.name not in ("node_modules", "venv", "Library", "snap", "AppData", "Pictures", "Music", "Videos")]
+            except OSError:
+                continue
+            for p in inside:
+                if (p / ".git").exists() or any((p / m).is_file() for m in _MARKS):
+                    try:
+                        last = max((q.stat().st_mtime for q in [p, *list(p.iterdir())[:80]]), default=0)
+                    except OSError:
+                        last = 0
+                    found.append({"name": p.name, "path": str(p), "folder": str(p.parent).replace(str(home), "~"), "time": int(last)})
+                else:
+                    below.append(p)
+        level = below[:400]
+    _PROGRAMS.update(at=time.monotonic(), rows=sorted(found, key=lambda f: -f["time"])[:most])
+    return _PROGRAMS["rows"]
+
+
 def by_name(text: str, most: int = 7) -> list[dict[str, str]]:
     from .tools import Files, ToolError, find_files
 

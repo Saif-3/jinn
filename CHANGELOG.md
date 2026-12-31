@@ -4,7 +4,13 @@
 
 “Let Jinn find out by itself how anything is installed and used. Give it a place like the one where I talk with you. And let it teach me, so that even a small child would understand.” And then: “plugins, MCP connections, all of it.”
 
-- **The learning room** (`tutor.py`, `ui/room.js`). Long talks in writing, each with a thread of its own: search, rename, pin, delete and bring back. Three ways of explaining, from very simple to in depth. Under each answer: simpler, one more example, I do it myself, ask me. A command goes into the terminal beside the talk with one press; he presses Enter himself. The everyday talk stays apart.
+- **The desk** (`ui/room.js`, `front.py`): one plain window from which all of Jinn is used, as people know it from the desktop programs of the great assistants, over his own water and with his own Orb. At the left a rail with three pages, **Chat**, **Work** and **Code**, the places of Jinn and all chats by day or project. Every large room (Space, Mind, Plans, Web, Edith, LU) opens beside it.
+  - *Home*: a greeting, the weather, his day, what runs in the background, and the writing box with +, @ for files, who thinks, and when he is asked.
+  - *Work*: he names the result; Jinn plans it, does every step, checks it, and hands over the files. The steps stand at the right as they happen.
+  - *Code*: a project is chosen, Edith works on a copy, and every change lies beside the chat with its lines in green and red. He puts it in, leaves parts out, or throws it away.
+  - *Beside the chat*: progress, what was made, what was used, and a preview of pages, pictures, PDF, tables and text.
+  - A question can be changed and asked again; chats go into projects with rules of their own; Ctrl N, Ctrl K, Ctrl B, Ctrl /.
+- **The page to learn** (`tutor.py`). Each chat has a thread of its own: search, rename, pin, delete and bring back. Three ways of explaining, from very simple to in depth. Under each answer: simpler, one more example, I do it myself, ask me. A command goes into the terminal beside the talk with one press; he presses Enter himself. The everyday talk stays apart.
 - **A teacher.** What it is good for, a picture from daily life, the thing itself, an example, then his turn with exactly what he will see. `teach_me` makes a way of four to eight steps out of manuals and pages, a second brain looks for mistakes in it, and the steps stand beside the talk. A step is ticked when he did it; where a look can prove it, Jinn looks. What he asks to be done there is done to nine tenths, and one small safe step is left for him.
 - **What was just done becomes a lesson.** “Teach me what you just did”: the record of the program, not a story about it, is what the lesson is made of.
 - **So that it stays**: each step he finished is asked again after 1, 3, 7 and 21 days. A wrong answer comes back the next day.

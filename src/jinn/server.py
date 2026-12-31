@@ -273,6 +273,9 @@ async def _chat(request: web.Request) -> web.StreamResponse:
         spoken = body.get("spoken") is True
         if tutor.is_room(session) and body.get("level") in tutor.LEVELS:
             await asyncio.to_thread(tutor.change, session[5:], "level", body["level"])
+            if body.get("kind") in tutor.KINDS_OF and not tutor.turns(session):  # it begins as what the page is for
+                await asyncio.to_thread(tutor.change, session[5:], "kind", body["kind"])
+                await asyncio.to_thread(tutor.change, session[5:], "root", str(body.get("root") or ""))
         onscreen.told(body.get("here"))
         study.LAST_USED[0] = time.monotonic()
         if FACE.who == "guest":  # not Saif: a kind talk, and nothing on his laptop
@@ -574,6 +577,13 @@ async def _file(request: web.Request) -> web.Response:
             at = files.path(str(folder))
             inside = "" if at == files.home else at.relative_to(files.home).as_posix()
             return web.json_response({"cards": await space.lay_out(files, str(folder)), "path": inside, "full": str(at), "places": [{"name": f["name"], "files": f["files"] + sum(d["files"] for d in f["folders"])} for f in await asyncio.to_thread(space.folders)]}, headers=_NO_STORE)
+        if body.get("do") == "card":  # something that was made for him, laid before him again
+            from jinn import front
+
+            path = next((m["path"] for m in front.made(400) if m["path"] == str(body.get("path"))), "")
+            if not path:
+                raise ToolError("That file is not there any more")
+            return web.json_response({"card": tools.card(files, Path(path))}, headers=_NO_STORE)
         what, name = body.get("do"), f"file {int(body.get('n', 0))}"
         if what == "open":
             await brain.desk.open_file(files, name, "program")
@@ -815,6 +825,8 @@ async def _desk(request: web.Request) -> web.Response:
     """The first page of the desk; with ?find= his files by their names, for the @ in the writing box."""
     from jinn import front
 
+    if request.query.get("code"):
+        return web.json_response({"projects": await asyncio.to_thread(front.programs)}, headers=_NO_STORE)
     return web.json_response(await front.shown(request.query.get("find")), headers=_NO_STORE)
 
 

@@ -224,9 +224,9 @@ async def line(name: str) -> Line:
     if not one:
         raise ToolError(f"There is no connection “{name}”. Connected are: {', '.join(all_) or 'none'}. find_addon looks for one")
     if one.get("off"):
-        raise ToolError(f"{one['name']} is switched off. He can switch it on in the learning room under Plugins")
+        raise ToolError(f"{one['name']} is switched off. He can switch it on on the desk under Plugins")
     if lack := missing(one):
-        raise ToolError(f"{one['name']} needs {', '.join(lack)} first. He puts it in himself in the learning room under Plugins; never ask for it in the talk")
+        raise ToolError(f"{one['name']} needs {', '.join(lack)} first. He puts it in himself on the desk under Plugins; never ask for it in the talk")
     now = OPEN.get(one["name"])
     if now and not (now.process and now.process.returncode is not None):
         return now
@@ -333,7 +333,7 @@ async def connect(files: Files, name: str, folder: str = "") -> Result:
     if one["name"] not in kept():
         _write(FILE, kept() | {one["name"]: one})
     if lack := missing(one):
-        return Result(f"{one['name']} is written down, but it needs {', '.join(lack)} before it works. He gets that from the service itself ({one['source']}) and puts it in in the learning room under Plugins, never in the talk. how_to can look up where it is made.", title=f"{one['name']} needs a key", items=lack, doubt=True, show={"room": {"addons": one["name"]}})
+        return Result(f"{one['name']} is written down, but it needs {', '.join(lack)} before it works. He gets that from the service itself ({one['source']}) and puts it in on the desk under Plugins, never in the talk. how_to can look up where it is made.", title=f"{one['name']} needs a key", items=lack, doubt=True, show={"room": {"addons": one["name"]}})
     if tell := TELL.get():
         await tell(f"Starting {one['name']} for the first time")
     try:

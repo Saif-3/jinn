@@ -32,6 +32,7 @@ from .tools import TELL, TOOLS, Files, Result, Tool, ToolError, only_looks, shel
 _nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731
 ROOT = place.DATA / "room"
 NOW: ContextVar[str] = ContextVar("jinn_room", default="")  # the talk that is being answered
+KINDS_OF = ("chat", "work", "code")  # to talk, to have something finished, to work on a program with Edith
 _ID = re.compile(r"[0-9a-f-]{8,40}")
 LEVELS = {
     "do": ("Chat", "চ্যাট", ""),
@@ -72,7 +73,7 @@ def save(t: dict[str, Any]) -> None:
 
 def new(id: str = "", title: str = "") -> dict[str, Any]:
     now = int(time.time())
-    return {"id": id or str(uuid.uuid4()), "title": title, "named": bool(title), "made": now, "time": now, "level": "do", "pinned": False, "project": "", "turns": [], "lesson": None}
+    return {"id": id or str(uuid.uuid4()), "title": title, "named": bool(title), "made": now, "time": now, "level": "do", "kind": "chat", "root": "", "pinned": False, "project": "", "turns": [], "lesson": None}
 
 
 def rows(find: str = "") -> list[dict[str, Any]]:
@@ -84,7 +85,7 @@ def rows(find: str = "") -> list[dict[str, Any]]:
             continue
         if want and not all(w in _nfc(t["title"] + " " + " ".join(f"{x['he']} {x['jinn']}" for x in t["turns"])).casefold() for w in want):
             continue
-        out.append({k: t.get(k) for k in ("id", "title", "time", "pinned", "level", "project")} | {"turns": len(t["turns"]), "lesson": progress(t)})
+        out.append({k: t.get(k) for k in ("id", "title", "time", "pinned", "level", "project", "kind", "root")} | {"turns": len(t["turns"]), "lesson": progress(t)})
     return sorted(out, key=lambda r: (not r["pinned"], -r["time"]))
 
 
@@ -96,7 +97,7 @@ def progress(t: dict[str, Any]) -> dict[str, Any] | None:
 
 def change(id: str, do: str, value: Any = None) -> dict[str, Any]:
     t = get(id)
-    if do == "level" and not t:
+    if do in ("level", "kind") and not t:
         t = new(id)
     if not t:
         raise ToolError("There is no such talk")
@@ -106,6 +107,10 @@ def change(id: str, do: str, value: Any = None) -> dict[str, Any]:
         t["pinned"] = bool(value)
     elif do == "level" and value in LEVELS:
         t["level"] = value
+    elif do == "kind" and value in KINDS_OF:
+        t["kind"] = value
+    elif do == "root":
+        t["root"] = str(value or "")[:300]
     elif do == "delete":  # put aside for thirty days, so that a wrong press is no loss
         gone = ROOT / "gone"
         gone.mkdir(exist_ok=True)
@@ -232,7 +237,25 @@ HE WRITES TO YOU IN THE CHAT OF THE DESK. What was said above about one to three
 - He asks a question: the answer first, then what one has to know for it. Something new to him gets a picture from daily life or an example, in a line or two.
 - He asks to learn or to be taught something larger: teach_me makes a lesson.
 - Facts that change you look up, and give the pages as links."""
+_WORK = """
+
+HE GAVE YOU A PIECE OF WORK TO FINISH, on the page “Work”. He names the result he wants; the way is yours. First look at what is there, then say in one line what you will do, then do all of it with your tools, one step after the other, without asking what you can find out or decide yourself. Ask only where a wrong guess would cost him something. Look at each result before you go on, and at the end look at the whole once more with his words beside it.
+Then hand it over in Markdown: what is finished and where it lies, what you decided for him, and honestly what did not work or was not checked. What is meant to be kept becomes a file, not a long answer."""
+_CODE = """
+
+HE IS ON THE PAGE “CODE” and works on a program with Edith, your coding agent.{root}
+- Something is to be added, changed, mended, tested: code_project with the whole wish{folder}. A question about the code: code_project with mode ask. Something he says about work of hers that is going on or lies finished before him: code_control (say).
+- Her changes lie beside this chat, file by file; nothing is in his project before he presses “Put it in”. Say in one or two sentences what she does now, not more: he sees every step.
+- A short question about programming in general you answer yourself, in Markdown, with a small example."""
 _DESK_LAST = "\n\n(A written answer in Markdown, as long as the matter needs. Names and technical words stay in Latin letters.)"
+
+
+def is_work(session: str, text: str) -> bool:
+    """On the page “Work” what he writes is something to be finished: planned, done, examined (goal.py). A word of thanks or a question is not."""
+    from . import goal
+
+    t = get(session[5:]) if is_room(session) else {}
+    return t.get("kind") == "work" and (t.get("level") or "do") == "do" and len(text) > 24 and not goal._TALK.search(_nfc(text)) and not text.rstrip().endswith(("?", "？")) and (not t["turns"] or goal.steps_in(text) >= 1)
 
 
 def last(session: str) -> str:
@@ -304,6 +327,10 @@ def told(session: str) -> str:
     t = get(session[5:])
     level = t.get("level") or "do"
     text = _DESK if level == "do" else _TEACHER.format(level=LEVELS[level][2])
+    if t.get("kind") == "work" and level == "do":
+        text += _WORK
+    if t.get("kind") == "code" and level == "do":
+        text += _CODE.format(root=f" The project of this chat lies in {t['root']}." if t.get("root") else " No project is chosen yet; when it is not clear which, ask him.", folder=f" and folder={t['root']}" if t.get("root") else "")
     if (name := t.get("project")) and (about := projects().get(name, {}).get("about")):
         text += f"\n\nThis chat belongs to his project “{name}”. What he has laid down for it, and what always holds here:\n{about}"
     if level == "do" and not t.get("lesson"):
@@ -589,7 +616,7 @@ async def look_ahead(bengali: bool = True) -> None:
 def seen(t: dict[str, Any]) -> dict[str, Any]:
     """A thread for the page. The right answers stay out: he shall find them."""
     one = t.get("lesson")
-    return {k: t.get(k) for k in ("id", "title", "level", "pinned", "time", "project")} | {
+    return {k: t.get(k) for k in ("id", "title", "level", "pinned", "time", "project", "kind", "root")} | {
         "turns": t.get("turns", []),
         "lesson": {"topic": one["topic"], "goal": one["goal"], "at": one["at"], "pages": one.get("pages", []), "steps": [{"title": s["title"], "done": bool(s.get("done"))} for s in one["steps"]]} if one else None,
     }

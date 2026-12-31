@@ -11,25 +11,29 @@
   "use strict";
   window.jinn = window.jinn || {};
   const LEVELS = ["do", "child", "plain", "deep"];
-  window.jinn.makeRoom = ({ h, icon, round, pill, post, note, chat, page, past, send, say, terminal, focus, changed, main, keep, recall, visit, card, models, live, night, box, picture, careful }) => {
+  window.jinn.makeRoom = ({ h, icon, round, pill, post, note, chat, page, past, send, say, terminal, focus, changed, main, keep, recall, visit, card, written, models, live, night, box, picture, careful }) => {
     const of = (en, bn) => window.jinn.tongue?.of(en, bn) ?? en, num = (n) => window.jinn.tongue?.num(n) ?? String(n);
-    let on = false, where = "home", id = "", level = "do", outside = null, lesson = null, task = null, rows = [], next = [], notes = [], due = 0, turns = 0, talking_ = false, told_ = null, projects = {}, project = "";
+    let on = false, where = "home", id = "", level = "do", outside = null, lesson = null, task = null, rows = [], next = [], notes = [], due = 0, turns = 0, talking_ = false, told_ = null, projects = {}, project = "", kind = "chat", root = "", programs = [], peek = null, work = null, workTimer = 0;
     const parked = new Map(); // a chat that is still being answered keeps its own page while he looks at another
     const day = (at) => Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at * 1000).setHours(0, 0, 0, 0)) / 864e5);
     const GROUPS = [[0, of("Today", "আজ")], [1, of("Yesterday", "গতকাল")], [7, of("The last seven days", "গত সাত দিন")], [30, of("This month", "এই মাসে")], [1e9, of("Earlier", "আরও আগে")]];
     const his = (what, text, more = {}) => h(what, { dir: "auto", "data-his": "", ...more }, text); // his own words are never translated
 
     // ── The rail ──────────────────────────────────────────────────────────
-    const PLACES = [
-      ["home", "home", of("Home", "হোম")], ["learn", "learn", of("Learn", "শেখা")], ["plans", "plans", of("Plans", "পরিকল্পনা")], ["space", "folder", of("Files", "ফাইল")], ["mind", "mind", of("Mind", "মাইন্ড")],
-      ["web", "globe", of("Web", "ওয়েব")], ["code", "code", of("Code with Edith", "কোড, Edith")], ["lu", "lamp", of("In the background, LU", "পেছনের কাজ, LU")], ["made", "page", of("Made for me", "যা বানিয়েছে")], ["addons", "bench", of("Plugins", "প্লাগইন")],
+    // Three ways to use it, as three pages of one book: to talk, to have a piece of work finished, to work on a program.
+    const KIND = [["chat", "talk", of("Chat", "চ্যাট")], ["work", "steps", of("Work", "কাজ")], ["code", "code", of("Code", "কোড")]];
+    const NEW = { chat: of("New chat", "নতুন চ্যাট"), work: of("New task", "নতুন কাজ"), code: of("New work on code", "কোডে নতুন কাজ") };
+    const PLACES = [ // where it stands, its sign, its name, and on which of the three pages
+      ["home", "home", of("Home", "হোম"), "chat work code"], ["learn", "learn", of("Learn", "শেখা"), "chat"], ["plans", "plans", of("Plans", "পরিকল্পনা"), "chat work"], ["lu", "refresh", of("In the background and by the clock", "পেছনে আর সময় ধরে"), "work"], ["code", "code", of("Edith’s room", "Edith-এর ঘর"), "code"],
+      ["space", "folder", of("Files", "ফাইল"), "chat work code"], ["mind", "mind", of("Mind", "মাইন্ড"), "chat"], ["web", "globe", of("Web", "ওয়েব"), "chat"], ["made", "page", of("Made for me", "যা বানিয়েছে"), "chat work"], ["addons", "bench", of("Plugins", "প্লাগইন"), "chat work code"],
     ];
     const count = {}, find = h("input", { id: "room-find", dir: "auto", spellcheck: "false", autocomplete: "off", placeholder: of("Search the chats", "চ্যাটে খোঁজো"), "aria-label": of("Search the chats", "চ্যাটে খোঁজো") });
-    const nav = h(".nav_", { role: "list" }, ...PLACES.map(([key, sign, name]) => h("button", { "data-to": key, "data-tip": name, onclick: () => go(key) }, icon(sign), h("span", null, name), (count[key] = h("em", { hidden: "" })))));
+    const nav = h(".nav_", { role: "list" }, ...PLACES.map(([key, sign, name, on_]) => h("button", { "data-to": key, "data-on": on_, "data-tip": name, onclick: () => go(key) }, icon(sign), h("span", null, name), (count[key] = h("em", { hidden: "" })))));
     const list = h(".talks_", { role: "list" }), undo = h(".undo", { role: "status", hidden: "" }), who = h("small", null, "");
     const rail = h("nav", { id: "rail", "aria-label": of("Jinn’s desk", "জিনের ডেস্ক"), hidden: "" },
       h("header", null, h("b", null, "Jinn"), round("rail", of("Narrow or wide", "সরু বা চওড়া"), () => { const slim = page.classList.toggle("slim"); keep("jinn.slim", slim ? "1" : ""); dispatchEvent(new Event("resize")); })),
-      h("button.new_", { onclick: () => fresh(), "data-tip": of("New chat|Ctrl N", "নতুন চ্যাট|Ctrl N") }, icon("pen"), h("span", null, of("New chat", "নতুন চ্যাট")), h("kbd", null, "Ctrl N")),
+      h(".kinds", { role: "tablist", "aria-label": of("What for", "কী জন্য") }, ...KIND.map(([k, sign, name]) => h("button", { role: "tab", "data-kind": k, "data-tip": name, onclick: () => turn(k) }, icon(sign), h("span", null, name)))),
+      h("button.new_", { onclick: () => fresh(), "data-tip": "Ctrl N" }, icon("plus"), h("span", null, NEW.chat), h("kbd", null, "Ctrl N")),
       h(".mid_", null, nav, h("label.find_", { for: "room-find" }, icon("find"), find), list), undo,
       h(".foot_", null, h("button", { "data-tip": of("Settings", "সেটিংস"), onclick: () => visit("settings") }, icon("gear"), h("span", null, of("Settings", "সেটিংস"))),
         h("button", { "data-tip": of("How everything is used", "সব কীভাবে ব্যবহার করে"), onclick: () => visit("manual") }, icon("book"), h("span", null, of("Help", "সাহায্য"))),
@@ -47,14 +51,14 @@
     }));
     const project_ = () => rows.find((r) => r.id === id)?.project || "";
     /** Into which project this chat goes: one that is there, or a new one. */
-    function choose_() {
-      const names = Object.keys(projects), put = async (name) => { if (name && !projects[name]) await act("", "set project", { name }); if (await act(id, "project", name)) load(); };
+    function choose_(key = moreKey) {
+      const names = Object.keys(projects), put = async (name) => { if (name && !projects[name]) { const said = await act("", "set project", { name }); if (said) projects = said.projects; } if (!turns) (into = name), chips(), focus(); else if (await act(id, "project", name)) load(); };
       if (!names.length) return newProject(put);
-      menu(moreKey, [...names.map((n) => [n, n]), ["", of("In none", "কোনোটাতে না")], ["+", of("A new project", "নতুন প্রজেক্ট")]], project_(), (name) => (name === "+" ? newProject(put) : put(name)));
+      menu(key, [...names.map((n) => [n, n]), ["", of("In none", "কোনোটাতে না")], ["+", of("A new project", "নতুন প্রজেক্ট")]], project_(), (name) => (name === "+" ? newProject(put) : put(name)));
     }
     function newProject(then) {
       const name = h("input", { dir: "auto", maxlength: "48", placeholder: of("Name of the project", "প্রজেক্টের নাম"), "aria-label": of("Name of the project", "প্রজেক্টের নাম") }), form = h("form.ask_name", { onsubmit: (event) => { event.preventDefault(); const said = name.value.trim(); form.remove(); if (said) then(said); } }, name, h("button.btn.pri.sm", null, of("Make it", "বানাও")));
-      form.lastElementChild.type = "submit", (name.onkeydown = (event) => void (event.key === "Escape" && (event.stopPropagation(), form.remove()))), top.after(form), name.focus();
+      form.lastElementChild.type = "submit", (name.onkeydown = (event) => void (event.key === "Escape" && (event.stopPropagation(), form.remove()))), (node.hidden || where === "home" ? page : node).append(form), name.focus();
     }
     const top = h("header.top_", null, title, round("terminal", of("Terminal|Try it here yourself", "টার্মিনাল|এখানে নিজে করে দেখো"), () => terminal()), moreKey, wayKey);
     const way = h("aside.way_", { "aria-label": of("What is being done", "যা হচ্ছে"), hidden: "" });
@@ -108,12 +112,23 @@
       const shut = () => (card_.remove(), removeEventListener("pointerdown", shut, true));
       (card_.onkeydown = (event) => void (event.key === "Escape" && (event.stopPropagation(), shut()))), setTimeout(() => addEventListener("pointerdown", shut, true));
     }
-    const extras = h("span", { id: "desk-keys" }, plusKey, brainKey, modeKey, liveKey);
+    const extras = h("span", { id: "desk-keys" }, plusKey, modeKey, liveKey);
     document.getElementById("command").append(extras);
+    // Under the box: where it belongs, when he is asked, and who thinks.
+    const placeKey = h("button.chip_", { "aria-haspopup": "menu", onclick: () => choosePlace() }), askKey = h("button.chip_", { "aria-haspopup": "menu", onclick: () => menu(askKey, [["", of("Ask before what matters", "দরকারি জায়গায় জিজ্ঞেস"), of("Deleting, sending, paying, installing, changing", "মোছা, পাঠানো, টাকা, ইনস্টল, বদলানো")], ["all", of("Ask before every step", "প্রতি ধাপে জিজ্ঞেস"), of("Also before it opens or clicks something", "কিছু খোলা বা ক্লিকের আগেও")]], careful.now() ? "all" : "", async (to) => { await careful.set(to === "all"); chips(); }) });
+    document.getElementById("command").after(h(".strip_", null, placeKey, askKey, h("i", null), brainKey));
+    async function choosePlace() {
+      if (kind !== "code") return choose_(placeKey);
+      const told = await fetch("/api/desk?code=1").then((r) => r.json()).catch(() => ({}));
+      programs = told.projects || [];
+      menu(placeKey, [...programs.map((p) => [p.path, p.name, p.folder]), ["", of("Say it in the text", "লেখায় বলে দেব"), of("Or a new project", "বা নতুন প্রজেক্ট")]], root, (to) => { root = to, chips(); if (turns) act(id, "root", to); });
+    }
     function chips() {
       const one = MODES.find(([k]) => k === level);
       modeKey.replaceChildren(icon(level === "do" ? "talk" : "learn"), h("span", null, one[1])), modeKey.classList.toggle("on", level !== "do");
-      brainKey.replaceChildren(icon("spark"), h("span", null, models.now().name)), (who.textContent = models.now().online === false ? of("Thinks on this laptop", "এই ল্যাপটপে ভাবে") : of("Thinks online", "অনলাইনে ভাবে"));
+      const its = kind === "code" ? root.split("/").pop() : project_() || into;
+      placeKey.replaceChildren(icon("folder"), h("span", { "data-his": "" }, its || (kind === "code" ? of("Which project?", "কোন প্রজেক্ট?") : of("Work in a project", "প্রজেক্টে কাজ করো")))), askKey.replaceChildren(icon("shield"), h("span", null, careful.now() ? of("Asks at every step", "প্রতি ধাপে জিজ্ঞেস") : of("Asks when it matters", "দরকারি জায়গায় জিজ্ঞেস")));
+      modeKey.hidden = kind !== "chat", brainKey.replaceChildren(icon("spark"), h("span", null, models.now().name)), (who.textContent = models.now().online === false ? of("Thinks on this laptop", "এই ল্যাপটপে ভাবে") : of("Thinks online", "অনলাইনে ভাবে"));
     }
     /** A small list over a key: one of several. */
     function menu(key, all, now, pick) {
@@ -144,16 +159,16 @@
       return said;
     };
     function draw() {
-      const nodes = [], seen = new Set(), names = [...new Set([...Object.keys(projects), ...rows.map((r) => r.project).filter(Boolean)])];
+      const nodes = [], seen = new Set(), mine = rows.filter((r) => (r.kind || "chat") === kind), names = kind === "code" ? [] : [...new Set([...Object.keys(projects), ...rows.map((r) => r.project).filter(Boolean)])];
       if (names.length && !find.value.trim()) nodes.push(h("p.group", null, of("Projects", "প্রজেক্ট")), ...names.map((name) => h(".talk_.proj", null, h("button.open_", { "aria-current": String(where === "project" && project === name), onclick: () => ((project = name), go("project")) }, icon("folder"), his("span", name)))));
-      for (const one of rows) {
+      for (const one of find.value.trim() ? rows : mine) {
         if (one.project && !one.pinned && !find.value.trim()) continue; // it stands in its project
-        const group = one.pinned ? of("Pinned", "ওপরে রাখা") : GROUPS.find(([days]) => day(one.time) <= days)[1];
+        const group = one.pinned ? of("Pinned", "ওপরে রাখা") : kind === "code" && !find.value.trim() ? one.root?.split("/").pop() || of("No project", "প্রজেক্ট ছাড়া") : GROUPS.find(([days]) => day(one.time) <= days)[1];
         if (!seen.has(group)) seen.add(group), nodes.push(h("p.group", null, group));
         const line = row_(one);
         nodes.push(line);
       }
-      if (!rows.length) nodes.push(h("p.none", null, find.value.trim() ? of("Nothing was said about that here.", "এখানে এটা নিয়ে কথা হয়নি।") : of("Your chats will stand here.", "তোমার চ্যাটগুলো এখানে থাকবে।")));
+      if (!(find.value.trim() ? rows : mine).length) nodes.push(h("p.none", null, find.value.trim() ? of("Nothing was said about that here.", "এখানে এটা নিয়ে কথা হয়নি।") : { chat: of("Your chats will stand here.", "তোমার চ্যাটগুলো এখানে থাকবে।"), work: of("The pieces of work you give will stand here.", "যে কাজগুলো দেবে সেগুলো এখানে থাকবে।"), code: of("Your work on programs will stand here, by project.", "কোডের কাজগুলো এখানে প্রজেক্ট ধরে থাকবে।") }[kind]));
       list.replaceChildren(...nodes);
     }
     /** One chat, with what can be done with it. */
@@ -187,6 +202,7 @@
       const hour = new Date().getHours(), hello = hour < 5 ? of("Still up, Saif?", "এখনো জেগে আছো, সাইফ?") : hour < 12 ? of("Good morning, Saif", "শুভ সকাল, সাইফ") : hour < 17 ? of("Good afternoon, Saif", "শুভ দুপুর, সাইফ") : hour < 20 ? of("Good evening, Saif", "শুভ সন্ধ্যা, সাইফ") : of("Good evening, Saif", "শুভ রাত্রি, সাইফ");
       const date = new Date().toLocaleDateString(window.jinn.tongue?.now === "bn" ? "bn-BD" : "en-GB", { weekday: "long", day: "numeric", month: "long" });
       const put = () => {
+        if (kind !== "chat") return begin();
         const w = told_?.weather, quick = [["plans", of("Plan my day", "আমার দিনটা সাজাও")], ["page", of("Sum up a file for me", "একটা ফাইলের সারাংশ করো")], ["learn", of("Teach me something new", "নতুন কিছু শেখাও")], ["laptop", of("How is my laptop doing?", "আমার ল্যাপটপের অবস্থা কী?")]];
         const ask = { page: of("I want a summary of a file. Show me my newest files so that I can choose one", "একটা ফাইলের সারাংশ চাই। আমার নতুন ফাইলগুলো দেখাও, আমি একটা বেছে নেব"), learn: "" };
         home.replaceChildren(h(".hail", null, h("h1", null, hello), h("p", null, h("span", null, date), w && h("span", null, icon(w.sign || "sun"), of(`${w.warm}° in ${w.town}, ${w.en}`, `${w.town_bn || w.town}ে ${num(w.warm)}°, ${w.bn}`)))),
@@ -196,6 +212,26 @@
       put();
       const fresh_ = await fetch("/api/desk").then((r) => r.json()).catch(() => null);
       if (fresh_ && on) (told_ = fresh_), tally("plans", told_.today.length), tally("lu", told_.jobs.filter((j) => j.state === "working" || j.state === "asks").length), where === "home" && put();
+    }
+    /** The first page of “Work” and of “Code”. */
+    function begin() {
+      const work_ = kind === "work", ideas = work_ ? [["picture", of("Name my screenshots by their date and sort them into folders", "আমার স্ক্রিনশটগুলো তারিখ দিয়ে নাম দিয়ে ফোল্ডারে গুছিয়ে দাও")], ["find", of("Look into a subject for me and give me a report as a file", "একটা বিষয় ঘেঁটে রিপোর্ট বানিয়ে ফাইল করে দাও")], ["folder", of("Tidy my Downloads folder", "আমার Downloads ফোল্ডারটা গুছিয়ে দাও")], ["plans", of("Go through my week and make a plan of it", "আমার সপ্তাহটা দেখে একটা প্ল্যান বানাও")]]
+        : [["pulse", of("Find the mistake and mend it", "ভুলটা খুঁজে ঠিক করো")], ["plus", of("Add something new", "নতুন কিছু যোগ করো")], ["good", of("Write tests for it", "এর টেস্ট লিখে দাও")], ["book", of("Explain to me how this code works", "কোডটা কীভাবে চলে আমাকে বুঝিয়ে দাও")]];
+      home.replaceChildren(h(".hail", null, h("h1", null, work_ ? of("What shall I finish for you?", "কোন কাজটা শেষ করে দেব?") : of("What shall we build?", "আজ কী বানাব?")), h("p", null, work_ ? of("Name the result. I plan it, do every step, check it, and hand you the files.", "শুধু ফলটা বলো। আমি প্ল্যান করব, প্রতিটা ধাপ করব, মিলিয়ে দেখব, তারপর ফাইল হাতে দেব।") : of("Choose a project below the box. Edith works on a copy, and nothing changes before you say so.", "বাক্সের নিচে প্রজেক্ট বাছো। Edith একটা কপিতে কাজ করে, তুমি না বলা পর্যন্ত কিছু বদলায় না।"))),
+        h(".under", null, h(".quick.cards_", null, ...ideas.map(([sign, text]) => h("button", { onclick: () => { box.value = text + (work_ ? "" : " "), box.dispatchEvent(new Event("input", { bubbles: true })), focus(); } }, icon(sign), h("span", null, text)))), h(".two_", null, behind(), work_ ? lately() : folders())));
+    }
+    const lately = () => h("section", null, h("header", null, h("h3", null, of("Made for you lately", "সম্প্রতি যা বানিয়েছি")), h("button", { onclick: () => go("made") }, of("All of it", "সব দেখো"))), h(".pane_", null, ...(told_?.made || []).filter((f) => !f.dir).slice(0, 4).map(file_), !(told_?.made || []).length && h("p.none", null, of("Nothing yet.", "এখনো কিছু নেই।"))));
+    function folders() {
+      const body = h(".pane_", null, ...programs.slice(0, 5).map((p) => h("button.line_.file", { "data-is": p.path === root ? "chosen" : "", onclick: () => ((root = p.path), chips(), begin(), focus()) }, h("i", null, icon("folder")), h("span", null, his("b", p.name), his("small", p.folder)))), !programs.length && h("p.none", null, of("Looking for your projects…", "তোমার প্রজেক্টগুলো খুঁজছি…")));
+      if (!programs.length) fetch("/api/desk?code=1").then((r) => r.json()).then(({ projects: found = [] }) => { programs = found; if (where === "home" && kind === "code" && found.length) begin(); }).catch(() => {});
+      return h("section", null, h("header", null, h("h3", null, of("Your projects", "তোমার প্রজেক্ট"))), body);
+    }
+    const file_ = (f) => h("button.line_.file", { onclick: () => made_(f) }, h("i", null, icon(f.dir ? "folder" : /\.(?:png|jpe?g|webp|gif|svg)$/i.test(f.name) ? "picture" : "page")), h("span", null, his("b", f.name), his("small", f.folder)));
+    /** Something made earlier: looked at here, at the right. */
+    async function made_(f) {
+      if (f.dir) return send(of(`Open “${f.path}”`, `“${f.path}” খোলো`));
+      const response = await post("/api/file", { session: main.session(), do: "card", path: f.path }).catch(() => null), told = await response?.json().catch(() => null);
+      told?.card ? look(told.card) : note(told?.error || of("That file is not there any more.", "ফাইলটা আর নেই।"), true);
     }
     function today() {
       const all = told_?.today || [], lines = all.slice(0, 4).map((r) => h("button.line_", { style: `--hue:${KINDS[r.kind] || KINDS.task}`, onclick: () => go("plans") }, h("time", null, r.at ? (day(r.at) === 0 ? clock(r.at) : of("Tomorrow", "কাল")) : of("Open", "খোলা")), h("span", null, his("b", r.text || of("Timer", "টাইমার")), h("small", null, r.repeat ? of("Again and again", "বারবার") : { timer: of("Timer", "টাইমার"), alarm: of("Alarm", "অ্যালার্ম"), reminder: of("Reminder", "রিমাইন্ডার"), task: of("Task", "কাজ") }[r.kind] || ""))));
@@ -236,7 +272,7 @@
       const told = await fetch("/api/desk").then((r) => r.json()).catch(() => null);
       if (where !== "made" || !told) return;
       let last = "";
-      more.replaceChildren(head(of("Made for me", "যা বানিয়েছে"), of("Every file that Jinn made, changed or fetched for you, the newest first.", "জিন তোমার জন্য যত ফাইল বানিয়েছে, বদলেছে বা নামিয়েছে, নতুনগুলো আগে।")), ...(told.made.length ? told.made.flatMap((f) => { const group = GROUPS.find(([days]) => day(f.time) <= days)[1], first = group !== last; last = group; return [first && h("h2", null, group), h("button.line_.file", { onclick: () => send(of(`Open “${f.path}”`, `“${f.path}” খোলো`)) }, h("i", null, icon(f.dir ? "folder" : /\.(?:png|jpe?g|webp|gif|svg)$/i.test(f.name) ? "picture" : "page")), h("span", null, his("b", f.name), his("small", f.folder)))].filter(Boolean); }) : [h("p.none", null, of("Nothing yet. What Jinn makes for you will stand here.", "এখনো কিছু নেই। জিন যা বানাবে তা এখানে থাকবে।"))]));
+      more.replaceChildren(head(of("Made for me", "যা বানিয়েছে"), of("Every file that Jinn made, changed or fetched for you, the newest first.", "জিন তোমার জন্য যত ফাইল বানিয়েছে, বদলেছে বা নামিয়েছে, নতুনগুলো আগে।")), ...(told.made.length ? told.made.flatMap((f) => { const group = GROUPS.find(([days]) => day(f.time) <= days)[1], first = group !== last; last = group; return [first && h("h2", null, group), file_(f)].filter(Boolean); }) : [h("p.none", null, of("Nothing yet. What Jinn makes for you will stand here.", "এখনো কিছু নেই। জিন যা বানাবে তা এখানে থাকবে।"))]));
     }
     function folder() {
       if (document.activeElement?.matches("#project-about")) return;
@@ -283,40 +319,116 @@
       if (wanted) more.querySelector(`[id^="need-${wanted.replace(/\W/g, "-")}"]`)?.focus(), (wanted = "");
     }
 
-    // ── On the right: the way of a lesson, or the steps of what is being done ──
+    // ── On the right: how far it is, what came of it, what it used; the way of a lesson; Edith's changes; or one thing looked at closely ──
+    const section = (name, more_, ...body) => h("details.sect", { open: "" }, h("summary", null, h("span", null, name), more_ && h("em", null, more_)), ...body.filter(Boolean));
     function drawWay() {
-      const steps = !lesson && task && task.steps.length > 1 ? task.steps : null, there = where === "chat" && Boolean(lesson || steps);
-      way.hidden = wayKey.hidden = !there, page.classList.toggle("lessoned", there);
+      if (peek) return;
+      const steps = task?.plan?.length ? task.plan.map((p) => ({ name: p.step, about: p.proof || "", is: { done: "done", now: "now", failed: "bad" }[p.state] || "later" })) : task && task.steps.length > 1 ? task.steps : null;
+      const made__ = task?.files || [], used = task?.used || new Map(), code = kind === "code" && work && where === "chat" && (!root || work.project === root.split("/").pop()) ? work : null;
+      const there = where === "chat" && Boolean(lesson || steps || made__.length || code);
+      way.hidden = wayKey.hidden = !there, page.classList.toggle("lessoned", there), page.classList.toggle("coding", Boolean(there && code?.changes?.length));
       if (!there) return;
-      if (steps) {
-        const done = steps.filter((s) => s.is === "done").length, busy = main.busy() === `room-${id}`;
-        return way.replaceChildren(h("p.goal_", null, busy ? of("Working on it", "এখন যা করছি") : of("What was done", "যা যা করেছি")), his("h3", task.wish.slice(0, 120)),
-          h("ol", { style: `--done:${steps.length > 1 ? Math.max(0, (done - 0.5) / (steps.length - 1)) : 0}` }, ...steps.map((s) => h("li", { "data-is": s.is }, h(".step_", null, h("i", null, s.is === "done" ? "✓" : s.is === "bad" ? "!" : ""), h("span", null, h("b", null, s.name), s.about && his("small", s.about)))))));
-      }
+      way.replaceChildren(...[lesson && wayOf(), code && codeOf(code), !lesson && steps && progress(steps), made__.length && section(of("Made", "তৈরি হয়েছে"), num(made__.length), h(".outs", null, ...made__.map((c) => h("button", { onclick: () => look(c) }, icon(sign_(c)), h("span", null, his("b", c.title || c.name), his("small", c.folder || c.kind)))))),
+        !lesson && used.size > 0 && section(of("Used", "যা ব্যবহার করেছি"), "", h("ul.used", null, ...[...used].slice(0, 12).map(([name, n]) => h("li", null, h("span", null, name), n > 1 && h("small", null, `×${num(n)}`)))))].filter(Boolean));
+    }
+    const sign_ = (c) => (c.kind === "folder" ? "folder" : /^(?:png|jpe?g|webp|gif|svg|bmp|avif|heic)$/.test(c.kind) ? "picture" : /^(?:html?|js|py|ts|css|json|sh)$/.test(c.kind) ? "code" : "page");
+    function progress(steps) {
+      const done = steps.filter((s) => s.is === "done").length, busy = main.busy() === `room-${id}`;
+      return section(of("Progress", "অগ্রগতি"), busy ? of(`${done} of ${steps.length}`, `${num(steps.length)}টার ${num(done)}টা`) : of("Finished", "শেষ"), h("ol", { style: `--done:${steps.length > 1 ? Math.max(0, (done - 0.5) / (steps.length - 1)) : 0}` }, ...steps.map((s) => h("li", { "data-is": !busy && s.is === "now" ? "later" : s.is }, h(".step_", null, h("i", null, s.is === "done" ? "✓" : s.is === "bad" ? "!" : ""), h("span", null, h("b", null, s.name), s.about && his("small", s.about)))))));
+    }
+    function wayOf() {
       const done = lesson.steps.filter((s) => s.done).length, all = lesson.steps.length;
-      way.replaceChildren(his("h3", lesson.topic), his("p.goal_", lesson.goal),
+      return h(".lesson_", null, his("h3", lesson.topic), his("p.goal_", lesson.goal),
         h("ol", { style: `--done:${all > 1 ? Math.max(0, Math.min(1, (lesson.steps.findLastIndex((s) => s.done) + 0.5) / (all - 1))) : 0}` }, ...lesson.steps.map((s, i) => h("li", { "data-is": s.done ? "done" : i === lesson.at ? "now" : "later" }, h("button.step_", { "aria-current": i === lesson.at ? "step" : "false", onclick: () => send(of(`Go to step ${i + 1}`, `${num(i + 1)} নম্বর ধাপে যাই`)) }, h("i", null, s.done ? "✓" : num(i + 1)), his("span", s.title))))),
         h("p.count", { role: "status" }, done === all ? of("You did all of it.", "সবগুলো করে ফেলেছ।") : of(`${done} of ${all} done`, `${num(all)}টার ${num(done)}টা হয়েছে`)),
         h(".two", null, lesson.at < all && pill("pri.sm", of("I did it, look", "করেছি, দেখো"), () => send(of("I did it. Check it.", "করেছি, দেখো ঠিক হয়েছে কি না।"))), pill("ghost.sm", of("Put it away", "পাঠ সরাও"), () => send(of("Put this lesson away", "এই পাঠটা সরিয়ে রাখো")))),
         ...(lesson.pages?.length ? [h("details", null, h("summary", null, of("Where it is from", "কোথা থেকে নেওয়া")), ...lesson.pages.map((url) => his("a", new URL(url).hostname.replace(/^www\./, ""), { href: url, target: "_blank", rel: "noreferrer" })))] : []));
     }
     /** What Jinn does now, step by step; and what it made or found, as cards in the answer itself. */
+    const MAKES = /write|make|create|edit|build|draw|save|convert|program|page|sheet|chart|picture|download|report|unpack|rename|trash|study|tool/;
     function step(event, reply) {
       if (!on || !task) return;
-      if (event.type === "tool") task.steps.push({ id: event.id, name: event.label, is: "now", about: "" });
+      if (event.type === "tool") task.steps.push({ id: event.id, name: event.label, tool: event.name, is: "now", about: "" });
       else {
         const one = task.steps.find((s) => s.id === event.id);
-        if (one) (one.is = event.ok ? "done" : "bad"), (one.about = event.title && event.title !== one.name ? event.title.slice(0, 90) : "");
-        if (event.cards?.length && reply) reply.steps.append(h(".files_", null, ...event.cards.slice(0, 8).map((c) => h("button", { onclick: () => card(c) }, icon(c.kind === "folder" ? "folder" : /image|picture/.test(c.kind) ? "picture" : "page"), h("span", null, his("b", c.name), his("small", c.folder || c.kind || ""))))));
+        if (one) (one.is = event.ok ? "done" : "bad"), (one.about = event.title && event.title !== one.name ? event.title.slice(0, 90) : ""), task.used.set(one.name, (task.used.get(one.name) || 0) + 1);
+        if (event.cards?.length) {
+          if (one && event.ok && MAKES.test(one.tool)) for (const c of event.cards.slice(0, 12)) if (c.kind !== "folder" && !task.files.some((f) => f.path === c.path)) task.files.push(c);
+          reply?.steps.append(h(".files_", null, ...event.cards.slice(0, 8).map((c) => h("button", { onclick: () => (c.kind === "folder" ? card(c) : look(c)) }, icon(sign_(c)), h("span", null, his("b", c.title || c.name), his("small", c.folder || c.kind || ""))))));
+        }
       }
       drawWay();
+    }
+    /** The plan of a whole task, as it goes on. */
+    function plan(event) { if (!on || !task) return false; (task.plan = event.plan), drawWay(); return where === "chat"; }
+
+    // ── One thing looked at closely, beside the chat ──
+    async function look(c) {
+      peek = c, page.classList.add("peeking"), (way.hidden = false);
+      const from = `/api/file?session=${encodeURIComponent(main.session())}&n=${c.n}`, body = h(".look_", null, h("p.none", null, of("Opening…", "খুলছি…")));
+      way.replaceChildren(h("header.peek_", null, h("span", null, his("b", c.title || c.name), his("small", [c.folder, c.size].filter(Boolean).join(" · "))), round("whole", of("Larger or smaller", "বড় বা ছোট"), () => page.classList.toggle("peekwide")), round("next", of("Open it in its own program", "নিজের প্রোগ্রামে খোলো"), () => post("/api/file", { session: main.session(), n: c.n, do: "open" }).catch(() => {})), round("folder", of("Show its folder", "ফোল্ডারটা দেখাও"), () => post("/api/file", { session: main.session(), n: c.n, do: "folder" }).catch(() => {})), round("close", of("Close", "বন্ধ করো"), () => unlook())), body);
+      const put = (...nodes) => peek === c && body.replaceChildren(...nodes), gone = () => put(h("p.none", null, of("This kind cannot be shown here. Open it in its own program.", "এই ধরনের ফাইল এখানে দেখানো যায় না। নিজের প্রোগ্রামে খোলো।")));
+      if (/^html?$/.test(c.kind)) return put(h("iframe", { src: `${from}&large=1`, title: c.name, sandbox: "allow-scripts" }));
+      if (/^(?:mp4|webm|mov|mkv|m4v)$/.test(c.kind)) return put(h("video", { src: `${from}&large=1`, controls: "" }));
+      if (/^(?:mp3|wav|ogg|m4a|flac|opus)$/.test(c.kind)) return put(h("audio", { src: `${from}&large=1`, controls: "" }));
+      if (c.face === "picture") {
+        const many = c.kind === "pdf" ? Math.min(40, Number(await fetch(`${from}&count=1`).then((r) => r.text()).catch(() => 1)) || 1) : 1;
+        return put(...Array.from({ length: many }, (_, i) => h("img", { src: `${from}&large=1&page=${i + 1}`, alt: "", loading: i > 1 ? "lazy" : "eager", onerror: (event) => (event.target.remove(), i || gone()) })));
+      }
+      const response = await fetch(`${from}&large=1&page=1`).catch(() => null);
+      if (!response?.ok || !/text/.test(response.headers.get("Content-Type") || "")) return gone();
+      const text = await response.text();
+      if (/^(?:md|markdown)$/.test(c.kind)) put(his("div.said", "", {})), body.firstChild.replaceChildren(...written(text));
+      else if (/^(?:csv|tsv)$/.test(c.kind)) { const cut = c.kind === "tsv" ? "\t" : ",", cells = text.split("\n").filter(Boolean).slice(0, 300).map((l) => l.match(new RegExp(`("(?:[^"]|"")*"|[^${cut}]*)(?:${cut}|$)`, "g"))?.slice(0, -1).map((x) => x.replace(new RegExp(`${cut}$`), "").replace(/^"|"$/g, "").replaceAll('""', '"')) || [l]); put(h("table", null, ...cells.map((r, i) => h("tr", null, ...r.map((x) => his(i ? "td" : "th", x)))))); }
+      else put(his("pre", text));
+    }
+    function unlook() { if (!peek) return; peek = null, page.classList.remove("peeking", "peekwide"), (way.hidden = true), way.replaceChildren(), drawWay(); }
+
+    // ── Edith beside the chat: what she does, and every change before it is in his project ──
+    const left_ = new Set();
+    function codeOf(w) {
+      const list_ = w.mode === "do" ? w.changes || [] : [], plus = list_.reduce((n, c) => n + c.plus, 0), minus = list_.reduce((n, c) => n + c.minus, 0), over = !["working", "in"].includes(w.state);
+      const press = async (what, more_ = {}) => { const response = await post("/api/coder", { do: what, ...more_ }).catch(() => null), told = await response?.json().catch(() => null); if (told?.error) note(told.error, true); watch(); };
+      return h(".edith", null, w.plan?.length > 0 && section(of("Plan", "প্ল্যান"), "", h("ol", { style: "--done:0" }, ...w.plan.map((p) => h("li", { "data-is": p.done ? "done" : "later" }, h(".step_", null, h("i", null, p.done ? "✓" : ""), his("span", p.step)))))),
+        section(of("Changes", "যা বদলেছে"), list_.length ? h("span", null, h("i.plus", null, `+${num(plus)}`), " ", h("i.minus", null, `−${num(minus)}`)) : "",
+          list_.length ? h(".diffs", null, ...list_.map((c) => h("details", { open: list_.length < 4 && c.plus + c.minus < 120 ? "" : undefined, "data-off": String(left_.has(c.path)) }, h("summary", null, over && h("input", { type: "checkbox", "aria-label": of(`Take ${c.path}`, `${c.path} নাও`), onclick: (event) => { event.stopPropagation(); left_.has(c.path) ? left_.delete(c.path) : left_.add(c.path); drawWay(); }, ...(left_.has(c.path) ? {} : { checked: "" }) }), his("b", c.path), h("i.plus", null, `+${num(c.plus)}`), h("i.minus", null, `−${num(c.minus)}`)),
+            ...c.pieces.map((p) => h("pre", null, ...p.lines.map((l) => h(`span${l[0] === "+" ? ".in" : l[0] === "-" ? ".out" : ""}`, null, l || " "))))))) : h("p.none", null, w.state === "working" ? of("They come here when she is finished. Your project is untouched.", "শেষ হলে এখানে আসবে। তোমার প্রজেক্ট অক্ষত আছে।") : of("Nothing was changed.", "কিছু বদলায়নি।"))),
+        w.after && section(of("Tests", "পরীক্ষা"), "", his("p.goal_", w.after)),
+        h(".two", null, w.state === "working" && pill("sec.sm", of("Stop", "থামাও"), () => press("stop")), over && list_.length > 0 && pill("pri.sm", left_.size ? of("Put in what is ticked", "টিক দেওয়াগুলো বসাও") : of("Put it in", "প্রজেক্টে বসাও"), () => press("apply", { leave: [...left_], without: {} })), over && list_.length > 0 && pill("ghost.sm", of("Throw away", "ফেলে দাও"), () => press("discard")), w.undo && pill("ghost.sm", of("Take it back", "ফিরিয়ে নাও"), () => press("undo"))));
+    }
+    /** As long as this page is open he sees every step of hers, also below the last words of the chat. */
+    async function watch() {
+      clearTimeout(workTimer);
+      if (!on || kind !== "code" || where !== "chat") return;
+      const told = await fetch("/api/coder").then((r) => r.json()).catch(() => null), was = work?.id;
+      if (told) (work = told.work ? { ...told.work, undo: told.undo && told.work.state === "in" } : null);
+      if (was !== work?.id) left_.clear();
+      if (kind !== "code" || where !== "chat") return;
+      const mine = work && (!root || work.project === root.split("/").pop()), STATE = { working: of("Edith works", "Edith কাজ করছে"), asks: of("Edith asks", "Edith জিজ্ঞেস করছে"), done: of("Edith is finished. Look at the changes at the right", "Edith শেষ করেছে। ডান পাশে বদলগুলো দেখো"), failed: of("Edith did not get there", "Edith পারেনি"), stopped: of("Stopped", "থামানো হয়েছে"), in: of("It is in your project", "প্রজেক্টে বসানো হয়েছে") };
+      chat.querySelector(".edith_")?.remove();
+      if (mine && turns) {
+        const near = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 140, log = (work.log || []).slice(work.state === "working" ? -4 : -1), n = (work.changes || []).length;
+        chat.append(h(".edith_", { "data-is": work.state }, h("b", null, STATE[work.state] || work.state), work.state === "working" ? h("ul", null, ...log.map((l) => h("li", null, h("span", null, l.what), his("code", String(l.detail || "").split("\n")[0].slice(0, 110))))) : work.question && work.state === "asks" ? his("p", work.question) : work.said && his("p", work.said),
+          n > 0 && h("small", null, of(`${n} ${n === 1 ? "file" : "files"} changed`, `${num(n)}টা ফাইল বদলেছে`))));
+        if (near) chat.scrollTop = chat.scrollHeight;
+      }
+      drawWay(), (workTimer = setTimeout(watch, work?.state === "working" ? 1200 : 5000));
     }
 
     // ── Going from page to page ───────────────────────────────────────────
     const PAGES = ["home", "chat", "learn", "addons", "made", "project"], SHEETS = ["learn", "addons", "made", "project"];
     /** One of the pages here, or one of the large rooms beside the rail. */
+    /** Chat, Work or Code: the rail, the list and the first page change with it. */
+    function turn(to, stay = false) {
+      kind = to, keep("jinn.kind", to), page.setAttribute("data-kind", to);
+      rail.querySelectorAll(".kinds button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.kind === to)));
+      nav.querySelectorAll("button").forEach((b) => (b.hidden = !b.dataset.on.includes(to)));
+      rail.querySelector(".new_ span").textContent = NEW[to];
+      if (!stay) fresh(), draw(), chips();
+    }
     function go(to) {
       if (!on) return enter("", "", to);
+      unlook();
       const was = where, own = PAGES.includes(to);
       where = own ? to : "view";
       page.classList.toggle("room", own), page.classList.toggle("home", to === "home"), page.classList.toggle("sheeted", SHEETS.includes(to)), (node.hidden = !own), (home.hidden = to !== "home"), (more.hidden = !SHEETS.includes(to)), hint();
@@ -328,14 +440,15 @@
       else if (to === "addons") more.replaceChildren(), addons();
       else if (to === "made") more.replaceChildren(), made();
       else if (to === "project") (more.scrollTop = 0), folder();
-      else if (to === "chat") focus();
+      else if (to === "chat") focus(), watch();
       else if (to !== "orb") visit(to, false, true);
       drawWay(), draw();
     }
     const newId = () => crypto.randomUUID();
     function park() { if (id && main.busy() === `room-${id}`) parked.set(id, [...chat.childNodes]); }
     function show(id_, told, nodes) {
-      (id = id_), (lesson = told?.lesson || null), (turns = nodes?.length ? 1 : told?.turns.length || 0), nodes || (task = null);
+      (id = id_), (lesson = told?.lesson || null), (turns = nodes?.length ? 1 : told?.turns.length || 0), nodes || (task = null), (work = null);
+      if (told?.turns.length) (root = told.root || ""), (told.kind || "chat") !== kind && turn(told.kind || "chat", true);
       level = LEVELS.includes(told?.level) ? told.level : "do", chips();
       main.session(`room-${id}`), post("/api/room", { id, do: "here" }).catch(() => {});
       title.textContent = told?.title || "";
@@ -344,7 +457,7 @@
     }
     /** A chat that has not begun yet: what he writes now is its first word. */
     function blank() { if (!turns && id) return; park(), show(newId(), null); }
-    function fresh() { if (!on) return enter("", "", "home"); (into = ""), park(), show(newId(), null), where === "home" ? focus() : go("home"); }
+    function fresh() { if (!on) return enter("", "", "home"); (into = ""), park(), show(newId(), null), go("home"); }
     async function open(id_) {
       if (id_ !== id || !turns) {
         const told = await fetch(`/api/room?id=${id_}`).then((r) => r.json()).catch(() => null);
@@ -359,7 +472,7 @@
       if (!on) {
         on = true, (talking_ = page.classList.contains("talking")), page.classList.remove("talking");
         outside = { nodes: [...chat.childNodes], session: main.session(), at: chat.scrollTop };
-        page.classList.add("desk"), page.classList.toggle("slim", recall("jinn.slim", "") === "1"), (rail.hidden = false), keep("jinn.desk", "1"), (id = ""), (turns = 0), chat.replaceChildren(), blank(), load();
+        page.classList.add("desk"), page.classList.toggle("slim", recall("jinn.slim", "") === "1"), (rail.hidden = false), keep("jinn.desk", "1"), (id = ""), (turns = 0), chat.replaceChildren(), turn(["chat", "work", "code"].includes(recall("jinn.kind", "")) ? recall("jinn.kind", "") : "chat", true), blank(), load();
       }
       if (id_) await open(id_); else go(to || "home");
       if (first) send(first);
@@ -368,7 +481,7 @@
       if (!on) return;
       park(), (on = false), keep("jinn.desk", "");
       main.session(outside.session), chat.replaceChildren(...outside.nodes), (chat.scrollTop = outside.at), post("/api/room", { do: "main", id: outside.session }).catch(() => {});
-      page.classList.remove("desk", "room", "home", "sheeted", "lessoned", "noway", "slim"), (rail.hidden = node.hidden = true), page.classList.toggle("talking", talking_), (outside = null), night(false), changed(false);
+      unlook(), clearTimeout(workTimer), page.classList.remove("desk", "room", "home", "sheeted", "lessoned", "coding", "noway", "slim"), (rail.hidden = node.hidden = true), page.classList.toggle("talking", talking_), (outside = null), night(false), changed(false);
     }
 
     // ── After an answer ───────────────────────────────────────────────────
@@ -389,8 +502,10 @@
       if (mine !== id) return parked.delete(mine), load();
       setTimeout(nexts, 60);
       if (into) { const name = into; into = ""; await act(mine, "project", name); }
-      const look = async () => { const told = await fetch(`/api/room?id=${mine}`).then((r) => r.json()).catch(() => null); if (told && on && mine === id) (title.textContent = told.title), (lesson = told.lesson), LEVELS.includes(told.level) && told.level !== level && ((level = told.level), chips()), drawWay(); return load(); };
-      await look(), clearTimeout(again), (again = setTimeout(look, 5000));
+      const see = async () => { const told = await fetch(`/api/room?id=${mine}`).then((r) => r.json()).catch(() => null); if (told && on && mine === id) (title.textContent = told.title), (lesson = told.lesson), LEVELS.includes(told.level) && told.level !== level && ((level = told.level), chips()), drawWay(); return load(); };
+      await see(), clearTimeout(again), (again = setTimeout(see, 5000));
+      const best = task?.files.findLast((f) => /^(?:html?|md|pdf|png|jpe?g|svg|webp|csv)$/.test(f.kind)); // what was made is looked at, not only named
+      if (best && !peek && where === "chat" && innerWidth > 1240 && kind !== "code") look(best);
       if (where === "view" && text.length > 420) go("chat"); // a long answer needs a page
     }
     /** His last question, written anew: what came after it makes room, and the new one goes out. */
@@ -414,12 +529,12 @@
     /** He has sent something: the chat is there from now on. */
     function began(text) {
       if (!on) return;
-      turns ||= 1, (task = { wish: text, steps: [] }), chat.querySelectorAll(".nexts").forEach((n) => n.remove());
+      turns ||= 1, (task = { wish: text, steps: [], files: [], used: new Map(), plan: null }), unlook(), chat.querySelectorAll(".nexts").forEach((n) => n.remove());
       if (!title.textContent) title.textContent = text.slice(0, 60);
-      if (where !== "view" && where !== "chat") go("chat"); else drawWay();
+      if (where !== "view" && where !== "chat") go("chat"); else drawWay(), watch();
     }
     addEventListener("keydown", (event) => { if (on && event.ctrlKey && !event.altKey && !event.shiftKey && (event.code === "KeyB" || event.code === "Slash")) return event.preventDefault(), event.stopPropagation(), event.code === "Slash" ? shortcuts() : rail.querySelector("header button").click(); if (on && event.ctrlKey && !event.altKey && (event.code === "KeyN" && !event.shiftKey || event.code === "KeyO" && event.shiftKey)) event.preventDefault(), event.stopPropagation(), fresh(); }, { capture: true });
     chips();
-    return { pencil, chats, get hinted() { return hinted; }, enter, leave, open, fresh, began, answered, step, go, chips, needs: (name) => ((wanted = name), go("addons")), get on() { return on; }, get id() { return id; }, get level() { return level; }, get where() { return where; } };
+    return { plan, look, unlook, turn, code: () => (kind === "code" && where === "chat" ? (watch(), true) : false), get kind() { return kind; }, get root() { return root; }, get peek() { return Boolean(peek); }, pencil, chats, get hinted() { return hinted; }, enter, leave, open, fresh, began, answered, step, go, chips, needs: (name) => ((wanted = name), go("addons")), get on() { return on; }, get id() { return id; }, get level() { return level; }, get where() { return where; } };
   };
 })();
