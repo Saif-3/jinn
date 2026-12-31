@@ -2310,6 +2310,7 @@
       const now = JSON.parse(data);
       if (now.type === "ready") {
         (live.ready = true), (again = 0), run || setState("listen", "Live");
+        if (!mine.warm) (mine.warm = true), quickly(mine, Array.from({ length: frames(0.5) }, () => new Float32Array(FRAME)), "bn").catch(() => {}); // the small ear is slow the first time, and then his first sentence was cut at a breath
         const held = live.held.splice(0);
         const half = live.turn?.sent && !held.some((one) => typeof one === "string"); // he is in the middle of a sentence, and the new line knows nothing of its beginning
         if (held.length && held[0] !== "start" || half) pour(live, "start");
@@ -2469,7 +2470,7 @@
     if (turn.voiced !== at) return; // he goes on already
     const m = turn.melody;
     let seconds = m === null ? 1.3 : m > 0.8 ? 0.6 : m > 0.45 ? 1 : 1.8;
-    turn.wait = frames(Math.max(seconds, 1.1)); // not before the last word is known: “in the folder” can sound as if it were all
+    turn.wait = frames(Math.max(seconds, 1.8)); // not before the last word is known: “in the folder” can sound as if it were all
     const said = ((await words)?.heard || "").trim();
     if (turn.voiced !== at) return;
     if (DANGLING.test(said)) seconds = Math.max(seconds, 2.3); // “the file that is in…”: more is coming
