@@ -1177,6 +1177,8 @@ class Brain:
                     if not used and not nudge and (not claims_allowed and (_CLAIM.search(ready) or _KEPT.search(ready)) or not asks_back and _SET.search(ready) or _FORGETS.search(ready)):
                         claimed, forgets = True, bool(_FORGETS.search(ready))
                         break
+                    if used and len(ready.strip()) > 30 and ready.strip() in reply:  # after each tool it began its report from the beginning again
+                        continue
                     said += (ready := _LEAK.sub("", ready))
                     if not hold and not quiet and not careful:
                         await emit({"type": "delta", "text": ready})
@@ -1196,7 +1198,7 @@ class Brain:
                         calls = [Call("set_reminder", really)]
                     elif held and not used and not nudge and not calls and (not claims_allowed and (_CLAIM.search(held) or _KEPT.search(held)) or not asks_back and _SET.search(held) or _FORGETS.search(held)):
                         claimed, forgets = True, bool(_FORGETS.search(held))
-                    elif held := _LEAK.sub("", held):
+                    elif held := "" if used and len(held.strip()) > 30 and held.strip() in reply else _LEAK.sub("", held):
                         said += held
                         if not hold and not quiet and not careful:
                             await emit({"type": "delta", "text": held})

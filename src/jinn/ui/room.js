@@ -324,7 +324,7 @@
     function drawWay() {
       if (peek) return;
       const steps = task?.plan?.length ? task.plan.map((p) => ({ name: p.step, about: p.state === "done" ? p.proof || "" : "", is: { done: "done", now: "now", failed: "bad" }[p.state] || "later" })) : task && task.steps.length > 1 ? task.steps : null;
-      const made__ = task?.files || [], used = task?.used || new Map(), code = kind === "code" && work && where === "chat" && edithHere() ? work : null;
+      const made__ = task?.files || [], used = task?.used || new Map(), code = withHer() && work && where === "chat" && edithHere() ? work : null;
       const there = where === "chat" && Boolean(lesson || steps || made__.length || code);
       way.hidden = wayKey.hidden = !there, page.classList.toggle("lessoned", there), page.classList.toggle("coding", Boolean(there && code?.changes?.length));
       if (!there) return;
@@ -387,7 +387,8 @@
     // ── Edith beside the chat: what she does, and every change before it is in his project ──
     const left_ = new Set();
     /** Is what she does the work of this chat? With a project: hers there. Without one: what was begun since he asked. */
-    const edithHere = () => Boolean(work && (root ? work.path === root : task && work.began >= task.began));
+    const withHer = () => kind === "code" || Boolean(task?.hers);
+    const edithHere = () => Boolean(work && (kind === "code" && root ? work.path === root : task && work.began >= task.began));
     const press = async (what, more_ = {}) => { const response = await post("/api/coder", { do: what, ...more_ }).catch(() => null), told = await response?.json().catch(() => null); if (told?.error) note(told.error, true); watch(); };
     function codeOf(w) {
       const list_ = w.mode === "do" ? w.changes || [] : [], plus = list_.reduce((n, c) => n + c.plus, 0), minus = list_.reduce((n, c) => n + c.minus, 0), over = !["working", "in"].includes(w.state);
@@ -402,11 +403,11 @@
     /** As long as this page is open he sees every step of hers, also below the last words of the chat. */
     async function watch() {
       clearTimeout(workTimer);
-      if (!on || kind !== "code" || where !== "chat") return;
+      if (!on || !withHer() || where !== "chat") return;
       const told = await fetch("/api/coder").then((r) => r.json()).catch(() => null), was = work?.id;
       if (told) (work = told.work ? { ...told.work, undo: told.undo && told.work.state === "in" } : null);
       if (was !== work?.id) left_.clear();
-      if (kind !== "code" || where !== "chat") return;
+      if (!withHer() || where !== "chat") return;
       const mine = edithHere(), STATE = { working: of("Edith works", "Edith কাজ করছে"), asks: of("Edith asks", "Edith জিজ্ঞেস করছে"), done: of("Edith is finished. Look at the changes at the right", "Edith শেষ করেছে। ডান পাশে বদলগুলো দেখো"), failed: of("Edith did not get there", "Edith পারেনি"), stopped: of("Stopped", "থামানো হয়েছে"), in: of("It is in your project", "প্রজেক্টে বসানো হয়েছে") };
       chat.querySelector(".edith_")?.remove();
       if (mine && turns) {
@@ -514,7 +515,7 @@
       await see(), clearTimeout(again), (again = setTimeout(see, 5000));
       if (task && where === "chat" && mine === id) { // what was made for him in these minutes, whatever tool made it
         const told = await fetch("/api/desk").then((r) => r.json()).catch(() => null);
-        for (const f of (told?.made || []).filter((m) => m.time >= task.began && !m.dir && !task.files.some((x) => x.path === m.path)).slice(0, 8)) {
+        for (const f of (told?.made || []).filter((m) => m.time > task.began && !m.dir && !task.files.some((x) => x.path === m.path)).slice(0, 8).reverse()) {
           const response = await post("/api/file", { session, do: "card", path: f.path }).catch(() => null), one = response?.ok && (await response.json()).card;
           if (one) task.files.push(one);
         }
@@ -545,12 +546,12 @@
     /** He has sent something: the chat is there from now on. */
     function began(text) {
       if (!on) return;
-      turns ||= 1, (task = { wish: text, steps: [], files: [], used: new Map(), plan: null, began: Date.now() / 1000 - 1 }), unlook(), chat.querySelectorAll(".nexts").forEach((n) => n.remove());
+      turns ||= 1, (task = { wish: text, steps: [], files: [], used: new Map(), plan: null, began: Date.now() / 1000 }), unlook(), chat.querySelectorAll(".nexts").forEach((n) => n.remove());
       if (!title.textContent) title.textContent = text.slice(0, 60);
       if (where !== "view" && where !== "chat") go("chat"); else drawWay(), watch();
     }
     addEventListener("keydown", (event) => { if (on && event.ctrlKey && !event.altKey && !event.shiftKey && (event.code === "KeyB" || event.code === "Slash")) return event.preventDefault(), event.stopPropagation(), event.code === "Slash" ? shortcuts() : rail.querySelector("header button").click(); if (on && event.ctrlKey && !event.altKey && (event.code === "KeyN" && !event.shiftKey || event.code === "KeyO" && event.shiftKey)) event.preventDefault(), event.stopPropagation(), fresh(); }, { capture: true });
     chips();
-    return { plan, look, unlook, turn, code: () => (kind === "code" && where === "chat" ? (watch(), true) : false), get kind() { return kind; }, get root() { return root; }, get peek() { return Boolean(peek); }, pencil, chats, get hinted() { return hinted; }, enter, leave, open, fresh, began, answered, step, go, chips, needs: (name) => ((wanted = name), go("addons")), get on() { return on; }, get id() { return id; }, get level() { return level; }, get where() { return where; } };
+    return { plan, look, unlook, turn, code: () => (on && where === "chat" ? (task && (task.hers = true), watch(), true) : false), get kind() { return kind; }, get root() { return root; }, get peek() { return Boolean(peek); }, pencil, chats, get hinted() { return hinted; }, enter, leave, open, fresh, began, answered, step, go, chips, needs: (name) => ((wanted = name), go("addons")), get on() { return on; }, get id() { return id; }, get level() { return level; }, get where() { return where; } };
   };
 })();

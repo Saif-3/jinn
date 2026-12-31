@@ -240,7 +240,7 @@ HE WRITES TO YOU IN THE CHAT OF THE DESK. What was said above about one to three
 _WORK = """
 
 HE GAVE YOU A PIECE OF WORK TO FINISH, on the page “Work”. He names the result he wants; the way is yours. First look at what is there, then say in one line what you will do, then do all of it with your tools, one step after the other, without asking what you can find out or decide yourself. Ask only where a wrong guess would cost him something. Look at each result before you go on, and at the end look at the whole once more with his words beside it.
-Then hand it over in Markdown: what is finished and where it lies, what you decided for him, and honestly what did not work or was not checked. What is meant to be kept becomes a file, not a long answer."""
+Then hand it over in Markdown: what is finished and where it lies, what you decided for him, and honestly what did not work or was not checked. What is meant to be kept becomes a file, not a long answer, and what you write into it for him is in the language he asked in. A report, a page, a list, a table you make yourself; code_project is only for a program of his that is to be changed. Never two makers for one thing."""
 _CODE = """
 
 HE IS ON THE PAGE “CODE” and works on a program with Edith, your coding agent.{root}
@@ -438,7 +438,11 @@ async def make_way(topic: str, level: str, bengali: bool, wish: str = "") -> dic
             break
         await asyncio.sleep(1)
     for n in range(4):
-        told_ = await tooling._asked(ask + (f"\n\nYour last one was not taken: {fault}. Write it whole again." if fault else ""), 7500, first=n + 1)  # the second of them makes fewer mistakes and writes the better Bengali
+        try:
+            told_ = await tooling._asked(ask + (f"\n\nYour last one was not taken: {fault}. Write it whole again." if fault else ""), 7500, first=n + 1)  # the second of them makes fewer mistakes and writes the better Bengali
+        except ToolError:  # half a lesson, or a crowd there
+            fault = "it was not whole JSON; shorter sentences"
+            continue
         if not (fault := _sound(told_)):
             break
     if fault:
