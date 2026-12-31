@@ -897,6 +897,9 @@ async def agenda(files: Files, do: str = "list", about: str = "", when: str = ""
             if not rows and AGENDA.open():
                 bn_day, en_day = ("আজ", "today") if day.date() == datetime.now().date() else (spoken(day, True).split()[0], re.sub(r" at .*", "", spoken(day, False)))
                 return _tell(f"{bn_day} কিছু নেই। অন্য দিনের জন্য {len(AGENDA.open())}টা আছে।".translate(_BN_DIGITS), f"Nothing {en_day}. For other days there {'is' if len(AGENDA.open()) == 1 else 'are'} {len(AGENDA.open())}.", "Nothing then", show)
+        if about and (on := [r for r in rows if r["state"] == "rings"]):  # it rings, and he asks how long it still takes
+            at, what = datetime.fromtimestamp(on[0]["at"]), f": {on[0]['text']}" if on[0]["text"] else ""
+            return _tell(f"সময় হয়ে গেছে, এখনই বাজছে, {spoken(at, True)}{what}।".translate(_BN_DIGITS), f"It is over and ringing now, {spoken(at, False)}{what}.", "Ringing", show)
         left = re.search(_nfc(r"(?i)\b(?:left|remaining|how (?:long|much time|many minutes))\b|when (?:does|will|is)|বাকি|কতক্ষণ|\bba?a?ki\b|kh?[ou]n\b"), _nfc(about))
         if left and (first := min((r for r in rows if r["at"] and r["at"] > time.time()), key=lambda r: r["at"], default=None)):  # he asked for the time that is left, and heard only the hour
             n = max(1, round((first["at"] - time.time()) / 60))

@@ -531,6 +531,22 @@
     chat.hidden = true;
   }
 
+  /** He did not say where. The question stands over the bar with its choices; he presses one, or says it. The next sentence takes it away. */
+  function unchoose() {
+    clearTimeout(choose.over), clearInterval(choose.sits), $("choose")?.remove(), document.body.toggleAttribute("data-chooses", false);
+  }
+  function choose({ rows, ...asks }, reply) {
+    unchoose();
+    const began = performance.now(), show_ = () => { // in the language in which he is being answered; so it waits for the first words
+      const words = reply.node.querySelector(".said")?.textContent || "", bn = /[\u0980-\u09ff]/.test(words) ? "bn" : "en";
+      if (bn === "en" && !words.includes("?") && performance.now() - began < 2500) return void (choose.over = setTimeout(show_, 120));
+      document.body.append(h("aside", { id: "choose", role: "group", "aria-label": asks[bn] }, h("p", { dir: "auto" }, asks[bn]), h(".rows", null, ...rows.map((one) => pill("pri", one[bn], () => (unchoose(), send(one[bn]))))), round("x", "Close", unchoose)));
+      const sit = () => $("choose")?.style.setProperty("bottom", `${innerHeight - $("bar").getBoundingClientRect().top + 14}px`); // over the bar, however high that is
+      sit(), (choose.sits = setInterval(sit, 200)), document.body.toggleAttribute("data-chooses", true), (choose.over = setTimeout(unchoose, 150000));
+    };
+    choose.over = setTimeout(show_, 120);
+  }
+
   // ── What Jinn is doing ────────────────────────────────────────────────
   let openCard = null; // the question on the screen, which a typed "yes" may answer too
   function makeSteps(reply) {
@@ -549,6 +565,7 @@
         stage.step.end(event);
         if (event.ok) been(event.thing);
         if (event.cards?.length) board.deal(event.cards, stage.searching());
+        if (event.show?.choose) choose(event.show.choose, reply);
         if (event.show?.folder) setTimeout(() => board.openFolder(event.show.folder), 500);
         if (event.show?.reload) setTimeout(() => (sessionStorage.setItem("jinn.changed", "1"), location.reload()), event.show.reload === true ? 6000 : event.show.reload * 1000); // its own design is new: time to say so first
         const lie = event.show?.thing;
@@ -2119,6 +2136,7 @@
     pace = null;
     // It must never look as if it had stopped: a word when the answer takes longer than a breath, one more when it takes long.
     const bangla = /[\u0980-\u09ff]/.test(text), told = ++fillers, waiting = [];
+    unchoose();
     const current = { abort: new AbortController(), speaker: null, text, answered: false };
     // First of all: does he mean what lies open here? Only then may anything make room for the answer. Until 28 Dec 2026
     // the folder was cleared away first, and then nobody knew any more which folder he meant.
@@ -3381,8 +3399,8 @@
           const text = `${seen.join("\n")}\n${told?.text || "The server did not answer"}`;
           await navigator.clipboard.writeText(text).then(() => note("The report is copied. Paste it with Ctrl+V.", true), () => note("It could not be copied.", true));
         }),
-        lab("Songs and long videos play in"),
-        choices("Songs and long videos", [["firefox", "Firefox", "Plays to the end. Brave stops YouTube after about a minute now.", "Suggested"], ["his", "Your own browser", "In a new tab, signed in as you."], ["jinn", "Jinn’s Brave window", "Good again once Brave has corrected its error."]], settings.youtube, (value) => setting("youtube", value)),
+        lab("YouTube opens in"),
+        choices("Songs and long videos", [["ask", "Ask me", "Where you say it, there it opens. When you do not say it, Jinn asks and shows the choices.", "Suggested"], ["his", "Your own browser", "Signed in as you."], ["jinn", "Inside Jinn", "In Jinn’s own window."], ["firefox", "Firefox", "In a Firefox window of its own."]], settings.youtube, (value) => setting("youtube", value)),
       ];
     },
     async words() {

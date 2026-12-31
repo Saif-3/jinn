@@ -192,8 +192,16 @@ def running() -> list[str]:
     return busy
 
 
+def _clock(he: str) -> str:
+    from . import sounds
+
+    return sounds.clock(he)
+
+
 def amiss(he: str, you: str) -> str:
     """What the program says to Live after a turn in which it called nothing though it should have. Empty: all is well."""
+    if he and (truth := _clock(he)):  # it has no clock: “not yet” was its answer while the reminder rang (31 Dec 2026)
+        return f"[program] The clock of the program says: {truth}. If you told him anything else just now, put it right in one short sentence, in his language; if you said the same, say nothing at all. Call nothing."
     if _DENIES.search(_nfc(you)) and (done := did_lately(20)):
         return f"[program] What you said is not true. The program did this in the last minutes, for you:\n{done}\nTell him so in one or two sentences, in his language: what was done, that it was you, and that you are sorry if he did not want it. Call nothing."
     if _RUNS.search(_nfc(you)) and not running():

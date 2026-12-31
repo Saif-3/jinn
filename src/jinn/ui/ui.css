@@ -287,6 +287,12 @@ body[data-shape="full"]:is([data-view="mind"], [data-view="bench"]) #caption { b
 .card nav .rnd { width: 28px; height: 28px; background: #020a18e0; color: #fff; }
 #words3d span { position: fixed; left: 0; top: 0; z-index: 3; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; text-shadow: 0 0 8px #030914, 0 0 3px #030914; will-change: transform; }
 #words3d .glass { padding: 3px 11px 2px; border-radius: 7px; background: #0a1c38ee; text-shadow: none; box-shadow: inset 0 0 0 1px #9fdcff38, inset 0 1px 0 #ffffff40; }
+#choose { position: fixed; z-index: 15; left: 50%; bottom: calc(var(--base) + 16px); display: grid; gap: 12px; width: max-content; max-width: min(620px, calc(100vw - 32px)); padding: 16px 52px 16px 20px; transform: translateX(-50%); border-radius: 20px; background: #0a1c38f2; box-shadow: inset 0 0 0 1px #9fdcff3d, 0 18px 50px #000a; animation: doing 0.3s cubic-bezier(0.22, 0.92, 0.3, 1); }
+#choose p { margin: 0; font-size: 17px; font-weight: 560; line-height: 1.4; }
+#choose .rows { display: flex; flex-wrap: wrap; gap: 8px; }
+#choose > button { position: absolute; top: 10px; right: 10px; }
+body[data-chooses]:not([data-shape="small"]) :is(#caption, #doing) { visibility: hidden; }
+[data-shape="small"] #choose { display: none; }
 #words3d small { margin-left: 8px; color: #a9c8ea; font-size: 12px; font-weight: 500; }
 #words3d .glass.on { box-shadow: inset 0 0 0 1.5px #fbf1dc, 0 0 26px #fbf1dc55; }
 .actor { position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; will-change: transform; }

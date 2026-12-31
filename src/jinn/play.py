@@ -20,7 +20,6 @@ from urllib.parse import parse_qs, quote_plus, urlsplit
 from .system import machine, place
 from . import media
 from .browser import BROWSER
-from .settings import SETTINGS
 from .tools import TOOLS, Files, Result, Tool, ToolError
 from .windows import DESKTOP
 
@@ -52,24 +51,29 @@ def in_firefox() -> bool:
     return _where() == "firefox" and place.program("firefox") is not None
 
 
-def _where() -> str:
-    """Where videos play. A player that he has forbidden is none, whatever the setting says."""
-    from .never import forbidden
+AT = {"at": ""}  # the place of what is being played now, as he said it (where.py)
 
-    where = SETTINGS["youtube"]
-    return "his" if where == "firefox" and forbidden("firefox") else where
+
+def _where() -> str:
+    return AT["at"]
 
 
 async def show(url: str) -> None:
-    """Open one video where it can play to its end."""
-    if _where() == "his":
+    """Open one video there where he wants it."""
+    if (at := _where()) in ("his", "brave", "chrome"):
         from . import profiles, reach
 
         # The YouTube that is open already plays the new one: a song more was a tab more each time.
-        if there := await profiles.find("https://www.youtube.com/"):
+        if there := await profiles.find("https://www.youtube.com/", "" if at == "his" else at):
             await profiles.go_there(*there, url)
         else:
-            await reach.in_his_browser(url, anew=True)
+            await reach.in_his_browser(url, anew=True, program="" if at == "his" else at)
+        return None
+    elif at == "jinn":
+        from .desk import show_browser
+
+        await BROWSER.open(url)
+        await show_browser()
         return None
     else:
         PROFILE.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -125,7 +129,7 @@ async def play(url: str, title: str) -> Result:
     old = [w.id for w in await _windows()]
     first = not PROFILE.is_dir()  # Firefox sets itself up the first time, which takes a while
     await show(url)
-    here = _where() == "his"
+    here = _where() in ("his", "brave", "chrome")
     now = await _playing(title, before, 9 if here else 50 if first else 25)
     if not now and here:  # a browser lets a page that was opened from outside stand still until somebody presses something in it
         from . import reach, tabs
@@ -155,7 +159,12 @@ async def _windows() -> list:
         return []
 
 
-async def play_video(files: Files, what: str) -> Result:
+async def play_video(files: Files, what: str, where: str = "") -> Result:
+    from . import where as places
+
+    if not (at := places.for_video(files.asked or "", where.strip().lower())):
+        return places.ask("play_video", {"what": what})
+    AT["at"], what = at, places.without(what) or what
     if video_id(what):
         return await play(what, "")
     page = await BROWSER.open(f"https://www.youtube.com/results?search_query={quote_plus(what)}", front=False)
@@ -190,5 +199,5 @@ async def again() -> Result:
 
 TOOLS["play_video"] = Tool(
     "play_video", "Find a song or a long video on YouTube and play it at once, in the window that plays to the end. Give the name, the singer and any other word he said, or an address. Not for shorts",
-    {"what": "the song or video, for example “Hoor Hindi Medium”"}, play_video, "Finding the song",
+    {"what": "the song or video, for example “Hoor Hindi Medium”", "where": "brave, chrome, firefox, his (his own browser) or jinn (inside you): ONLY when he said it, else leave it out and he is asked (optional)"}, play_video, "Finding the song",
 )  # fmt: skip

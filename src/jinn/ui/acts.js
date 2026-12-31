@@ -1087,6 +1087,11 @@
       ties.forEach(([a, b], i) => { const on = clamp(c - i); on > 0 && g.line([at[a], [mix(at[a][0], at[b][0], on), mix(at[a][1], at[b][1], on)]], LILAC, 2, 0.85); });
       at.forEach(([x, y], i) => { const on = ties.some(([a, b], k) => c > k && (a === i || b === i)); g.node(x, y, i === 5 ? 7 : 4.5, on ? (i === 5 ? SUN : ICE) : MIST, on ? 1 : 0.4); });
     },
+    what_sounds(g, t, e) { // waves come from three places, and the ear finds the one that sounds
+      const c = e ? 1 : smooth(span((t % 2.4) / 2.4, 0.2, 0.8));
+      [[-52, -26], [54, -14], [-20, 44]].forEach(([x, y], i) => { const on = i === 1; for (let k = 0; k < 3; k++) { const r = 8 + ((t * 0.8 + k / 3) % 1) * 28; g.ring(x, y, r, on ? SUN : MIST, 2, (on ? 0.9 : 0.35) * (1 - (r - 8) / 28)); } g.node(x, y, on ? 6 : 4, on ? SUN : MIST, on ? 1 : 0.6); });
+      g.ring(mix(-40, 54, c), mix(10, -14, c), 24, SNOW, 3, 0.95), g.line([[mix(-40, 54, c) + 17, mix(10, -14, c) + 17], [mix(-40, 54, c) + 34, mix(10, -14, c) + 34]], SNOW, 5, 0.95);
+    },
     empty_folders(g, t, e) { // frames without anything in them, and a light that finds them one by one
       const n = e ? 3 : floor(t * 1.5) % 3;
       [-54, 0, 54].forEach((x, i) => { const on = i <= n; g.box(x - 20, -14, 40, 34, 6, { fill: on ? SUN : ICE, stroke: on ? SUN : ICE, wide: 2, alpha: on ? 1 : 0.5, inside: on ? 0.14 : 0.05 }), g.line([[x - 20, -14], [x - 14, -22], [x - 2, -22], [x + 2, -14]], on ? SUN : ICE, 2, on ? 1 : 0.5); });

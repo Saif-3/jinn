@@ -93,12 +93,12 @@ def _same(tab: Any, url: str) -> bool:
     return wanted.path.rstrip("/") == here.path.rstrip("/") and wanted.query == here.query
 
 
-async def find(url: str) -> tuple[Any, Any] | None:
+async def find(url: str, program: str = "") -> tuple[Any, Any] | None:
     """The window and the tab in which this place is open already, in any window of any profile. The one in front first."""
     from . import tabs
 
     try:
-        windows = [w for w in await DESKTOP.windows() if tabs.BROWSERS.search(w.app) and w.app != "jinn"]
+        windows = [w for w in await DESKTOP.windows() if tabs.BROWSERS.search(w.app) and w.app != "jinn" and program[:5] in w.app.lower()]
     except ToolError:
         return None
     for window in sorted(windows, key=lambda w: (not w.front, w.small)):

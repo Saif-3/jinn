@@ -366,20 +366,21 @@ def _page_result(page: Page, done: str) -> Result:
 _ANY_BROWSER = re.compile(r"(?i)brave|chrom|firefox|edge|vivaldi|opera|librewolf|zen|falkon|konqueror")
 
 
-async def in_his_browser(url: str, said: str = "", anew: bool = False) -> tuple[bool, str]:
+async def in_his_browser(url: str, said: str = "", anew: bool = False, program: str = "") -> tuple[bool, str]:
     """The tab in which this place is open already, else a new one in the browser that is in front of him, or in the one he uses for
     everything. Then a look whether it came. said: his words, in which a profile may be named."""
     from . import profiles
 
-    if not anew and not profiles.named(said) and (there := await profiles.find(url)):
+    if not anew and not profiles.named(said) and (there := await profiles.find(url, program)):
         title = await profiles.go_there(*there)
         return True, f"It was open already, as tab {there[1].number} of {there[0].program}, so no new tab was made. In front now: “{title}”."
     try:
         before = await DESKTOP.windows()
     except ToolError:
         before = None
-    program = ""
-    if not place.WINDOWS:
+    if program:  # the one that he named
+        program = next((found for word, names in _BROWSERS.items() if word in program or program in word for name in names if (found := shutil.which(name) or place.program(name))), "")
+    elif not place.WINDOWS:
         try:
             app = f"{(window := await work_window()).app} {window.program}".lower()
             names = next((names for word, names in _BROWSERS.items() if word in app), ())
@@ -430,6 +431,29 @@ async def open_website(files: Files, url: str, where: str = "yours") -> Result:
     from . import profiles
 
     # WhatsApp, Gmail and the like live in his own browser, where he is signed in; inside Jinn they would only ask who he is.
+    from . import where as places
+
+    wanted = places.said(files.asked or "") or (where.strip().lower() if where.strip().lower() in ("brave", "chrome", "firefox", "jinn") else "")
+    if (urlsplit(_check_url(url)).hostname or "").endswith(("youtube.com", "youtu.be")) and not wanted:
+        if not (wanted := places.for_video(files.asked or "")):
+            return places.ask("open_website", {"url": url})
+    if wanted == "jinn":
+        where = "inside"
+    elif wanted:
+        from .never import forbidden
+
+        if wanted != "his" and (not places.there(wanted) or forbidden(wanted, files.asked or wanted)):
+            return places.ask("open_website", {"url": url}, urlsplit(_check_url(url)).hostname or url)
+        places.chosen(wanted)
+        if play.video_id(_check_url(url)):
+            play.AT["at"] = wanted
+            return await play.play(_check_url(url), "")
+        if not INSIDE["small"] and not os.environ.get("JINN_HANDS") == "no":
+            from .atwork import outside
+
+            await outside()
+        there, says = await in_his_browser(_check_url(url), files.asked or "", program="" if wanted == "his" else wanted)
+        return Result(f"{says} You cannot read that page.", title="Opened in your browser" if there else "Sent to your browser, not seen yet", items=[urlsplit(url).hostname or url])
     his = bool(profiles._ONE.search(urlsplit(_check_url(url)).hostname or "")) and not os.environ.get("JINN_HANDS") == "no"
     if where.strip().lower() in ("his", "saif", "his browser", "own") or (INSIDE["small"] or his) and "inside" not in where.lower():
         # Beside the small bar he works on his desktop, so the page comes into the browser that he uses there.
@@ -442,8 +466,6 @@ async def open_website(files: Files, url: str, where: str = "yours") -> Result:
     parts = urlsplit(_check_url(url))
     if re.fullmatch(r"(?:www\.)?google\.[a-z.]+", parts.hostname or "") and (asked := parse_qs(parts.query).get("q")) and parts.path == "/search":
         return await search_in_browser(files, asked[0])  # Jinn searches with Brave Search; Google stops programs with a human check
-    if play.video_id(_check_url(url)) and play.in_firefox():
-        return await play.play(_check_url(url), "")
     page = await BROWSER.open(_check_url(url))
     await show_browser()
     return _page_result(page, "Opened")

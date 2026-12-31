@@ -25,7 +25,7 @@ CHOICES = {
     "voice_online": (True, False),  # answers are read by the voice of Live also outside of it (reader.py). The words go to Google
     "drawing": ("", "opengl", "soft"),  # Windows: how the window reaches the screen, for graphics that flicker (desktop.py)
     "lu_brain": ("online", "here"),  # LU thinks with the online brain, or on this computer alone (lu.py)
-    "youtube": ("firefox", "jinn", "his"),  # where long videos play
+    "youtube": ("ask", "his", "jinn", "firefox"),  # where YouTube opens when he does not say it: ask him (where.py)
 }
 
 

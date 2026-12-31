@@ -32,7 +32,7 @@ _NAMES = {
     "ask": "asks before every step (all) or only before what matters (matters)", "eyes": "may read his screen", "live": "talks through Google Live", "live_voice": f"the voice of Live: {', '.join(CHOICES['live_voice'])}",
     "voice_online": "every answer is read aloud by the online voice (off: the voice of this computer)",
     "follow": "learns from what he does on the computer", "share": "online brains may see what is not sensitive", "shell": "free: runs commands without a question except dangerous ones; ask: asks before each that changes something",
-    "own_folder": "new files in Documents/Jinn without a question", "browser": "web pages open inside Jinn or in brave", "youtube": "long videos play in firefox, in jinn, or in his own browser (his)", "face": "looks who is there when a talk begins",
+    "own_folder": "new files in Documents/Jinn without a question", "browser": "web pages open inside Jinn or in brave", "youtube": "where YouTube opens when he does not say it: ask him each time (ask), his own browser (his), jinn or firefox", "face": "looks who is there when a talk begins",
 }  # fmt: skip
 
 

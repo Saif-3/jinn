@@ -41,7 +41,7 @@ from .tools import ASK, KIND, TELL, TOOLS, Files, NotThere, Result, ToolError, q
 BASIC_TOOLS = tuple(TOOLS)  # those a small model can choose between without a hint
 from . import agenda, apprentice, arrange, atwork, bar, brain_exam, branches, coder, commands, console, craft, daybook, deeds, desk, direct, everyday, follow, goal, hands, honest, installer, journal, lu, mentor, mirror, mood, setups, mousekeys, net, n8n, notices, omni, onscreen, page, panes, patterns, play, program, proof, research, review, scratch, space, studio, tabs, teach, watch, weather  # noqa: E402, F401  (windows, editing, running code, music, web pages, and looking along)
 from . import book, portrait, profiles, sums, ready as first_start  # noqa: E402
-from . import graph, tidy, tooling, quiet as background  # noqa: E402
+from . import graph, sounds, tidy, where as places, tooling, quiet as background  # noqa: E402
 from .browser import BROWSER  # noqa: E402
 from .eyes import EYES, about_this  # noqa: E402
 from .self import about_jinn, look_around, right_now, where_he_is  # noqa: E402
@@ -155,6 +155,7 @@ Act
 - A new tab, Brave, or a search that he wants to see: search_in_browser or open_website, in your own Brave window. If he wants it in his own browser or profile, use open_website with where = "his"; what is there you see with look_at_screen and work in with work_on_screen. A command you run shows its output in the terminal of your own window, where he sees it.
 - To search where he can see it: search_in_browser. For an answer you need yourself: web_search and read_page. On a website use the numbered elements with click_on_page and type_on_page. If a page asks to prove that a human is there, never try it: tell him to do it in Jinn's browser window, then go on.
 - Work on his screen with more than one step (“go to X, click Y, write Z”): work_on_screen once, with the whole goal. One single click: click_on_screen. A search inside the page or program he has open: search_here. What a button or icon there is called: what_is_here. Where a key does it quicker: use_shortcut (new tab, back, mute, full screen, find a file). A mail or WhatsApp message: send_message, which does all of it. Never tell him to click it himself, and never say that a window is private: you see and use everything on his screen.
+- YouTube opens where he says. Give “where” only when he named the place; without it he is asked and gets the choices. Never choose for him, and never name a place that he did not name.
 - For a song or a long video: play_video at once, with every word he said about it, then say almost nothing, because he is listening. Shorts: open_website https://www.youtube.com/shorts, then browser_go next_short.
 - Restart, turn off, lock or sleep: power. It asks him by itself. Never say that you cannot, and never send him to a menu.
 - Refresh, back, next short, full screen, new tab: browser_go.
@@ -475,6 +476,8 @@ def reply_language(text: str, settled: str = "") -> str:
             return settled
         return "bn" if share >= 0.34 else "en"
     if len(set(re.findall(r"[a-z]+", text.lower())) & _BANGLISH_TOO) > 1 or _BANGLISH & set(re.findall(r"[a-z]+", text.lower())):
+        return "bn"
+    if words.banglish(text):  # “youtube kholo” is Bangla, though only one word says so
         return "bn"
     return settled if settled and latin <= 1 else "en"
 
@@ -829,6 +832,10 @@ class Brain:
             quick = commands.Quick(*asked)
         elif asked := first_start.match(text) or (first_start.match(in_bangla) if in_bangla else None):
             quick = commands.Quick(*asked)
+        elif asked := sounds.match(text) or (sounds.match(in_bangla) if in_bangla else None):
+            quick = commands.Quick(*asked)
+        elif asked := places.match(text) or (places.match(in_bangla) if in_bangla else None):
+            quick = commands.Quick(*asked)
         elif asked := profiles.match(text):
             quick = commands.Quick(asked[0], asked[1], (asked[2][1], asked[2][0]))
         elif asked := teach.match(text) or (teach.match(in_bangla) if in_bangla else None):
@@ -923,6 +930,10 @@ class Brain:
                     reply = "\n".join(result.items[:12])
                 elif call.name == "ask_master":  # “হয়ে গেছে” was all he heard, three times, and not what the master had said (1 Jan 2027)
                     reply = " ".join(result.items) or result.text
+                elif call.name == "what_sounds":
+                    reply = sounds.say(result, language == "bn")
+                elif result.title == "Where shall it open?":
+                    reply = places.question(language == "bn")
                 elif call.name == "knowledge_graph":
                     reply = graph.say(result, language == "bn")
                 elif call.name == "empty_folders":

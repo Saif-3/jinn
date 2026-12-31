@@ -291,3 +291,96 @@ def test_glass_is_still_and_hides_words_behind_it():
 
 def test_result_is_a_result():
     assert isinstance(tidy.empty_folders(Files(ROOT / "docs")), Result) and json.dumps({"ok": 1})
+
+
+# ── Where he says, there it opens; else he is asked ───────────────────────
+
+
+@pytest.fixture
+def places(monkeypatch):
+    from jinn import where
+
+    monkeypatch.setattr(where, "there", lambda k: k != "chrome")
+    monkeypatch.setattr(never, "forbidden", lambda program, asked="": "" if "firefox" not in program or "firefox" in asked and asked != "firefox" else "Never open Firefox again.")
+    monkeypatch.setitem(where.LAST, "at", "")
+    monkeypatch.setitem(where.SETTINGS._now if hasattr(where.SETTINGS, "_now") else {}, "youtube", "ask")
+    where.WAIT.clear()
+    yield where
+    where.WAIT.clear()
+    where.LAST.update(at="", time=-1e9)
+
+
+@pytest.mark.parametrize("said,at", [("youtube ta firefox e kholo", "firefox"), ("open youtube in brave", "brave"), ("ইউটিউব ব্রেভে খোলো", "brave"), ("jinn er moddhe youtube kholo", "jinn"), ("amar browser e youtube kholo", "his")])
+def test_a_place_that_he_names_is_the_place(places, said, at):
+    from jinn import words
+
+    assert (places.match(said) or places.match(words.banglish(said)))[1]["where"] == at
+
+
+def test_a_word_in_a_title_is_no_place(places):
+    for said in ("play the brave trailer", "play dancing with you on youtube", "open brave", "youtube kholo"):
+        assert places.said(said) == ""
+
+
+def test_without_a_place_he_is_asked_and_his_answer_is_enough(places, tmp_path):
+    from jinn.play import play_video
+
+    files = Files(tmp_path)
+    files.asked = "hoor gan ta chalao"
+    asked = asyncio.run(play_video(files, "hoor"))
+    assert asked.title == "Where shall it open?" and asked.items == ["In Brave", "Inside Jinn"]  # Firefox is not offered: he has forbidden it
+    assert [c["bn"] for c in asked.show["choose"]["rows"]] == ["Brave-এ", "জিনের ভেতরে"] and "কোথায় খুলব" in places.question(True)
+    assert places.match("what time is it") is None
+    assert places.match("দুই নম্বরটা") == ("play_video", {"what": "hoor", "where": "jinn"}, ("", ""))
+    assert places.match("দুই নম্বরটা") is None  # answered once
+
+
+def test_banglish_is_answered_in_bangla():
+    from jinn import brain
+
+    assert brain.reply_language("youtube kholo") == "bn" and brain.reply_language("open youtube") == "en" and brain.reply_language("play a song") == "en"
+
+
+def test_a_brain_may_not_choose_for_him(places):
+    assert places.for_video("gan chalao") == "" and places.for_video("gan chalao", "firefox") == ""
+    assert places.for_video("firefox e gan chalao") == "firefox"  # said by himself: for this once
+    assert places.for_video("arekta gan chalao") == "firefox"  # and the next song comes there too
+    assert places.for_video("ebar brave e chalao") == "brave"
+
+
+def test_the_song_is_looked_for_without_its_place(places):
+    assert places.without("hoor in brave") == "hoor" and places.without("hoor hindi medium") == "hoor hindi medium"
+
+
+# ── What sounds, and what the clock says ──────────────────────────────────
+
+
+def test_the_bell_is_known_as_its_own(monkeypatch, tmp_path):
+    from jinn import live, sounds
+
+    book = type(agenda.AGENDA)(tmp_path / "agenda.json")
+    monkeypatch.setattr(agenda, "AGENDA", book)
+    monkeypatch.setattr(sounds, "AGENDA", book)
+
+    async def none():
+        return []
+
+    monkeypatch.setattr(sounds.media, "players", none), monkeypatch.setattr(sounds, "_streams", none)
+    files = Files(tmp_path)
+    asyncio.run(agenda.set_reminder(files, "reminder", "tea", "in 5 minutes"))
+    assert "left" in sounds.clock("পাঁচ মিনিট হয়ে গিয়েছে?") and not sounds.clock("কেমন আছো?")
+    assert asyncio.run(sounds.what_sounds(files)).title == "Nothing sounds"
+    rows = book.open()
+    monkeypatch.setattr(type(book), "open", lambda self: [rows[0] | {"state": "rings", "at": time.time() - 9}])
+    assert "RINGING NOW" in live.amiss("পাঁচ মিনিট হয়ে গিয়েছে?", "এখনও পাঁচ মিনিট পূর্ণ হয়নি, সাইফ।")
+    told = asyncio.run(sounds.what_sounds(files))
+    assert "আমারই ঘণ্টা" in sounds.say(told, True) and "tea" in told.text
+    assert "ringing now" in asyncio.run(agenda.agenda(files, "list", "how much time is left")).text
+
+
+@pytest.mark.parametrize("said", ["check what is producing background sound", "sound ta kotha theke asche", "শব্দটা কোথা থেকে আসছে", "কিসের শব্দ এটা", "where is that sound coming from"])
+def test_he_asks_what_sounds(said):
+    from jinn import sounds
+
+    assert sounds.match(said)
+    assert not sounds.match("play a sound") and not sounds.match("sound komao") and not sounds.match("what is the news")
