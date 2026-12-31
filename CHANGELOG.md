@@ -10,6 +10,8 @@
 - **Names said in Bangla are found in English**: “পার্সোনাল প্রোফাইল” is “Personal”.
 - **His yes or no is heard by Live**, also while the question is still being asked. The large ear of the laptop needed ten seconds for it. A wish that only holds a “দাও” is no yes.
 - **A line that breaks forgets nothing.** Google breaks the line now and then. What had been said since the talk began was not given to the new one, so Jinn answered “you never told me”; and a sentence that was still waiting for its answer was lost. Now the new line knows everything up to that moment, and the sentence is handed over once more.
+- **A wish may grow while Jinn asks.** “Make a file”, “Shall I save new file.txt?”, “no, its name is shopping list, and write rice and lentils”: the new wish takes the place of the old one, and nobody is told that something failed.
+- **Longer where nobody ends, shorter where he has ended**: 2.3 seconds after “the Downloads folder…”, less than one after “what does it eat?”.
 - **“Done” says what**: “KCalc বন্ধ করেছি”. Asked to close a window it has just closed, Jinn says so instead of searching for eighteen seconds.
 - **Jinn does not hear itself**: its own voice out of a loudspeaker is known by its wave.
 - **Nothing is studied while he talks.** The small brain began fifty seconds after his last word, with 5 GB and two cores, and everything he asked for next was slow.

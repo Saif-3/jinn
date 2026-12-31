@@ -2347,7 +2347,7 @@
         if (question) {
           const about = (mine.live || live).job, yes = settle();
           if (yes !== null && (about && alike(about.wish, now.wish) || wordsOf(words).length < 7)) return void line.send(JSON.stringify({ do: "done", id: now.id, here: true })); // only his yes or no, which Google handed on as a wish
-          if (yes === null && question && about) (mine.gone ||= new Set()).add(about.id); // it is replaced by this one, so nobody is told that it did not work
+          if (yes !== true && about) (mine.gone ||= new Set()).add(about.id); // it is replaced by this one, so nobody is told that it did not work
           if (yes === null && question) await question.answer(false), stop(); // he wants something else now
         }
         live.his = null, (live.added = "");
