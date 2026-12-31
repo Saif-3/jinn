@@ -285,8 +285,7 @@ def _sound(told_: Any) -> str:
             return f"step {n} gives him nothing to do, or does not say what he will see"
         if re.search(r"--global\b|--system\b|\.(?:bashrc|zshrc|profile)\b", f"{t.get('command', '')} {s['example']}"):
             return f"step {n} changes settings that he has already"
-        if "&&" in str(t.get("command", "")):
-            return f"step {n} gives him more than one command at once"
+        t["command"] = re.sub(r"\s*&&\s*", "\n", str(t.get("command") or ""))  # one command in a line: he runs them one after the other, and sees what each does
         if odd := re.search(r"[\u0980-\u09ff][A-Za-z]{2,}|[A-Za-z]{2,}(?![\u0980-\u09ff]*(?:এ|এর|টা|টার|টায়|ের|ে|কে|ও|র|তে|গুলো|গুলোর|য়|টি|ই)(?![\u0980-\u09ff]))[\u0980-\u09ff]|[\u0900-\u0963\u0966-\u097f\u0a00-\u0dff]", json.dumps(s, ensure_ascii=False).replace("\\n", " ")):
             return f"step {n} has letters of two scripts mixed up in one word (“{odd[0]}”)"
         if _HARMS.search(str(t.get("command", ""))):

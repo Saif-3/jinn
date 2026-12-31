@@ -229,7 +229,7 @@ def stands_in(command: str, pages: list[dict[str, Any]]) -> list[int]:
     # The wiki says “install the docker package” and “enable docker.service”: everybody there knows the command for it.
     known = re.fullmatch(r"pacman -s (?:--needed )?(?P<a>[\w.+-]+(?: [\w.+-]+)*)|systemctl (?:--user )?(?:enable --now|enable|start) (?P<b>[\w@.-]+)|(?:usermod -ag|gpasswd -a \S+) (?P<c>[\w-]+)(?: \S+)?", want)
     for i, p in enumerate(pages):
-        if known and p["kind"] in ("wiki", "maker"):
+        if known and p["kind"] in ("wiki", "maker") and (known["a"] or "archlinux.org/packages" not in p["url"]):
             words, plainly = (known["a"] or known["b"] or known["c"]).split(), f"{p['text']} {' '.join(p['codes'])}".casefold()
             if all(re.search(rf"(?<![\w-]){re.escape(w.removesuffix('.service'))}(?![\w-])", plainly) for w in words):
                 out.append(i)
@@ -295,7 +295,14 @@ def wrong_with(plan: dict[str, Any], pages: list[dict[str, Any]]) -> str:
         s["root"] = bool(re.match(r"sudo\b|pkexec\b", run)) or bool(s.get("root")) and not run.startswith("sudo")
         if s["root"] and not run.startswith("sudo") and not place.WINDOWS and re.match(r"(?:pacman|systemctl(?! --user)|usermod|groupadd|install|tee|ln|cp)\b", run):
             s["run"] = f"sudo {run}"
-        s["check"] = c if only_looks(c := plain(str(s.get("check", "")))) or re.fullmatch(r"(?:which|command -v) [\w.+-]+|[\w.+-]+ (?:--version|-V|-v|version|--help)", c) else ""
+        c = plain(str(s.get("check", "")))
+        s["check"] = c if only_looks(c) or re.fullmatch(r"(?:which|command -v) [\w.+-]+|[\w.+-]+ (?:--version|-V|-v|version|--help)", c) else ""
+        if m := re.fullmatch(r"sudo pacman -S (?:--needed )?([\w.+-]+)", s["run"]):
+            s["check"] = f"pacman -Q {m[1]}"
+        elif m := re.fullmatch(r"sudo systemctl (?:enable --now|start) ([\w@.-]+)", s["run"]):
+            s["check"] = f"systemctl is-active {m[1]}"
+        elif m := re.fullmatch(r"sudo usermod -aG ([\w-]+) (?:\$USER|\$\(whoami\)|\S+)", s["run"]):
+            s["check"] = f"getent group {m[1]} | grep -w $USER"
     return ""
 
 
