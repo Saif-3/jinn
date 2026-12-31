@@ -224,7 +224,7 @@ def pictures_wanted(said: str) -> str | None:
 
 
 for tool in (
-    Tool("visit", "Go to, open or close a part of Jinn's own window: " + "; ".join(f"{name} ({about[3]})" for name, about in ROOMS.items()), {"place": f"one of {', '.join(ROOMS)}; with “close” before it to close that part"}, visit, "Going there"),
+    Tool("visit", "Go to, open or close a part of Jinn's own window: " + "; ".join(f"{name} ({about[3]})" for name, about in (ROOMS | TILES).items()) + ". These are parts of Jinn itself, never folders of his and never websites", {"place": f"one of {', '.join([*ROOMS, *TILES])}; with “close” before it to close that part"}, visit, "Going there"),
     Tool("eyes_control", "Turn your own eyes on or off: whether you read his screen", {"state": "on or off"}, eyes_control, "Eyes"),
     Tool("live_talk", "Turn talking through Gemini Live on or off: quick talk, but his voice goes to Google", {"state": "on or off"}, live_talk, "Live"),
     Tool("show_pictures", "Show the pictures of a folder one by one, large, in front of him", {"folder": "folder under home, for example Pictures/Screenshots"}, show_pictures, "Laying out the pictures"),

@@ -1378,7 +1378,7 @@ class Brain:
             more = honest.nothing(bengali)
         if not more and extra.get("looked") and honest.guessed(reply, work, extra["looked"] if work else ""):  # told once to look, and it still only says so
             more = honest.unseen(bengali)
-        if stuck := await mentor.offer(text, work, extra.get("way"), bengali, (reply + more).rstrip().endswith("?")):
+        if (stuck := await mentor.offer(text, work, extra.get("way"), bengali, (reply + more).rstrip().endswith("?"))) and stuck.strip() not in reply:  # a brain that has read it in the talk before says it by itself too
             more += stuck
         if more and said:
             await emit({"type": "delta", "text": more})
