@@ -1412,7 +1412,8 @@ class Brain:
         room = tutor.is_room(name)
         tutor.NOW.set(name if room else "")
         mine = fixer.his_words(text) if trouble not in ("again", "do") else text
-        language = reply_language(mine, session.language) if mine else session.language or reply_language(session.turns[-1].user if session.turns else "হ্যাঁ", "")
+        last = session.turns[-1].reply if session.turns else ""
+        language = detect_language(last) if trouble in ("again", "do") and last else reply_language(mine, session.language) if mine else session.language or reply_language(session.turns[-1].user if session.turns else "হ্যাঁ", "")
         bengali = language == "bn"
         session.files.asked = mine or text[:400]
         root = str(tutor.get(name[5:]).get("root") or "") if room else ""
