@@ -1,0 +1,129 @@
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  8%]
+........................................................................ [ 11%]
+........................................................................ [ 14%]
+........................................................................ [ 17%]
+................................................s....................... [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 37%]
+........................................................................ [ 40%]
+........................................................................ [ 43%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 63%]
+........................................................................ [ 66%]
+........................................................................ [ 69%]
+........................................................................ [ 72%]
+........................................................................ [ 75%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 86%]
+........................................................................ [ 89%]
+........................................................................ [ 92%]
+..................................................................s.s... [ 95%]
+........................................................................ [ 98%]
+...........................................                              [100%]
+2488 passed, 3 skipped in 67.33s (0:01:07)
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f980074c550>, 1190.575746557)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f9803783b30>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f98007b22d0>, 1190.597623561)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f98037852e0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f9800113ed0>, 1191.474423991)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f980076eab0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f98007a13d0>, 1191.489937911)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f98037e82c0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f9800111650>, 1191.504610182)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f9800774cb0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f980011b450>, 1191.538521607)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f980076f470>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f98001200d0>, 1191.560160315)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f9800774bc0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f980010c550>, 1191.575317416)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f98007744a0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f980010c4d0>, 1191.596684138)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f98007760f0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fa1b5d50>, 1208.34245922)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f980375fb60>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fabce550>, 1210.145927408)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab539e0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fabe03d0>, 1210.189309184)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab18980>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fabb4d50>, 1210.22229261)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab1a840>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fabb7050>, 1210.247369144)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab538f0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fabcd450>, 1210.392685946)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f981de111c0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fabce150>, 1210.494374233)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab55430>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fab601d0>, 1210.596738648)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f98001a55e0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97e4d88650>, 1210.746716718)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f98037856d0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fabe2c50>, 1210.800125921)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab41be0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fabceed0>, 1210.822281679)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f980bc5bdd0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97e4d8d750>, 1210.985171995)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab40620>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fabcd050>, 1211.00728304)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab56030>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97faba5ed0>, 1211.027159772)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab55b80>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97e4d5a250>, 1211.091318099)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab547a0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97fab7b8d0>, 1211.364945395)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab74b30>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97e4d566d0>, 1214.917579459)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97fab75bb0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97e49c1150>, 1217.63555666)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97e4ded220>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97e499a5d0>, 1217.671552171)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97e4def860>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97e49ba450>, 1217.707417929)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97e4917b00>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97e49bbf50>, 1217.736816499)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97e49174d0>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x7f97e49b9a50>, 1217.788105561)])']
+connector: <aiohttp.connector.TCPConnector object at 0x7f97e4914fe0>

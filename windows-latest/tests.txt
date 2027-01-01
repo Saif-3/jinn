@@ -1,0 +1,18 @@
+
+=================================== ERRORS ====================================
+________________ ERROR collecting tests/test_jinn_mousekeys.py ________________
+ImportError while importing test module 'D:\a\jinn\jinn\tests\test_jinn_mousekeys.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\importlib\__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_jinn_mousekeys.py:11: in <module>
+    from jinn.system.uinput import _KEYS
+src\jinn\system\uinput.py:10: in <module>
+    import fcntl
+E   ModuleNotFoundError: No module named 'fcntl'
+=========================== short test summary info ===========================
+ERROR tests/test_jinn_mousekeys.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 4.12s

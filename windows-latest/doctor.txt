@@ -1,0 +1,24 @@
+ok   System: Windows 11, Python 3.12.10, 16 GB memory
+ok   The server (aiohttp)
+ok   Everything (numpy)
+ok   Pictures (PIL)
+ok   The state of the computer (psutil)
+ok   Ears and voices (onnxruntime)
+ok   Ears (sherpa_onnx)
+ok   Ears (faster_whisper)
+ok   The English voice (supertonic)
+ok   The Bangla voice (kokoro_onnx)
+ok   Reading the screen (rapidocr)
+ok   Camera and pictures (cv2)
+ok   PDF (pypdfium2)
+ok   Sound and films (av)
+ok   Hands (mediapipe): 1.5.0
+ok   The camera program: the model of the hands is not here yet
+ok   Bangla sounds (eSpeak): True
+ok   Battery, load, heat: None, 15%, None
+ok   Windows on the desktop: 2 windows: Systempropertiesperformance, Windowsterminal
+ok   Eyes: 50 pieces of text read
+ok   Music and films: 0 programs play something
+MISS Ollama: Not installed. It is needed for the brain on this computer: https://ollama.com/download
+ok   Jinn's server: it starts, answers and draws (full | error | 0 | true), picture in D:\a\jinn\jinn\out\window.png
+1 of these need attention.
